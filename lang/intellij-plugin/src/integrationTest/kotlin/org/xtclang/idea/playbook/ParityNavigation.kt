@@ -343,6 +343,17 @@ internal fun ParityScenarios.librarySymbolCases() {
         check(symbols.count { it.string("name") == query && libraryDocument(it.getAsJsonObject("location").string("uri"), source) } == 1) {
             "$query in $source: $symbols"
         }
+
+        // the declaration names its container, as the server writes it, and a qualified query finds it too
+        fun declared(rows: List<JsonObject>) =
+            rows.filter { it.string("name") == query && libraryDocument(it.getAsJsonObject("location").string("uri"), source) }
+        check(declared(symbols).single().string("containerName") == data.string("container")) { "$query's container: $symbols" }
+        val qualified = protocol.query("workspace/symbol", mapOf("query" to data.string("qualifiedQuery"))).rows()
+        check(declared(qualified).size == 1) { "${data.string("qualifiedQuery")}: $qualified" }
+        // TODO LSP4IJ: UP112 — LSP4IJ drops a workspace symbol's containerName (redhat-developer/lsp4ij#2842), so
+        // the popup shows no container. Once a release shows it, check that the popup's item shows it too.
+        // TODO LSP4IJ: UP113 — IntelliJ's popup matches a qualified query against the item's file path
+        // (redhat-developer/lsp4ij#2843). Once a release matches the container, open the qualified query's item too.
         // as Go to Symbol's popup opens its item, in Search Everywhere's All Places, which lists the libraries'
         val opened =
             with(driver) { JsonParser.parseString(utility(NativeEditorUi::class).goToSymbol(singleProject(), query, true)).asJsonObject }

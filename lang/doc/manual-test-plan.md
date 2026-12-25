@@ -1860,7 +1860,7 @@ read-only source.
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X356 | Write `Symbols.x`, a module whose method takes a `Map`. Go to Symbol `getOrDefault`, and open the item. | One item is `getOrDefault` in `ecstasy/maps/Map.x`, which opens read-only (VS Code: the server's `ecstasy-library` content) with `Value getOrDefault(Key key` in it. |
+| X356 | Write `Symbols.x`, a module whose method takes a `Map`. Go to Symbol `getOrDefault`, and open the item. Then Go to Symbol `Map.getOrDefault`. | One item is `getOrDefault` in `ecstasy/maps/Map.x`, which opens read-only (VS Code: the server's `ecstasy-library` content) with `Value getOrDefault(Key key` in it. The server names its container `ecstasy:maps.Map`, which VS Code shows beside the name and IntelliJ doesn't yet (UP112). `Map.getOrDefault` finds the same item; IntelliJ's popup lists only the items whose file's path matches `Map`, which this one's does (UP113). |
 
 ### Organize Imports (X357)
 
@@ -3143,6 +3143,11 @@ times of hints, tokens, hover, the queue and the transport.
     Undo, so native Undo of the overlapping moves fails. IntelliJ passes.
 - Error notifications are expected in the negative import and settings cases X261/X262,
   X268–X270 and the failed JVM launch X272. Their retention and recovery checks must still pass.
+- IntelliJ's Go to Symbol and Go to Class show no container beside a symbol's name, UP112
+  (redhat-developer/lsp4ij#2842): the server sends `containerName` (`getOrDefault` is in
+  `ecstasy:maps.Map`), and LSP4IJ drops it. In IntelliJ a qualified query, such as
+  `Map.getOrDefault`, lists only the results whose file's path matches the qualifier, UP113
+  (redhat-developer/lsp4ij#2843).
 
 ## Troubleshooting
 

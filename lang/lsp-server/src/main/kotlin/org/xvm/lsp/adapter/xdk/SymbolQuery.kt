@@ -1,5 +1,8 @@
 package org.xvm.lsp.adapter.xdk
 
+// TODO LSP4IJ: UP113 — IntelliJ keeps only the results whose files' paths a qualified query matches
+// (redhat-developer/lsp4ij#2843). Once a release matches the symbol's container, say so below.
+
 /**
  * What Go to Symbol asks for, as it is typed: a name, which a declaration's name contains, ignoring case; or a qualified
  * name, as Eights.reshuffle, whose last part the declaration's name contains, and each part before it, in order, the

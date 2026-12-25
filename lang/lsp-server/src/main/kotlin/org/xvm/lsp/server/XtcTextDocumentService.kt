@@ -3073,6 +3073,7 @@ class XtcTextDocumentService(
                             it.name,
                             server.presentation.symbolKind(it.kind.toLsp(), workspace = true),
                             it.location.toLsp(),
+                            it.containerName,
                         )
                     },
                 )
@@ -3082,6 +3083,7 @@ class XtcTextDocumentService(
                     WorkspaceSymbol().apply {
                         name = symbol.name
                         kind = server.presentation.symbolKind(symbol.kind.toLsp(), workspace = true)
+                        containerName = symbol.containerName
                         val handle =
                             if (server.resolvesWorkspaceSymbolRange) {
                                 symbolReports.remember(

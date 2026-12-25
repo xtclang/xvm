@@ -145,6 +145,8 @@ class XdkModuleSessionTest {
                     .single()
                     .location.uri,
             ).isEqualTo(added.toURI().toString())
+            // one of a module's other files is in the module, and in the package that its folder is
+            assertThat(adapter.findWorkspaceSymbols("Added").single().containerName).isEqualTo("Project:pkg")
             assertThat(added.exists()).isFalse()
             assertThat(added.parentFile.exists()).isFalse()
         }

@@ -78,6 +78,16 @@ class XdkFeatureResolveProtocolTest {
             assertThat(link.target).isNull()
             assertThat(hint.tooltip).isNull()
             assertThat(symbol.location.isRight).isTrue()
+            // a resolvable workspace symbol names its container, which a module itself is in none of
+            assertThat(symbol.containerName).isNull()
+            assertThat(
+                server.workspaceService
+                    .symbol(WorkspaceSymbolParams("read"))
+                    .awaited()
+                    .right
+                    .first()
+                    .containerName,
+            ).isEqualTo("Resolve")
             val range = lens.range
             val label = hint.label
             assertThat(

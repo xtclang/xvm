@@ -23,6 +23,7 @@ import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceFolder
+import org.eclipse.lsp4j.WorkspaceSymbolParams
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -61,6 +62,8 @@ class ClientPresentationTest {
         val adapter =
             object : Adapter by MockAdapter() {
                 override fun getCachedResult(uri: String) = CompilationResult.success(uri, listOf(module))
+
+                override fun findWorkspaceSymbols(query: String) = listOf(child.within("Presentation", emptyList()))
             }
         XtcLanguageServer(adapter).use { server ->
             assertThat(
@@ -82,6 +85,9 @@ class ClientPresentationTest {
             assertThat(symbols.map { it.left.name }).contains("Presentation", "Child")
             assertThat(symbols.single { it.left.name == "Child" }.left.containerName)
                 .isEqualTo("Presentation")
+            // a workspace symbol names its container too, which a client can show beside its name
+            val found = server.workspaceService.symbol(WorkspaceSymbolParams("Child")).join()
+            assertThat(found.left.single().containerName).isEqualTo("Presentation")
         }
     }
 
