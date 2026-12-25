@@ -43,6 +43,13 @@ interface XtcServerProtocol : LanguageServer {
     fun compilerSourceModules(): CompletableFuture<List<SourceModuleConfiguration>>
 
     /**
+     * The declarations of the workspace and its libraries that a query asks for, each with its qualified name, which an
+     * exact query finds it by: for clients that name a declaration in text, such as an agent's tools.
+     */
+    @JsonRequest("xtc/symbols")
+    fun symbols(params: SymbolsParams): CompletableFuture<List<QualifiedSymbol>>
+
+    /**
      * Modules under the given folders that import the current source graph, directly or through each other. Nothing is
      * installed: the host adds the ones it wants to its explicit source modules.
      */

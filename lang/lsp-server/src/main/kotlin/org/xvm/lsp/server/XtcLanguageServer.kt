@@ -105,6 +105,7 @@ import org.xvm.lsp.protocol.GradleProjectsParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.ModuleTests
+import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
 import org.xvm.lsp.protocol.RunInputParams
@@ -115,6 +116,7 @@ import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.StopRunParams
+import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.protocol.XtcServerProtocol

@@ -34,3 +34,10 @@ an item, add the commit that closes it.
   watcher sees them.
 - [ ] A1.4: `xtc_diagnostics` lists no related information, and its excerpt is a problem's first line
   only.
+- [ ] A1.4: `xtc_search` counts at most 100 of the libraries' symbols, as many as the language
+  server's library search returns (`XdkLibrarySources.SYMBOL_LIMIT`), so a count over them is a floor.
+- [ ] A1.4: an attached source's declarations show as `ecstasy-library:` URIs, which a host's file
+  tools cannot read; the read-only copy of each such file, which the server writes, could be shown
+  instead, as the bundled libraries' copies are.
+- [ ] A1.4: overloads share a qualified name; a handle with parameter types (the plan's 4.3) waits
+  until a tool needs more than `path:line` to tell them apart.

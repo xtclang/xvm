@@ -23,6 +23,7 @@ server request xtc/run(RunParams) -> RunResponse
 server request xtc/runInput(RunInputParams) -> Boolean
 server request xtc/runLenses(org.eclipse.lsp4j.TextDocumentIdentifier) -> List<RunLens>
 server request xtc/stopRun(StopRunParams) -> Boolean
+server request xtc/symbols(SymbolsParams) -> List<QualifiedSymbol>
 server request xtc/tests() -> List<ModuleTests>
 type BuildDiagnostic code: String
 type BuildDiagnostic message: String
@@ -82,6 +83,12 @@ type HeapReportResponse summary: String
 type ModuleTests module: String
 type ModuleTests tests: ServerTest
 type ModuleTests uri: String
+type QualifiedSymbol containerName: String
+type QualifiedSymbol kind: org.eclipse.lsp4j.SymbolKind
+type QualifiedSymbol library: boolean
+type QualifiedSymbol location: org.eclipse.lsp4j.Location
+type QualifiedSymbol name: String
+type QualifiedSymbol qualifiedName: String
 type RenameProposal edit: org.eclipse.lsp4j.WorkspaceEdit
 type RenameProposal graph: SourceGraphReplacement
 type RenameProposal scope: RenameScope
@@ -124,6 +131,8 @@ type SourceModuleConfiguration name: String
 type SourceModuleConfiguration resourceRoots: List<String>
 type SourceModuleConfiguration uri: String
 type StopRunParams runId: String
+type SymbolsParams exact: boolean
+type SymbolsParams query: String
 type TestEvent container: Boolean
 type TestEvent details: String
 type TestEvent durationMillis: Long
