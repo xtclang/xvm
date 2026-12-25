@@ -40,7 +40,7 @@ internal fun testTool(
         val found = server.tests().answer()
         val chosen =
             when (module) {
-                null -> found.filter { it.tests.children.isNotEmpty() }
+                null -> found.filter { it.tests.children.isNotEmpty() }.sortedBy { it.module }
                 else -> listOf(found.firstOrNull { it.module == module } ?: noTests(server, module))
             }
         if (chosen.isEmpty()) return@workspaceTool ToolResult.text("No module of the workspace has tests: $XUNIT_RUNS")

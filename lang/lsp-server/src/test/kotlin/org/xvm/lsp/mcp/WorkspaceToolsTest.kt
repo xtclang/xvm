@@ -628,6 +628,17 @@ class WorkspaceToolsTest {
     }
 
     @Test
+    fun `a tool's unexpected failure is an error result that says what failed`() {
+        val tool =
+            workspaceTool("x_fails", "Fails", "Fails.", """{"type": "object", "additionalProperties": false}""") {
+                throw ExecutionException(IllegalStateException("the index is gone"))
+            }
+        assertThat(mapOf(tool.name to tool).error("x_fails")).isEqualTo(
+            "x_fails failed: the index is gone. The server's log has its stack; $XTC_STATUS says whether the language server still runs.",
+        )
+    }
+
+    @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
         McpWorkspace(listOf(directory.toFile()), adapter = held::make).use { workspace ->
