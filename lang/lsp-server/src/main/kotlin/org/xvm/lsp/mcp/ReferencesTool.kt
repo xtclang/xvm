@@ -34,7 +34,7 @@ internal fun referencesTool(
     }
 
 /** The one of [declarations], all named [symbol], that [at] picks, or the only one; a tool error lists their places. */
-private fun chosen(
+internal fun chosen(
     symbol: String,
     at: String?,
     declarations: List<QualifiedSymbol>,

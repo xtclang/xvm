@@ -1,23 +1,37 @@
 package org.xvm.lsp.mcp
 
+import com.google.gson.JsonObject
 import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.ClientInfo
+import org.eclipse.lsp4j.CodeActionCapabilities
+import org.eclipse.lsp4j.CodeActionKind
+import org.eclipse.lsp4j.CodeActionKindCapabilities
+import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
+import org.eclipse.lsp4j.DidCloseTextDocumentParams
+import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
+import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.MessageActionItem
 import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.PublishDiagnosticsCapabilities
 import org.eclipse.lsp4j.PublishDiagnosticsParams
+import org.eclipse.lsp4j.ResourceOperationKind
 import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.SymbolKindCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
+import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.TextDocumentItem
+import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
+import org.eclipse.lsp4j.WorkspaceEditCapabilities
 import org.eclipse.lsp4j.WorkspaceFolder
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
@@ -32,6 +46,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.locks.ReentrantLock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
@@ -64,6 +79,9 @@ internal class McpWorkspace(
 
     /** The files in [folders] as the last look found them; under this object's lock. */
     private var seen = FileSnapshot()
+
+    /** Held while a tool edits the workspace's files ([editing]). */
+    private val edits = ReentrantLock()
 
     /** The language server, once it is initialized over [folders]. */
     val server: CompletableFuture<XtcLanguageServer> =
@@ -103,11 +121,66 @@ internal class McpWorkspace(
             if (look(server)) server.discoveryIdle().thenApply { server } else CompletableFuture.completedFuture(server)
         }
 
-    /** Tells [server], once it is initialized, what changed in [folders] since the last look; whether anything did. */
+    /**
+     * The language server, once it has been told of [written], files that a tool wrote, and of what else changed on disk
+     * since the last look, and has applied it all. A look alone could miss a write: one in the same tick of the
+     * filesystem's timestamps as the look before, at the same size ([FileSnapshot]), as a rename's to a name as long.
+     */
+    fun wrote(written: List<FileEvent>): CompletableFuture<XtcLanguageServer> =
+        server.thenCompose { server ->
+            look(server, written)
+            server.discoveryIdle().thenApply { server }
+        }
+
+    /**
+     * [action]'s answer, made while no other tool edits the workspace's files, so that one edit is read and written
+     * whole before the next is made. A call that waits for another's edit ends with its interrupt, as on its cancel.
+     */
+    fun <T> editing(action: () -> T): T {
+        edits.lockInterruptibly()
+        try {
+            return action()
+        } finally {
+            edits.unlock()
+        }
+    }
+
+    /**
+     * [action]'s answer, asked of [server] with the document at [uri] open in it with [text], its file's, once the
+     * server has compiled its module, as an editor has open the document in which its user renames: a rename's proof
+     * starts from the compile of the document's module, which a document that no editor opened does not have. The
+     * document is closed again after [action], and the server reads its file from the disk again.
+     */
+    fun <T> withOpen(
+        server: XtcLanguageServer,
+        uri: String,
+        text: String,
+        action: () -> T,
+    ): T {
+        val documents = server.textDocumentService
+        val document = TextDocumentIdentifier(uri)
+        documents.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, LANGUAGE, 1, text)))
+        try {
+            // the document's diagnostics come once its module has compiled
+            documents.diagnostic(DocumentDiagnosticParams(document)).answer()
+            return action()
+        } finally {
+            documents.didClose(DidCloseTextDocumentParams(document))
+        }
+    }
+
+    /**
+     * Tells [server], once it is initialized, what changed in [folders] since the last look, and of [written] too;
+     * whether anything did.
+     */
     @Synchronized
-    private fun look(server: XtcLanguageServer?): Boolean {
+    private fun look(
+        server: XtcLanguageServer?,
+        written: List<FileEvent> = emptyList(),
+    ): Boolean {
         val now = FileSnapshot.of(folders)
-        val changes = seen.changes(now)
+        // what the look found first, as a file that a move created is created, not changed
+        val changes = (seen.changes(now) + written).distinctBy(FileEvent::getUri)
         seen = now
         if (server == null || changes.isEmpty()) return false
         server.workspaceService.didChangeWatchedFiles(DidChangeWatchedFilesParams(changes))
@@ -153,6 +226,21 @@ internal class McpWorkspace(
     fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
 
     private companion object {
+        /** The language of Ecstasy's documents, as the editors open them. */
+        const val LANGUAGE = "xtc"
+
+        /** The kinds of code actions that xtc_fix lists: all of LSP's. */
+        val CODE_ACTION_KINDS =
+            listOf(
+                CodeActionKind.QuickFix,
+                CodeActionKind.Refactor,
+                CodeActionKind.RefactorExtract,
+                CodeActionKind.RefactorInline,
+                CodeActionKind.RefactorRewrite,
+                CodeActionKind.Source,
+                CodeActionKind.SourceOrganizeImports,
+            )
+
         /** How long [close] waits for a start that still runs. */
         val START_LIMIT = 30.seconds
 
@@ -161,11 +249,31 @@ internal class McpWorkspace(
         fun initializeParams(folders: List<File>): InitializeParams =
             InitializeParams().apply {
                 clientInfo = ClientInfo(CLIENT_NAME)
+                // how a note of the server, such as one of modules outside the workspace that a rename leaves as they
+                // are, says to include them: an editor's settings name them, the MCP server's command line does here
+                initializationOptions = JsonObject().apply { addProperty("xtcAddConsumers", ADD_CONSUMERS) }
                 workspaceFolders = folders.map { WorkspaceFolder(it.toURI().toString(), it.name) }
                 capabilities =
                     ClientCapabilities().apply {
+                        // xtc_rename and xtc_fix apply the server's edits as an editor does: versioned document changes,
+                        // with the files and folders they move
+                        workspace =
+                            WorkspaceClientCapabilities().apply {
+                                workspaceEdit =
+                                    WorkspaceEditCapabilities().apply {
+                                        documentChanges = true
+                                        resourceOperations = listOf(ResourceOperationKind.Rename)
+                                    }
+                            }
                         textDocument =
                             TextDocumentClientCapabilities().apply {
+                                // xtc_fix lists the code actions, each with its edit, of every kind
+                                codeAction =
+                                    CodeActionCapabilities().apply {
+                                        codeActionLiteralSupport =
+                                            CodeActionLiteralSupportCapabilities(CodeActionKindCapabilities(CODE_ACTION_KINDS))
+                                        isPreferredSupport = true
+                                    }
                                 diagnostic = DiagnosticCapabilities().apply { relatedDocumentSupport = true }
                                 // xtc_outline shows a tree, and every kind as it is
                                 documentSymbol =
@@ -179,6 +287,9 @@ internal class McpWorkspace(
             }
     }
 }
+
+/** How the language server's notes say to include modules outside the workspace: `xtcAddConsumers`. */
+private const val ADD_CONSUMERS = "add their folders to the MCP server's command line"
 
 /** The name by which the in-process language server knows the MCP server, its client. */
 internal const val CLIENT_NAME = "Ecstasy MCP server"

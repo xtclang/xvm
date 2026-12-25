@@ -70,6 +70,12 @@ internal data class ToolHints(
 
         /** A tool that runs the workspace's code, which may do anything. */
         val RUNS_CODE = ToolHints()
+
+        /**
+         * A tool that rewrites files of the workspace, and only those ([FileEdits]): it changes what is there, so it is
+         * destructive, and once it has, the same call finds something else, or nothing, to change.
+         */
+        val EDITS = ToolHints(destructive = true, idempotent = false, openWorld = false)
     }
 }
 

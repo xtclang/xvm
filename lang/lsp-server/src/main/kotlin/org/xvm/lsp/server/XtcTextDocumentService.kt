@@ -2219,8 +2219,17 @@ class XtcTextDocumentService(
      * modules outside the workspace may use says so as it answers, before the client applies the edit.
      */
     fun renameProposal(params: RenameParams): CompletableFuture<RenameProposal?> {
-        val compiler =
-            adapter as? XdkAdapter ?: return rename(params).mapCancellable { it?.let(::RenameProposal) }
+        if (adapter !is XdkAdapter) return rename(params).mapCancellable { it?.let(::RenameProposal) }
+        return provedRename(params).mapCancellable { proved -> proved?.let { notes("rename", it.compiler, it.proposal) } }
+    }
+
+    /**
+     * xtc/rename's proposal, with the checks of [renameProposal], and beside it the compiler's, whose notes it does not
+     * show: for a client that tells them itself, as the MCP server's `xtc_rename` does in its answer. Null for a rename
+     * that its proof refuses, and for an adapter that is not the compiler's, which proves none.
+     */
+    internal fun provedRename(params: RenameParams): CompletableFuture<ProvedRename?> {
+        val compiler = adapter as? XdkAdapter ?: return CompletableFuture.completedFuture(null)
         return queryAsync(
             "xtc/rename",
             params.textDocument.uri,
@@ -2237,9 +2246,7 @@ class XtcTextDocumentService(
             },
             workspace = true,
             waitsFor = proofReads(listOf(params.textDocument.uri)),
-        ) { proposal -> proposal?.let { protocolProposal(it)?.to(it) } }.mapCancellable { answer ->
-            answer?.let { (protocol, proposal) -> notes("rename", proposal, protocol) }
-        }
+        ) { compiled -> compiled?.let { proposal -> protocolProposal(proposal)?.let { ProvedRename(it, proposal) } } }
     }
 
     /**
@@ -3270,3 +3277,12 @@ class XtcTextDocumentService(
             insertFinalNewline = lsp.isInsertFinalNewline,
         )
 }
+
+/**
+ * A rename's [proposal], as xtc/rename answers with it, and the [compiler]'s, which has its notes
+ * ([XtcTextDocumentService.provedRename]).
+ */
+internal class ProvedRename(
+    val proposal: RenameProposal,
+    val compiler: XdkRenameProposal,
+)

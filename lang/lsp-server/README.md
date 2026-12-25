@@ -343,7 +343,8 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   stream, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
   process and tells it what changed on disk before each call (`FileSnapshot`). Each tool is a
   `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
-  follows the tests and programs that `xtc_test` and `xtc_run` start.
+  follows the tests and programs that `xtc_test` and `xtc_run` start. The edit tools write the
+  server's edits themselves, inside the workspace's folders, and answer with a diff (`FileEdits`).
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 

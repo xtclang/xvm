@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -39,6 +38,9 @@ class WorkspaceToolsTest {
                 XTC_DESCRIBE,
                 XTC_REFERENCES,
                 XTC_OUTLINE,
+                XTC_RENAME,
+                XTC_FIX,
+                XTC_FORMAT,
                 XTC_DOCS,
                 XTC_BUILD,
                 XTC_TEST,
@@ -51,7 +53,7 @@ class WorkspaceToolsTest {
                         .asJsonObject["readOnlyHint"]
                         .asBoolean
                 }
-            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD, XTC_TEST, XTC_RUN)
+            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN)
             // Claude Code cuts a description at 4,096 characters
             assertThat(tools.filterValues { it.description.length >= 4096 }.keys).isEmpty()
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
@@ -430,27 +432,5 @@ class WorkspaceToolsTest {
                 }
             }
             """.trimIndent() + "\n"
-
-        fun tools(workspace: McpWorkspace): Map<String, McpTool> =
-            workspaceTools(workspace, Implementation(SERVER_NAME, "1")).associateBy { it.name }
-
-        fun Map<String, McpTool>.result(
-            name: String,
-            arguments: String,
-        ): ToolResult = getValue(name).call(ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, _ -> })
-
-        fun ToolResult.text(): String = content.filterIsInstance<Content.Text>().single().text
-
-        /** The text of a call of [name] that succeeds. */
-        fun Map<String, McpTool>.text(
-            name: String,
-            arguments: String = "{}",
-        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isFalse() }.text()
-
-        /** The text of a call of [name] that is a tool error. */
-        fun Map<String, McpTool>.error(
-            name: String,
-            arguments: String = "{}",
-        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isTrue() }.text()
     }
 }

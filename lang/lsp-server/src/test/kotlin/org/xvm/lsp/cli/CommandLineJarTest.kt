@@ -187,7 +187,7 @@ class CommandLineJarTest {
     }
 
     @Test
-    fun `the MCP mode keeps standard output MCP's through a build, a test run and a program that prints, logging to it too`() {
+    fun `the MCP mode keeps standard output MCP's through a build, a test run, a program that prints and a rename, logging to it too`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val workspace = Files.createDirectory(directory.resolve("workspace"))
         Files.writeString(workspace.resolve("Hello.x"), HELLO)
@@ -250,8 +250,12 @@ class CommandLineJarTest {
             assertThat(tool(4, "xtc_run", """{"module": "Hello"}""").text())
                 .isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello from the program\n")
             assertThat(tool(5, "xtc_diagnostics").text()).startsWith("No errors or warnings in the workspace.")
+            // a rename opens its document in the language server, compiles, and writes the file
+            assertThat(tool(6, "xtc_rename", """{"symbol": "Checked:passes", "newName": "succeeds"}""").text())
+                .startsWith("Renamed `Checked:passes` (Checked.x:3) to `succeeds`: changed 1 file.\n")
+            assertThat(workspace.resolve("Checked.x")).content().contains("void succeeds() {")
             // a modern request on the legacy client's stream is served as modern
-            val modern = tool(6, "xtc_status", meta = """, "_meta": $MODERN_META""")
+            val modern = tool(7, "xtc_status", meta = """, "_meta": $MODERN_META""")
             assertThat(modern["result"].asJsonObject["resultType"].asString).isEqualTo("complete")
             assertThat(modern.text()).contains("State: ready.")
             input.close()
@@ -264,7 +268,7 @@ class CommandLineJarTest {
         // every line is a JSON-RPC message, of which the program's and the test's prints, and the log, are no part
         val output = seen.filter { it != END_OF_OUTPUT }
         assertThat(output).allSatisfy { line -> assertThat(message(line)["jsonrpc"].asString).describedAs(line).isEqualTo("2.0") }
-        assertThat(output.mapNotNull { message(it)["id"]?.asInt }).containsExactly(1, 2, 3, 4, 5, 6)
+        assertThat(output.mapNotNull { message(it)["id"]?.asInt }).containsExactly(1, 2, 3, 4, 5, 6, 7)
         assertThat(err.readText()).contains("Ecstasy MCP server v", "the language server is ready over")
     }
 

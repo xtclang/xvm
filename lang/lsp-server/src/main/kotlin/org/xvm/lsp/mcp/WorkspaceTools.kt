@@ -24,6 +24,9 @@ internal fun workspaceTools(
         describeTool(workspace, roots),
         referencesTool(workspace, roots),
         outlineTool(workspace, roots),
+        renameTool(workspace, roots),
+        fixTool(workspace, roots),
+        formatTool(workspace, roots),
         docsTool(),
         buildTool(workspace, roots),
         testTool(workspace, roots),
@@ -40,7 +43,9 @@ internal const val INSTRUCTIONS =
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. " +
-        "Edit files with your own tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
+        "Rename a declaration with $XTC_RENAME, apply a quick fix or refactoring with $XTC_FIX, and format files with " +
+        "$XTC_FORMAT: each writes the files and answers with a diff. Make other edits with your own tools; after each " +
+        "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
         "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
         "says so and how to narrow it: `limit`, `paths`, or `detail` concise."
@@ -173,6 +178,15 @@ internal fun JsonObject.integer(
             ?.toInt()
     if (value == null || value !in range) throw ToolError("`$name` is an integer from ${range.first} to ${range.last}, not $member")
     return value
+}
+
+/** The argument [name], an integer from [range], which a call must give. */
+internal fun JsonObject.integer(
+    name: String,
+    range: IntRange,
+): Int {
+    if (get(name) == null) throw ToolError("`$name` is missing")
+    return integer(name, range.first, range)
 }
 
 /** The argument [name], true or false, or [default] when it is absent. */

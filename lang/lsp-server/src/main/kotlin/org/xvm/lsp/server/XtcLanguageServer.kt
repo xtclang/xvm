@@ -1686,6 +1686,9 @@ class XtcLanguageServer internal constructor(
     /** Hosts opting into this extension own persistence and undo of explicit graph replacements. */
     override fun renameProposal(params: RenameParams): CompletableFuture<RenameProposal?> = textDocumentService.renameProposal(params)
 
+    /** xtc/rename's proposal and the compiler's, whose notes it does not show ([XtcTextDocumentService.provedRename]). */
+    internal fun provedRename(params: RenameParams): CompletableFuture<ProvedRename?> = textDocumentService.provedRename(params)
+
     override fun renameFilesProposal(params: RenameFilesParams): CompletableFuture<RenameProposal?> =
         textDocumentService.renameFilesProposal(params)
 

@@ -40,12 +40,13 @@ internal class Roots(
             } catch (failure: IOException) {
                 throw ToolError("`$path` cannot be read: ${failure.message}")
             }
-        if (folders.none { file.toPath().startsWith(it.toPath()) }) {
-            throw ToolError("`$path` is outside the workspace folders: ${folders.joinToString()}")
-        }
+        if (!holds(file)) throw ToolError("`$path` is outside the workspace folders: ${folders.joinToString()}")
         if (!file.exists()) throw ToolError("`$path` is no file or folder in the workspace")
         return file
     }
+
+    /** Whether [file], a canonical one, lies in a folder. */
+    fun holds(file: File): Boolean = folders.any { file.toPath().startsWith(it.toPath()) }
 
     companion object {
         /** The file of a `file:` [uri], or null for another scheme. */

@@ -1,6 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-25. A1.1 to A1.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
+Status: 2026-12-25. A1.1 to A1.9 and A2.2 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
 of it was built, and rests on two research notes of that day: **the spec note** ([`notes/spec-note.md`](notes/spec-note.md):
@@ -731,12 +731,17 @@ points to 6.3.
 
 #### A2. Direction A, solid
 
-- [ ] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
-  MCP work in `XdkAdapter`'s scheduling; editor work keeps precedence in the attached mode
-  - Touches: #1074 (parallel.md P3.2 is the real fix), PR #910. New: N7
-- [ ] **A2.2 Edit tools** — M, needs: A1.7, D4
-  - [ ] `xtc_rename` over `xtc/rename`, `xtc_fix` over code actions, `xtc_format` over `XtcFormatter`
-  - [ ] Write, then return a summary diff; never outside the roots; hints set honestly. Touches: #1006
+- [x] **A2.2 Edit tools** — M, needs: A1.7, D4
+  - [x] `xtc_rename` over `xtc/rename`, `xtc_fix` over code actions, `xtc_format` over `XtcFormatter`
+  - [x] Write, then return a summary diff; never outside the roots; hints set honestly. Touches: #1006
+  - Done 2026-12-25, with D4 as proposed: the tools write, and `FileEdits.kt` says why that is a design
+    choice. They apply the server's `WorkspaceEdit` as an editor does, folder moves too, after checking
+    that every file lies in the workspace and, for a rename, still has the text that the compiler
+    proved; one edit at a time, and the server is told of every file written. A rename opens its
+    document in the server first, as an editor has it open: the proof starts from the compile of
+    the document's module. Its notes, of outside uses and spellings left as they are, come in the
+    answer, through `provedRename`, an internal sibling of `xtc/rename` that does not show them.
+    Limits in [`remaining.md`](remaining.md)
 - [ ] **A2.3 Explore and project tools** — M, needs: A1.4
   - [ ] `xtc_members` and describe by type name (gap A-6), `xtc_hierarchy`, `xtc_implementations`,
     `xtc_inferred_types`; `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`; opt-in by flag
@@ -757,6 +762,11 @@ points to 6.3.
   `^1.140.0` first; container playbook. New: N9
 - [ ] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry and skills — S, needs:
   0.1, A1.9, D6
+- [ ] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
+  MCP work in `XdkAdapter`'s scheduling; editor work keeps precedence in the attached mode
+  - Moved here on 2026-12-25: under `--mcp` the tools are the server's only client, so a priority
+    orders nothing until a second client shares the lane, which A2.11 and A3.5 bring
+  - Touches: #1074 (parallel.md P3.2 is the real fix), PR #910. New: N7
 - [ ] **A2.11 IntelliJ: Ecstasy tools in JetBrains' MCP server** — M, needs: A2.1. New: N10
   - [ ] First check what JetBrains' generic tools already do for Ecstasy
   - [ ] An `McpToolset` behind an optional dependency on `com.intellij.mcpServer`, forwarding to the
