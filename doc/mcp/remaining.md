@@ -62,3 +62,9 @@ an item, add the commit that closes it.
   `doc/xtc-cli.md`, `doc/llm/ecstasy-skill.md`) doesn't run lang's CI jobs, though the server's jar
   carries them and `WorkspaceToolsTest` reads some of their headings. Add them to lang's inputs in
   `ci-changes.py` before this branch goes to master.
+- [ ] A1.5: `xtc_build` lists the build's errors and warnings one line each, up to 20, and leaves
+  their source lines to `xtc_diagnostics`.
+- [ ] A1.5: a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is
+  refused with the server's reason, as in the editors; no tool runs its Gradle build.
+- [ ] A1.5: a cancelled `xtc_build` cancels its `xtc/build` request, which stops the build as an
+  editor's cancel does; no test holds a build long enough to cancel it.

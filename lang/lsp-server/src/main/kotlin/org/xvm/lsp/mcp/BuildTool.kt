@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.protocol.BuildDiagnostic
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
@@ -8,32 +7,27 @@ import org.xvm.lsp.protocol.BuiltModule
 import java.io.File
 
 /**
- * `xtc_build`: the language server's embedded build (`xtc/build`), of the files as they are on disk: every module, a
- * workspace folder's, or one module and those it depends on, into the server's memory, and with `write` to .xtc files
- * too, as an editor's Build writes them. It says each module's outcome and the build's errors and warnings, one line
- * each, up to [PROBLEM_LINES]. A cancelled call cancels the build.
+ * `xtc_build`: the language server's embedded build (`xtc/build`), as an editor's Build runs it, of the files as they
+ * are on disk ([McpWorkspace.ready]): every module, a workspace folder's, or one module and those it depends on. It says
+ * each module's outcome and the build's errors and warnings, one line each, up to [PROBLEM_LINES]. A cancelled call
+ * cancels the build.
  */
 internal fun buildTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_BUILD, "Ecstasy build", DESCRIPTION, BuildArguments, BUILDS) { call ->
-        val module = call[module]
-        val folder = call[folder]?.let { folder(it, roots) }
+    workspaceTool("xtc_build", "Ecstasy build", DESCRIPTION, SCHEMA, BUILDS) { call ->
+        val arguments = call.arguments
+        val module = arguments.get("module")?.let { arguments.text("module") }
+        val folder = arguments.get("folder")?.let { arguments.text("folder") }?.let { folder(it, roots) }
         if (module != null && folder != null) throw ToolError("Give `module` or `folder`, or neither for every module.")
+        val rebuild = arguments.flag("rebuild")
         val server = workspace.ready(call)
-        server.checkCompiled()
         module?.let(server::sourceModule)
         val what = module?.let { "`$it`" } ?: folder?.let { "the modules of `${roots.shown(it)}`" } ?: "the workspace's modules"
         call.progress(1.0, message = "Building $what")
-        val built = server.build(BuildParams(module, call[rebuild], folder?.toURI()?.toString(), call[write])).answer()
-        val left =
-            if (module != null) {
-                ""
-            } else {
-                roots.notCompiled(server.uncompiled()) { uri -> folder == null || XdkSources.file(uri)?.startsWith(folder) == true }
-            }
-        ToolResult.text(buildReport(built, roots) + if (left.isEmpty()) "" else "\n$left")
+        val built = server.build(BuildParams(module, rebuild, folder?.toURI()?.toString())).answer()
+        ToolResult.text(report(built, roots))
     }
 
 /** The workspace folder that [path] names; a tool error for another folder or a file. */
@@ -44,22 +38,17 @@ private fun folder(
     roots.resolve(path).takeIf { it in roots.folders }
         ?: throw ToolError("`$path` is no workspace folder; they are ${roots.folders.joinToString { "`${it.path}`" }}.")
 
-/** The build as the tools say it: its outcome, then each module's, then its errors and warnings. */
-internal fun buildReport(
+/** The build as the tool says it: its outcome, then each module's, then its errors and warnings. */
+private fun report(
     build: BuildResponse,
     roots: Roots,
 ): String {
     val modules = build.modules
-    if (modules.isEmpty() && build.diagnostics.isEmpty() && !build.cancelled) {
-        return "Nothing was built: there are no source modules to build.\n"
-    }
+    if (modules.isEmpty()) return "Nothing was built: there are no source modules to build."
     val failed = modules.count { !it.succeeded && !it.skipped }
     val skipped = modules.count { it.skipped }
     val outcome =
         when {
-            // a build that stopped for a reason of its own says it as a problem
-            modules.isEmpty() && build.diagnostics.isNotEmpty() -> "The build did not finish."
-
             build.cancelled -> "The build was cancelled."
 
             build.succeeded -> "The build succeeded: ${counted(modules.size, "module")}."
@@ -89,19 +78,19 @@ internal fun buildReport(
             appendLine().appendLine(counts.joinToString(" and ") + ":")
             problems.take(PROBLEM_LINES).forEach { (uri, diagnostic) -> appendLine(problem(roots.shown(uri), diagnostic)) }
             val more = if (problems.size > PROBLEM_LINES) "${problems.size - PROBLEM_LINES} more; " else ""
-            if (modules.isNotEmpty()) appendLine("${more}$XTC_DIAGNOSTICS lists the problems with their source lines.")
+            appendLine("${more}xtc_diagnostics lists the problems with their source lines.")
         }
     }
 }
 
-/** A module's outcome: `✓` and the file it was written to, if any, `✗`, or `-` for one not built, as one that it depends on failed. */
+/** A module's outcome: `✓` and its artifact, `✗`, or `-` for one not built, as one that it depends on failed. */
 private fun line(
     module: BuiltModule,
     roots: Roots,
 ): String =
     when {
         module.succeeded ->
-            "  ✓ ${module.name}" + module.artifact?.let { "  ${roots.shown(File(it))}" }.orEmpty() +
+            "  ✓ ${module.name}  ${module.artifact?.let { roots.shown(File(it)) }.orEmpty()}" +
                 if (module.reused) ", reused: an earlier compile had the same sources" else ""
 
         module.skipped -> "  - ${module.name}  not built, as a module that it depends on failed"
@@ -128,24 +117,41 @@ private fun problem(
     return "  $path:${start.line + 1}:${start.character + 1} $severity${code?.let { " $it" }.orEmpty()}: $message"
 }
 
-/** A build writes nothing but, with `write`, the embedded output, the same for the same sources. */
+/** A build writes the embedded output, the same for the same sources, and nothing else. */
 private val BUILDS = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
 
 private const val PROBLEM_LINES = 20
+private const val MESSAGE_LIMIT = 300
 
 private const val DESCRIPTION =
-    "Builds the workspace's Ecstasy modules: compiles them with the XDK that the language server bundles, into the " +
-        "server's memory, which $XTC_RUN and $XTC_TEST reuse, and says each module's outcome and the build's " +
-        "errors and warnings. `write` also writes them as .xtc files to a workspace folder's build folder, as an " +
-        "editor's Build does, for use outside the server, and names each file. `module` builds a module, as $XTC_STATUS " +
-        "lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose " +
-        "sources and dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they are " +
-        "on disk. A module of a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is " +
-        "refused, with the reason, and so is a build that includes one: build it with Gradle."
+    "Builds the workspace's Ecstasy modules, as an editor's Build does: compiles them with the XDK that the language " +
+        "server bundles, into each workspace folder's build/xtc/embedded/lib, and says each module's outcome, with its " +
+        ".xtc file, and the build's errors and warnings. `module` builds a module, as xtc_status lists it, and those it " +
+        "depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and " +
+        "dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they " +
+        "are on disk. A folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is refused, " +
+        "with the reason: build it with Gradle."
 
-private object BuildArguments : ToolArguments() {
-    val module by text("A module's name, as $XTC_STATUS lists it: it and the modules that it depends on are built.").optional()
-    val folder by text("A workspace folder, relative or absolute, whose modules are built, instead of module.").optional()
-    val rebuild by flag("Compile every module again, even one whose sources an earlier compile had.").default(false)
-    val write by flag("Write the modules as .xtc files too, for use outside the server.").default(false)
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "module": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A module's name, as xtc_status lists it: it and the modules that it depends on are built."
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A workspace folder, relative or absolute, whose modules are built, instead of module."
+        },
+        "rebuild": {
+          "type": "boolean",
+          "description": "Compile every module again, even one whose sources an earlier compile had; false by default."
+        }
+      },
+      "additionalProperties": false
+    }
+    """.trimIndent()
