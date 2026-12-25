@@ -70,7 +70,7 @@ internal class TestProcess private constructor(
                 add("-Dfile.encoding=UTF-8")
                 addAll(jvmOptions)
                 add("-cp")
-                add(System.getProperty("java.class.path"))
+                add(serverClassPath())
                 add(Launcher::class.java.name)
                 add("test")
                 (listOf(libraries.path) + modulePath).forEach {

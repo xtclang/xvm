@@ -846,7 +846,7 @@ internal class RunWorkerProcess(
             ) + options +
                 listOf(
                     "-cp",
-                    System.getProperty("java.class.path"),
+                    serverClassPath(),
                     RunWorker::class.java.name,
                 )
     }
