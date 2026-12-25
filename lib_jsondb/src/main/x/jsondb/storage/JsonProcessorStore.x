@@ -523,27 +523,9 @@ service JsonProcessorStore<Message extends immutable Const>
         }
 
         if (lastCommitId != NO_TX || cleanupPending) {
-            // the "for" loop below is an exact copy of the corresponding part from JsonMapStore
             for ((String fileName, StringBuffer buf) : buffers) {
-                // the JSON for entries data is inside an array, so "close" the array
-                buf.add('\n').add(']');
-
                 File file = dataDir.fileFor(fileName);
-
-                // write the changes to disk
-                if (file.exists && !cleanupPending) {
-                    file.truncate(-2)
-                        .append(buf.toString().utf8());
-                } else {
-                    // replace the opening "," with an array begin "["
-                    buf[0]         = '[';
-                    file.contents  = buf.toString().utf8();
-                    filesUsed++;
-                }
-
-                // update the stats
-                bytesUsed    += buf.size;
-                lastModified = file.modified;
+                writeFile(file, buf, append=file.exists && !cleanupPending);
             }
 
             cleanupPending = False;
@@ -600,7 +582,7 @@ service JsonProcessorStore<Message extends immutable Const>
         Int desired = txManager.lastCommitted;
         assert desired != NO_TX && desired > 0;
 
-        (Iterator<File> files, Int totalFiles, Int totalBytes) = findFiles();
+        (Iterator<File> files, filesUsed, bytesUsed) = findFiles();
 
         for (File file : files) {
             String  fileName   = file.name;
@@ -707,7 +689,7 @@ service JsonProcessorStore<Message extends immutable Const>
             if (scheduledByMessage.empty) {
                 // all the messages were processed; remove the storage
                 file.delete();
-                totalFiles--;
+                filesUsed--;
                 bytesUsed -= bytes.size;
                 continue;
             }
@@ -765,18 +747,10 @@ service JsonProcessorStore<Message extends immutable Const>
             }
 
             if (rebuild) {
-                buf[0] = '[';
-
-                String           jsonNew  = buf.add('\n').add(']').toString();
-                immutable Byte[] bytesNew = jsonNew.utf8();
-
-                file.contents = bytesNew;
-
-                bytesUsed += bytesNew.size - bytes.size;
+                writeFile(file, buf, append=False);
             }
         }
 
-        filesUsed  = totalFiles;
         lastCommit = desired;
     }
 
@@ -830,8 +804,7 @@ service JsonProcessorStore<Message extends immutable Const>
         }
 
         for ((String fileName, StringBuffer buf) : recoveredContents) {
-            buf.truncate(-1).add('\n').add(']');
-            dataDir.fileFor(fileName).contents = buf.toString().utf8();
+            writeFile(dataDir.fileFor(fileName), buf.truncate(-1), append=False);
         }
 
         return True;
