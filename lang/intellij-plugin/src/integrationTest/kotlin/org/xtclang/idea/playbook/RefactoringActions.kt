@@ -377,6 +377,8 @@ internal interface NativePopupChoices {
 
     fun chooseListRow(text: String): Boolean
 
+    fun chooseListRowNamed(text: String): Boolean
+
     fun tableRows(): List<String>?
 
     fun chooseTableRow(

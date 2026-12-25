@@ -78,11 +78,9 @@ its profile and log directories.
 
 A selected run reports the cases it leaves out (VS Code `not-selected`, IntelliJ `not-run`) and
 can't accept the whole catalog. `not-run` is also a case that an earlier failure stopped: a timeout
-or a failed workspace cleanup ends the run, and the cases after it stay not run. IntelliJ covers 355
-cases fully, 9 in part (X286, X287, X288, X303, X314, X339, X340, X354 and X355, each with its
-limitation in the catalog) and 2 not at all: X302, whose IntelliJ move driver works only on a
-configured graph, and X335, which tests a VS Code setting that IntelliJ doesn't have. A partial case
-never counts as a full pass.
+or a failed workspace cleanup ends the run, and the cases after it stay not run. IntelliJ covers 365
+cases fully and 1 in part, X314, with its limitation in the catalog. A partial case never counts as
+a full pass.
 
 Cases may carry `tags` from the catalog's `tagDefinitions`, which the reports copy. `slow` marks
 the 19 cases that take 10 seconds or more in either editor: X27, X50, X65, X67, X97, X108, X122,
@@ -1558,14 +1556,16 @@ row 18a.12 in [section 18a](#18a-embedded-build-and-run).
 
 ### Build modes beside a Gradle build (X288)
 
-The case puts `settings.gradle.kts` and a stub Gradle wrapper (`gradlew`, `gradlew.bat`) at the
+VS Code's case puts `settings.gradle.kts` and a stub Gradle wrapper (`gradlew`, `gradlew.bat`) at the
 workspace root; the wrapper records its arguments in `gradle-invocations.txt` and prints them, so no
-Gradle build runs. All three files are removed afterwards. Manual mode switching is row 18a.14 in
-[section 18a](#18a-embedded-build-and-run).
+Gradle build runs. All three files are removed afterwards. IntelliJ's case makes the application project
+`BuildModes` as X303 makes `GradleBuilt`, with `BuildModes.x` as its module, and opens it as a project of its
+own beside the playbook's, whose Gradle build IntelliJ imports; it removes the project with its folder
+afterwards. Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run).
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X288 | With no build mode chosen, Build, then Run BuildModes. Choose **Gradle** (VS Code **Ecstasy: Select Build Mode**; IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run), Build, then Run it. Choose the embedded compiler again and Run it. | First both use the embedded compiler: the build output says which of the Gradle build's settings apply (in IntelliJ with a link to the settings page), the program prints `built and run embedded`, and the wrapper records nothing. In Gradle mode VS Code's Build calls `./gradlew build` and Run calls `./gradlew -q runXtc --module=BuildModes`; IntelliJ's Build Project is not taken by the embedded compiler and Run calls the wrapper the same way. After switching back, Run is embedded again and the wrapper records nothing more. VS Code's status bar shows **Embedded build**, then **Gradle build**, then **Embedded build**. |
+| X288 | With no build mode chosen, Build, then Run BuildModes. Choose **Gradle** (VS Code **Ecstasy: Select Build Mode**; IntelliJ **Tools › Select Ecstasy Build Mode** in the module's editor), Build, then Run it. Choose the embedded compiler again and Run it. | First both use the embedded compiler: the build output says which of the Gradle build's settings apply (in IntelliJ with a link to the settings page), the program prints `built and run embedded`, and Gradle runs nothing (VS Code: the wrapper records nothing; IntelliJ: no `BuildModes.xtc` under `build/xtc/main`). In Gradle mode VS Code's Build calls `./gradlew build` and Run calls `./gradlew -q runXtc --module=BuildModes`; IntelliJ's Build Project runs the imported Gradle build's `compileXtc` and `compileTestXtc`, which write `BuildModes.xtc` and `BuildModesTest.xtc`, and Run calls the wrapper the same way. After switching back, Run is embedded again and Gradle runs nothing more. VS Code's status bar shows **Embedded build**, then **Gradle build**, then **Embedded build**. |
 
 ### Running a module again (X289)
 
@@ -1615,14 +1615,14 @@ rows 18a.15–18a.17 in [section 18a](#18a-embedded-build-and-run).
 
 Like X288, this case works at the folder root (VS Code), where Gradle mode runs `./gradlew`, and removes the
 project and its build output afterwards, keeping any embedded build output in `build/xtc/embedded`; IntelliJ's
-opens the project as one of its own beside the playbook's, as the New Project wizard does, and removes it with its
-folder. It needs `./gradlew publishLocal` (and, for VS
+makes it through the New Project wizard's pages, which open it in a window of its own beside the playbook's, and
+removes it with its folder. It needs `./gradlew publishLocal` (and, for VS
 Code's `xtc init`, `./gradlew xdk:installDist`) first, and builds with the Ecstasy Gradle plugin and XDK
 last published to mavenLocal.
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X303 | Make the application project `GradleBuilt` with `xtc init` (what VS Code's **Ecstasy: Create Project** runs) or the IntelliJ New Project wizard's creator, put it at the root (IntelliJ: open it as a project, whose Gradle build IntelliJ loads) and choose the Gradle build mode. Build and Run it (IntelliJ: Build Project, and Run with the argument `World`). Then save a type error in `GradleBuilt.x` and Build (IntelliJ: and Run) again. | The build ends with exit code 0 and writes `build/xtc/main/lib/GradleBuilt.xtc` and the test module `GradleBuiltTest.xtc`; the run ends with exit code 0, and IntelliJ's Run console shows `Hello, World!`. The broken module fails the build: VS Code shows `COMPILER-43` on line 3 of `GradleBuilt.x` in Problems, and IntelliJ's Build Project fails with `GradleBuilt.x:3` and `COMPILER-43` in the Build tool window, and its run fails with them in its console. IntelliJ opens the project in a window of its own, as the wizard does, and imports its Gradle build, whose `classes` and `testClasses` Build Project runs. |
+| X303 | Make the application project `GradleBuilt` with `xtc init` (what VS Code's **Ecstasy: Create Project** runs) and put it at the root, or in IntelliJ with **File › New › Project**: choose **Ecstasy**, enter the name `GradleBuilt` and a location beside the playbook's project, keep the project type `APPLICATION`, choose **Create**, and open it in a new window; load its Gradle build. Choose the Gradle build mode. Build and Run it (IntelliJ: Build Project, and Run with the argument `World`). Then save a type error in `GradleBuilt.x` and Build (IntelliJ: and Run) again. | The build ends with exit code 0 and writes `build/xtc/main/lib/GradleBuilt.xtc` and the test module `GradleBuiltTest.xtc`; the run ends with exit code 0, and IntelliJ's Run console shows `Hello, World!`. The broken module fails the build: VS Code shows `COMPILER-43` on line 3 of `GradleBuilt.x` in Problems, and IntelliJ's Build Project fails with `GradleBuilt.x:3` and `COMPILER-43` in the Build tool window, and its run fails with them in its console. IntelliJ's wizard opens the project in a window of its own, with an executable `gradlew` and its **Run GradleBuilt** configuration selected; once IntelliJ has imported the Gradle build, Build Project runs its `classes` and `testClasses`, and Run calls `./gradlew -q runXtc --module=GradleBuilt --args=World`. |
 
 ### Debugging and repeated runs (X304–X331)
 
@@ -1664,7 +1664,7 @@ last published to mavenLocal.
 | X332 | Inline every call of a private method and remove the method: select `helper();`, choose **Inline and remove private method 'helper'**, apply, then Undo/Redo/Undo. | Both calls become `(probe() + 2)` and the method is gone; compile cleanly; Undo/Redo/Undo restores exact text. |
 | X333 | Select `amount + f`, where a lambda also reads `amount`. | No **Inline and remove constant property 'amount'** action; the source stays unchanged. |
 | X334 | Select the class `Box`'s public `unused`, choose **Safely delete member 'unused', unused in Extract**, apply, then Undo/Redo/Undo. | The method is gone and the title names the configured modules that were checked; a notification then says that modules outside the workspace that use `unused` are not changed, and names this editor's **Add consumers from folders**; compile cleanly; Undo/Redo/Undo restores exact text. |
-| X335 | VS Code only: with `files.refactoring.autoSave` off and `App/tools/Box.x` open, move it to `App/util` in the Explorer, then Undo and Redo from the Explorer. | The move rewrites `Box.x`, the alias in `App.x` and the closed consumer as X161 does, although nothing saves the moved file; one Undo restores every file and Redo applies them again. |
+| X335 | VS Code: with `files.refactoring.autoSave` off and `App/tools/Box.x` open, move it to `App/util` in the Explorer, then Undo and Redo from the Explorer. IntelliJ: with `Box.x`, `Box/Part.x` and `Box/data.txt` open in editors, drag `Box.x` to `App/util` in the Project view, choose **Refactor**, then Undo and Redo. | The move rewrites `Box.x`, the alias in `App.x` and the closed consumer as X161 does, although nothing saves the moved file: its edits are in its editor, at its new place; one Undo restores every file and Redo applies them again. |
 
 ### Attaching the debugger to a program run outside the editor (X336)
 
@@ -1801,7 +1801,7 @@ build, and with the embedded compiler in one that has none, as the build's files
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X354 | As in X288, write a Gradle build at the root, whose wrapper records what it is asked to do, and `AutoModes.x`. Choose **Automatic** (VS Code **Ecstasy: Select Build Mode**; IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run), Build, then Run AutoModes. Delete the root's `settings.gradle.kts`, and Run AutoModes again. | Beside the Gradle build, VS Code's status bar shows **Gradle build**; Build calls `./gradlew build` (IntelliJ: Build Project goes to the IDE's builder, not the embedded compiler) and Run calls `./gradlew -q runXtc --module=AutoModes`. Without it, Run uses the embedded compiler, prints `run embedded`, and the wrapper records nothing more. |
+| X354 | As in X288, write a Gradle build at the root, whose wrapper records what it is asked to do, and `AutoModes.x` (IntelliJ: make the project `AutoModes` as X288 makes `BuildModes`). Choose **Automatic** (VS Code **Ecstasy: Select Build Mode**; IntelliJ **Tools › Select Ecstasy Build Mode** in the module's editor), Build, then Run AutoModes. Delete the root's `settings.gradle.kts` (IntelliJ: the project's `build.gradle.kts` and `settings.gradle.kts`), and Run AutoModes again. | Beside the Gradle build, VS Code's status bar shows **Gradle build**; Build calls `./gradlew build` (IntelliJ: Build Project runs the imported Gradle build's `compileXtc` and `compileTestXtc`) and Run calls `./gradlew -q runXtc --module=AutoModes`. Without it, Run uses the embedded compiler, prints `run embedded`, and Gradle runs nothing more. |
 
 ### Tests that don't show (X355)
 

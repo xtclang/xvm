@@ -2243,6 +2243,11 @@ object TourUi {
             }
         }
 
+    /** Whether a field that [label] names shows in a dialog or the Settings page, as [form] finds it. */
+    @JvmStatic
+    fun fieldShows(label: String): Boolean =
+        anyEdt { Window.getWindows().filter { it.isShowing && it !== frame() }.any { labeled(it, label) != null } }
+
     /**
      * Sets the field that [label] names in the newest dialog or the Settings page that shows, as typing or choosing it
      * does: a check box or toggle by its own text, checked when [value] is `true`; or the text field, combo box or

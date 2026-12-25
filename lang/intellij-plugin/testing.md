@@ -43,8 +43,7 @@ The status bar shows the current case and the completed and remaining counts. Th
 desktop focus, so run native editors one at a time and don't type into their fixtures, or run the
 playbook in its [Linux container](#the-playbook-in-a-linux-container). A failed operation stops the
 run, a fixture changed during a test fails it, and mutations, completed or timed out, are not replayed.
-Unexpected IDE errors fail acceptance. IntelliJ covers 355 cases fully, 9 in part (X286, X287, X288,
-X303, X314, X339, X340, X354 and X355) and 2 not at all (X302 and X335); the
+Unexpected IDE errors fail acceptance. IntelliJ covers 365 cases fully and 1 in part, X314; the
 [acceptance reports](../doc/manual-test-plan.md#acceptance-reports) say why.
 
 JUnit XML is under `build/test-results/testCompilerPlaybook/`. Each run's results, live
