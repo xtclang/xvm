@@ -698,8 +698,15 @@ points to 6.3.
   - [x] `mcpStdioTest` over the packaged jar beside `compilerStdioTest`, both eras; every stdout line
     parses, also after a path that prints; as `CommandLineJarTest`'s cases in `compilerStdioTest`,
     which builds the jar and runs in lang's CI job, rather than a task of its own
-- [ ] **A1.8 The Inspector CLI in the lang CI jobs** — S, needs: A1.7; pinned version, Node 22.23.4+,
+- [x] **A1.8 The Inspector CLI in the lang CI jobs** — S, needs: A1.7; pinned version, Node 22.23.4+,
   both eras
+  - Done as lsp-server's `mcpInspectorTest`: Inspector 2.20.0, pinned in
+    `lang/lsp-server/mcp-inspector/package-lock.json`, runs `check.mjs` on lang's one Node (the
+    catalog's `lang-node`, moved to 24.24.0 for the Inspector's engines; the root build now sets up
+    node-gradle for every project). Legacy, auto and modern: `tools/list --strict`, an `xtc_docs`
+    answer (with the server's name in `_meta` in the modern era only, so auto shows that it got
+    modern), and `xtc_search` without its query as an error result. In `check` beside
+    `compilerStdioTest`, and in the lang job's core tasks; 9 s on a built jar.
 - [ ] **A1.9 Docs** — S, needs: A1.6
   - [ ] An MCP section in the server README's "Clients without an editor"; snippets for Claude Code,
     Copilot's `.mcp.json`, JetBrains AI Assistant and Cursor

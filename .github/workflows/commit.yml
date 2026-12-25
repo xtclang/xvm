@@ -926,7 +926,8 @@ jobs:
                   # Gradle stops at the first failing task and names it in the output.
                   # - core: native libraries build for all platforms (cached by content hash, from
                   #   the grammar that tree-sitter generate compiles); the packaged compiler LSP over
-                  #   stdio; DSL tests, which also read the XDK corpus. The LSP server's tests run in
+                  #   stdio, and its MCP mode through the pinned MCP Inspector CLI in each protocol
+                  #   era; DSL tests, which also read the XDK corpus. The LSP server's tests run in
                   #   lsp-tests. A dispatch with tree-sitter-tests also validates the grammar and
                   #   parses the XDK corpus with it.
                   # - VS Code extension: headless integration tests, then bundle and package the VSIX, and the
@@ -938,7 +939,7 @@ jobs:
                           LANG_TASKS+=(:lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse)
                       fi
                       LANG_TASKS+=(:lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test)
-                      LANG_TASKS+=(:lang:lsp-server:compilerStdioTest)
+                      LANG_TASKS+=(:lang:lsp-server:compilerStdioTest :lang:lsp-server:mcpInspectorTest)
                   fi
                   if [ "$VALIDATE_VSCODE" = "true" ]; then
                       # @vscode/test-electron launches a real Electron build inside

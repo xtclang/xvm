@@ -91,6 +91,15 @@ an item, add the commit that closes it.
   its type or stack, which the server logs; a message-less failure shows its class's simple name.
 - [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
   for them; check once the plugin of A1.9 is tried in Claude Code.
+- [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
+  `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
+  session, whose client is ours. Each call starts its own server (nine in all).
+- [ ] A1.8: Dependabot opens no version updates for `lang/lsp-server/mcp-inspector`; the Inspector
+  moves by hand. GitHub's security alerts read its lockfile all the same. CI caches no npm downloads,
+  so each lang core run installs them again.
+- [ ] A1.8: the install skips every install script (`.npmrc`): the Inspector's own postinstall,
+  which exits early in a dependency, and `fsevents`, an optional macOS file watcher. A later
+  Inspector that needs one fails `mcpInspectorTest`, not silently.
 - [ ] A1.7: the packaged jar's MCP cases run in `compilerStdioTest`, so a change that touches only
   the MCP code runs them only where lang's CI job runs that task. Their client is our own lines of
   JSON; the Inspector CLI comes in A1.8. The session over the jar calls its tools one after another;

@@ -1,3 +1,4 @@
+import com.github.gradle.node.task.NodeTask
 import java.security.MessageDigest
 import java.time.Instant
 import java.util.HexFormat
@@ -6,6 +7,7 @@ import java.util.zip.ZipFile
 plugins {
     alias(libs.plugins.xdk.build.properties)
     alias(libs.plugins.lang.kotlin.jvm)
+    alias(libs.plugins.lang.node.gradle)
     alias(libs.plugins.spotless)
     `java-library`
 }
@@ -679,9 +681,36 @@ val compilerStdioTest =
     }
 reportTimings(compilerStdioTest)
 
+// The packaged MCP server checked by a client that is not ours: the MCP Inspector's CLI, pinned in
+// mcp-inspector/package-lock.json and run on lang's one Node, in each protocol era it speaks.
+// mcp-inspector/check.mjs says what it checks.
+node {
+    nodeProjectDir.set(layout.projectDirectory.dir("mcp-inspector"))
+    npmInstallCommand.set("ci")
+}
+
+val mcpInspectorTest =
+    tasks.register<NodeTask>("mcpInspectorTest") {
+        group = "verification"
+        description = "Check the packaged MCP server with the pinned MCP Inspector CLI, in each protocol era"
+        val serverJar = fatJar.flatMap { it.archiveFile }
+        val serverJava = javaToolchains.launcherFor(java.toolchain).map { it.executablePath }
+        val folder = layout.buildDirectory.dir("mcp-inspector")
+        dependsOn(tasks.named("npmInstall"))
+        inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
+        inputs.file("mcp-inspector/package-lock.json").withPropertyName("inspector").withPathSensitivity(PathSensitivity.NONE)
+        outputs.dir(folder).withPropertyName("folder")
+        script.set(layout.projectDirectory.file("mcp-inspector/check.mjs"))
+        args.add(serverJava.map { it.asFile.absolutePath })
+        args.add(serverJar.map { it.asFile.absolutePath })
+        args.add(folder.map { it.asFile.absolutePath })
+        // as compilerStdioTest: not beside the VS Code tests, whose editor and server take most of CI's runner
+        mustRunAfter(":vscode-extension:testVscodeExtension")
+    }
+
 tasks.check {
     if (lspAdapter in listOf("compiler", "xtc", "full")) {
-        dependsOn(compilerStdioTest)
+        dependsOn(compilerStdioTest, mcpInspectorTest)
     }
 }
 
