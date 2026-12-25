@@ -150,7 +150,7 @@ class EmbeddedExecutionTest {
             val errors = ErrorList()
             val module = EmbeddingSupport.instance().compile(source.trimIndent(), null, errors)
             assertThat(module).describedAs(errors.errors.toString()).isNotNull()
-            DirRepository(lib, false).storeModule(module)
+            DirRepository(lib, false, errors).storeModule(module)
         }
     }
 

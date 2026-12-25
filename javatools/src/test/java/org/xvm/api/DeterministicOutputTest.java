@@ -67,7 +67,8 @@ class DeterministicOutputTest {
 
     @Test
     void compilingTheSameSourceTwiceGivesTheSameBytes() throws URISyntaxException {
-        var support = new EmbeddingSupport().configure(new DirRepository(xdkModules(), true), null);
+        var support = new EmbeddingSupport().configure(
+                new DirRepository(xdkModules(), true, XdkModules.FAIL_ON_UNREADABLE), null);
 
         byte[] first  = bytes(compile(support));
         byte[] second = bytes(compile(support));
@@ -117,7 +118,8 @@ class DeterministicOutputTest {
 
     private ModuleStructure compile(EmbeddingSupport support) {
         var errs   = new ErrorList(25);
-        var module = support.compile(SOURCE, new DirRepository(input.toFile(), true), errs);
+        var module = support.compile(SOURCE,
+                new DirRepository(input.toFile(), true, XdkModules.FAIL_ON_UNREADABLE), errs);
         assertNotNull(module, () -> "compile failed: " + errs.getErrors());
         assertFalse(errs.hasSeriousErrors(), () -> "compile failed: " + errs.getErrors());
         return module;

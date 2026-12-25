@@ -69,7 +69,8 @@ class ModuleApiTest {
     void configure() throws URISyntaxException {
         var modules = ModuleApiTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        support = new EmbeddingSupport().configure(new DirRepository(new File(modules.toURI()), true), null);
+        support = new EmbeddingSupport().configure(
+                new DirRepository(new File(modules.toURI()), true, XdkModules.FAIL_ON_UNREADABLE), null);
     }
 
     @Test
@@ -124,7 +125,8 @@ class ModuleApiTest {
 
     private ModuleStructure compile(String source, Path modules) {
         var errs   = new ErrorList(25);
-        var module = support.compile(source, modules == null ? null : new DirRepository(modules.toFile(), true), errs);
+        var module = support.compile(source,
+                modules == null ? null : new DirRepository(modules.toFile(), true, XdkModules.FAIL_ON_UNREADABLE), errs);
         assertNotNull(module, () -> "compile failed: " + errs.getErrors());
         assertFalse(errs.hasSeriousErrors(), () -> "compile failed: " + errs.getErrors());
         return module;

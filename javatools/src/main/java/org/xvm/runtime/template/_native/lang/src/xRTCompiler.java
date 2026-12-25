@@ -471,7 +471,7 @@ public class xRTCompiler
 
         @Override
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
-            return new LinkedRepository(true, m_listRepos.toArray(ModuleRepository.NO_REPOS));
+            return new LinkedRepository(true, this, m_listRepos.toArray(ModuleRepository.NO_REPOS));
         }
 
         @Override

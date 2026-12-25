@@ -612,7 +612,7 @@ class XdkMethodExtractionTest {
         val module = EmbeddingSupport.instance().compile(source, null, errors)
         assertThat(module).describedAs(errors.errors.toString()).isNotNull()
         val lib = Files.createTempDirectory(directory, "lib").toFile()
-        DirRepository(lib, false).storeModule(module)
+        DirRepository(lib, false, errors).storeModule(module)
         val printed = StringBuffer()
         val exited = CompletableFuture<String?>()
         RunWorkerProcess(limits = LIVELOCK_LIMITS).use { workers ->

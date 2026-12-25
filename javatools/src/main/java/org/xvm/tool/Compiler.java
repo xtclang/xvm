@@ -2,6 +2,8 @@ package org.xvm.tool;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -345,7 +347,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         prevLibs = repoLib;
         checkErrors("system library linking");
 
-        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false);
+        ModuleInfoRepository repoOutput = new ModuleInfoRepository(infoByName, false, this);
         prevOutput = repoOutput;
         checkErrors("output repository setup");
 
@@ -630,9 +632,12 @@ public class Compiler extends Launcher<CompilerOptions> {
                         return;
                     }
                 } catch (Throwable e) {
-                    System.err.println("Failed to generate code for " + compiler);
-                    e.printStackTrace(System.err);
-                    log(ERROR, "Failed to generate code for {} due to exception: {}", compiler, e);
+                    // a bug in the compiler: to the ErrorListener, as an embedded compile's console
+                    // shows nothing, and with the stack trace, which nothing else keeps
+                    var trace = new StringWriter();
+                    e.printStackTrace(new PrintWriter(trace, true));
+                    error(org.xvm.compiler.Compiler.FATAL_ERROR, NOWHERE,
+                            "Failed to generate code for " + compiler + ": " + trace);
                 }
             }
             if (fDone) {
@@ -774,7 +779,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         // Use Compiler's strictness-aware abort threshold
         // no sentinel comparison: a silent listener answers false to isAbortDesired anyway, so
         // the guard could never change the answer - and there is now more than one silent listener
-        return isBadEnoughToAbort(m_sevWorst) || m_errors.isAbortDesired();
+        return isBadEnoughToAbort(m_sevWorst) || errs.isAbortDesired();
     }
 
     // ----- accessors -----------------------------------------------------------------------------

@@ -51,7 +51,7 @@ public class Compiler {
             throw new IllegalArgumentException("AST node for module is not a module statement");
         }
         m_stmtModule = stmtModule;
-        f_errs       = requireNonNull(errs, "errs");
+        this.errs    = requireNonNull(errs, "errs");
         f_collectors = requireNonNull(collectors, "collectors");
     }
 
@@ -70,7 +70,7 @@ public class Compiler {
      */
     public ErrorListener getErrorListener() {
         validateCompiler();
-        return f_errs;
+        return errs;
     }
 
     /**
@@ -105,7 +105,7 @@ public class Compiler {
      * @return true if the compiler has decided to abort the process
      */
     public boolean isAbortDesired() {
-        return f_errs.isAbortDesired();
+        return errs.isAbortDesired();
     }
 
     // ----- public API ----------------------------------------------------------------------------
@@ -128,9 +128,9 @@ public class Compiler {
         if (getStage() == Stage.Initial) {
             setStage(Stage.Registering);
 
-            StageMgr mgr = new StageMgr(m_stmtModule, Stage.Registered, f_errs, f_collectors);
+            StageMgr mgr = new StageMgr(m_stmtModule, Stage.Registered, errs, f_collectors);
             if (!mgr.processComplete()) {
-                if (f_errs.hasSeriousErrors() || f_errs.isAbortDesired()) {
+                if (errs.hasSeriousErrors() || errs.isAbortDesired()) {
                     return null;
                 }
                 throw new CompilerException("failed to create module");
@@ -201,7 +201,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Resolving)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Resolving);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Resolved, f_errs, f_collectors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Resolved, errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -245,7 +245,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Validating)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Validating);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Validated, f_errs, f_collectors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Validated, errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -289,7 +289,7 @@ public class Compiler {
             if (!alreadyReached(Stage.Emitting)) {
                 // first time through: resolve starting from the module, and recurse down
                 setStage(Stage.Emitting);
-                m_mgr = new StageMgr(m_stmtModule, Stage.Emitted, f_errs, f_collectors);
+                m_mgr = new StageMgr(m_stmtModule, Stage.Emitted, errs, f_collectors);
             }
 
             if (fLastAttempt) {
@@ -299,11 +299,11 @@ public class Compiler {
             if (m_mgr.processComplete()) {
                 setStage(Stage.Emitted);
 
-                if (!f_errs.hasSeriousErrors()) {
+                if (!errs.hasSeriousErrors()) {
                     // "purge" the constant pool and do a final validation on the entire module
                     // structure
                     m_structFile.reregisterConstants(true);
-                    m_structFile.validate(f_errs);
+                    m_structFile.validate(errs);
                 }
             }
         }
@@ -316,8 +316,8 @@ public class Compiler {
      * method will report any unresolved names as fatal errors.
      */
     public void logRemainingDeferredAsErrors() {
-        if (!f_errs.hasSeriousErrors()) {
-            m_mgr.logDeferredAsErrors(f_errs);
+        if (!errs.hasSeriousErrors()) {
+            m_mgr.logDeferredAsErrors(errs);
         }
     }
 
@@ -391,7 +391,7 @@ public class Compiler {
     /**
      * The ErrorListener to report errors to.
      */
-    private final ErrorListener f_errs;
+    private final ErrorListener errs;
 
     /**
      * Optional tooling output, confined to this compiler attempt.

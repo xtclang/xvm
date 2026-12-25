@@ -172,6 +172,10 @@ fun main(args: Array<String>) {
         "--help", "-h" -> exitProcess(0.also { print(USAGE) })
         "--version" -> exitProcess(0.also { print(versionText()) })
     }
+    // before anything else prints: standard output carries JSON-RPC alone, and what prints there, such as a compile or a
+    // run in this process, goes to standard error
+    val protocol = System.out
+    System.setOut(System.err)
     // a client's own arguments start the language server too, such as vscode-languageclient's --stdio
     val unknown = args.filter { it != "--stdio" }
     if (unknown.isNotEmpty()) logger.warn("ignoring the arguments that the server does not take: {}", unknown.joinToString(" "))
@@ -228,7 +232,7 @@ fun main(args: Array<String>) {
 
     // Launch with stdio
     try {
-        launchStdio(server, System.`in`, System.out)
+        launchStdio(server, System.`in`, protocol)
     } finally {
         // EOF can replace the exit notification when the IDE closes or crashes.
         server.exit()

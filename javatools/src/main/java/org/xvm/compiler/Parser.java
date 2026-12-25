@@ -105,7 +105,7 @@ public final class Parser {
      * @param atoken  the tokens to parse
      */
     protected Parser(Parser parent, Token[] atoken) {
-        this(parent.m_source, parent.f_errs.get(), parent.m_lexer.createLexer(atoken), false,
+        this(parent.m_source, parent.reporting.get(), parent.m_lexer.createLexer(atoken), false,
                 NO_CURSOR);
     }
 
@@ -115,18 +115,18 @@ public final class Parser {
             throw new IllegalArgumentException("Source required");
         }
 
-        m_source = source;
-        f_errs   = new Reporting(errs);
+        m_source  = source;
+        reporting = new Reporting(errs);
         // Lexical reports and cancellation follow the active speculative attempt.
         ErrorListener lexicalReports = new ErrorListener() {
             @Override
             public void log(ErrorInfo error) {
-                f_errs.get().log(error);
+                reporting.get().log(error);
             }
 
             @Override
             public boolean isAbortDesired() {
-                return f_errs.get().isAbortDesired();
+                return reporting.get().isAbortDesired();
             }
         };
         m_lexer = lexer == null ? new Lexer(source, lexicalReports) : lexer;
@@ -166,7 +166,7 @@ public final class Parser {
 
             long lStart = peek().getStartPosition();
             List<Statement> stmts = parseTypeCompositionComponents(null, new ArrayList<>(), true);
-            if (stmts.isEmpty() && !f_errs.get().hasSeriousErrors()) {
+            if (stmts.isEmpty() && !reporting.get().hasSeriousErrors()) {
                 log(Severity.ERROR, NO_TYPE_FOUND, lStart, m_source.getPosition());
             }
             m_root = new StatementBlock(stmts, m_source, lStart,
@@ -810,7 +810,7 @@ public final class Parser {
             // evaluate annotations
             if (annotations != null) {
                 for (AnnotationExpression annotation : annotations) {
-                    annotation.log(f_errs.get(), Severity.ERROR, Compiler.ANNOTATION_UNEXPECTED);
+                    annotation.log(reporting.get(), Severity.ERROR, Compiler.ANNOTATION_UNEXPECTED);
                 }
             }
 
@@ -828,7 +828,7 @@ public final class Parser {
                         }
                         // fall through
                     default:
-                        modifier.log(f_errs.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
+                        modifier.log(reporting.get(), m_source, Severity.ERROR, Compiler.KEYWORD_UNEXPECTED,
                                 modifier.getValueText());
                         break;
                     }
@@ -882,7 +882,7 @@ public final class Parser {
                 // Outside a method this is declaration syntax, not a tuple value. Probe the
                 // type grammar without letting a discarded interpretation publish diagnostics.
                 Mark header = mark();
-                var branch = f_errs.get().branch(null);
+                var branch = reporting.get().branch(null);
                 try (var _ = reportingTo(branch)) {
                     parseDeclarationReturns();
                 } catch (IncompleteHeader error) {
@@ -962,7 +962,7 @@ public final class Parser {
                             if (expr.isLValueSyntax()) {
                                 listLVals.add(expr);
                             } else {
-                                expr.log(f_errs.get(), Severity.ERROR, NOT_ASSIGNABLE);
+                                expr.log(reporting.get(), Severity.ERROR, NOT_ASSIGNABLE);
                             }
                         } else {
                             listLVals.add(new VariableDeclarationStatement(
@@ -2661,7 +2661,7 @@ public final class Parser {
      */
     Expression parseLinkerCondition() {
         Expression expr = parseExpression();
-        expr.validateCondition(f_errs.get());
+        expr.validateCondition(reporting.get());
         return expr;
     }
 
@@ -4691,7 +4691,7 @@ public final class Parser {
                 // with a branch so a cursor hole is reported only when the sizes are reparsed
                 // with their owning NewExpression. No diagnostic escapes a discarded lookahead.
                 Mark mark = mark();
-                var branch = f_errs.get().branch(null);
+                var branch = reporting.get().branch(null);
                 try (var _ = reportingTo(branch)) {
                     expect(Id.L_SQUARE);
                     int cDims    = 0;
@@ -5417,7 +5417,7 @@ public final class Parser {
      *         speculating, not avoiding recovery and not aborted
      */
     private boolean canRecover() {
-        return m_cSpeculating == 0 && !m_fAvoidRecovery && !f_errs.get().isAbortDesired();
+        return m_cSpeculating == 0 && !m_fAvoidRecovery && !reporting.get().isAbortDesired();
     }
 
     /**
@@ -5503,7 +5503,7 @@ public final class Parser {
             // its siblings. current() also preserves the actual closing token's range.
             int depth = 1;
             while (depth > 0 && !eof()) {
-                if (f_errs.get().isAbortDesired()) {
+                if (reporting.get().isAbortDesired()) {
                     throw error;
                 }
                 switch (current().getId()) {
@@ -5532,7 +5532,7 @@ public final class Parser {
         }
         restore(header);
         while (!eof() && !peek(Id.R_CURLY)) {
-            if (f_errs.get().isAbortDesired()) {
+            if (reporting.get().isAbortDesired()) {
                 throw error;
             }
             if (peek(Id.L_CURLY)) {
@@ -6169,15 +6169,15 @@ public final class Parser {
      * still fails immediately, and cancellation/error budgets always stop recovery.
      */
     private boolean atBlockEnd(boolean fFileLevel) {
-        if (f_errs.get().isAbortDesired()) {
+        if (reporting.get().isAbortDesired()) {
             throw new CompilerException("Parsing aborted");
         }
         if (eof()) {
             // An explicit EOF cursor already reports its unfinished suffix, including containers.
             // Other cursors and ordinary parsing must still diagnose missing block braces.
-            if (!fFileLevel && !f_errs.get().hasError(UNEXPECTED_EOF)
+            if (!fFileLevel && !reporting.get().hasError(UNEXPECTED_EOF)
                     && !(f_cursor == m_source.getPosition()
-                            && f_errs.get().hasError(INCOMPLETE_EXPRESSION))) {
+                            && reporting.get().hasError(INCOMPLETE_EXPRESSION))) {
                 log(Severity.ERROR, UNEXPECTED_EOF, m_source.getPosition(), m_source.getPosition());
             }
             // Retain an end marker for recovered containers without advancing past EOF.
@@ -6615,10 +6615,10 @@ public final class Parser {
      * @param aoParam
      */
     protected void log(Severity severity, String sCode, long lPosStart, long lPosEnd, Object... aoParam) {
-        f_errs.get().log(severity, sCode, in(m_source, lPosStart, lPosEnd), aoParam);
-        if (f_errs.get().isAbortDesired()) {
+        reporting.get().log(severity, sCode, in(m_source, lPosStart, lPosEnd), aoParam);
+        if (reporting.get().isAbortDesired()) {
             m_fAvoidRecovery = true;
-            throw new CompilerException("error list is full: " + f_errs.get());
+            throw new CompilerException("error list is full: " + reporting.get());
         }
     }
 
@@ -6677,7 +6677,7 @@ public final class Parser {
      * @param errs  the listener to report to for the duration of the scope
      */
     private Reporting.Scope reportingTo(ErrorListener errs) {
-        return f_errs.to(errs);
+        return reporting.to(errs);
     }
 
     /**
@@ -6705,8 +6705,8 @@ public final class Parser {
         public Attempt() {
             // read the destination before moving it: the branch buffers into whatever this parser
             // was reporting to when the attempt began
-            f_branch = f_errs.get().branch(null);
-            f_scope  = f_errs.to(this);
+            f_branch = reporting.get().branch(null);
+            f_scope  = reporting.to(this);
             f_mark   = mark();
             ++m_cSpeculating;
         }
@@ -6754,7 +6754,7 @@ public final class Parser {
 
         @Override
         public void close() {
-            assert f_errs.get() == this;
+            assert reporting.get() == this;
             f_scope.close();
             --m_cSpeculating;
 
@@ -6964,7 +6964,7 @@ public final class Parser {
      */
     // where this parser's diagnostics go: the listener it was handed, or - for as long as a scope
     // or an Attempt is open - somewhere else
-    private final Reporting f_errs;
+    private final Reporting reporting;
 
     /**
      * The lexical analyzer.

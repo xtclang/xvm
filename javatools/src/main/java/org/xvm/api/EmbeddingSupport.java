@@ -98,7 +98,9 @@ public class EmbeddingSupport {
     private Engine           engine;
 
     /**
-     * Build a read-only repository over whichever of the given directories exist.
+     * Build a read-only repository over whichever of the given directories exist. It is the one
+     * that {@link #verifyConfigured()} makes when no host configured one, so no host listens to it:
+     * a module file that it cannot read is reported on standard error.
      *
      * @param dirs  the directories, in search order
      *
@@ -107,7 +109,7 @@ public class EmbeddingSupport {
     private static ModuleRepository repoOver(File... dirs) {
         var list = Arrays.stream(dirs)
                 .filter(File::isDirectory)
-                .<ModuleRepository>map(dir -> new DirRepository(dir, true))
+                .<ModuleRepository>map(dir -> new DirRepository(dir, true, ErrorListener.STDERR))
                 .toList();
         return switch (list.size()) {
             case 0  -> null;

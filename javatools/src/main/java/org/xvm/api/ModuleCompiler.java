@@ -127,13 +127,15 @@ public class ModuleCompiler {
      * core libraries come from the path's directories and {@code .xtc} files, searched in order.
      *
      * @param path  the module path; each entry must exist
+     * @param errs  the ErrorListener to report a module file of the path that cannot be read to
      *
      * @return a new compiler for that module path
      *
      * @throws IllegalArgumentException if the path is empty or an entry does not exist
      */
-    public static ModuleCompiler forModulePath(@NotNull List<File> path) {
+    public static ModuleCompiler forModulePath(@NotNull List<File> path, @NotNull ErrorListener errs) {
         requireNonNull(path, "path");
+        requireNonNull(errs, "errs");
         if (path.isEmpty()) {
             throw new IllegalArgumentException("The module path is empty");
         }
@@ -141,7 +143,7 @@ public class ModuleCompiler {
             throw new IllegalArgumentException("The module path entry " + file + " does not exist");
         });
         var repos = path.stream()
-                .map(file -> ModuleRepository.of(file, true))
+                .map(file -> ModuleRepository.of(file, true, errs))
                 .toArray(ModuleRepository[]::new);
         return new ModuleCompiler(repos.length == 1 ? repos[0] : new LinkedRepository(repos));
     }
@@ -542,7 +544,7 @@ public class ModuleCompiler {
         public boolean isAbortDesired() {
             // Cancellation must also stop between phases; stopping only an individual compiler
             // loop would let the following phase run against an unfinished predecessor.
-            return super.isAbortDesired() || m_errors.isAbortDesired();
+            return super.isAbortDesired() || errs.isAbortDesired();
         }
 
         protected EmbeddingCompiler(Function<ErrorListener, ParsedSources> parse,
@@ -570,7 +572,7 @@ public class ModuleCompiler {
             // all of them: a stage logging to the launcher directly would stop at its first error,
             // and a changed method would be an error in one of its callers instead of in each. A
             // partial analysis is the exception, which stops at its incomplete site's error.
-            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), m_errors::isAbortDesired);
+            var errs = ErrorListener.cancellable(ErrorListener.collecting(this::log), this.errs::isAbortDesired);
             StatementBlock block;
             try {
                 var parsed = parse.apply(errs);
@@ -635,8 +637,8 @@ public class ModuleCompiler {
         protected ModuleRepository configureLibraryRepo(List<File> ignore) {
             var build = new BuildRepository();
             return inRepo == null || inRepo == coreRepo
-                    ? new LinkedRepository(true, build, coreRepo)
-                    : new LinkedRepository(true, build, inRepo, coreRepo);
+                    ? new LinkedRepository(true, this, build, coreRepo)
+                    : new LinkedRepository(true, this, build, inRepo, coreRepo);
         }
 
         @Override
