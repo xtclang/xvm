@@ -71,7 +71,9 @@ export function liveWorkspaceCases(): void {
             const children = await edges(items[0], 'subtypes');
             assert.deepStrictEqual(children?.map(item => item.name), [data.child]);
             const references = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', document.uri, position(document, data.anchor));
-            assert.deepStrictEqual(references, [], 'Incomplete graphs do not claim complete reference results');
+            // the neighbor depends on neither module, so it can't use Base, and its failure leaves Base's references
+            assert.deepStrictEqual(references?.map(item => document.offsetAt(item.range.start)).sort((a, b) => a - b),
+                [data.source.indexOf(data.anchor), data.source.lastIndexOf(data.anchor)]);
             await workspace.replace(neighbor, data.neighborText);
             await noErrors(neighbor.uri);
         });

@@ -11,11 +11,15 @@ import org.xvm.lsp.adapter.TypeHierarchyItem
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 
-/** Detached graph views. Hierarchy handles are bound to the exact source/configuration digest. */
+/**
+ * Detached graph views. Hierarchy handles are bound to the exact source/configuration digest. [complete] says that every
+ * module compiled, and [closed] holds the sources of the modules that compiled with every module that depends on them.
+ */
 internal class XdkWorkspaceNavigation(
     private val views: Map<String, SemanticModel>,
     private val revision: String,
     private val complete: Boolean,
+    private val closed: Set<String>,
     private val dependencySources: Map<String, String>,
 ) {
     private val hierarchy = XdkHierarchy(views)
@@ -92,7 +96,8 @@ internal class XdkWorkspaceNavigation(
     }
 
     /**
-     * A reference list promises graph closure; partial navigation must not weaken rename callers.
+     * A reference list promises closure: it lists the uses only when every module that can use the declaration compiled
+     * ([whole]), so a module that fails elsewhere in the graph leaves it as it is.
      */
     fun references(
         uri: String,
@@ -100,8 +105,8 @@ internal class XdkWorkspaceNavigation(
         column: Int,
         includeDeclaration: Boolean,
     ): List<Location> {
-        if (!complete) return emptyList()
         val target = views[sourceUri(uri)]?.symbolAt(line, column)?.id ?: return emptyList()
+        if (!whole(target)) return emptyList()
         return views
             .flatMap { (source, model) ->
                 model.occurrences
@@ -121,9 +126,21 @@ internal class XdkWorkspaceNavigation(
             .sortedWith(compareBy(Location::uri, Location::startLine, Location::startColumn))
     }
 
-    /** One pass over occurrences, not one full reference search per declaration. */
+    /**
+     * Whether this index holds every use of [symbol]: its declaring module and the modules that depend on that one, the
+     * only ones that can use it, compiled. A declaration that no source here holds, as the XDK's, any module can use.
+     */
+    private fun whole(symbol: SemanticModel.SymbolId): Boolean {
+        val declaring =
+            views
+                .filterValues { model -> model.occurrences.any { it.symbol == symbol && it.role == SemanticModel.Role.DECLARATION } }
+                .keys
+        return if (declaring.isEmpty()) complete else closed.containsAll(declaring)
+    }
+
+    /** One pass over occurrences, not one full reference search per declaration; the file's when its uses are [whole]. */
     fun referenceLenses(uri: String): List<CodeLens> {
-        if (!complete) return emptyList()
+        if (sourceUri(uri) !in closed) return emptyList()
         val model = views[sourceUri(uri)] ?: return emptyList()
         val references =
             views

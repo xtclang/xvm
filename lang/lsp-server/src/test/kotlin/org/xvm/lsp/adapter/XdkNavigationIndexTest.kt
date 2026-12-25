@@ -63,15 +63,20 @@ class XdkNavigationIndexTest {
             assertThat(compiled.filterKeys { it != "Node0" && it != "Consumer" }.values).allMatch { it.get() == 1 }
             assertThat(adapter.getSubtypes(hierarchy)).isEmpty()
 
-            // Broken independent roots allow partial navigation but never complete references.
+            // a broken root that doesn't depend on Node0 leaves Box's references whole, and a broken consumer of it none
             source(last, "module $last { Missing broken; }")
             assertThat(adapter.findWorkspaceSymbols("Child")).hasSize(1)
-            assertThat(adapter.findReferences(roots.first().uri, 0, 21, true)).isEmpty()
+            assertThat(adapter.findReferences(roots.first().uri, 0, 21, true)).hasSize(2)
             assertThat(adapter.findWorkspaceSymbols("Box")).hasSize(count - 1)
             assertThat(compiled.getValue(last).get()).isEqualTo(2)
             source(last, "module $last { class Box {} }")
             assertThat(adapter.findReferences(roots.first().uri, 0, 21, true)).hasSize(2)
             assertThat(compiled.getValue(last).get()).isEqualTo(3)
+            val consumerText = consumer.root.readText()
+            source("Consumer", "module Consumer { package lib import Node0; Missing broken; }", setOf("Node0"))
+            assertThat(adapter.findReferences(roots.first().uri, 0, 21, true)).isEmpty()
+            source("Consumer", consumerText, setOf("Node0"))
+            assertThat(adapter.findReferences(roots.first().uri, 0, 21, true)).hasSize(2)
 
             adapter.replaceSourceModules(graph.filter { it.name != last })
             assertThat(adapter.findWorkspaceSymbols("Box")).hasSize(count - 1)
@@ -126,7 +131,9 @@ class XdkNavigationIndexTest {
             assertThat(adapter.workspaceDiagnosticsAsync().join()).hasSize(3).anyMatch { !it.success }
             assertThat(compiled.values.sumOf { it.get() }).isEqualTo(3)
             assertThat(adapter.findWorkspaceSymbols("Child")).hasSize(1)
-            assertThat(adapter.findReferences(library.uri, 0, 23, true)).isEmpty()
+            // Broken depends on neither Library nor its consumer
+            assertThat(adapter.findReferences(library.uri, 0, 23, true)).hasSize(2)
+            assertThat(adapter.getCodeLenses(library.uri).map { it.command?.title }).contains("1 reference")
             assertThat(compiled.values.sumOf { it.get() }).isEqualTo(3)
             source("Broken", "module Broken {}")
             assertThat(adapter.workspaceDiagnosticsAsync().join()).allMatch { it.success }
@@ -199,7 +206,7 @@ class XdkNavigationIndexTest {
     @Test
     fun `retirement and close reject publication from an older index generation`() {
         val index = XdkNavigationIndex()
-        val navigation = mapOf("graph" to XdkWorkspaceNavigation(emptyMap(), "graph", true, emptyMap()))
+        val navigation = mapOf("graph" to XdkWorkspaceNavigation(emptyMap(), "graph", true, emptySet(), emptyMap()))
         val beforeEdit = index.snapshot()
         index.retire(emptySet())
         assertThat(index.publish(beforeEdit, emptyMap(), navigation)).isFalse()

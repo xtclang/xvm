@@ -104,7 +104,8 @@ class XdkLiveWorkspaceTest {
             assertThat(adapter.getSubtypes(item)).isEmpty()
             val current = adapter.prepareTypeHierarchy(root, 0, text.indexOf("Base")).single()
             assertThat(adapter.getSubtypes(current).single().name).isEqualTo("Child")
-            assertThat(adapter.findReferences(root, 0, text.indexOf("Base"), true)).isEmpty()
+            // Neighbor can't use Base, as it doesn't depend on Healthy, so its failure leaves Base's references
+            assertThat(adapter.findReferences(root, 0, text.indexOf("Base"), true)).hasSize(2)
             // the edit retired the root's analysis, which nothing has asked again
             assertThatThrownBy { adapter.rename(root, 0, text.indexOf("Base"), "Renamed") }
                 .rootCause()
