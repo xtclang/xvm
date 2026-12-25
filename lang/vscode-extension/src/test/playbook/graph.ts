@@ -133,7 +133,8 @@ export function indexingCases(): void {
         const broken = await workspace.open(scenarioText(data.rootFile, last));
         await workspace.replace(broken, scenarioText(data.brokenSource, last));
         await diagnostics(broken.uri, items => items.some(item => item.severity === vscode.DiagnosticSeverity.Error), 'Broken independent root');
-        assert.deepStrictEqual(await refs(), []);
+        // the broken root depends on no module, so it can't use Box, and its failure leaves Box's references
+        assert.strictEqual((await refs()).length, data.referenceCount);
         assert.strictEqual((await search(data.addedSymbol)).length, 1);
         await workspace.replace(broken, scenarioText(data.rootSource, last));
         await noErrors(broken.uri);

@@ -8143,7 +8143,7 @@
     "X251": {
       "title": "refresh a detached graph index after unsaved edits, broken neighbors and root replacement",
       "manual": [
-        "Find references to Node0.Box with Consumer closed; expect its declaration and Consumer use. Repeat, add a field to Node0 without saving, and search for the new field. Break an independent root: complete references must be empty while healthy workspace symbols remain. Repair it, remove and restore one configured root, and repeat workspace-symbol search."
+        "Find references to Node0.Box with Consumer closed; expect its declaration and Consumer use. Repeat, add a field to Node0 without saving, and search for the new field. Break an independent root, which can't use Box: the references stay complete, and healthy workspace symbols remain. Repair it, remove and restore one configured root, and repeat workspace-symbol search."
       ],
       "values": {
         "roots": 16,
