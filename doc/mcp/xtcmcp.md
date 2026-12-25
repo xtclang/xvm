@@ -680,6 +680,10 @@ points to 6.3.
 - [ ] **A1.5 Build, test and run tools** — M, needs: A1.2
   - [ ] `xtc_build` over `xtc/build`; `xtc_test` over `xtc/tests` and xunit's events; `xtc_run` with a
     bounded wait, a `runId`, input and stop; progress; cancellation stops the build or run
+    - [x] `xtc_build`, with each module's outcome and the build's problems; a cancelled call cancels
+      the build
+    - [ ] `xtc_test`
+    - [ ] `xtc_run`
   - [ ] Summaries: per-module outcomes, failed tests with message and location, output head and tail
   - Touches: #756, #1005, PR #910 (its closure builds help unchanged). New: N5
 - [ ] **A1.6 Output shaping and instructions** — S, needs: A1.4, A1.5

@@ -3,7 +3,10 @@ package org.xvm.lsp.mcp
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.server.XtcLanguageServer
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
@@ -21,6 +24,7 @@ internal fun workspaceTools(
         referencesTool(workspace, roots),
         outlineTool(workspace, roots),
         docsTool(),
+        buildTool(workspace, roots),
     )
 }
 
@@ -50,10 +54,11 @@ internal fun workspaceTool(
     title: String,
     description: String,
     inputSchema: String,
+    hints: ToolHints = ToolHints.READ_ONLY,
     call: (ToolCall) -> ToolResult,
 ): McpTool {
     val schema = JsonParser.parseString(inputSchema).asJsonObject
-    return McpTool(name, description, schema, title, ToolHints.READ_ONLY) { toolCall ->
+    return McpTool(name, description, schema, title, hints) { toolCall ->
         try {
             checkArguments(toolCall.arguments, schema)
             call(toolCall)
@@ -76,6 +81,35 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
         val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
         throw ToolError("The language server could not start: ${cause?.message ?: cause}. xtc_status says more.")
     }
+}
+
+/**
+ * The answer to a request of the language server, once it comes. A cancelled call's interrupt cancels the request, as
+ * an editor's cancel does, which stops a build; a request that the server refuses, with its reason, is a [ToolError].
+ */
+internal fun <T> CompletableFuture<T>.answer(): T =
+    try {
+        get()
+    } catch (interrupted: InterruptedException) {
+        cancel(true)
+        throw interrupted
+    } catch (failure: ExecutionException) {
+        val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
+        throw when (cause) {
+            is ResponseErrorException -> ToolError(cause.responseError.message)
+            is UnsupportedOperationException -> ToolError("The language server can't: ${cause.message}")
+            else -> failure
+        }
+    }
+
+/** The workspace's source module named [name], as xtc_status lists it; a tool error names its modules. */
+internal fun XtcLanguageServer.sourceModule(name: String): SourceModuleConfiguration {
+    val modules = compilerSourceModules().get()
+    return modules.firstOrNull { it.name == name }
+        ?: throw ToolError(
+            "No module of the workspace is named `$name`" +
+                if (modules.isEmpty()) "; it has none." else "; its modules: ${modules.map { it.name }.sorted().joinToString()}.",
+        )
 }
 
 /** A tool error unless [arguments] has only the properties that [schema] names. */
@@ -106,6 +140,16 @@ internal fun JsonObject.integer(
             ?.toInt()
     if (value == null || value !in range) throw ToolError("`$name` is an integer from ${range.first} to ${range.last}, not $member")
     return value
+}
+
+/** The argument [name], true or false, or [default] when it is absent. */
+internal fun JsonObject.flag(
+    name: String,
+    default: Boolean = false,
+): Boolean {
+    val member = get(name) ?: return default
+    return member.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+        ?: throw ToolError("`$name` is true or false, not $member")
 }
 
 /** The argument [name], text that is not blank, which a call must give. */

@@ -30,8 +30,24 @@ class WorkspaceToolsTest {
             val tools = tools(workspace)
             assertThat(
                 tools.keys,
-            ).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline", "xtc_docs")
-            assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
+            ).containsExactly(
+                "xtc_status",
+                "xtc_diagnostics",
+                "xtc_search",
+                "xtc_describe",
+                "xtc_references",
+                "xtc_outline",
+                "xtc_docs",
+                "xtc_build",
+            )
+            val readOnly =
+                tools.mapValues {
+                    it.value
+                        .json()["annotations"]
+                        .asJsonObject["readOnlyHint"]
+                        .asBoolean
+                }
+            assertThat(readOnly.filterValues { !it }.keys).containsExactly("xtc_build")
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
             val status = tools.text("xtc_status")
@@ -109,6 +125,27 @@ class WorkspaceToolsTest {
                 "No declaration is named `Good:answe`; near matches: `Good:answer`. " +
                     "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
             )
+
+            // a module builds alone, compiled again with rebuild, and else reused from the compile before; the workspace
+            // fails with Broken's errors, one line each
+            assertThat(tools.text("xtc_build", """{"module": "Good", "rebuild": true}"""))
+                .isEqualTo("The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc\n")
+            assertThat(tools.text("xtc_build", """{"module": "Good"}"""))
+                .isEqualTo(
+                    "The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc, reused: an earlier compile had the same sources\n",
+                )
+            assertThat(tools.text("xtc_build"))
+                .startsWith("The build failed: 1 of 2 modules did not compile.\n  ✗ Broken\n  ✓ Good  ")
+                .contains("\n2 errors:\n  Broken.x:3:17 error ", "\n  Broken.x:4:20 error ")
+                .endsWith("\nxtc_diagnostics lists the problems with their source lines.\n")
+            assertThat(tools.text("xtc_build", """{"folder": "."}""")).startsWith("The build failed: 1 of 2 modules did not compile.\n")
+            assertThat(
+                tools.error("xtc_build", """{"module": "Bad"}"""),
+            ).isEqualTo("No module of the workspace is named `Bad`; its modules: Broken, Good.")
+            assertThat(tools.error("xtc_build", """{"folder": "lib"}""")).startsWith("`lib` is no workspace folder; they are ")
+            assertThat(tools.error("xtc_build", """{"module": "Good", "folder": "."}"""))
+                .isEqualTo("Give `module` or `folder`, or neither for every module.")
+            assertThat(tools.error("xtc_build", """{"rebuild": "yes"}""")).isEqualTo("`rebuild` is true or false, not \"yes\"")
         }
     }
 

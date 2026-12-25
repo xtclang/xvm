@@ -61,13 +61,8 @@ private fun sources(
     module: String,
     roots: Roots,
 ): Pair<String, List<File>> {
-    val modules = server.compilerSourceModules().get()
-    val root =
-        modules.firstOrNull { it.name == module }?.let { Roots.file(it.uri) }
-            ?: throw ToolError(
-                "No module of the workspace is named `$module`" +
-                    if (modules.isEmpty()) "; it has none." else "; its modules: ${modules.map { it.name }.sorted().joinToString()}.",
-            )
+    val declared = server.sourceModule(module)
+    val root = Roots.file(declared.uri) ?: throw ToolError("The module `$module` is in no file: ${declared.uri}")
     val folder = File(root.parentFile, root.nameWithoutExtension)
     val nested =
         folder
