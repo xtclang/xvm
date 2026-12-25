@@ -10463,10 +10463,8 @@
         "debugRun": "Test Inner.works"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "IntelliJ's test console goes to a test's declaration, which its locator finds by the xunit://<selector> location; a failure's message is checked there, and its stack is the console's text, not a location of its own as in VS Code."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X340": {
@@ -10543,10 +10541,8 @@
         "mainFile": "src/main/x/GradleTested.x"
       },
       "intellij": {
-        "coverage": "partial",
-        "limitations": [
-          "IntelliJ's test console goes to a test's declaration, which its locator finds by the xunit://<selector> location; a failure's message is checked there, and its stack is the console's text, not a location of its own as in VS Code."
-        ]
+        "coverage": "full",
+        "limitations": []
       }
     },
     "X341": {

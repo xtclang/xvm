@@ -249,8 +249,9 @@ a saved configuration can name tests too. They run as the configuration's **Run 
 
 xunit reports each test as an event of its `json` report, which IntelliJ's test console reads into
 its tree of the module's tests, passed, failed, errored or skipped, with the tests' output; a test's
-**Jump to Source** opens its declaration. A failure's stack is the console's text. Under Debug the
-test console is a **Tests** tab of the debug session.
+**Jump to Source** opens its declaration, and a failed test's the line of its failure: the first
+frame of its stack in the test's own file. The stack is the console's text. Under Debug the test
+console is a **Tests** tab of the debug session.
 
 **Run 'All Ecstasy Tests'**, in the Project window's context menu of the project's folder, `src`,
 `src/test` or `src/test/x`, runs every test module's tests into one test console: embedded and with

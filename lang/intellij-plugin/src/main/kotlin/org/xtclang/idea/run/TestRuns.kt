@@ -36,6 +36,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComponentContainer
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
+import com.intellij.pom.Navigatable
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
@@ -121,7 +122,7 @@ internal fun testResult(
 /**
  * The test console's properties: it reads xunit's events from the output ([XtcTestEventsConverter]), builds its tree
  * from their IDs, and finds a test's `xunit://` location, its declaration in the module that the location names, or
- * else in the configuration's module.
+ * else in the configuration's module. A failed test goes to the line of its failure ([getErrorNavigatable]).
  */
 internal class XtcTestConsoleProperties(
     configuration: XtcRunConfiguration,
@@ -135,6 +136,25 @@ internal class XtcTestConsoleProperties(
     }
 
     override fun getTestLocator(): SMTestLocator = locator
+
+    /**
+     * Where Jump to Source, or a double click, goes for a failed test at [location]: the line of the test's own file
+     * that the failure's [stacktrace] names first, as VS Code's Test Explorer shows a failure there. A frame names its
+     * source file without its folder, as `(Tested.x:10)`. Without such a frame, the console goes to the test's
+     * declaration.
+     */
+    override fun getErrorNavigatable(
+        location: Location<*>,
+        stacktrace: String,
+    ): Navigatable? {
+        val file = location.virtualFile
+        val frame = FRAME.findAll(stacktrace).firstOrNull { it.groupValues[1] == file?.name }
+        return if (file != null && frame != null) {
+            OpenFileDescriptor(location.project, file, frame.groupValues[2].toInt() - 1, 0)
+        } else {
+            super.getErrorNavigatable(location, stacktrace)
+        }
+    }
 
     override fun createTestEventsConverter(
         testFrameworkName: String,
@@ -153,6 +173,11 @@ internal class XtcTestConsoleProperties(
         } else {
             XtcRerunFailedTestsAction(consoleView).also { it.init(this) }
         }
+    }
+
+    private companion object {
+        /** A stack frame's source file and line, as `(Tested.x:10)`. */
+        val FRAME = Regex("""\(([^()\s:]+\.x):(\d+)\)""")
     }
 }
 

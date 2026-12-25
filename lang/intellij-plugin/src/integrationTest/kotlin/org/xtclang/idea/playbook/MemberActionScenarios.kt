@@ -67,18 +67,32 @@ fun Driver.memberActions(
     }
 }
 
-/** The code actions that the language server offers from [start] to [end] in [editor]'s file, with no diagnostics. */
+/**
+ * The code actions that the language server offers from [start] to [end] in [editor]'s file, with no diagnostics. A
+ * change of the graph as the query runs, such as the didOpen that LSP4IJ sends again for an earlier case's file when an
+ * editor of it is made, retires the analysis that the query reads: the server then answers that the content changed
+ * (ContentModified), and the query, which changes nothing, is asked again, as LSP4IJ asks its own again.
+ */
 internal fun Driver.codeActions(
     editor: JEditorUiComponent,
     start: Map<String, Int>,
     end: Map<String, Int>,
-): JsonArray =
-    ClientProtocol(this)
-        .query(
-            "textDocument/codeAction",
-            mapOf(
-                "textDocument" to mapOf("uri" to Path.of(editor.editor.getVirtualFile().getPath()).toUri().toString()),
-                "range" to mapOf("start" to start, "end" to end),
-                "context" to mapOf("diagnostics" to emptyList<Any>()),
-            ),
-        ).asJsonArray
+): JsonArray {
+    val uri = Path.of(editor.editor.getVirtualFile().getPath()).toUri().toString()
+    return awaitUiNotNull("the code actions of $uri", HANG_LIMIT) {
+        try {
+            ClientProtocol(this)
+                .query(
+                    "textDocument/codeAction",
+                    mapOf(
+                        "textDocument" to mapOf("uri" to uri),
+                        "range" to mapOf("start" to start, "end" to end),
+                        "context" to mapOf("diagnostics" to emptyList<Any>()),
+                    ),
+                ).asJsonArray
+        } catch (failure: ClientRequestFailure) {
+            if (failure.code != ResponseErrorCode.ContentModified.value) throw failure
+            null
+        }
+    }
+}
