@@ -4,8 +4,8 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
 /**
- * A tool that the server offers: what `tools/list` says of it, its [name], [title], [description] and the JSON Schema
- * of its arguments ([inputSchema]), and what [call] does with a call's arguments.
+ * A tool that the server offers: what `tools/list` says of it, its [name], [title], [description], the JSON Schema of
+ * its arguments ([inputSchema]) and what it does to its world ([hints]), and what [call] does with a call's arguments.
  *
  * A call runs on a virtual thread of its own. A client's cancel interrupts that thread, and the call's answer, if it
  * still gives one, is not sent; a call that blocks should therefore let the interrupt end it. A failure that the model
@@ -17,6 +17,7 @@ internal class McpTool(
     val description: String,
     inputSchema: JsonObject,
     val title: String = "",
+    val hints: ToolHints = ToolHints(),
     val call: (ToolCall) -> ToolResult,
 ) {
     /** The tool's own copy of the schema, so that no caller's later change to theirs reaches its listing. */
@@ -35,10 +36,37 @@ internal class McpTool(
             if (title.isNotEmpty()) addProperty("title", title)
             addProperty("description", description)
             add("inputSchema", inputSchema.deepCopy())
+            add("annotations", hints.json())
         }
 
     private companion object {
         val NAME = Regex("[A-Za-z0-9_.-]{1,128}")
+    }
+}
+
+/**
+ * What a tool does to its world, as `tools/list`'s annotations say it: whether it changes nothing ([readOnly]); if it
+ * does, whether it may destroy what is there ([destructive]) and whether calling it again with the same arguments
+ * changes nothing more ([idempotent]); and whether it reaches beyond the workspace ([openWorld]). A client takes them as
+ * hints, never as a promise. The defaults are the protocol's, those of a tool that says nothing.
+ */
+internal data class ToolHints(
+    val readOnly: Boolean = false,
+    val destructive: Boolean = true,
+    val idempotent: Boolean = false,
+    val openWorld: Boolean = true,
+) {
+    fun json(): JsonObject =
+        JsonObject().apply {
+            addProperty("readOnlyHint", readOnly)
+            addProperty("destructiveHint", destructive)
+            addProperty("idempotentHint", idempotent)
+            addProperty("openWorldHint", openWorld)
+        }
+
+    companion object {
+        /** A tool that only reads the workspace. */
+        val READ_ONLY = ToolHints(readOnly = true, destructive = false, idempotent = true, openWorld = false)
     }
 }
 

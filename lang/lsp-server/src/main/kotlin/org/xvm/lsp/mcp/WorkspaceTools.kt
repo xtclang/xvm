@@ -1,0 +1,124 @@
+package org.xvm.lsp.mcp
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.xvm.lsp.server.XtcLanguageServer
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
+
+/** The tools that ask the language server of [workspace], whose roots are [roots], as [info]. */
+internal fun workspaceTools(
+    workspace: McpWorkspace,
+    info: Implementation,
+): List<McpTool> {
+    val roots = Roots(workspace.folders)
+    return listOf(statusTool(workspace, roots, info), diagnosticsTool(workspace, roots))
+}
+
+/** What the model is told of the tools as a whole, a short workflow. */
+internal const val INSTRUCTIONS =
+    "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
+        "Call xtc_status first, for the workspace's modules and the server's state. " +
+        "Edit files with your own tools; after each edit, call xtc_diagnostics, which compiles the files as they are on disk."
+
+/**
+ * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
+ * language server that could not start; its [message] says what to do. A workspace tool throws it, and its result is
+ * [ToolResult.error] of that message.
+ */
+internal class ToolError(
+    override val message: String,
+) : Exception(message, null, false, false)
+
+/** A read-only tool of the workspace, whose [call] may throw [ToolError] for a failure the model can correct. */
+internal fun workspaceTool(
+    name: String,
+    title: String,
+    description: String,
+    inputSchema: String,
+    call: (ToolCall) -> ToolResult,
+): McpTool {
+    val schema = JsonParser.parseString(inputSchema).asJsonObject
+    return McpTool(name, description, schema, title, ToolHints.READ_ONLY) { toolCall ->
+        try {
+            checkArguments(toolCall.arguments, schema)
+            call(toolCall)
+        } catch (failure: ToolError) {
+            ToolResult.error(failure.message)
+        }
+    }
+}
+
+/**
+ * The language server, once it has started and been told what changed on disk ([McpWorkspace.current]), which a
+ * tool waits for, saying so in its progress. One that could not start is a [ToolError].
+ */
+internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
+    val current = current()
+    if (!current.isDone) call.progress(0.0, message = "The language server starts")
+    return try {
+        current.get()
+    } catch (failure: ExecutionException) {
+        val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
+        throw ToolError("The language server could not start: ${cause?.message ?: cause}. xtc_status says more.")
+    }
+}
+
+/** A tool error unless [arguments] has only the properties that [schema] names. */
+private fun checkArguments(
+    arguments: JsonObject,
+    schema: JsonObject,
+) {
+    val known = schema.getAsJsonObject("properties")?.keySet().orEmpty()
+    val unknown = arguments.keySet() - known
+    if (unknown.isNotEmpty()) {
+        val accepted = if (known.isEmpty()) "it takes none" else "it takes ${known.joinToString { "`$it`" }}"
+        throw ToolError("Unknown arguments ${unknown.joinToString { "`$it`" }}: $accepted")
+    }
+}
+
+/** The argument [name], an integer from [range], or [default] when it is absent. */
+internal fun JsonObject.integer(
+    name: String,
+    default: Int,
+    range: IntRange,
+): Int {
+    val member = get(name) ?: return default
+    val value =
+        member
+            .takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ?.asBigDecimal
+            ?.takeIf { it.stripTrailingZeros().scale() <= 0 }
+            ?.toInt()
+    if (value == null || value !in range) throw ToolError("`$name` is an integer from ${range.first} to ${range.last}, not $member")
+    return value
+}
+
+/** The argument [name], one of [choices], or [default] when it is absent. */
+internal fun JsonObject.choice(
+    name: String,
+    default: String,
+    choices: Collection<String>,
+): String {
+    val member = get(name) ?: return default
+    return string(name)?.takeIf { it in choices }
+        ?: throw ToolError("`$name` is one of ${choices.joinToString { "`$it`" }}, not $member")
+}
+
+/** The argument [name], a list of strings, empty when it is absent. */
+internal fun JsonObject.strings(name: String): List<String> {
+    val member = get(name) ?: return emptyList()
+    val array = member as? JsonArray ?: throw ToolError("`$name` is a list of strings, not $member")
+    return array.map { element ->
+        element.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            ?: throw ToolError("`$name` is a list of strings, and $element is not one")
+    }
+}
+
+/** [count] of [noun], as "1 error" or "2 errors"; [plural] for a noun whose plural is not its name and an s. */
+internal fun counted(
+    count: Int,
+    noun: String,
+    plural: String = "${noun}s",
+): String = "$count ${if (count == 1) noun else plural}"

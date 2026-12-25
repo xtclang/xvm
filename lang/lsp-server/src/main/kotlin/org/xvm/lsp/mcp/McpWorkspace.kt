@@ -145,7 +145,8 @@ internal class McpWorkspace(
         running?.shutdown()
     }
 
-    private fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
+    /** How long since the workspace was made, which its start began with. */
+    fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
 
     private companion object {
         /** How long [close] waits for a start that still runs. */

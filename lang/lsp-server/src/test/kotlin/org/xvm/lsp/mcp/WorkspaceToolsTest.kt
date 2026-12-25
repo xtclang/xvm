@@ -1,0 +1,109 @@
+package org.xvm.lsp.mcp
+
+import com.google.gson.JsonParser
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.xvm.lsp.adapter.Adapter
+import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.testing.awaited
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The workspace's tools, as a model calls them: `xtc_status` says what the server is and has found, without waiting for
+ * a start that still runs, and `xtc_diagnostics` lists the problems of the files on disk, most severe first, narrowed
+ * by its arguments, with a tool error for an argument that it cannot take or a server that could not start.
+ */
+class WorkspaceToolsTest {
+    @TempDir lateinit var directory: Path
+
+    @Test
+    fun `the tools report a folder's modules and problems, narrowed by their arguments`() {
+        CompilerTestSupport.configure()
+        write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
+        write("lib/Good.x", "module Good {}\n")
+        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+            val tools = tools(workspace)
+            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics")
+            assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
+            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+
+            val status = tools.text("xtc_status")
+            assertThat(status).contains("State: ready.", "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n")
+
+            val all = tools.text("xtc_diagnostics")
+            assertThat(all.lines().first()).matches("2 errors.* in 1 file in the workspace\\..*")
+            assertThat(all).contains("\nBroken.x\n  3:", "    Int n = \"text\";\n", "  4:", "    String s = 3;\n")
+            // a compiler message starts with its code, which the line gives once
+            assertThat(all).containsPattern("\\d+:\\d+ error [A-Z]+-\\d+: ").doesNotContainPattern("([A-Z]+-\\d+): \\1:")
+            assertThat(tools.text("xtc_diagnostics", """{"paths": ["lib"]}""")).startsWith("No errors or warnings in the given paths.")
+            assertThat(tools.text("xtc_diagnostics", """{"severity": "error", "limit": 1}"""))
+                .contains("Listed: 1 of 2, most severe first. Narrow with `paths` or `severity`, or raise `limit`.")
+                .contains("  3:")
+                .doesNotContain("  4:")
+
+            assertThat(tools.error("xtc_diagnostics", """{"severity": "fatal"}"""))
+                .isEqualTo("`severity` is one of `error`, `warning`, `information`, `hint`, not \"fatal\"")
+            assertThat(tools.error("xtc_diagnostics", """{"limit": 0}""")).isEqualTo("`limit` is an integer from 1 to 1000, not 0")
+            assertThat(
+                tools.error("xtc_diagnostics", """{"paths": ["../elsewhere"]}"""),
+            ).startsWith("`../elsewhere` is outside the workspace folders")
+            assertThat(
+                tools.error("xtc_diagnostics", """{"paths": ["absent"]}"""),
+            ).isEqualTo("`absent` is no file or folder in the workspace")
+            assertThat(tools.error("xtc_status", """{"verbose": true}""")).isEqualTo("Unknown arguments `verbose`: it takes none")
+        }
+    }
+
+    @Test
+    fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
+        val held = HeldAdapter()
+        McpWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
+            held.asked.awaited("the language server to start making its adapter")
+            assertThat(tools(workspace).text("xtc_status")).contains("State: starting, for ")
+            held.release.countDown()
+        }
+        val failing: () -> Adapter = { throw IllegalStateException("no adapter in this test") }
+        McpWorkspace(listOf(directory.toFile()), failing).use { workspace ->
+            val tools = tools(workspace)
+            // the start fails on its own thread; until then the server still starts
+            workspace.server.handle { _, _ -> }.awaited("the language server's start to fail")
+            assertThat(tools.text("xtc_status")).contains("State: could not start: no adapter in this test.")
+            assertThat(tools.error("xtc_diagnostics"))
+                .isEqualTo("The language server could not start: no adapter in this test. xtc_status says more.")
+        }
+    }
+
+    private fun write(
+        path: String,
+        text: String,
+    ) {
+        directory.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
+    }
+
+    private companion object {
+        fun tools(workspace: McpWorkspace): Map<String, McpTool> =
+            workspaceTools(workspace, Implementation(SERVER_NAME, "1")).associateBy { it.name }
+
+        fun Map<String, McpTool>.result(
+            name: String,
+            arguments: String,
+        ): ToolResult = getValue(name).call(ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, _ -> })
+
+        fun ToolResult.text(): String = content.filterIsInstance<Content.Text>().single().text
+
+        /** The text of a call of [name] that succeeds. */
+        fun Map<String, McpTool>.text(
+            name: String,
+            arguments: String = "{}",
+        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isFalse() }.text()
+
+        /** The text of a call of [name] that is a tool error. */
+        fun Map<String, McpTool>.error(
+            name: String,
+            arguments: String = "{}",
+        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isTrue() }.text()
+    }
+}

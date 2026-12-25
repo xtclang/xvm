@@ -6,16 +6,13 @@ import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CompilerTestSupport
-import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CountDownLatch
 
 /**
  * The MCP mode answers its client at once, while its language server still starts in the background, and stops that
@@ -73,28 +70,6 @@ class StdioMcpServerTest {
             assertThat(pulled(workspace.current())).containsExactlyInAnyOrder("Broken.x", "Good.x")
             Files.delete(created)
             assertThat(pulled(workspace.current())).containsExactly("Good.x")
-        }
-    }
-
-    /** An adapter whose making waits for the test to release it, and which says when it is closed. */
-    private class HeldAdapter {
-        val asked = CountDownLatch(1)
-        val release = CountDownLatch(1)
-        val closed = CountDownLatch(1)
-
-        fun make(): Adapter {
-            asked.countDown()
-            release.awaited("the test to release the adapter")
-            return Closing(MockAdapter())
-        }
-
-        private inner class Closing(
-            private val inner: Adapter,
-        ) : Adapter by inner {
-            override fun close() {
-                closed.countDown()
-                inner.close()
-            }
         }
     }
 

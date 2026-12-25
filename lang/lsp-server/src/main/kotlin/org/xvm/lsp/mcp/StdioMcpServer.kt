@@ -52,7 +52,8 @@ internal fun mcpMode(
 
 /**
  * Serves MCP over [input] and [output] as [info], until [input] ends ([McpServer.serve]), with the language server over
- * [folders] in this process, which starts in the background and stops once the tool calls have ended.
+ * [folders] in this process, which starts in the background and stops once the tool calls have ended. Its tools are
+ * those of the workspace ([workspaceTools]).
  */
 internal fun serveMcp(
     folders: List<File>,
@@ -62,8 +63,8 @@ internal fun serveMcp(
     output: OutputStream,
     answerLimit: Duration = ANSWER_LIMIT,
 ) {
-    McpWorkspace(folders, adapter).use {
-        McpServer(info, tools = emptyList()).serve(input, output, answerLimit)
+    McpWorkspace(folders, adapter).use { workspace ->
+        McpServer(info, workspaceTools(workspace, info), INSTRUCTIONS).serve(input, output, answerLimit)
     }
 }
 
