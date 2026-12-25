@@ -21,10 +21,15 @@ internal fun outlineTool(
         val arguments = call.arguments
         val path = arguments.string("path")
         val module = arguments.string("module")
-        if ((path == null) == (module == null)) throw ToolError("Give `path` or `module`, one of the two.")
+        val named: (XtcLanguageServer) -> Pair<String, List<File>> =
+            when {
+                path != null && module == null -> { _ -> sources(path, roots) }
+                module != null && path == null -> { server -> sources(server, module, roots) }
+                else -> throw ToolError("Give `path` or `module`, one of the two.")
+            }
         val depth = arguments.integer("depth", DEFAULT_DEPTH, 1..MAX_DEPTH)
         val server = workspace.ready(call)
-        val (subject, files) = if (path != null) sources(path, roots) else sources(server, module!!, roots)
+        val (subject, files) = named(server)
         // a workspace pull leaves each module's analysis current with the disk, which the outline is read from
         server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).get()
         ToolResult.text(outline(server, subject, files, depth, roots))
@@ -80,33 +85,33 @@ private fun outline(
     depth: Int,
     roots: Roots,
 ): String {
-    val text = StringBuilder()
-    var shown = 0
-    for (file in files) {
-        val uri = file.toURI().toString()
-        val symbols =
-            server.textDocumentService
-                .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(uri)))
-                .get()
-                .mapNotNull { if (it.isRight) it.right else null }
-        val block =
-            buildString {
-                append('\n').append(roots.shown(file)).append('\n')
-                if (symbols.isEmpty()) append("  No declarations; xtc_diagnostics says whether it compiles.\n")
-                symbols.forEach { tree(it, 1, depth) }
-            }
-        if (text.length + block.length > TEXT_LIMIT) break
-        text.append(block)
-        shown++
-    }
+    val blocks = files.asSequence().map { block(server, it, depth, roots) }.fitting(TEXT_LIMIT)
+    val listed = if (blocks.size < files.size) " Listed: ${blocks.size} of them, in path order; narrow `path`, or lower `depth`." else ""
     val header =
-        if (files.size == 1) {
-            "Outline of $subject, to depth $depth.\n"
-        } else {
-            "Outline of $subject: ${counted(files.size, "file")}, to depth $depth." +
-                (if (shown < files.size) " Listed: $shown of them, in path order; narrow `path`, or lower `depth`." else "") + "\n"
+        when (files.size) {
+            1 -> "Outline of $subject, to depth $depth.\n"
+            else -> "Outline of $subject: ${counted(files.size, "file")}, to depth $depth.$listed\n"
         }
-    return header + text
+    return header + blocks.joinToString("")
+}
+
+/** [file]'s declarations under its path, as a tree to [depth]. */
+private fun block(
+    server: XtcLanguageServer,
+    file: File,
+    depth: Int,
+    roots: Roots,
+): String {
+    val symbols =
+        server.textDocumentService
+            .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(file.toURI().toString())))
+            .get()
+            .mapNotNull { if (it.isRight) it.right else null }
+    return buildString {
+        append('\n').append(roots.shown(file)).append('\n')
+        if (symbols.isEmpty()) append("  No declarations; xtc_diagnostics says whether it compiles.\n")
+        symbols.forEach { tree(it, 1, depth) }
+    }
 }
 
 /** [symbol] at [level], and its members to [depth]; one that leaves members out says how many. */
@@ -126,9 +131,6 @@ private fun StringBuilder.tree(
 
 private const val DEFAULT_DEPTH = 3
 private const val MAX_DEPTH = 10
-
-/** The most characters of an outline, below a host's warning for a long result. */
-private const val TEXT_LIMIT = 20_000
 
 private const val DESCRIPTION =
     "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's " +

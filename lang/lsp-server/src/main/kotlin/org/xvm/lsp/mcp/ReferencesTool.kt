@@ -56,46 +56,48 @@ private fun listing(
 ): String {
     val name = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
     if (uses.isEmpty()) return "No references to $name."
-    val text = StringBuilder()
-    text.append("${counted(uses.size, "reference")} to $name in ${counted(uses.distinctBy { it.uri }.size, "file")}.\n")
-    val body = StringBuilder()
-    var shown = 0
-    val sorted = uses.sortedWith(compareBy({ roots.shown(it.uri) }, { it.range.start.line }, { it.range.start.character }))
-    for ((uri, group) in sorted.take(limit).groupBy { it.uri }) {
-        val lines = sourceLines(uri)
-        val block =
-            buildString {
-                append('\n').append(roots.shown(uri)).append('\n')
-                group.forEach { use ->
-                    val start = use.range.start
-                    val source =
-                        lines
-                            .getOrNull(start.line)
-                            ?.trim()
-                            ?.cut(LINE_LIMIT)
-                            ?.let { "  $it" }
-                            .orEmpty()
-                    append("  ${start.line + 1}:${start.character + 1}").append(source).append('\n')
-                }
-            }
-        if (text.length + body.length + block.length > TEXT_LIMIT) break
-        body.append(block)
-        shown += group.size
-    }
-    if (shown < uses.size) {
-        text.append("Listed: $shown of ${uses.size}, by file." + if (shown == limit) " Raise `limit` for more.\n" else "\n")
-    }
-    return text.append(body).toString()
+    val header = "${counted(uses.size, "reference")} to $name in ${counted(uses.distinctBy { it.uri }.size, "file")}.\n"
+    val files =
+        uses
+            .sortedWith(compareBy({ roots.shown(it.uri) }, { it.range.start.line }, { it.range.start.character }))
+            .take(limit)
+            .groupBy { it.uri }
+    val blocks =
+        files.entries
+            .asSequence()
+            .map { (uri, group) -> block(uri, group, roots) }
+            .fitting(TEXT_LIMIT - header.length)
+    val shown = files.values.take(blocks.size).sumOf { it.size }
+    val notice =
+        when {
+            shown == uses.size -> ""
+            else -> "Listed: $shown of ${uses.size}, by file." + if (shown == limit) " Raise `limit` for more.\n" else "\n"
+        }
+    return header + notice + blocks.joinToString("")
 }
 
-private fun String.cut(limit: Int): String = if (length <= limit) this else take(limit - 1) + "…"
+/** The [uses] in the file at [uri], under its path, each with its line:column and its source line. */
+private fun block(
+    uri: String,
+    uses: List<Location>,
+    roots: Roots,
+): String {
+    val lines = sourceLines(uri)
+    return uses.joinToString("", prefix = "\n${roots.shown(uri)}\n") { use ->
+        val start = use.range.start
+        val source =
+            lines
+                .getOrNull(start.line)
+                ?.trim()
+                ?.let { "  ${it.cut(LINE_LIMIT)}" }
+                .orEmpty()
+        "  ${start.line + 1}:${start.character + 1}$source\n"
+    }
+}
 
 private const val DEFAULT_LIMIT = 100
 private const val MAX_LIMIT = 1000
 private const val LINE_LIMIT = 160
-
-/** The most characters of a listing, below a host's warning for a long result. */
-private const val TEXT_LIMIT = 20_000
 
 private const val DESCRIPTION =
     "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its " +

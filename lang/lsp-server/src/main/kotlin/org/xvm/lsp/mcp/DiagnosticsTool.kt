@@ -51,7 +51,7 @@ private fun listing(
     val listed = problems.filter { it.severity <= least }
     val where = if (narrowed) "in the given paths" else "in the workspace"
     if (listed.isEmpty()) {
-        val kinds = SEVERITIES.values.filter { it <= least }.joined("or") { NAMES.getValue(it).second }
+        val kinds = SEVERITIES.values.filter { it <= least }.joined("or") { NAMES.getValue(it).many }
         return "No $kinds $where.${leftOut(problems, least)}"
     }
     val sorted =
@@ -60,37 +60,50 @@ private fun listing(
                 .thenBy { it.diagnostic.range.start.line }
                 .thenBy { it.diagnostic.range.start.character },
         )
-    val text = StringBuilder()
     val counts = listed.groupingBy { it.severity }.eachCount().toSortedMap()
-    val files = listed.distinctBy { it.uri }.size
-    text.append(counts.entries.toList().joined { (severity, count) -> counted(count, NAMES.getValue(severity)) })
-    text.append(" in ${counted(files, "file")} $where.").append(leftOut(problems, least)).append('\n')
-    val shown = mutableListOf<Problem>()
-    val lines = mutableMapOf<String, List<String>>()
-    val body = StringBuilder()
-    for ((uri, group) in sorted.take(limit).groupBy { it.uri }.toSortedMap(compareBy { roots.shown(it) })) {
-        val block =
-            buildString {
-                append('\n').append(roots.shown(uri)).append('\n')
-                group.sortedBy { it.diagnostic.range.start.line }.forEach { append(entry(it, lines)) }
-            }
-        if (text.length + body.length + block.length > TEXT_LIMIT) break
-        body.append(block)
-        shown += group
-    }
-    if (shown.size < listed.size) {
-        text.append(
-            "Listed: ${shown.size} of ${listed.size}, most severe first. " +
-                "Narrow with `paths` or `severity`" + if (shown.size == limit) ", or raise `limit`.\n" else ".\n",
-        )
-    }
-    return text.append(body).toString()
+    val header =
+        counts.entries.toList().joined { (severity, count) -> counted(count, NAMES.getValue(severity)) } +
+            " in ${counted(listed.distinctBy { it.uri }.size, "file")} $where.${leftOut(problems, least)}\n"
+    val files = sorted.take(limit).groupBy { it.uri }.toSortedMap(compareBy { roots.shown(it) })
+    val blocks =
+        files.entries
+            .asSequence()
+            .map { (uri, group) -> block(roots.shown(uri), group) }
+            .fitting(TEXT_LIMIT - header.length)
+    val shown = files.values.take(blocks.size).sumOf { it.size }
+    val notice =
+        when {
+            shown == listed.size -> ""
+
+            else ->
+                "Listed: $shown of ${listed.size}, most severe first. Narrow with `paths` or `severity`" +
+                    if (shown == limit) ", or raise `limit`.\n" else ".\n"
+        }
+    return header + notice + blocks.joinToString("")
 }
 
-/** A diagnostic's lines: `line:column severity code: message`, 1-based, then its source line, from [lines]' cache. */
+/** A file's [problems] under its [path], in the order of their lines, with the source lines of one read of the file. */
+private fun block(
+    path: String,
+    problems: List<Problem>,
+): String {
+    val lines =
+        try {
+            problems
+                .first()
+                .file
+                ?.readLines()
+                .orEmpty()
+        } catch (_: IOException) {
+            emptyList()
+        }
+    return problems.sortedBy { it.diagnostic.range.start.line }.joinToString("", prefix = "\n$path\n") { entry(it, lines) }
+}
+
+/** A diagnostic's lines: `line:column severity code: message`, 1-based, then its source line from [lines]. */
 private fun entry(
     problem: Problem,
-    lines: MutableMap<String, List<String>>,
+    lines: List<String>,
 ): String {
     val start = problem.diagnostic.range.start
     val code =
@@ -108,20 +121,13 @@ private fun entry(
             .cut(MESSAGE_LIMIT)
     val source =
         lines
-            .getOrPut(problem.uri) {
-                try {
-                    problem.file?.readLines().orEmpty()
-                } catch (_: IOException) {
-                    emptyList()
-                }
-            }.getOrNull(start.line)
+            .getOrNull(start.line)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
             ?.let { "    ${it.cut(EXCERPT_LIMIT)}\n" }
             .orEmpty()
-    return "  ${start.line + 1}:${start.character + 1} ${NAMES.getValue(
-        problem.severity,
-    ).first}${code?.let { " $it" }.orEmpty()}: $message\n$source"
+    val severity = NAMES.getValue(problem.severity).one
+    return "  ${start.line + 1}:${start.character + 1} $severity${code?.let { " $it" }.orEmpty()}: $message\n$source"
 }
 
 /** What the severity [least] leaves out of [problems], as a sentence that starts with a space, or nothing. */
@@ -137,7 +143,7 @@ private fun leftOut(
             .toSortedMap()
     if (counts.isEmpty()) return ""
     val severity = counts.lastKey()
-    return " Below ${NAMES.getValue(least).first}, not listed: " +
+    return " Below ${NAMES.getValue(least).one}, not listed: " +
         counts.entries.toList().joined { (it, count) -> counted(count, NAMES.getValue(it)) } +
         "; `severity`: `${SEVERITIES.entries.first { it.value == severity }.key}` lists them."
 }
@@ -147,20 +153,21 @@ private fun <T> List<T>.joined(
     conjunction: String = "and",
     word: (T) -> String,
 ): String =
-    if (size <=
-        1
-    ) {
-        joinToString(transform = word)
-    } else {
-        dropLast(1).joinToString(", ", transform = word) + " $conjunction " + word(last())
+    when (size) {
+        0, 1 -> joinToString(transform = word)
+        else -> dropLast(1).joinToString(", ", transform = word) + " $conjunction " + word(last())
     }
-
-private fun String.cut(limit: Int): String = if (length <= limit) this else take(limit - 1) + "…"
 
 private fun counted(
     count: Int,
-    names: Pair<String, String>,
-): String = counted(count, names.first, names.second)
+    noun: Noun,
+): String = counted(count, noun.one, noun.many)
+
+/** A severity's name, for one of it and for many. */
+private class Noun(
+    val one: String,
+    val many: String,
+)
 
 /** The `severity` argument's values, by the least severe that each lists. */
 private val SEVERITIES =
@@ -174,17 +181,14 @@ private val SEVERITIES =
 /** Each severity's name, one and many. */
 private val NAMES =
     mapOf(
-        DiagnosticSeverity.Error to ("error" to "errors"),
-        DiagnosticSeverity.Warning to ("warning" to "warnings"),
-        DiagnosticSeverity.Information to ("information" to "information"),
-        DiagnosticSeverity.Hint to ("hint" to "hints"),
+        DiagnosticSeverity.Error to Noun("error", "errors"),
+        DiagnosticSeverity.Warning to Noun("warning", "warnings"),
+        DiagnosticSeverity.Information to Noun("information", "information"),
+        DiagnosticSeverity.Hint to Noun("hint", "hints"),
     )
 
 private const val DEFAULT_LIMIT = 100
 private const val MAX_LIMIT = 1000
-
-/** The most characters of a listing, below a host's warning for a long result. */
-private const val TEXT_LIMIT = 20_000
 private const val MESSAGE_LIMIT = 300
 private const val EXCERPT_LIMIT = 160
 

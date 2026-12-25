@@ -41,24 +41,23 @@ private fun listing(
             "name, as `Map.get`, also those whose containers' names hold its first parts."
     }
     val libraries = found.count { it.library }
-    val text = StringBuilder(counted(found.size, "symbol")).append(" for `").append(query).append("`")
-    if (libraries in 1 until found.size) text.append(": ${found.size - libraries} in the workspace, $libraries in libraries")
-    text.append(".\n")
-    val lines = StringBuilder()
-    var shown = 0
-    for (symbol in found.take(limit)) {
-        val line = "  ${symbol.qualifiedName}  ${kindName(symbol.kind)}  ${roots.shown(symbol.location)}\n"
-        if (text.length + lines.length + line.length > TEXT_LIMIT) break
-        lines.append(line)
-        shown++
-    }
-    if (shown < found.size) {
-        text.append(
-            "Listed: $shown of ${found.size}, closest first. Narrow with `kind` or `scope`, or qualify the query" +
-                if (shown == limit) ", or raise `limit`.\n" else ".\n",
-        )
-    }
-    return text.append(lines).toString()
+    val split = if (libraries in 1 until found.size) ": ${found.size - libraries} in the workspace, $libraries in libraries" else ""
+    val header = "${counted(found.size, "symbol")} for `$query`$split.\n"
+    val lines =
+        found
+            .take(limit)
+            .asSequence()
+            .map { "  ${it.qualifiedName}  ${kindName(it.kind)}  ${roots.shown(it.location)}\n" }
+            .fitting(TEXT_LIMIT - header.length)
+    val notice =
+        when {
+            lines.size == found.size -> ""
+
+            else ->
+                "Listed: ${lines.size} of ${found.size}, closest first. Narrow with `kind` or `scope`, or qualify the query" +
+                    if (lines.size == limit) ", or raise `limit`.\n" else ".\n"
+        }
+    return header + notice + lines.joinToString("")
 }
 
 /** The kind of a declaration, as the tools name it. */
@@ -83,9 +82,6 @@ private val SCOPES = listOf("workspace", "libraries", "all")
 
 private const val DEFAULT_LIMIT = 50
 private const val MAX_LIMIT = 500
-
-/** The most characters of a listing, below a host's warning for a long result. */
-private const val TEXT_LIMIT = 20_000
 
 private const val DESCRIPTION =
     "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose " +

@@ -19,20 +19,24 @@ internal fun describeTool(
         val symbol = call.arguments.text("symbol")
         val server = workspace.ready(call)
         val declarations = server.declarations(symbol)
-        val text = StringBuilder()
-        if (declarations.size > 1) text.append("${declarations.size} declarations are named `$symbol`, as overloads are.\n")
-        var described = 0
-        for (declaration in declarations.take(DECLARATION_LIMIT)) {
-            val block = description(server, declaration, roots)
-            if (described > 0 && text.length + block.length > TEXT_LIMIT) break
-            text.append(block)
-            described++
-        }
-        if (described < declarations.size) {
-            text.append("\nNot described here, ask for each by its place:\n")
-            declarations.drop(described).forEach { text.append("  ${it.qualifiedName}  ${roots.shown(it.location)}\n") }
-        }
-        ToolResult.text(text.toString())
+        val header = if (declarations.size > 1) "${declarations.size} declarations are named `$symbol`, as overloads are.\n" else ""
+        val described =
+            declarations
+                .take(DECLARATION_LIMIT)
+                .asSequence()
+                .map { description(server, it, roots) }
+                .fitting(TEXT_LIMIT - header.length, first = true)
+        val rest = declarations.drop(described.size)
+        ToolResult.text(
+            buildString {
+                append(header)
+                described.forEach(::append)
+                if (rest.isNotEmpty()) {
+                    appendLine("\nNot described here, ask for each by its place:")
+                    rest.forEach { appendLine("  ${it.qualifiedName}  ${roots.shown(it.location)}") }
+                }
+            },
+        )
     }
 
 /** [declaration] as the tool describes it: a line that names it, its hover, then its source. */
@@ -98,22 +102,9 @@ private fun closes(
     first: Int,
     line: Int,
 ): Boolean {
-    var depth = 0
-    var opened = false
-    for (index in first..line) {
-        for (char in lines[index]) {
-            when (char) {
-                '{' -> {
-                    depth++
-                    opened = true
-                }
-
-                '}' -> depth--
-            }
-        }
-        if (index == line) return (opened && depth <= 0) || (!opened && lines[index].trimEnd().endsWith(';'))
-    }
-    return false
+    val text = lines.subList(first, line + 1).joinToString("\n")
+    val opens = text.count { it == '{' }
+    return if (opens > 0) text.count { it == '}' } >= opens else lines[line].trimEnd().endsWith(';')
 }
 
 /** How many declarations of one handle are described at most. */
@@ -121,9 +112,6 @@ private const val DECLARATION_LIMIT = 10
 
 /** How many lines of a declaration's source are shown at most. */
 private const val EXCERPT_LINES = 20
-
-/** The most characters of a description, below a host's warning for a long result. */
-private const val TEXT_LIMIT = 20_000
 
 private const val DESCRIPTION =
     "Describes the Ecstasy declaration that `symbol` names: a module, package, type, method or property of the " +
