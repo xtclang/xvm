@@ -243,7 +243,7 @@ a saved configuration can name tests too. They run as the configuration's **Run 
 
 | Mode | Run and Debug |
 |------|---------------|
-| Embedded compiler | The language server builds the module and runs the tests with xunit in a process of its own, as `xtc test` does; Debug runs them under the debugger, in a debug session |
+| Embedded compiler | The language server builds the module and runs the tests with xunit in its execution worker, as `xtc test` would; Debug runs them under the debugger, in a debug session |
 | Gradle | `./gradlew testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property |
 | xtc command line | `xtc test --deduce` with `-p`, `-c` or `-t` for the chosen tests and `-I xvm.xunit.report=json`; Debug adds `--debug` |
 

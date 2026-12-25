@@ -30,10 +30,9 @@ import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
-import org.xvm.lsp.adapter.xdk.XdkBuiltModule
-import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkTest
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
@@ -52,9 +51,10 @@ import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.run.AttachedProgram
 import org.xvm.lsp.run.JvmOptions
 import org.xvm.lsp.run.RunDebugClient
+import org.xvm.lsp.run.RunWorker
 import org.xvm.lsp.run.RunWorkerProcess
-import org.xvm.lsp.run.TestProcess
 import org.xvm.lsp.util.snapshot
+import org.xvm.tool.TestRunner
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
@@ -93,8 +93,6 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
-    /** The bundled libraries' directory, which a run of tests takes, [XdkLibraries.directory] unless a test replaces it. */
-    private val libraries: () -> File = { XdkLibraries.directory },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
@@ -105,9 +103,6 @@ internal class EmbeddedRuns(
 
     /** The tasks that run programs under the debugger for the client, by run ID, until their program ends. */
     private val taskRuns = ConcurrentHashMap<String, TaskRun>()
-
-    /** The processes that run a module's tests, by run ID, until they end. */
-    private val testRuns = ConcurrentHashMap<String, TestProcess>()
 
     /** The sources each run under the debugger was compiled from, by run ID, while it runs. */
     private val compiled = ConcurrentHashMap<String, CompiledSources>()
@@ -211,8 +206,8 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        // a program runs from the modules in memory; a run of tests still starts `xtc test`, which reads them from disk
-        val building = compiler.buildAsync(module, false, params.moduleName, write = params.tests != null)
+        // the run's worker takes the modules from memory: a run writes no file
+        val building = compiler.buildAsync(module, false, params.moduleName, write = false)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
         val stopped =
@@ -239,16 +234,9 @@ internal class EmbeddedRuns(
                     synchronized(inputLock) { waiting.remove(runId) }
                     return@thenCompose CompletableFuture.completedFuture(RunResponse(build = build))
                 }
-                ready.thenCompose { setup ->
-                    val tests = params.tests
-                    if (tests == null) {
-                        start(runId, params, result, target.name, setup, events)
-                        CompletableFuture.completedFuture(RunResponse(runId, build))
-                    } else {
-                        bundledLibraries(runId, result)
-                            .thenCompose { bundled -> startTests(runId, params, tests, result, target, bundled, setup, events) }
-                            .thenApply { RunResponse(runId, build) }
-                    }
+                ready.thenApply { setup ->
+                    start(runId, params, result, target.name, setup, if (params.tests == null) events else TestLines(events))
+                    RunResponse(runId, build)
                 }
             }.whenComplete { _, failure -> if (failure != null) synchronized(inputLock) { waiting.remove(runId) } }
     }
@@ -434,148 +422,6 @@ internal class EmbeddedRuns(
         }
     }
 
-    /**
-     * Runs the tests of [target] that [tests] select in a [TestProcess], as `xtc test` does. With [setup], the process
-     * runs under the debugger and connects to it, as a task's program does ([launchWithTask]), and the answer comes
-     * once it has taken the setup; it fails with the reason when the process ends first. [events] receives the output,
-     * the events that xunit reports in it ([TestEvent]) apart from the rest, and the single exit, as a run's, and a
-     * debugged run's breakpoints and stops; ending the debugging ends the tests.
-     */
-    private fun startTests(
-        runId: String,
-        params: RunParams,
-        tests: List<TestSelector>,
-        result: XdkBuildResult,
-        target: XdkBuiltModule,
-        bundled: File,
-        setup: DebugSetup?,
-        events: ProgramEvents,
-    ): CompletableFuture<Unit> {
-        val artifact = target.artifact ?: return CompletableFuture.failedFuture(IllegalStateException("${target.name} was not written"))
-        val token = UUID.randomUUID().toString()
-        val server = setup?.let { ServerSocket(0, 1, InetAddress.getByName(LOOPBACK)) }
-        // the tests run with the JVM options of the module's Gradle project's xtcTest, as their output says
-        val gradle = runSettings()[target.name]
-        val options = JvmOptions.of(gradle?.testJvmArgs.orEmpty())
-        gradle
-            ?.let { fromGradle(it.source("xtcTest"), null, null, options, it.testProblems) }
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { events.output(it) }
-        val command =
-            TestProcess.command(
-                artifact,
-                bundled,
-                result.modulePath,
-                tests,
-                XdkBuildOutput(File(result.workingDirectory)).xunit.path,
-                server?.let { "connect:$LOOPBACK:${it.localPort},suspend,token=$token" },
-                options.accepted,
-            )
-        // a run stopped while its module built never starts; one stopped from here on stops its process
-        val process =
-            synchronized(inputLock) {
-                if (waiting.remove(runId)?.stopped == true) {
-                    null
-                } else {
-                    TestProcess
-                        .start(command, File(params.workingDirectory ?: result.workingDirectory)) { line ->
-                            TestEvent.parse(line)?.let(events::tested) ?: events.output(line)
-                        }.also { testRuns[runId] = it }
-                }
-            }
-        if (process == null) {
-            val _ = runCatching { server?.close() }
-            logger.info("tests stopped before they started: run={} build={}", runId, result.id)
-            events.exited(null, STOPPED_BEFORE_START)
-            return CompletableFuture.completedFuture(Unit)
-        }
-        logger.info("tests starting: run={} build={} artifact={} tests={} debug={}", runId, result.id, artifact, tests.size, server != null)
-        if (server == null) {
-            process.ended.thenAccept { code ->
-                testRuns.remove(runId)
-                if (process.stopped) events.exited(null, STOPPED) else events.exited(code.toLong(), null)
-            }
-            return CompletableFuture.completedFuture(Unit)
-        }
-        // a process that ends before it connects ends the wait
-        process.ended.whenComplete { _, _ -> val _ = runCatching { server.close() } }
-        val over = AtomicBoolean()
-
-        // the program's end, over its connection, comes ahead of what it printed last, so it is reported once the
-        // process has ended, or TASK_END_WAIT after it if the process does not end; ending the debugging ends it
-        fun end(
-            code: Long?,
-            error: String?,
-        ) {
-            attached.remove(runId)
-            if (!over.compareAndSet(false, true)) return
-            process.ended
-                .handle { _, _ -> }
-                .completeOnTimeout(Unit, TASK_END_WAIT.inWholeMilliseconds, TimeUnit.MILLISECONDS)
-                .thenRun {
-                    testRuns.remove(runId)
-                    process.stop()
-                    events.exited(code, error)
-                }
-        }
-        val listener =
-            object : ProgramEvents by events {
-                override fun exited(
-                    code: Long?,
-                    error: String?,
-                ) = end(code, error)
-
-                override fun detached(reason: String?) = end(null, if (process.stopped) STOPPED else reason)
-            }
-        return CompletableFuture
-            .supplyAsync({
-                try {
-                    AttachedProgram.accept(server, token, listener, attachLimit)
-                } catch (failure: IOException) {
-                    throw IOException(testsNeverConnected(process, failure), failure)
-                } finally {
-                    val _ = runCatching { server.close() }
-                }
-            }, attaching)
-            .thenCompose { program ->
-                attached[runId] = program
-                logger.info("tests attached: run={} module={}", runId, program.module)
-                program
-                    .debug(sourceDirs(), setup)
-                    .whenComplete { _, failure -> if (failure != null && attached.remove(runId) != null) program.close() }
-            }.whenComplete { _, failure -> if (failure != null) testRuns.remove(runId)?.stop() }
-    }
-
-    /**
-     * The bundled libraries' directory for the run of tests [runId], taken on a thread of its own ([preparing]): another
-     * server can keep it from this one, as a suspended one that holds its guard, for up to the guard's limit, which the
-     * thread that ended the run's build, the compiler queue's, or the one that took a debug session's configuration
-     * would wait out with it. Past the limit, the run's launch fails with why, and the server goes on.
-     */
-    private fun bundledLibraries(
-        runId: String,
-        result: XdkBuildResult,
-    ): CompletableFuture<File> =
-        CompletableFuture.supplyAsync({
-            try {
-                libraries()
-            } catch (failure: IOException) {
-                logger.warn("tests not started: run={} build={}: {}", runId, result.id, failure.message)
-                throw IOException("The tests did not start: ${failure.message}", failure)
-            }
-        }, preparing)
-
-    /** Why the test process [process] never connected to the debugger: it was stopped, or it ended first. */
-    private fun testsNeverConnected(
-        process: TestProcess,
-        failure: IOException,
-    ): String =
-        when {
-            process.stopped -> STOPPED_BEFORE_START
-            process.ended.isDone -> "xtc test ended with exit code ${process.ended.join()} before the tests started; its output says why."
-            else -> failure.message ?: "The tests did not connect"
-        }
-
     private fun start(
         runId: String,
         params: RunParams,
@@ -609,25 +455,12 @@ internal class EmbeddedRuns(
                     },
             )
         placed?.let { placements[runId] = RunPlacements(events) }
-        // the run's own method and arguments, where it gives them, else those of the module's Gradle project's xtcRun, whose
-        // JVM options the run's worker has, as its output says, which leaves out what is the default anyway
         val gradle = runSettings()[module]
-        val method = params.method ?: gradle?.method ?: "run"
-        val args = params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty()
-        val options = JvmOptions.of(gradle?.jvmArgs.orEmpty())
-        gradle?.let { settings ->
-            val taken =
-                fromGradle(
-                    settings.source("xtcRun"),
-                    settings.method.takeIf { params.method == null && it != "run" },
-                    settings.args.takeIf { params.args.isNullOrEmpty() && !it.isNullOrEmpty() },
-                    options,
-                    settings.problems,
-                )
-            if (taken.isNotEmpty()) events.output(taken)
-        }
+        val root = File(params.workingDirectory ?: result.workingDirectory)
+        val program = params.tests?.let { tests(module, it, root, gradle, events) } ?: program(params, module, gradle, events)
         logger.info(
-            "run starting: run={} build={} artifact={} debug={}{}",
+            "{} starting: run={} build={} artifact={} debug={}{}",
+            params.tests?.let { "tests (${it.size} selected)" } ?: "run",
             runId,
             result.id,
             result.modules.lastOrNull { it.name == module }?.logged ?: module,
@@ -640,14 +473,15 @@ internal class EmbeddedRuns(
             worker.start(
                 RunWorkerProcess.Request(
                     result.artifacts,
-                    module,
-                    method,
-                    args,
-                    params.workingDirectory ?: result.workingDirectory,
+                    program.module,
+                    program.method,
+                    program.args,
+                    root.path,
                     placed,
                     runId,
                     if (placed == null) emptyMap() else sourceDirs(),
-                    options.accepted,
+                    program.options.accepted,
+                    program.injections,
                 ),
                 object : ProgramEvents {
                     override fun output(text: String) = events.output(text)
@@ -698,6 +532,66 @@ internal class EmbeddedRuns(
         if (stop) worker.stop(id)
     }
 
+    /**
+     * The program [module], as a run runs it: from the run's own method with its own arguments, where it gives them, else
+     * those of the module's Gradle project's xtcRun, [gradle], whose JVM options the run's worker has, as the output,
+     * [events]', says, which leaves out what is the default anyway.
+     */
+    private fun program(
+        params: RunParams,
+        module: String,
+        gradle: XdkRunSettings?,
+        events: ProgramEvents,
+    ): WorkerProgram {
+        val options = JvmOptions.of(gradle?.jvmArgs.orEmpty())
+        gradle?.let { settings ->
+            val taken =
+                fromGradle(
+                    settings.source("xtcRun"),
+                    settings.method.takeIf { params.method == null && it != "run" },
+                    settings.args.takeIf { params.args.isNullOrEmpty() && !it.isNullOrEmpty() },
+                    options,
+                    settings.problems,
+                )
+            if (taken.isNotEmpty()) events.output(taken)
+        }
+        return WorkerProgram(
+            module,
+            params.method ?: gradle?.method ?: "run",
+            params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty(),
+            options,
+        )
+    }
+
+    /**
+     * The tests of [module] that [tests] select, all of them when it is empty, as xunit's engine runs them, as `xtc test`
+     * does: with the JVM options of the module's Gradle project's xtcTest, [gradle], as the output, [events]', says, and
+     * the injections that select the tests and have xunit print each event ([TestEvent]) and keep its own files, the
+     * module it generates to run them, in the embedded build's [XdkBuildOutput.xunit] under [root], the run's root
+     * directory, which xunit names them relative to.
+     */
+    private fun tests(
+        module: String,
+        tests: List<TestSelector>,
+        root: File,
+        gradle: XdkRunSettings?,
+        events: ProgramEvents,
+    ): WorkerProgram {
+        val options = JvmOptions.of(gradle?.testJvmArgs.orEmpty())
+        gradle
+            ?.let { fromGradle(it.source("xtcTest"), null, null, options, it.testProblems) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(events::output)
+        val injections =
+            buildMap {
+                put(TestRunner.XUNIT_MODULE_ARG, listOf(module))
+                put(XUNIT_REPORT, listOf(TestEvent.REPORT))
+                put(TestRunner.XUNIT_TEST_OUTPUT_DIR, listOf(XdkBuildOutput(root).xunit.relativeTo(root).path))
+                tests.groupBy(::selection, TestSelector::selector).forEach { (name, selected) -> name?.let { put(it, selected) } }
+            }
+        return WorkerProgram(TestRunner.XUNIT_MODULE, "run", emptyList(), options, injections)
+    }
+
     /** Forwards console input to the run, or holds it while the run is still building. */
     fun input(params: RunInputParams): Boolean {
         val runId = params.runId ?: return false
@@ -734,10 +628,6 @@ internal class EmbeddedRuns(
         var building: CompletableFuture<XdkBuildResult>? = null
         val id =
             synchronized(inputLock) {
-                testRuns[runId]?.let { process ->
-                    process.stop()
-                    return true
-                }
                 workerIds[runId] ?: run {
                     val typed = waiting[runId] ?: return false
                     typed.stopped = true
@@ -1046,8 +936,7 @@ internal class EmbeddedRuns(
 
     /** Runs still tracked, here and by the execution workers, which is none once every run has ended; for tests. */
     internal fun tracked(): Int =
-        synchronized(inputLock) { workerIds.size + waiting.size } + compiled.size + attached.size + taskRuns.size + testRuns.size +
-            worker.tracked()
+        synchronized(inputLock) { workerIds.size + waiting.size } + compiled.size + attached.size + taskRuns.size + worker.tracked()
 
     /** Process IDs of the live execution workers, for tests. */
     internal fun workerPids(): List<Long> = worker.workerPids()
@@ -1061,7 +950,6 @@ internal class EmbeddedRuns(
      */
     override fun close() {
         taskRuns.values.snapshot().forEach(TaskRun::stop)
-        testRuns.values.snapshot().forEach(TestProcess::stop)
         attached.values.snapshot().forEach(AttachedProgram::close)
         worker.close()
     }
@@ -1114,14 +1002,24 @@ internal class EmbeddedRuns(
         /** Where attaching waits for the program to answer: a thread of its own for each. */
         private val attaching = Executor { Thread.ofVirtual().name("xtc-attach").start(it) }
 
-        /** Where a run of tests takes the bundled libraries' directory ([bundledLibraries]): a thread of its own for each. */
-        private val preparing = Executor { Thread.ofVirtual().name("xtc-test-libraries").start(it) }
-
         /** The exit of a run stopped while its module was still building. */
         const val STOPPED_BEFORE_START = "Stopped before the program started."
 
         /** The end of a run stopped while it ran its tests. */
         const val STOPPED = "Stopped."
+
+        /** The injection that names xunit's report, which [TestEvent.REPORT] has print each event. */
+        internal const val XUNIT_REPORT = "xvm.xunit.report"
+
+        /** The injection that selects [test], or null for a module, whose selection is all of its tests. */
+        private fun selection(test: TestSelector): String? =
+            when (test.kind) {
+                XdkTest.PACKAGE -> TestRunner.XUNIT_TEST_PACKAGES_ARG
+                XdkTest.CLASS -> TestRunner.XUNIT_TEST_CLASSES_ARG
+                XdkTest.TEST -> TestRunner.XUNIT_TEST_METHODS_ARG
+                XdkTest.MODULE -> null
+                else -> throw IllegalArgumentException("A test's kind is module, package, class or test, not ${test.kind}")
+            }
 
         /** The end of a program that [task] ran under the debugger, once the task was stopped. */
         fun stoppedWith(task: DebugTask) = "Stopped, with its ${task.task}."
@@ -1174,5 +1072,47 @@ internal class EmbeddedRuns(
         /** Why a breakpoint on a line changed since the program was built is not installed. */
         const val CHANGED_SINCE_BUILD =
             "This line changed after the program was built, so the running program has no code for it. Debug again to stop here."
+    }
+}
+
+/**
+ * What a run's worker runs: [module], from its [method] with [args], with the JVM [options] of its Gradle project's task,
+ * and with its own [injections]; for a run of tests, xunit's engine, which the injections have run the module's tests.
+ */
+private data class WorkerProgram(
+    val module: String,
+    val method: String,
+    val args: List<String>,
+    val options: JvmOptions,
+    val injections: Map<String, List<String>> = emptyMap(),
+)
+
+/**
+ * [events], with the output of a run of tests in its lines, as xunit prints them: each event ([TestEvent]) is heard as
+ * [ProgramEvents.tested], apart from the rest of the output, and the text after the last line's end comes ahead of the
+ * exit. xunit's engine ends with 0 or 1, so an exit with [RunWorker.STOPPED] is the run's stop, which ends it [EmbeddedRuns.STOPPED].
+ */
+private class TestLines(
+    private val events: ProgramEvents,
+) : ProgramEvents by events {
+    /** The output after its last line's end so far, which the run's worker sends in order, on the one thread that reads it. */
+    private val partial = StringBuilder()
+
+    override fun output(text: String) =
+        synchronized(partial) {
+            partial.append(text)
+            val end = partial.lastIndexOf("\n") + 1
+            val lines = partial.substring(0, end)
+            partial.delete(0, end)
+            lines.split('\n').dropLast(1).forEach { line -> TestEvent.parse(line)?.let(events::tested) ?: events.output("$line\n") }
+        }
+
+    override fun exited(
+        code: Long?,
+        error: String?,
+    ) {
+        val rest = synchronized(partial) { partial.toString().also { partial.setLength(0) } }
+        if (rest.isNotEmpty()) events.output(rest)
+        if (code == RunWorker.STOPPED && error == null) events.exited(null, EmbeddedRuns.STOPPED) else events.exited(code, error)
     }
 }

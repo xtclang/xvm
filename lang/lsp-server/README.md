@@ -130,11 +130,12 @@ this their *embedded* build mode. Other adapters refuse these requests.
 - A build compiles the text the server holds, including unsaved buffers. It shares the compile
   queue with editor analysis and reuses a module whose inputs have not changed.
 - Output goes to `build/xtc/embedded/` in the workspace folder that owns the module: `lib/`,
-  `dependencies/` and `manifest.json`. A program's run builds in memory instead, and its worker
-  receives the compiled modules with the `run` command.
+  `dependencies/` and `manifest.json`. A run, of a program or of tests, builds in memory instead, and
+  its worker receives the compiled modules with the `run` command.
 - Programs never run inside the server. Each runs in an execution worker JVM of its own, up to four
   at a time.
-- Test runs use xunit and report each test as an `xtc/testEvent`.
+- Test runs use xunit, whose engine runs in an execution worker as a program does, and report each
+  test as an `xtc/testEvent`.
 - Debug sessions launch through the same build and workers. They can also attach to a program run
   with `xtc run --debug`.
 

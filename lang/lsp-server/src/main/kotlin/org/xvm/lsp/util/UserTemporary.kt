@@ -28,8 +28,7 @@ import java.nio.file.attribute.UserPrincipal
 
 /**
  * The directory in a temporary directory, [temporary], that this user's servers keep their temporary files in: the
- * bundled libraries' directory, which they share, the directories that each process owns ([ProcessDirectories]), and
- * the lock files of both ([SessionLock]). Its name, `xtc-lsp-<user>`, is one that anyone can predict, and on Linux
+ * directories that each process owns ([ProcessDirectories]), and their lock files ([SessionLock]). Its name, `xtc-lsp-<user>`, is one that anyone can predict, and on Linux
  * /tmp is every user's, so another user can make it first, or make it again once a cleaner of old files deleted it.
  * [root] checks it at each use: one that is a link, no directory, another user's ([owned]), or one that others can
  * write is not used, and the process makes a private directory of its own instead, keeps it, says why in the log, and

@@ -84,6 +84,8 @@ internal class RunWorkerProcess(
         val sourceDirs: Map<String, String> = emptyMap(),
         /** The JVM options of the worker that runs it, which [JvmOptions] has checked; none for the worker's own. */
         val jvmOptions: List<String> = emptyList(),
+        /** The module's own `String` and `List<String>` injections, each name's values, as a run of tests has xunit's. */
+        val injections: Map<String, List<String>> = emptyMap(),
     )
 
     /**
@@ -273,6 +275,12 @@ internal class RunWorkerProcess(
                             addProperty("method", request.method)
                             add("args", JsonArray().apply { request.args.forEach(::add) })
                             request.rootDir?.let { addProperty("rootDir", it) }
+                            add(
+                                "injections",
+                                JsonObject().apply {
+                                    request.injections.forEach { (name, values) -> add(name, JsonArray().apply { values.forEach(::add) }) }
+                                },
+                            )
                             request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
                             limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
                         },

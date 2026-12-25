@@ -52,8 +52,8 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * of a line, never reaches the socket, so it cannot break the protocol's messages. Stdin closing, which is
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
- * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
- * debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
+ * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, the `injections` of the run's own, each
+ * name's values, and the `setup` of a run under the debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
  * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
  * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
  * `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
@@ -183,6 +183,12 @@ object RunWorker {
                         // the editors always show what is typed: the echo request is not passed on to them yet
                         EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
                         command.string("rootDir")?.let(::File),
+                        command
+                            .getAsJsonObject("injections")
+                            ?.entrySet()
+                            ?.associate { (name, values) ->
+                                name to values.asJsonArray.map { it.asString }
+                            }.orEmpty(),
                         debugger,
                         errors,
                     )

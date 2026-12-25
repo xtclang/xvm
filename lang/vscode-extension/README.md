@@ -346,7 +346,7 @@ Test at Cursor**. The folder's [build mode](#building-and-running) decides how t
 
 | Mode | Run and Debug |
 |------|---------------|
-| Embedded | The language server builds the module and runs the chosen tests with xunit in a process of its own, as `xtc test` does; Debug runs them under the debugger, in a debug session as for a launch |
+| Embedded | The language server builds the module and runs the chosen tests with xunit in its execution worker, as `xtc test` would; Debug runs them under the debugger, in a debug session as for a launch |
 | Gradle | `./gradlew testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property, and the program connects to the session |
 
 xunit reports each test as an event of its `json` report, which marks it passed, failed, errored or
