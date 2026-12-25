@@ -95,6 +95,7 @@ class XdkProjectQueryTest {
         // can name too
         assertThat(query.symbols("pick").single().containerName).isEqualTo("Library:tools.Helper")
         assertThat(query.symbols("Library.tools.pick").map { it.name }).containsExactly("pick")
+        assertThat(query.symbols("Library:tools.Helper.pick").map { it.name }).containsExactly("pick")
     }
 
     @Test
