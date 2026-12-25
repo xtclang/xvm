@@ -631,14 +631,19 @@ points to 6.3.
   - Done in `org.xvm.lsp.mcp` (lsp-server), with no tools yet: 2025-06-18 is accepted too. Of the
     reserved codes only `-32022` is used: `-32020` is HTTP's, and `-32021` waits for a tool that
     needs a client capability.
-- [ ] **A1.2 The `--mcp [folder…]` mode** — S, needs: A1.1
-  - [ ] Protocol stream taken, then `System.setOut(System.err)`, as `debugAdapter` does; usage; exit codes
-  - [ ] In-process `XtcLanguageServer` and recording client at process start; roots from 4.8; discovery
+- [x] **A1.2 The `--mcp [folder…]` mode** — S, needs: A1.1
+  - [x] Protocol stream taken, then `System.setOut(System.err)`, as `debugAdapter` does; usage; exit codes
+  - [x] In-process `XtcLanguageServer` and recording client at process start; roots from 4.8; discovery
     in the background; `server/discover` answered at once; end of stdin cancels, stops, exits 0
-  - [ ] Measure the time to a first answer and a first diagnostics result, against the strictest
+  - [x] Measure the time to a first answer and a first diagnostics result, against the strictest
     known host limit (30 s, Claude Code's, so far)
-  - [ ] Check it first with a vendor-neutral client, the pinned MCP Inspector CLI in both eras, and
+  - [x] Check it first with a vendor-neutral client, the pinned MCP Inspector CLI in both eras, and
     only then in any host
+  - Done in `org.xvm.lsp.mcp` (`StdioMcpServer.kt`, `McpWorkspace.kt`). The in-process client
+    declares pull diagnostics and nothing it cannot honor. The workspace's diagnostics are pulled
+    once, at start. On `manualTests` (288 `.x` files): the first answer after 0.23 s, the language
+    server ready after 0.8 s, the first diagnostics after 21 s (286 documents). Inspector CLI 2.20.0:
+    `tools/list` in the legacy, auto and modern eras; auto stays modern. Not yet tried in a host.
   - Touches: #1113, #1012 (the pattern), #1008. New: N3
 - [ ] **A1.3 Files changed on disk** — S/M, needs: A1.2
   - [ ] Snapshot and diff before each tool call; `workspace/didChangeWatchedFiles`; discovery's skips
@@ -860,7 +865,8 @@ Still open:
    demultiplexer of ours?
 7. **SDK details:** the Kotlin SDK's license (Apache-2.0 badge, a mixed transition in LICENSE); the
    exact dependencies and jar size each SDK would add.
-8. **Start-up time** to a first answer and a first diagnostics result, against the hosts' limits (A1.2).
+8. **Start-up time** to a first answer and a first diagnostics result, against the hosts' limits (A1.2):
+   answered in A1.2, 0.23 s and 21 s on `manualTests`.
 9. **The XDK distribution:** does it ship the language server jar? If so, an `xtc mcp` launcher is possible.
 10. **Position bases:** 1-based text beside #1005's zero-based JSON; confirm in A1.4.
 11. **Inferred, not run:** doc comments are absent from `.xtc`; a JSON-only xenia POST endpoint works

@@ -443,6 +443,17 @@ class CommandLineJarTest {
         /** A frame's header, as the adapter writes it. */
         val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
 
+        /** A modern `server/discover`, then a legacy client's handshake, `ping` and `tools/list`, one message a line. */
+        val MCP_SESSION =
+            listOf(
+                """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
+                    """{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}""",
+                """{"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}}}""",
+                """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
+                """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
+                """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
+            ).joinToString("\n", postfix = "\n")
+
         /** A logback configuration that logs every INFO line to standard output. */
         val LOGGING_TO_STDOUT =
             """
