@@ -7,10 +7,13 @@ import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
+import org.xvm.asm.FileStructure
+import org.xvm.asm.LinkedRepository
 import org.xvm.asm.ModuleRepository
 import org.xvm.asm.ModuleStructure
 import org.xvm.asm.MultiMethodStructure
 import org.xvm.asm.constants.TypeInfo
+import org.xvm.compiler.BuildRepository
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
@@ -208,6 +211,102 @@ class XdkAdapter
             name: String,
             work: () -> T,
         ): CompletableFuture<T> = libraryQuery(name, "server", work)
+
+        /**
+         * The compiled code of the module [name]'s methods named [method], or of all of them: a workspace module's from
+         * the compile of its sources as they are now, saved or not, which compiles none of its modules whose inputs are
+         * those of their last compile, as a build does, and writes no file; a binary dependency's or a bundled library's
+         * from its module. Each from a tree of its own, on the compiler's worker; null for a module that the workspace
+         * knows none of.
+         */
+        internal fun compiledCodeAsync(
+            name: String,
+            method: String?,
+        ): CompletableFuture<XdkCompiledCode?> =
+            synchronized(lifecycle) {
+                val graph = project
+                val inputs = dependencies
+                val snapshot = overlays.toMap()
+                val source = graph.modules[name]
+                val refused = source?.let { graph.noEmbedded(listOf(it.name)) }
+                onCompilerWorker("compiled-code") {
+                    when {
+                        refused != null -> {
+                            XdkCompiledCode.Unavailable(refused.refusal)
+                        }
+
+                        source != null -> {
+                            val compile =
+                                Request(source.uri, source.uri, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = { closed })
+                            val (analysis, closure) =
+                                compileClosure(compile, graph.buildOrder(source.uri), { true }) { _, compiled, _, _ ->
+                                    compiled.artifact?.takeIf { compiled.succeeded }
+                                }
+                            analysis.artifact
+                                ?.takeIf { analysis.succeeded }
+                                ?.let {
+                                    code(
+                                        it.open(),
+                                        method,
+                                        XdkCompiledCode.Origin.SOURCES,
+                                        inputs,
+                                        closure.dropLast(1).filterNotNull(),
+                                    )
+                                }
+                                ?: XdkCompiledCode.NotCompiled(analysis.diagnostics)
+                        }
+
+                        else -> {
+                            inputs.modules[name]?.let { code(it.open(), method, XdkCompiledCode.Origin.DEPENDENCY, inputs) }
+                                ?: XdkLibraries.read(name)?.let { code(it, method, XdkCompiledCode.Origin.BUNDLED, inputs) }
+                        }
+                    }
+                }
+            }
+
+        /**
+         * The code of [file]'s methods named [method], or of all of them, once [file] is linked to the modules it
+         * imports: [built], those that the workspace compiles against, and the bundled libraries, as printing an op
+         * resolves the types that it names; unavailable when one of them is missing.
+         */
+        private fun code(
+            file: FileStructure,
+            method: String?,
+            origin: XdkCompiledCode.Origin,
+            inputs: XdkDependencies,
+            built: List<XdkDependency> = emptyList(),
+        ): XdkCompiledCode {
+            val repository =
+                LinkedRepository(
+                    BuildRepository().apply { built.forEach { storeModule(it.open().module) } },
+                    inputs.open().repository,
+                    EmbeddingSupport.instance().configuredRepository,
+                )
+            return file.linkModules(repository, false)?.let {
+                XdkCompiledCode.Unavailable(
+                    "The module ${file.moduleId.name} imports ${it.name}, which neither the workspace nor the XDK has.",
+                )
+            } ?: XdkCompiledCode.of(file, method, origin)
+        }
+
+        /**
+         * The problems of [text], a whole module's source that no file holds, named [name] in their locations: compiled on
+         * the compiler's worker against the libraries that the workspace's modules compile against, as a check that
+         * changes no analysis, build or diagnostics of the workspace, and installs nothing.
+         */
+        internal fun checkSourceAsync(
+            text: String,
+            name: String,
+        ): CompletableFuture<List<Diagnostic>> =
+            onCompilerWorker("check-source") {
+                val inputs = synchronized(lifecycle) { dependencies }
+                val heard = ErrorList()
+                val source = Source(text, name)
+                val compilation = compiler.compileSource(source, inputs.open().repository, heard)
+                val uris = mapOf(name to name)
+                val declarations = XdkAst.declarationLocations(compilation.sourceTrees(), uris)
+                heard.errors.map { it.toDiagnostic(source, uris, declarations) }
+            }
 
         /**
          * What the adapter holds, as a heap report's roots, in the order in which it counts them: the bundled libraries and

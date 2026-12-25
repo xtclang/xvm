@@ -63,7 +63,8 @@ class WorkspaceToolsTest {
                 "State: ready.",
                 "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n",
                 "\nNot on: the tools of explore (type and call hierarchies, implementations, and the types that the compiler " +
-                    "infers), which `--tools=explore` turns on in the server's command line.\n",
+                    "infers), project (snippet checks, new projects, and the compiled code of modules), which " +
+                    "`--tools=explore,project` turns on in the server's command line.\n",
             )
 
             val all = tools.text(XTC_DIAGNOSTICS)

@@ -25,17 +25,21 @@ disk before each call.
 | `xtc_fix` | the quick fixes and refactorings at a place or a selection; applies the one named, and writes the files |
 | `xtc_format` | formats files with their `.editorconfig` settings, and writes those that change |
 | `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
-| `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
+| `xtc_check_snippet` | the errors and warnings of a piece of Ecstasy that no file holds, compiled apart (`project`) |
+| `xtc_build` | each module's build, into the server's build folder of each workspace folder |
 | `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
 | `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
+| `xtc_new_project` | a new project in a folder of the workspace, as the editors' New Project makes one (`project`) |
+| `xtc_disassemble` | the compiled code of a module's methods, a workspace module's or a library's, with no build first (`project`) |
 
-The tools marked `explore` come when the server's command line has `--tools=explore`, before the
-folder: each tool's definition takes room in the model's context, so the ones that most tasks need
-come without it. `xtc_status` says which groups are off.
+The tools marked `explore` and `project` come when the server's command line names their group,
+as `--tools=explore,project`, before the folder: each tool's definition takes room in the model's
+context, so the ones that most tasks need come without it. `xtc_status` says which groups are off.
 
-`xtc_status` to `xtc_inferred_types`, and `xtc_docs`, only read, and their annotations say so.
-`xtc_rename`, `xtc_fix` and `xtc_format` write your files, `xtc_build` writes the build output, and
-`xtc_test` and `xtc_run` run your code, so your agent may ask you before it calls them.
+`xtc_status` to `xtc_inferred_types`, `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble` only
+read, and their annotations say so. `xtc_rename`, `xtc_fix` and `xtc_format` write your files,
+`xtc_new_project` writes a new folder, `xtc_build` writes the build output, and `xtc_test` and
+`xtc_run` run your code, so your agent may ask you before it calls them.
 
 The three edit tools write only inside the workspace's folders, and answer with a diff of what they
 wrote. Before a rename, the compiler checks it over every module of the workspace that can use the

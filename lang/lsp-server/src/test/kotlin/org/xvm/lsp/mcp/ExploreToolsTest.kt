@@ -3,9 +3,6 @@ package org.xvm.lsp.mcp
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.xvm.lsp.adapter.CompilerTestSupport
-import org.xvm.lsp.adapter.xdk.XdkAdapter
-import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -86,13 +83,7 @@ class ExploreToolsTest {
         }
     }
 
-    private fun withTools(test: (Map<String, McpTool>) -> Unit) {
-        CompilerTestSupport.configure()
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            test(tools(workspace, setOf(ToolGroup.EXPLORE)))
-        }
-    }
+    private fun withTools(test: (Map<String, McpTool>) -> Unit) = withTools(directory, setOf(ToolGroup.EXPLORE)) { _, tools -> test(tools) }
 
     private companion object {
         val SHAPES =

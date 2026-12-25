@@ -34,9 +34,14 @@ internal fun workspaceTools(
         add(fixTool(workspace, roots))
         add(formatTool(workspace, roots))
         add(docsTool())
+        if (ToolGroup.PROJECT in groups) add(checkSnippetTool(workspace))
         add(buildTool(workspace, roots))
         add(testTool(workspace, roots))
         add(runTool(workspace, roots))
+        if (ToolGroup.PROJECT in groups) {
+            add(newProjectTool(workspace, roots))
+            add(disassembleTool(workspace))
+        }
     }
 }
 
@@ -49,6 +54,7 @@ internal enum class ToolGroup(
     val gist: String,
 ) {
     EXPLORE("type and call hierarchies, implementations, and the types that the compiler infers"),
+    PROJECT("snippet checks, new projects, and the compiled code of modules"),
     ;
 
     /** The group's name in `--tools`. */
@@ -85,7 +91,23 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         "Rename a declaration with $XTC_RENAME, apply a quick fix or refactoring with $XTC_FIX, and format files with " +
         "$XTC_FORMAT: each writes the files and answers with a diff. Make other edits with your own tools; after each " +
         "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
+        (
+            if (ToolGroup.PROJECT in
+                groups
+            ) {
+                "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
+            } else {
+                ""
+            }
+        ) +
         "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
+        (
+            if (ToolGroup.PROJECT in groups) {
+                "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
+            } else {
+                ""
+            }
+        ) +
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
         "says so and how to narrow it: `limit`, `paths`, or `detail` concise."
 
