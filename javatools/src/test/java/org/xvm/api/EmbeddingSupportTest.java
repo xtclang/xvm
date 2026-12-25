@@ -774,13 +774,48 @@ public class EmbeddingSupportTest {
     }
 
     @Test
-    public void additionalInjectionsAndCustomInjectorsAreRefused() {
-        ModuleStructure module = compile(helloModule("Injected"));
-        ErrorList       errs   = new ErrorList(25);
+    public void aRunInjectsItsOwnStringsAndListsByNameAndWhatRunsOtherModules() {
+        ModuleStructure module = compile("""
+                module Injected {
+                    void run() {
+                        @Inject Console console;
+                        @Inject("app.name")    String       name;
+                        @Inject("app.items")   List<String> items;
+                        @Inject("app.missing") String?      missing;
+                        @Inject("repository")  ecstasy.mgmt.ModuleRepository repository;
+                        @Inject ecstasy.lang.src.Compiler compiler;
+                        @Inject ecstasy.reflect.Injector  injector;
+                        @Inject Directory curDir;
 
-        assertThrows(UnsupportedOperationException.class, () -> support.run(module,
-                new PrintWriter(new StringWriter(), true), rootDir.toFile(),
-                Map.of("name", List.of("value")), errs));
+                        // as xunit's engine compiles the module it generates
+                        File source = curDir.fileFor("Generated.x");
+                        source.create();
+                        source.contents = "module Generated {}".utf8();
+                        compiler.setLibraryRepository(repository);
+                        compiler.setResultLocation(curDir.dirFor("out").ensure());
+                        (Boolean compiled, String[] errors) = compiler.compile([source]);
+
+                        console.print($"{name} {items} {missing == Null} {repository.moduleNames.contains("Injected")} {compiled} {errors}");
+                    }
+                }
+                """);
+        StringWriter output  = new StringWriter();
+        ErrorList    errs    = new ErrorList(25);
+        Control      control = support.run(module, new PrintWriter(output, true), rootDir.toFile(),
+                Map.of("app.name", List.of("Ada"), "app.items", List.of("one", "two")), errs);
+        assertNotNull(control, () -> "Injected did not start: " + errs.getErrors());
+
+        try (control) {
+            await(control);
+        }
+        assertTrue(output.toString().contains("Ada [one, two] True True True []"), output.toString());
+        assertFalse(errs.hasSeriousErrors(), errs.getErrors().toString());
+    }
+
+    @Test
+    public void customInjectorsAreRefused() {
+        ErrorList errs = new ErrorList(25);
+
         assertThrows(UnsupportedOperationException.class, () -> support.run(input(), "Injected",
                 null, new PrintWriter(new StringWriter(), true), rootDir.toFile(), null,
                 "Injected:Injector", errs));

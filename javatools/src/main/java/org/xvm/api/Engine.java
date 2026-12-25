@@ -3,6 +3,9 @@ package org.xvm.api;
 import java.io.File;
 import java.io.PrintWriter;
 
+import java.util.List;
+import java.util.Map;
+
 import org.xvm.api.EmbeddingSupport.ConsoleInput;
 import org.xvm.api.EmbeddingSupport.Control;
 import org.xvm.api.EmbeddingSupport.EntryPoint;
@@ -33,6 +36,8 @@ interface Engine {
      * @param consoleIn   the input for the run's console, or {@link ConsoleInput#NONE}; used only
      *                    with a console
      * @param rootDir     (optional) the root directory for the run's file system
+     * @param injections  the run's own "String" and {@code List<String>} injections, by name;
+     *                    none for a run of the JIT, which refuses them before it gets here
      * @param debugger    (optional) the run's debugger; it is set before the run starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
      * @param errs        the ErrorListener for the run's errors
@@ -41,8 +46,8 @@ interface Engine {
      *         reported to "errs"
      */
     Control run(ModuleStructure module, ModuleRepository repository, EntryPoint entry,
-                PrintWriter console, ConsoleInput consoleIn, File rootDir, Debugger debugger,
-                ErrorListener errs);
+                PrintWriter console, ConsoleInput consoleIn, File rootDir,
+                Map<String, List<String>> injections, Debugger debugger, ErrorListener errs);
 
     /**
      * @return the number of external consoles that runs registered and that are still registered

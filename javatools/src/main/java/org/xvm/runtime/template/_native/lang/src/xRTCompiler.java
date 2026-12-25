@@ -134,18 +134,23 @@ public class xRTCompiler
         }
         compiler.setSourceLocations(listSources);
 
-        // create a new repository list based on the core repository parts
-        LinkedRepository repoCore = (LinkedRepository) f_container.getModuleRepository();
+        // create a new repository list based on the core repository parts: a linked one's read-only
+        // parts, or all of any other, as an embedding host's libraries that it holds in memory
+        ModuleRepository repoCore = f_container.getModuleRepository();
 
         List<ModuleRepository> listNew = new ArrayList<>();
         listNew.add(new BuildRepository());
 
-        for (ModuleRepository repo : repoCore.asList()) {
-            // take all read-only repositories
-            if (repo instanceof DirRepository  repoDir  && repoDir .isReadOnly() ||
-                repo instanceof FileRepository repoFile && repoFile.isReadOnly()) {
-                listNew.add(repo);
+        if (repoCore instanceof LinkedRepository repoLinked) {
+            for (ModuleRepository repo : repoLinked.asList()) {
+                // take all read-only repositories
+                if (repo instanceof DirRepository  repoDir  && repoDir .isReadOnly() ||
+                    repo instanceof FileRepository repoFile && repoFile.isReadOnly()) {
+                    listNew.add(repo);
+                }
             }
+        } else {
+            listNew.add(repoCore);
         }
 
         compiler.setLibraryRepos(listNew);

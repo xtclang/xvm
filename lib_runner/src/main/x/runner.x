@@ -14,12 +14,15 @@ module runner.xtclang.org {
     package web   import web.xtclang.org;
     package xenia import xenia.xtclang.org;
 
+    import ecstasy.lang.src.Compiler;
+
     import ecstasy.mgmt.BasicResourceProvider;
     import ecstasy.mgmt.Container;
     import ecstasy.mgmt.ModuleRepository;
     import ecstasy.mgmt.ResourceProvider;
     import ecstasy.maps.HashMap;
 
+    import ecstasy.reflect.Injector;
     import ecstasy.reflect.ModuleTemplate;
 
     import web.Get;
@@ -68,13 +71,22 @@ module runner.xtclang.org {
      * @param rootDir     the optional file-system root for the task
      * @param method      (optional) the name of the method to invoke in the module; `run` by default
      * @param args        (optional) the argument array to pass to that method; `Null` to pass none
+     * @param names       (optional) the names of the task's `String` and `List<String>` injections,
+     *                    each with its value at the same index of `values`; a name repeated for
+     *                    each of a list's values
+     * @param values      (optional) the values of the injections that `names` names
+     *
+     * A task registered here, by the native host, gets the runner's own resources besides its
+     * own (see [TaskResourceProvider]); one that the web API submits gets only the basic ones.
      *
      * @return the task identifier
      */
     Int registerTask(ModuleTemplate template, ModuleRepository repository, Int? consoleId,
-                     String? rootDir = Null, String method = "run", String[]? args = Null) =
-            TaskRegistry.registerTask(template, repository, consoleId, rootDir=rootDir,
-                                      method=method, args=args);
+                     String? rootDir = Null, String method = "run", String[]? args = Null,
+                     String[] names = [], String[] values = []) =
+            TaskRegistry.registerTask(template, repository, consoleId, hosted=True,
+                                      rootDir=rootDir, method=method, args=args, names=names,
+                                      values=values);
 
     /**
      * Start the identified task.
@@ -109,14 +121,17 @@ module runner.xtclang.org {
         private Int nextTaskId = 1;
 
         /**
-         * Implementation of the `registerTask` API.
+         * Implementation of the `registerTask` API; `hosted` tells whether the native host
+         * registered the task, which then gets the runner's own resources.
          */
         Int registerTask(ModuleTemplate template, ModuleRepository repository, Int? consoleId,
-                         Boolean retainStore = True, String? rootDir = Null, String method = "run",
-                         String[]? args = Null) {
+                         Boolean retainStore = True, Boolean hosted = False, String? rootDir = Null,
+                         String method = "run", String[]? args = Null, String[] names = [],
+                         String[] values = []) {
+            assert names.size == values.size;
             Int  id   = nextTaskId++;
-            Task task = new Task(id, template, repository, consoleId, retainStore, rootDir, method,
-                                 args);
+            Task task = new Task(id, template, repository, consoleId, retainStore, hosted, rootDir,
+                                 method, args, names, values);
             tasks[id] = task;
             return id;
         }
@@ -209,7 +224,8 @@ module runner.xtclang.org {
      * State and control for one application container.
      */
     service Task(Int id, ModuleTemplate template, ModuleRepository repository, Int? consoleId,
-                 Boolean retainStore, String? rootDir, String method, String[]? args) {
+                 Boolean retainStore, Boolean hosted, String? rootDir, String method,
+                 String[]? args, String[] names, String[] values) {
         private Container? container;
 
         private Time? started;
@@ -256,7 +272,9 @@ module runner.xtclang.org {
                     taskConsole = &bufferedConsole.maskAs(Console);
                 }
 
-                ResourceProvider injector = new TaskResourceProvider(taskDir, taskConsole);
+                ResourceProvider injector = new TaskResourceProvider(taskDir, taskConsole,
+                                                                     repository, names, values,
+                                                                     hosted);
 
                 container = new Container(template, Lightweight, repository, injector);
                 running   = True;
@@ -409,12 +427,34 @@ module runner.xtclang.org {
     }
 
     /**
-     * Provides the task-specific file system and console, and delegates the remaining basic
-     * injections.
+     * Provides the task-specific file system and console to every task. A task that the web API
+     * submits gets the basic resources besides, and nothing else.
+     *
+     * A task that the native host registers, `hosted`, gets the task's own `String` and
+     * `List<String>` injections, the repository that the task's module is resolved from, a
+     * compiler, the linker, the runtime's `xvm.` system properties, as a command line's run has
+     * them, and itself as the `Injector`, as a module that runs other modules, such as the xunit
+     * engine, needs them. The rest are the runner's own container's, as a command line's run has
+     * them all: its algorithms, network and key store too, which a module's tests may inject. Its
+     * file system is still the task's own, not the runner's.
      */
-    service TaskResourceProvider(Directory taskDir, Console console)
+    service TaskResourceProvider(Directory taskDir, Console console, ModuleRepository repository,
+                                 String[] names, String[] values, Boolean hosted)
             extends BasicResourceProvider {
         @Lazy FileStore store.calc() = new ecstasy.fs.DirectoryFileStore(taskDir);
+
+        /**
+         * @return the values that the task injects as `name`, in their order
+         */
+        String[] injected(String name) {
+            String[] found = new String[];
+            for (Int i : 0 ..< names.size) {
+                if (names[i] == name) {
+                    found.add(values[i]);
+                }
+            }
+            return found.freeze(inPlace=True);
+        }
 
         @Override
         Supplier getResource(Type type, String name) {
@@ -435,7 +475,49 @@ module runner.xtclang.org {
                 Directory temp = store.root.dirFor(".temp").ensure();
                 return &temp.maskAs(Directory);
             }
-            return super(type, name);
+
+            if (!hosted) {
+                return super(type, name);
+            }
+
+            switch (type.isNullable() ?: type, name) {
+            case (String, _):
+                // the last value, as a command line's run takes it from an injection given twice
+                String[] found = injected(name);
+                if (!found.empty) {
+                    return found[found.size - 1];
+                }
+                break;
+
+            case (List<String>, _):
+                String[] found = injected(name);
+                if (!found.empty) {
+                    return found;
+                }
+                break;
+
+            case (ModuleRepository, "repository"):
+                return repository;
+
+            case (Compiler, "compiler"):
+                return (Inject.Options opts) -> {
+                    @Inject(opts=opts) Compiler compiler;
+                    return compiler;
+                };
+
+            case (Container.Linker, "linker"):
+                @Inject Container.Linker linker;
+                return linker;
+
+            case (Map<String, String>, "properties"):
+                @Inject Map<String, String> properties;
+                return properties;
+
+            case (Injector, _):
+                return &this.maskAs(Injector);
+            }
+            @Inject Injector injector;
+            return (Inject.Options opts) -> injector.inject(type, name, opts);
         }
     }
 

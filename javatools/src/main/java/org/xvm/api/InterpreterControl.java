@@ -8,6 +8,8 @@ import java.io.PrintWriter;
 
 import java.time.Instant;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -58,13 +60,15 @@ class InterpreterControl
      * @param entry       the entry method to invoke and its arguments
      * @param consoleIn   the console's input, or {@link EmbeddingSupport.ConsoleInput#NONE};
      *                    used only with a console
+     * @param injections  the task's own "String" and {@code List<String>} injections, by name
      * @param debugger    the run's debugger, or null; it is set before the task starts and
      *                    replaced by {@link Debugger#NONE} when the run ends or is closed
      */
     static EmbeddingSupport.Control create(InterpreterConnector interpreter, ModuleStructure module,
                                            ModuleRepository repository, EntryPoint entry,
                                            PrintWriter console, ConsoleInput consoleIn,
-                                           File rootDir, Debugger debugger, ErrorListener errs) {
+                                           File rootDir, Map<String, List<String>> injections,
+                                           Debugger debugger, ErrorListener errs) {
         Instant started   = Instant.now();
         Long    consoleId = null;
 
@@ -102,10 +106,20 @@ class InterpreterControl
             ObjectHandle hArgs       = EmbeddingSupport.passesArguments(method, entry)
                     ? xString.makeArrayHandle(entry.args().toArray(String[]::new))
                     : xNullable.NULL;
+            // the runner takes the injections as names and values at the same index, with a
+            // list's name once for each of its values, so each value is paired with its name once
+            List<Map.Entry<String, String>> pairs = injections.entrySet().stream()
+                    .flatMap(e -> e.getValue().stream().map(value -> Map.entry(e.getKey(), value)))
+                    .toList();
+            ObjectHandle hNames  = xString.makeArrayHandle(
+                    pairs.stream().map(Map.Entry::getKey).toArray(String[]::new));
+            ObjectHandle hValues = xString.makeArrayHandle(
+                    pairs.stream().map(Map.Entry::getValue).toArray(String[]::new));
 
             ObjectHandle hTaskId = postRequest(
                     interpreter, "registerTask",
-                    hModule, hRepository, hConsoleId, hRootDir, hMethod, hArgs).join();
+                    hModule, hRepository, hConsoleId, hRootDir, hMethod, hArgs, hNames, hValues)
+                    .join();
             long taskId = ((JavaLong) hTaskId).getValue();
 
             CompletableFuture<Void> completion = new CompletableFuture<>();

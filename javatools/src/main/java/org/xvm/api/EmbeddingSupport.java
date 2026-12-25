@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -783,7 +784,7 @@ public class EmbeddingSupport {
      *                    directories are caller-owned and are not deleted; null selects a
      *                    task-specific directory under "./.runner" that is deleted when the
      *                    returned Control is closed
-     * @param injections  (optional) additional "String" and "String[]" injections
+     * @param injections  (optional) additional "String" and {@code List<String>} injections
      * @param errs        a means for the container to report uncaught exceptions and other errors
      *
      * @return a Control object for the running module
@@ -815,7 +816,10 @@ public class EmbeddingSupport {
      *                        supplied directories are caller-owned and are not deleted; null
      *                        selects a task-specific directory under "./.runner" that is deleted
      *                        when the returned Control is closed
-     * @param injections      (optional) additional "String" and "String[]" injections
+     * @param injections      (optional) additional "String" and {@code List<String>} injections, as
+     *                        described for {@link #runMethod(ModuleRepository, String, Version,
+     *                        EntryPoint, PrintWriter, ConsoleInput, File, Map, Debugger,
+     *                        ErrorListener)}
      * @param customInjector  (optional) "module:class" name of a custom injector implementation to
      *                        use to provide injectable resources; when used, the "rootDir" value is
      *                        ignored
@@ -824,6 +828,9 @@ public class EmbeddingSupport {
      *
      * @return a Control object for the running module, or null if it could not be started, in
      *         which case the reason is reported to "errs"
+     *
+     * @throws UnsupportedOperationException  if a custom injector is given, or injections are given
+     *                                        and the JIT is used
      */
     public Control run(
             ModuleRepository          input,
@@ -834,11 +841,11 @@ public class EmbeddingSupport {
             Map<String, List<String>> injections,
             String                    customInjector,
             @NotNull ErrorListener    errs) {
-        if (injections != null && !injections.isEmpty() || customInjector != null) {
+        if (customInjector != null) {
             throw new UnsupportedOperationException("Custom injectors are not implemented yet");
         }
         return runMethod(input, moduleName, version, EntryPoint.RUN, console, ConsoleInput.NONE,
-                rootDir, errs);
+                rootDir, injections == null ? Map.of() : injections, null, errs);
     }
 
     /**
@@ -903,8 +910,53 @@ public class EmbeddingSupport {
             File                   rootDir,
             Debugger               debugger,
             @NotNull ErrorListener errs) {
+        return runMethod(input, moduleName, version, entry, console, consoleIn, rootDir, Map.of(),
+                debugger, errs);
+    }
+
+    /**
+     * Create a runtime container and invoke the specified entry method of a module, as
+     * {@link #runMethod(ModuleRepository, String, Version, EntryPoint, PrintWriter, ConsoleInput, File, Debugger, ErrorListener)}
+     * does, with injections of the run's own.
+     *
+     * <p>The module's container injects each of "injections" by its name: a "String" one is the
+     * name's last value, as a command line's run takes an injection given twice, and a
+     * {@code List<String>} one is all of its values; a name without values is not injected. The
+     * container also injects the repository that the module is loaded from, as "repository", a
+     * compiler, as "compiler", the "linker", the runtime's "xvm." system properties, as
+     * "properties", and the container's own "Injector", which is what a module needs that runs
+     * other modules, such as the xunit engine; the rest of its injections are those of every run.
+     *
+     * @param injections  the run's "String" and {@code List<String>} injections, by name; none for
+     *                    the JIT
+     *
+     * @return a Control object for the running module, or null if it could not be started, in
+     *         which case the reason is reported to "errs"
+     *
+     * @throws UnsupportedOperationException  if a debugger or injections are given and the JIT is
+     *                                        used
+     */
+    public Control runMethod(
+            ModuleRepository          input,
+            String                    moduleName,
+            Version                   version,
+            EntryPoint                entry,
+            PrintWriter               console,
+            ConsoleInput              consoleIn,
+            File                      rootDir,
+            Map<String, List<String>> injections,
+            Debugger                  debugger,
+            @NotNull ErrorListener    errs) {
         if (debugger != null && useJit()) {
             throw new UnsupportedOperationException("Debugging requires the interpreter");
+        }
+        // the run's own copy, which a later change of the caller's map does not reach; it refuses
+        // a null name or value
+        Map<String, List<String>> own = requireNonNull(injections, "injections").entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                        e -> List.copyOf(e.getValue())));
+        if (!own.isEmpty() && useJit()) {
+            throw new UnsupportedOperationException("Injections require the interpreter");
         }
         requireNonNull(entry, "entry");
         requireNonNull(consoleIn, "consoleIn");
@@ -925,8 +977,8 @@ public class EmbeddingSupport {
         }
 
         try {
-            return engine().run(module, repository, entry, console, consoleIn, rootDir, debugger,
-                    errs);
+            return engine().run(module, repository, entry, console, consoleIn, rootDir, own,
+                    debugger, errs);
         } catch (RuntimeException | AssertionError e) {
             // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
             // assertion in the structure code past this report and out to the host. Errors are

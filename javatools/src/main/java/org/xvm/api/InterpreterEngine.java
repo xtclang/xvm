@@ -3,6 +3,9 @@ package org.xvm.api;
 import java.io.File;
 import java.io.PrintWriter;
 
+import java.util.List;
+import java.util.Map;
+
 import org.xvm.api.EmbeddingSupport.ConsoleInput;
 import org.xvm.api.EmbeddingSupport.Control;
 import org.xvm.api.EmbeddingSupport.EntryPoint;
@@ -40,10 +43,11 @@ final class InterpreterEngine
 
     @Override
     public Control run(ModuleStructure module, ModuleRepository repository, EntryPoint entry,
-                       PrintWriter console, ConsoleInput consoleIn, File rootDir, Debugger debugger,
+                       PrintWriter console, ConsoleInput consoleIn, File rootDir,
+                       Map<String, List<String>> injections, Debugger debugger,
                        ErrorListener errs) {
         return InterpreterControl.create(connector, module, repository, entry, console, consoleIn,
-                rootDir, debugger, errs);
+                rootDir, injections, debugger, errs);
     }
 
     @Override
