@@ -191,10 +191,12 @@ the server to an editor such as Neovim or Emacs, see [editor setup](editor-setup
 [Model Context Protocol](https://modelcontextprotocol.io), on stdio:
 
 ```bash
-java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
 ```
 
-The folders are the workspace, or the working directory when none is given. One stream speaks both
+The folders are the workspace, or the working directory when none is given. `--tools` adds groups
+of tools to the others: `explore`, for type and call hierarchies, implementations and inferred
+types. One stream speaks both
 protocol eras: 2026-07-28, which a client starts with `server/discover`, and the 2025-11-25 handshake,
 `initialize`. Stdout carries only MCP. The log goes to stderr and to the server log, whose path
 `xtc_status` gives. The server exits with 0 once its input ends, and with 2 for an argument that is
@@ -223,7 +225,7 @@ java -jar lsp-server-<version>-all.jar --version
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
 # an MCP server over stdio, whose tools ask the language server about the folders
-java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
 ```
 
 `--version` prints, for example:

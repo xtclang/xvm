@@ -30,7 +30,7 @@ internal fun referencesTool(
                 .references(ReferenceParams(TextDocumentIdentifier(declaration.location.uri), position, ReferenceContext(false)))
                 .answer()
                 .orEmpty()
-        ToolResult.text(listing(declaration, uses, limit, detail, roots))
+        ToolResult.text(locationListing(declaration, uses, "reference", "to", limit, detail, roots))
     }
 
 /** The one of [declarations], all named [symbol], that [at] picks, or the only one; a tool error lists their places. */
@@ -49,16 +49,23 @@ internal fun chosen(
         ?: throw ToolError("${declarations.size} declarations are named `$symbol`, as overloads are; give `at`, one of:\n$places")
 }
 
-private fun listing(
+/**
+ * [uses], what the language server found of [declaration], by file, at most [limit] of them, which a header counts as
+ * [noun]s [relation] it, as "2 references to `Good:answer`": each with its line:column, and at full [detail] its source
+ * line; a cut list says what it left out.
+ */
+internal fun locationListing(
     declaration: QualifiedSymbol,
     uses: List<Location>,
+    noun: String,
+    relation: String,
     limit: Int,
     detail: Detail,
     roots: Roots,
 ): String {
     val name = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-    if (uses.isEmpty()) return "No references to $name."
-    val header = "${counted(uses.size, "reference")} to $name in ${counted(uses.distinctBy { it.uri }.size, "file")}.\n"
+    if (uses.isEmpty()) return "No ${noun}s $relation $name."
+    val header = "${counted(uses.size, noun)} $relation $name in ${counted(uses.distinctBy { it.uri }.size, "file")}.\n"
     val files =
         uses
             .sortedWith(compareBy({ roots.shown(it.uri) }, { it.range.start.line }, { it.range.start.character }))

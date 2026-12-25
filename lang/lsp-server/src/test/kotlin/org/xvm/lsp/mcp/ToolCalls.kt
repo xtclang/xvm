@@ -5,9 +5,11 @@ import org.assertj.core.api.Assertions.assertThat
 
 // Calls of the workspace's tools, as a model makes them, for the tests of the tools.
 
-/** The workspace's tools, by name. */
-internal fun tools(workspace: McpWorkspace): Map<String, McpTool> =
-    workspaceTools(workspace, Implementation(SERVER_NAME, "1")).associateBy { it.name }
+/** The workspace's tools, with those of [groups], by name. */
+internal fun tools(
+    workspace: McpWorkspace,
+    groups: Set<ToolGroup> = emptySet(),
+): Map<String, McpTool> = workspaceTools(workspace, Implementation(SERVER_NAME, "1"), groups).associateBy { it.name }
 
 internal fun Map<String, McpTool>.result(
     name: String,

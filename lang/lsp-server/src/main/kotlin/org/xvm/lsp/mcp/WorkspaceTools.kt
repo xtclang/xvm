@@ -11,31 +11,61 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
-/** The tools that ask the language server of [workspace], whose roots are [roots], as [info]. */
+/** The tools that ask the language server of [workspace], whose roots are [roots], as [info], with those of [groups]. */
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
+    groups: Set<ToolGroup> = emptySet(),
 ): List<McpTool> {
     val roots = Roots(workspace.folders)
-    return listOf(
-        statusTool(workspace, roots, info),
-        diagnosticsTool(workspace, roots),
-        searchTool(workspace, roots),
-        describeTool(workspace, roots),
-        referencesTool(workspace, roots),
-        outlineTool(workspace, roots),
-        renameTool(workspace, roots),
-        fixTool(workspace, roots),
-        formatTool(workspace, roots),
-        docsTool(),
-        buildTool(workspace, roots),
-        testTool(workspace, roots),
-        runTool(workspace, roots),
-    )
+    return buildList {
+        add(statusTool(workspace, roots, info, groups))
+        add(diagnosticsTool(workspace, roots))
+        add(searchTool(workspace, roots))
+        add(describeTool(workspace, roots))
+        add(referencesTool(workspace, roots))
+        add(outlineTool(workspace, roots))
+        if (ToolGroup.EXPLORE in groups) {
+            add(hierarchyTool(workspace, roots))
+            add(implementationsTool(workspace, roots))
+            add(inferredTypesTool(workspace, roots))
+        }
+        add(renameTool(workspace, roots))
+        add(fixTool(workspace, roots))
+        add(formatTool(workspace, roots))
+        add(docsTool())
+        add(buildTool(workspace, roots))
+        add(testTool(workspace, roots))
+        add(runTool(workspace, roots))
+    }
 }
 
-/** What the model is told of the tools as a whole, a short workflow. */
-internal const val INSTRUCTIONS =
+/**
+ * The tools that the command line's `--tools` adds to the others, by group. Each tool is a definition that a host may
+ * put in the model's context whether the model calls it or not, so the tools that most tasks need come without it.
+ */
+internal enum class ToolGroup(
+    /** What the group's tools answer, as `xtc_status` names it. */
+    val gist: String,
+) {
+    EXPLORE("type and call hierarchies, implementations, and the types that the compiler infers"),
+    ;
+
+    /** The group's name in `--tools`. */
+    val flag: String = name.lowercase()
+
+    companion object {
+        /** The groups that [names], `--tools`'s comma-separated value, names; null when a name is no group's. */
+        fun named(names: String): Set<ToolGroup>? =
+            names
+                .split(',')
+                .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
+                .toSet()
+    }
+}
+
+/** What the model is told of the tools as a whole, those of [groups] among them: a short workflow. */
+internal fun instructions(groups: Set<ToolGroup>): String =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
         "Ecstasy is not Java: before writing it, read $XTC_DOCS's notes (topic `notes`), and look up how a construct is " +
@@ -43,6 +73,15 @@ internal const val INSTRUCTIONS =
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. " +
+        (
+            if (ToolGroup.EXPLORE in groups) {
+                "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find " +
+                    "what implements a declaration with $XTC_IMPLEMENTATIONS, and the types that the compiler infers in " +
+                    "a file with $XTC_INFERRED_TYPES. "
+            } else {
+                ""
+            }
+        ) +
         "Rename a declaration with $XTC_RENAME, apply a quick fix or refactoring with $XTC_FIX, and format files with " +
         "$XTC_FORMAT: each writes the files and answers with a diff. Make other edits with your own tools; after each " +
         "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
@@ -203,6 +242,15 @@ internal fun JsonObject.flag(
 internal fun JsonObject.text(name: String): String {
     val member = get(name) ?: throw ToolError("`$name` is missing")
     return string(name)?.takeIf { it.isNotBlank() } ?: throw ToolError("`$name` is text that is not blank, not $member")
+}
+
+/** The argument [name], one of [choices], which a call must give. */
+internal fun JsonObject.choice(
+    name: String,
+    choices: Collection<String>,
+): String {
+    if (get(name) == null) throw ToolError("`$name` is missing")
+    return choice(name, choices.first(), choices)
 }
 
 /** The argument [name], one of [choices], or [default] when it is absent. */

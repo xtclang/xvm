@@ -273,13 +273,17 @@ class CommandLineJarTest {
     }
 
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one`() {
+    fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
         assertThat(folder.code).isEqualTo(2)
         assertThat(folder.out).isEmpty()
         assertThat(folder.err).startsWith("Not a folder: ${absent.toFile().canonicalFile}$EOL")
+        val group = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--tools=explore,everything", "$directory")
+        assertThat(group.code).isEqualTo(2)
+        assertThat(group.out).isEmpty()
+        assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=explore,everything$EOL")
     }
 
     @Test
@@ -287,7 +291,9 @@ class CommandLineJarTest {
         val home = Files.createDirectory(directory.resolve("home"))
         val help = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--help")
         assertThat(help.code).isZero()
-        assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        assertThat(
+            help.out,
+        ).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
         assertThat(home.listDirectoryEntries()).isEmpty()

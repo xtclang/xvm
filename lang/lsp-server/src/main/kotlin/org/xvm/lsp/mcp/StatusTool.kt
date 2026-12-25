@@ -7,12 +7,14 @@ import java.util.concurrent.Future
 /**
  * `xtc_status`: the language server's version and state, the workspace's folders and modules, and whether the compiler
  * is busy. It never waits for a start that still runs, and says how long it has run; a ready server is told what
- * changed on disk first ([McpWorkspace.ready]), so that the modules are those of the files as they are now.
+ * changed on disk first ([McpWorkspace.ready]), so that the modules are those of the files as they are now. It names
+ * the tool groups that are not on, of [ToolGroup], and how to turn them on.
  */
 internal fun statusTool(
     workspace: McpWorkspace,
     roots: Roots,
     info: Implementation,
+    groups: Set<ToolGroup>,
 ): McpTool =
     workspaceTool(XTC_STATUS, "Ecstasy status", DESCRIPTION, SCHEMA) { call ->
         val text =
@@ -54,6 +56,13 @@ internal fun statusTool(
                         appendLine("Ecstasy language server ${info.version}.")
                         appendLine("State: stopped.")
                     }
+                }
+                val off = ToolGroup.entries - groups
+                if (off.isNotEmpty()) {
+                    appendLine(
+                        "Not on: the tools of ${off.joinToString { "${it.flag} (${it.gist})" }}, which " +
+                            "`--tools=${off.joinToString(",") { it.flag }}` turns on in the server's command line.",
+                    )
                 }
                 append("Log: ${ServerLogs.directory.resolve("server.log")}")
             }
