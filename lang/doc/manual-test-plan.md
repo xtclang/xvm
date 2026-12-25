@@ -27,17 +27,39 @@ interactive memory soak.
 Run both editors' playbooks in a Linux container, on a virtual display, from the repository root;
 `./gradlew tasks --group playbook` lists the tasks. They need Docker, or Podman with
 `-Porg.xtclang.docker.command=podman`, and the IntelliJ playbook needs 14 GB of the container
-engine's memory. The first run builds the container's image. See
-[the playbook in a Linux container](../intellij-plugin/testing.md#the-playbook-in-a-linux-container).
+engine's memory. The first run builds the container's image, `localhost/xvm-playbook`.
 
 ```bash
+./gradlew containerPlaybookBuild                               # xdk:installDist and publishLocal, for X303, X336 and X337
 ./gradlew containerPlaybook                                    # both editors, IntelliJ first
 ./gradlew containerPlaybookIntellij                            # one editor
 ./gradlew containerPlaybookVsCode -PplaybookCases=X307,X324    # one editor's selected cases
 ```
 
-On a desktop, run the native playbooks one after the other. Each editor takes the focus, and keys
-typed elsewhere reach it; leave its window to the playbook until the run ends.
+The tasks run `lang/intellij-plugin/container/playbook.sh`, which takes other Gradle arguments
+too, with the container engine in `XTC_CONTAINER_COMMAND`; without it, `docker`, or `podman` where
+Docker isn't installed:
+
+```bash
+lang/intellij-plugin/container/playbook.sh playbook X257 -Plsp4ijChannel=nightly \
+    -Plsp4ijVersion=<version>                                                  # with an LSP4IJ nightly
+lang/intellij-plugin/container/playbook.sh gradle :lang:vscode-extension:testVscodeExtension \
+    -PincludeBuildLang=true -PincludeBuildAttachLang=true                     # the VS Code suite
+```
+
+Each run exports the checkout as it is, uncommitted changes included. It copies IntelliJ's run
+directories to `lang/intellij-plugin/build/reports/compiler-playbook`, where a native run puts them
+and the same cleanup prunes them, and VS Code's reports to `lang/vscode-extension/build/reports`. A
+run that tests first does what `containerPlaybookBuild` does when the XDK in its slot's volumes was
+built from other sources than the checkout's, and says so in its log (`xdk: rebuilding, as ...`, or
+`xdk: not rebuilt, ...`). On an Apple machine the container is aarch64 Linux, with its own fonts and
+timing. Pin an LSP4IJ nightly's version: the latest may not compile against the plugin.
+
+On a desktop, run the native playbooks one after the other. Each editor takes the focus, and
+whatever another window does reaches it: keys typed elsewhere land in its editor (X150, X283), and
+IntelliJ drops an editor hint while it isn't the active application (X74, X307, X312). Leave its
+window to the playbook until the run ends; IntelliJ's status bar shows the current case and the
+counts done and left.
 
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
@@ -63,7 +85,9 @@ run selected cases, give their IDs (here structure, diagnostics, hover and typed
 ```
 
 The IntelliJ method filter runs only the feature session; without it the lifecycle sessions run
-too. A selected VS Code run never runs the server's suites. With the extension assembled, `npm run test:playbook -- --cases=X95` in
+too. A selected VS Code run never runs the server's suites. To check a change to refreshes or
+moves, select X103, X118, X130, X146, X161, X162, X163, X169, X173, X174, X175, X176, X216, X217,
+X218 and X259. With the extension assembled, `npm run test:playbook -- --cases=X95` in
 `lang/vscode-extension` runs the same cases directly. Unknown, duplicate or empty IDs fail before
 the editor opens.
 
@@ -74,18 +98,31 @@ Each editor writes its results under `lang/<editor>/build/reports/compiler-playb
 SHA-256 hash, the selected IDs, and each case's status, duration and failure. VS Code also writes
 `latest-run.txt`, naming the latest run, a readable `results.txt`, its logs and the run's
 workspace; IntelliJ writes IDE failures, screenshots, server traces, and `ide-paths.txt`, naming
-its profile and log directories.
+its profile and log directories. IntelliJ's JUnit XML is under
+`lang/intellij-plugin/build/test-results/testCompilerPlaybook/`, but each case's status and the IDE
+errors (`ideFailures`) are in `results.json`, not in the task's summary.
 
 A selected run reports the cases it leaves out (VS Code `not-selected`, IntelliJ `not-run`) and
 can't accept the whole catalog. `not-run` is also a case that an earlier failure stopped: a timeout
-or a failed workspace cleanup ends the run, and the cases after it stay not run. IntelliJ covers 365
-cases fully and 1 in part, X314, with its limitation in the catalog. A partial case never counts as
-a full pass.
+or a failed workspace cleanup ends the run, and the cases after it stay not run. A fixture changed
+during a case fails it, a mutation, completed or timed out, is never replayed, and an unexpected IDE
+error fails acceptance. IntelliJ covers 365 cases fully and 1 in part, X314, with its limitation in
+the catalog. A partial case never counts as a full pass.
 
 Cases may carry `tags` from the catalog's `tagDefinitions`, which the reports copy. `slow` marks
 the 19 cases that take 10 seconds or more in either editor: X27, X50, X65, X67, X97, X108, X122,
 X142, X143, X144, X145, X146, X148, X265, X277, X303, X337, X366 and CFG1. Most cases take one to
 four seconds.
+
+IntelliJ's report cleanup keeps the payloads of the five newest completed runs, and of the ten
+newest failed runs with their traces, however many runs passed after them;
+`-PplaybookRetainedRuns=N` and `-PplaybookRetainedFailedRuns=N` change those counts. Older runs,
+passed or failed, keep their results, and a `.keep-artifacts` marker keeps a run whole. A run is
+complete once its IDE has closed, whether it passed or failed; cleanup leaves a run in progress
+alone. It compresses a completed run's server traces (`server-trace/lsp-trace-*.jsonl.gz`) and its
+client traces of 1 MiB or more. Of the passing runs that keep their payloads, the newest of each
+mode (features, tour, ...) keeps its traces, and the others keep their results, screenshots and
+logs without them. Cleanup reads pass and fail from `results.json`.
 
 ### The server's own checks
 
@@ -1488,7 +1525,7 @@ stopped-server sessions. Running processes are protected; cleanup runs on the ne
 | X272 | Save JVM option `-Xmx1K`, restart and observe the intentional JVM startup failure. Export logs while stopped; correct/reset the option and restart. Buffers and diagnostics recover. | Shared X272 in both editors; uses a disposable test profile. |
 
 The playbooks supply the export's destination; check the file chooser's Cancel and its overwrite
-confirmation by hand. To check log retention, use an isolated `XTC_LSP_LOG_DIR` (VS Code and the
+confirmation by hand, and the native save dialog's layout and log rollover under heavy logging. To check log retention, use an isolated `XTC_LSP_LOG_DIR` (VS Code and the
 server) or the `xtc.logs.directory` server property: create several stopped-server sessions and
 start another server. Live sessions and unrelated files must survive.
 
@@ -1517,7 +1554,8 @@ Repeat with `Default Light Modern` and `Default High Contrast`. Compare `anchors
 the two runs' `X277-lexical-styles.json`; they must be equal, while `semanticHighlighting` must be
 true/false respectively. The fixture also compares expression-bodied string/escape styling and
 later keywords with control fragments, catching method-header grammar state leaking into bodies.
-In IntelliJ, change the color scheme by hand to compare.
+IntelliJ's case requires TextMate's token types and fails on a plain-text fallback. In IntelliJ,
+change the color scheme by hand to compare.
 
 **X278:** on the multiline generic `echo` header, select **Generate documentation comment**. The skeleton
 must precede the complete header and contain the declared formal/value parameter names and return

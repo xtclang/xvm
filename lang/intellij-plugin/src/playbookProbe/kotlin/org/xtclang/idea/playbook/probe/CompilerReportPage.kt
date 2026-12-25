@@ -25,6 +25,8 @@ class CompilerReportPage private constructor(
     private val component = page.createComponent()
 
     init {
+        // the page keeps only its selected section in the component tree, so the report's text area exists only
+        // once Build import is selected
         descendants(component)
             .filterIsInstance<JList<*>>()
             .single { it.name == "xtc.compiler.navigation" }
