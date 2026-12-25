@@ -94,6 +94,10 @@ class XdkWorkspaceDiscoveryTest {
         directory.checkouts()
         assertThat(XdkWorkspaceDiscovery.scan(listOf(directory.toFile()), emptyMap(), emptyList()) { false }.map { it.name })
             .containsExactly("App", "Sub", "Vendored")
+        // the files whose changes a watcher reports are in the same directories, a submodule's .git file among them
+        val folder = directory.toFile().canonicalFile
+        assertThat(XdkWorkspaceDiscovery.files(listOf(folder)).map { it.relativeTo(folder).invariantSeparatorsPath })
+            .containsExactlyInAnyOrder("App.x", "lib/sub/.git", "lib/sub/Sub.x", "vendor/repo/Vendored.x")
         // a workspace folder itself is walked, whether it is hidden or a linked worktree, as an agent opens its own
         listOf(".claude/worktrees/agent", ".cache", "trees/feature").forEach { folder ->
             assertThat(XdkWorkspaceDiscovery.scan(listOf(directory.resolve(folder).toFile()), emptyMap(), emptyList()) { false })

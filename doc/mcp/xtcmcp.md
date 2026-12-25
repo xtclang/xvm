@@ -645,10 +645,15 @@ points to 6.3.
     server ready after 0.8 s, the first diagnostics after 21 s (286 documents). Inspector CLI 2.20.0:
     `tools/list` in the legacy, auto and modern eras; auto stays modern. Not yet tried in a host.
   - Touches: #1113, #1012 (the pattern), #1008. New: N3
-- [ ] **A1.3 Files changed on disk** — S/M, needs: A1.2
-  - [ ] Snapshot and diff before each tool call; `workspace/didChangeWatchedFiles`; discovery's skips
-  - [ ] Tests: a created, a changed and a deleted file each show in the next `xtc_diagnostics`
+- [x] **A1.3 Files changed on disk** — S/M, needs: A1.2
+  - [x] Snapshot and diff before each tool call; `workspace/didChangeWatchedFiles`; discovery's skips
+  - [x] Tests: a created, a changed and a deleted file each show in the next `xtc_diagnostics`
   - New: N4
+  - Done as `FileSnapshot` and `McpWorkspace.current()`, which A1.4's tools take the server through.
+    The first look comes before the server walks the folders. The walk is discovery's own
+    (`XdkWorkspaceDiscovery.files`). Until `xtc_diagnostics` exists, the tests use the workspace pull
+    after `current()`, and a pull without a look misses the created file. One look: 7.5 ms over
+    `manualTests` (349 files), 80 ms over the whole repository (3,959 files).
 - [ ] **A1.4 Read tools** — M, needs: A1.2, A1.3
   - [ ] `xtc_status`, `xtc_diagnostics`, `xtc_search`, `xtc_describe`, `xtc_references`,
     `xtc_outline`, `xtc_docs`

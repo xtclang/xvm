@@ -461,6 +461,25 @@ internal object XdkWorkspaceDiscovery {
         exclusions: Exclusions = Exclusions.NONE,
     ): Boolean = source(file, folders, exclusions) && folders.any { walked(it, file, folders, exclusions) }
 
+    /**
+     * Every file in the directories that a walk of the workspace [folders] enters, sources or not, without what
+     * [exclusions] leave out: the files whose changes a client's watcher reports for the workspace, as a client without a
+     * watcher finds them on disk. A symbolic link is left out, as a walk leaves it out of the sources.
+     */
+    fun files(
+        folders: List<File>,
+        exclusions: Exclusions = Exclusions.NONE,
+    ): List<File> =
+        folders
+            .filter(File::isDirectory)
+            .flatMap { folder ->
+                folder
+                    .walkTopDown()
+                    .onEnter { !skipped(it, folders, exclusions) }
+                    .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) && !exclusions.excludes(it, folders) }
+                    .toList()
+            }.distinct()
+
     /** Whether [path] is in [folder], one of the workspace [folders], and a walk of it enters every directory above [path]. */
     private fun walked(
         folder: File,

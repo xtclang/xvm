@@ -4,6 +4,7 @@ import org.eclipse.lsp4j.ClientCapabilities
 import org.eclipse.lsp4j.ClientInfo
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticCapabilities
+import org.eclipse.lsp4j.DidChangeWatchedFilesParams
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.MessageActionItem
@@ -42,8 +43,12 @@ import kotlin.time.Duration.Companion.seconds
  * first tool that needs them finds the workspace compiled.
  *
  * The client declares only what it can do. It pulls diagnostics, for the workspace as for a document, and asks for no
- * configuration, progress, file watchers or refreshes, which an agent has no use for; the files that change on disk are
- * read before each tool call instead.
+ * configuration, progress, file watchers or refreshes, which an agent has no use for.
+ *
+ * An agent changes the files on disk, with its host's own tools, and no watcher reports it. So a tool asks the server
+ * through [current], which first looks at the disk and tells the server what changed since the look before, as a
+ * watcher would have ([FileSnapshot]). The first look is before the server walks the folders, so that nothing changed
+ * during the walk is missed.
  */
 internal class McpWorkspace(
     val folders: List<File>,
@@ -52,6 +57,9 @@ internal class McpWorkspace(
     val client = RecordingClient()
 
     private val started = System.nanoTime()
+
+    /** The files in [folders] as the last look found them; under this object's lock. */
+    private var seen = FileSnapshot()
 
     /** The language server, once it is initialized over [folders]. */
     val server: CompletableFuture<XtcLanguageServer> =
@@ -82,9 +90,31 @@ internal class McpWorkspace(
             }
         }
 
+    /**
+     * The language server, once it has been told what changed on disk since the last look ([FileSnapshot]), and has
+     * applied it: a tool that asks it next sees the files as they are now.
+     */
+    fun current(): CompletableFuture<XtcLanguageServer> =
+        server.thenCompose { server ->
+            if (look(server)) server.discoveryIdle().thenApply { server } else CompletableFuture.completedFuture(server)
+        }
+
+    /** Tells [server], once it is initialized, what changed in [folders] since the last look; whether anything did. */
+    @Synchronized
+    private fun look(server: XtcLanguageServer?): Boolean {
+        val now = FileSnapshot.of(folders)
+        val changes = seen.changes(now)
+        seen = now
+        if (server == null || changes.isEmpty()) return false
+        server.workspaceService.didChangeWatchedFiles(DidChangeWatchedFilesParams(changes))
+        return true
+    }
+
     private fun start(adapter: () -> Adapter): XtcLanguageServer {
         val server = XtcLanguageServer(adapter())
         try {
+            // the first look, before the server walks the folders
+            look(null)
             server.connect(client)
             server.initialize(initializeParams(folders)).join()
             server.initialized(InitializedParams())
