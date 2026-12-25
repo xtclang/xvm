@@ -185,10 +185,65 @@ Pulls need the compiler adapter and the declared capability. A pull that sends e
 waits until the diagnostics change, or until a timeout (30 seconds by default) passes. To connect
 the server to an editor such as Neovim or Emacs, see [editor setup](editor-setup.md).
 
+### Agents over MCP
+
+`--mcp` serves the language server to coding agents over the
+[Model Context Protocol](https://modelcontextprotocol.io), on stdio:
+
+```bash
+java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+```
+
+The folders are the workspace, or the working directory when none is given. One stream speaks both
+protocol eras: 2026-07-28, which a client starts with `server/discover`, and the 2025-11-25 handshake,
+`initialize`. Stdout carries only MCP. The log goes to stderr and to the server log, whose path
+`xtc_status` gives. The server exits with 0 once its input ends, and with 2 for an argument that is
+not a folder.
+
+| Tool | What it answers |
+|---|---|
+| `xtc_status` | the server's version and state, the workspace's folders and its source modules |
+| `xtc_diagnostics` | the problems of the files as they are on disk, by file |
+| `xtc_search` | the declarations of the workspace and its libraries, the XDK's among them, by name |
+| `xtc_describe` | one declaration, by the name that `xtc_search` gives |
+| `xtc_references` | a declaration's uses in the workspace |
+| `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
+| `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
+| `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
+| `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
+
+The first seven only read, and their annotations say so. `xtc_build` writes the build output, and
+`xtc_test` and `xtc_run` run the workspace's code. The server's instructions tell a model which tool
+to call when.
+
+The hosts below take the same entry under `mcpServers`. Its `command` must be Java 25's `java`: on
+the path, or its full path.
+
+```json
+{
+    "mcpServers": {
+        "ecstasy": {
+            "type": "stdio",
+            "command": "java",
+            "args": ["-jar", "/path/to/lsp-server-all.jar", "--mcp", "/path/to/project"]
+        }
+    }
+}
+```
+
+| Host | Where the entry goes | The project folder |
+|---|---|---|
+| Claude Code | `.mcp.json` in the project, or `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` run in the project | an absolute path; the shell expands `"$PWD"` when the server is added |
+| GitHub Copilot in VS Code | `.mcp.json` at the workspace root | an absolute path: that file takes no `${...}` variables |
+| Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
+| JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
+
 ## Command line
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do
-something else and start no server.
+something else and start no server. `--mcp` serves MCP, with a language server in the same process
+(see [Agents over MCP](#agents-over-mcp)).
 
 ```bash
 # the language server over stdio; it takes --stdio, and warns of any other argument
@@ -202,6 +257,9 @@ java -jar lsp-server-<version>-all.jar --version
 
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
+
+# an MCP server over stdio, whose tools ask the language server about the folders
+java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
 ```
 
 `--version` prints, for example:
@@ -261,7 +319,13 @@ The `lang` build is off by default. From the repository root, every `:lang:*` ta
 
 # the packaged jar over stdio, as a client starts it
 ./gradlew :lang:lsp-server:compilerStdioTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
+
+# the packaged jar's MCP mode, through the pinned MCP Inspector CLI, in each protocol era
+./gradlew :lang:lsp-server:mcpInspectorTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
+
+`mcp-inspector/` pins the Inspector (`package.json`, `package-lock.json`), which the build installs
+on the catalog's Node. Its `check.mjs` says what the check calls.
 
 `-Plsp.adapter=treesitter` or `mock` builds a jar with another default backend. The IntelliJ plugin
 ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server/lsp-server.jar`.
@@ -280,7 +344,7 @@ ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server
 
 `build.gradle.kts` also defines focused tasks, such as `graphQueryTest` and `dependencyHostTest`.
 
-CI runs the default tier and `compilerStdioTest` for changes that touch lang. The nightly build runs
+CI runs the default tier, `compilerStdioTest` and `mcpInspectorTest` for changes that touch lang. The nightly build runs
 every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
 **lsp-heavy-tests** or **tree-sitter-tests**.
 
@@ -311,6 +375,11 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   line-based JSON protocol.
 - **Debug adapter** (`DebugSessions`): DAP sessions over the LSP connection. Each session is the
   [`dap-server`](../dap-server/) project's `XtcDebugServer`, launching through the embedded runs.
+- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks both protocol eras over one
+  stream, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
+  process and tells it what changed on disk before each call (`FileSnapshot`). Each tool is a
+  `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
+  follows the tests and programs that `xtc_test` and `xtc_run` start.
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 
