@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.testing.LIVELOCK_SECONDS
+import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
@@ -278,6 +279,8 @@ class MessageWatchTest {
             check(entered.awaited())
             val hover = remote.textDocumentService.hover(position("file:///work/src/Mapping.x"))
             val open = checkNotNull(server.messages.reading())
+            // the handler counts down before it parks, and the warning says it waits only once it does
+            awaitUntil("the didOpen's handler waits") { open.thread.state == Thread.State.TIMED_WAITING }
             val watch = MessageWatch(events)
             watch.check(0, open.received + 12 * SECOND, open, server.messages.outstanding())
             assertThat(logged).singleElement().satisfies({ (warning, text) ->
