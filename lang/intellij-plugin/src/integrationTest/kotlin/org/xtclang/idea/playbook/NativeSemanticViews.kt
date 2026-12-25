@@ -51,13 +51,8 @@ internal fun Driver.nativeLocations(
         focusEditor(editor)
         withContext(OnDispatcher.EDT) { editor.editor.getCaretModel().moveToOffset(at) }
         editor.scrollToCaretNow()
-        // in dumb mode, as for a moment when a change on disk is pushed, LSP4IJ disables its Go to actions
-        // (ProjectIndexingManager.canExecuteLSPFeature), as X38 found once in a full catalog
-        awaitUi("native $kind runs", HANG_LIMIT) {
-            runCatching { invokeAction(action, component = editor.component) }
-                .onFailure { if (it.message?.contains("action is disabled") != true) throw it }
-                .isSuccess
-        }
+        // in dumb mode LSP4IJ disables its Go to actions too (ProjectIndexingManager.canExecuteLSPFeature)
+        invokeWhenSmart(action, editor.component, "native $kind")
     }
 
     if (expected.isEmpty()) {
@@ -144,13 +139,9 @@ internal fun Driver.nativeHover(
     }
     val support = semanticSupport(document.editor).getHoverSupport()
     document.editor.scrollToCaretNow()
-    // in dumb mode, as for a moment when a change on disk is pushed, IntelliJ leaves out the documentation providers
-    // that are not dumb aware, LSP4IJ's among them, and Quick Documentation, with no target, is disabled
-    awaitUi("Quick Documentation runs", HANG_LIMIT) {
-        runCatching { invokeAction("QuickJavaDoc", component = document.editor.component) }
-            .onFailure { if (it.message?.contains("action is disabled") != true) throw it }
-            .isSuccess
-    }
+    // in dumb mode IntelliJ leaves out the documentation providers that are not dumb aware, LSP4IJ's among them, and
+    // Quick Documentation, with no target, is disabled
+    invokeWhenSmart("QuickJavaDoc", document.editor.component, "Quick Documentation")
     val protocol = ClientProtocol(this)
     awaitUi("native documentation contains $pattern", HANG_LIMIT) {
         val future = support.getValidLSPFuture()
