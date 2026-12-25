@@ -58,7 +58,7 @@ class ClientPresentationTest {
         val module =
             SymbolInfo
                 .of("Presentation", SymbolInfo.SymbolKind.MODULE, Location(uri, 0, 0, 2, 1))
-                .withChildren(listOf(child))
+                .copy(children = listOf(child))
         val adapter =
             object : Adapter by MockAdapter() {
                 override fun getCachedResult(uri: String) = CompilationResult.success(uri, listOf(module))

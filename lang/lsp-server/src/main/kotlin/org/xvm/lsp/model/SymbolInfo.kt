@@ -70,8 +70,6 @@ data class SymbolInfo(
         }
     }
 
-    fun withChildren(newChildren: List<SymbolInfo>): SymbolInfo = copy(children = newChildren)
-
     /**
      * This declaration in [module], when it is known, in the declarations named [containers] there, outermost first: its
      * [qualifiedName] and [containerName] are as [qualified] writes them.

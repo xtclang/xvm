@@ -1136,11 +1136,9 @@ class XtcTextDocumentService(
                 otherUri !in outOfSync && (otherUri == uri || document.scope == scope || currentScopes[otherUri] == scope)
             }
         val current =
-            affected
-                .mapValues { (_, document) ->
-                    Document(document.content, document.version, scope, analysis, if (edited) Any() else document.basis)
-                }.toMutableMap()
-        current[uri] = Document(content, version, scope, analysis)
+            affected.mapValues { (_, document) ->
+                Document(document.content, document.version, scope, analysis, if (edited) Any() else document.basis)
+            } + (uri to Document(content, version, scope, analysis))
         openDocuments.putAll(current)
         if (edited) released.values.removeIf { it.text != null && it.scope == scope }
         affected.values
