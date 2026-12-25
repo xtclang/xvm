@@ -2031,7 +2031,7 @@ class XdkAdapter
             )
 
         /** Installed atomically, so all member views always belong to the same compilation. */
-        private class ModuleAnalysis(
+        private data class ModuleAnalysis(
             val documents: Map<String, Analysis>,
             val diagnostics: List<Diagnostic>,
             val dependencies: Set<String>,
@@ -2052,21 +2052,7 @@ class XdkAdapter
             val tests: XdkTest? = null,
         ) {
             /** This analysis with [extra] among its diagnostics. */
-            fun withDiagnostic(extra: Diagnostic) =
-                ModuleAnalysis(
-                    documents,
-                    diagnostics + extra,
-                    dependencies,
-                    succeeded,
-                    dependencySources,
-                    inputs,
-                    artifact,
-                    documentUris,
-                    sourceInputs,
-                    sourceTexts,
-                    entryMethods,
-                    tests,
-                )
+            fun withDiagnostic(extra: Diagnostic) = copy(diagnostics = diagnostics + extra)
 
             /**
              * This analysis with the URI [from], as its compile spelled a document's, spelled [to], as an editor that opens
@@ -2083,27 +2069,22 @@ class XdkAdapter
                 fun SymbolInfo.spelled(): SymbolInfo = copy(location = location.spelled(), children = children.map { it.spelled() })
 
                 fun XdkTest.spelled(): XdkTest = copy(location = location?.spelled(), children = children.map { it.spelled() })
-                return ModuleAnalysis(
-                    documents.entries.associate { (uri, analysis) ->
-                        (if (uri == from) to else uri) to
-                            analysis.copy(
-                                diagnostics = analysis.diagnostics.map { it.spelled() },
-                                symbols = analysis.symbols.map { it.spelled() },
-                            )
-                    },
-                    diagnostics.map { it.spelled() },
-                    dependencies,
-                    succeeded,
-                    dependencySources,
-                    inputs,
-                    artifact,
-                    documentUris.mapTo(linkedSetOf()) { if (it == from) to else it },
-                    sourceInputs?.let { inputs ->
-                        XdkSources.file(to)?.let { file -> inputs.copy(aliases = inputs.aliases + (file to to)) } ?: inputs
-                    },
-                    sourceTexts,
-                    entryMethods,
-                    tests?.spelled(),
+                return copy(
+                    documents =
+                        documents.entries.associate { (uri, analysis) ->
+                            (if (uri == from) to else uri) to
+                                analysis.copy(
+                                    diagnostics = analysis.diagnostics.map { it.spelled() },
+                                    symbols = analysis.symbols.map { it.spelled() },
+                                )
+                        },
+                    diagnostics = diagnostics.map { it.spelled() },
+                    documentUris = documentUris.mapTo(linkedSetOf()) { if (it == from) to else it },
+                    sourceInputs =
+                        sourceInputs?.let { inputs ->
+                            XdkSources.file(to)?.let { file -> inputs.copy(aliases = inputs.aliases + (file to to)) } ?: inputs
+                        },
+                    tests = tests?.spelled(),
                 )
             }
 
@@ -2551,19 +2532,10 @@ class XdkAdapter
                 compileClosure(request, order, { it.uri != request.scope }) { _, analysis, _, _ ->
                     analysis.diagnostics to analysis.documentUris
                 }
-            return ModuleAnalysis(
-                documents = target.documents,
+            return target.copy(
                 diagnostics = kept.flatMap { (diagnostics, _) -> diagnostics },
                 dependencies = target.dependencies + order.map { it.name },
-                succeeded = target.succeeded,
-                dependencySources = target.dependencySources,
-                inputs = target.inputs,
-                artifact = target.artifact,
                 documentUris = kept.flatMapTo(linkedSetOf()) { (_, documents) -> documents },
-                sourceInputs = target.sourceInputs,
-                sourceTexts = target.sourceTexts,
-                entryMethods = target.entryMethods,
-                tests = target.tests,
             )
         }
 
