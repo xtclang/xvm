@@ -693,10 +693,11 @@ points to 6.3.
   - [x] Limits, cut notices, `detail`, 1-based text positions beside #1005's JSON shape, relative paths;
     `detail` on `xtc_diagnostics`, `xtc_describe` and `xtc_references`, and the JSON waits for A2.4
   - [x] Descriptions under 4,096 characters; deterministic order; the server's workflow instructions
-- [ ] **A1.7 Tests** — S/M, needs: A1.4, A1.5
-  - [ ] Protocol unit tests (both eras, every error code); tool tests on fixtures in process
-  - [ ] `mcpStdioTest` over the packaged jar beside `compilerStdioTest`, both eras; every stdout line
-    parses, also after a path that prints
+- [x] **A1.7 Tests** — S/M, needs: A1.4, A1.5
+  - [x] Protocol unit tests (both eras, every error code); tool tests on fixtures in process
+  - [x] `mcpStdioTest` over the packaged jar beside `compilerStdioTest`, both eras; every stdout line
+    parses, also after a path that prints; as `CommandLineJarTest`'s cases in `compilerStdioTest`,
+    which builds the jar and runs in lang's CI job, rather than a task of its own
 - [ ] **A1.8 The Inspector CLI in the lang CI jobs** — S, needs: A1.7; pinned version, Node 22.23.4+,
   both eras
 - [ ] **A1.9 Docs** — S, needs: A1.6

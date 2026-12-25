@@ -287,7 +287,89 @@ class CommandLineJarTest {
 
     @McpMode
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one, for a tool group that is none, and for a port or a token that is none`() {
+    fun `the MCP mode keeps standard output MCP's through a build, a test run and a program that prints, logging to it too`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val workspace = Files.createDirectory(directory.resolve("workspace"))
+        Files.writeString(workspace.resolve("Hello.x"), HELLO)
+        Files.writeString(workspace.resolve("Checked.x"), CHECKED)
+        val logging = Files.writeString(directory.resolve("logback-stdout.xml"), LOGGING_TO_STDOUT)
+        val err = directory.resolve("err.txt")
+        val process =
+            ProcessBuilder(currentJava(), "-Duser.home=$home", "-Dlogback.configurationFile=$logging", "-jar", jar, "--mcp", "$workspace")
+                .redirectError(err.toFile())
+                .start()
+        val lines = LinkedBlockingQueue<String>()
+        Thread.ofVirtual().start {
+            process.inputStream.bufferedReader().forEachLine(lines::add)
+            lines.add(END_OF_OUTPUT)
+        }
+        val input = process.outputStream.bufferedWriter()
+        val seen = mutableListOf<String>()
+
+        fun next(): String = lines.awaited("a line of the MCP server's standard output").also { seen += it }
+
+        fun message(line: String): JsonObject =
+            runCatching { JsonParser.parseString(line).asJsonObject }
+                .getOrElse { throw AssertionError("a line of standard output is not MCP's: $line", it) }
+
+        // the answer to the request [id], once the server sends it, after the lines before it
+        fun call(
+            id: Int,
+            method: String,
+            params: String,
+        ): JsonObject {
+            input.write("""{"jsonrpc": "2.0", "id": $id, "method": "$method", "params": $params}""")
+            input.newLine()
+            input.flush()
+            return generateSequence(::next)
+                .takeWhile { it != END_OF_OUTPUT }
+                .map(::message)
+                .first { it["id"]?.asInt == id }
+        }
+
+        fun JsonObject.text(): String =
+            this["result"]
+                .asJsonObject["content"]
+                .asJsonArray[0]
+                .asJsonObject["text"]
+                .asString
+
+        fun tool(
+            id: Int,
+            name: String,
+            arguments: String = "{}",
+            meta: String = "",
+        ): JsonObject = call(id, "tools/call", """{"name": "$name", "arguments": $arguments$meta}""")
+
+        try {
+            call(1, "initialize", """{"protocolVersion": "2025-11-25", "capabilities": {}}""")
+            input.write("""{"jsonrpc": "2.0", "method": "notifications/initialized"}""")
+            input.newLine()
+            assertThat(tool(2, "xtc_build").text()).startsWith("The build succeeded: 2 modules.")
+            assertThat(tool(3, "xtc_test").text()).startsWith("Tests of `Checked`: 1 passed, 1 failed, in ")
+            assertThat(tool(4, "xtc_run", """{"module": "Hello"}""").text())
+                .isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello from the program\n")
+            assertThat(tool(5, "xtc_diagnostics").text()).startsWith("No errors or warnings in the workspace.")
+            // a modern request on the legacy client's stream is served as modern
+            val modern = tool(6, "xtc_status", meta = """, "_meta": $MODERN_META""")
+            assertThat(modern["result"].asJsonObject["resultType"].asString).isEqualTo("complete")
+            assertThat(modern.text()).contains("State: ready.")
+            input.close()
+            generateSequence(::next).takeWhile { it != END_OF_OUTPUT }.forEach { _ -> }
+            assertThat(process.awaited("the MCP server to end with its input")).isTrue()
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+        assertThat(process.exitValue()).describedAs(err.readText()).isZero()
+        // every line is a JSON-RPC message, of which the program's and the test's prints, and the log, are no part
+        val output = seen.filter { it != END_OF_OUTPUT }
+        assertThat(output).allSatisfy { line -> assertThat(message(line)["jsonrpc"].asString).describedAs(line).isEqualTo("2.0") }
+        assertThat(output.mapNotNull { message(it)["id"]?.asInt }).containsExactly(1, 2, 3, 4, 5, 6)
+        assertThat(err.readText()).contains("Ecstasy MCP server v", "the language server is ready over")
+    }
+
+    @Test
+    fun `the MCP mode exits with 2 for a folder that is not one`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
@@ -453,6 +535,42 @@ class CommandLineJarTest {
                 """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
                 """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
             ).joinToString("\n", postfix = "\n")
+
+        /** What the reader of the MCP server's standard output adds once that output ends. */
+        const val END_OF_OUTPUT = "\u0000"
+
+        /** A modern request's `_meta`: the revision and the client's capabilities. */
+        const val MODERN_META =
+            """{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}"""
+
+        /** A program that prints. */
+        val HELLO =
+            """
+            module Hello {
+                void run() {
+                    @Inject Console console;
+                    console.print("hello from the program");
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A module with a test that prints and passes, and one that fails. */
+        val CHECKED =
+            """
+            module Checked {
+                @Test
+                void passes() {
+                    @Inject Console console;
+                    console.print("printed by a test");
+                }
+
+                @Test
+                void fails() {
+                    Int n = 1;
+                    assert n + n == 3 as "one and one are not three";
+                }
+            }
+            """.trimIndent() + "\n"
 
         /** A logback configuration that logs every INFO line to standard output. */
         val LOGGING_TO_STDOUT =
