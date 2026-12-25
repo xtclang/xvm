@@ -768,12 +768,26 @@ public final class Parser {
      * <p>And if other statements are allowed:
      *
      * <pre>{@code
-     * VariableDeclarationStatement
-     *     TypeExpression Name VariableInitializerFinish-opt ";"
+     * Statement
+     *     ...
+     *     VariableDeclaration ";"
+     *     Assignment ";"
+     *     ...
+     *     Expression ";"    # for parsing purposes (compilation will only allow specific expression forms)
      *
-     * AssignmentStatement
-     *     Assignee AssignmentOperator Expression ";"
+     * # T0D0 CP trailing comma support in the parenthesized forms (the parser takes none there yet)
+     * VariableDeclaration
+     *     VariableTypeExpression VariableName VariableInitializerFinish-opt
+     *     "(" OptionalDeclarations "," OptionalDeclaration ")" "=" Expression
+     *     "(" OptionalDeclarations "," OptionalDeclaration ")" ":=" Expression
      *
+     * VariableInitializerFinish
+     *     "=" Expression
+     *
+     * Assignment
+     *     Assignee AssignmentOperator Expression
+     *
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * Assignee
      *     Assignable
      *     "(" AssignableList "," Assignable ")"
@@ -783,14 +797,11 @@ public final class Parser {
      *     AssignableList "," Assignable
      *
      * # Assignable turns out to be just an Expression that meets certain requirements, i.e. one that ends
-     * # with a Name or an ArrayIndex
+     * # with a Name or an ArrayIndexes
      * Assignable
      *     Name
-     *     Expression "." Name
-     *     Expression ArrayIndex
-     *
-     * ExpressionStatement
-     *     Expression ";"
+     *     TernaryExpression "." Name
+     *     TernaryExpression ArrayIndexes
      * }</pre>
      *
      *
@@ -1446,19 +1457,21 @@ public final class Parser {
      * Parse an Ecstasy statement.
      *
      * <pre>{@code
+     * # note: not explicitly spelling out the grammar necessary to avoid the dangling "else" problem, but
+     * #       the approach is identical to C/Java in that the parser greedily looks for an else, causing
+     * #       the else to be associated with the inner-most "if" that is in the parse stack
+     * # note: no "empty statement"
      * Statement
-     *     TypeComposition
-     *     PropertyDeclarationStatement
-     *     MethodDeclaration
-     *     StatementBlock
-     *     VariableDeclarationStatement
-     *     AssignmentStatement
-     *     ExpressionStatement
+     *     TypeCompositionStatement
+     *     PropertyDeclarationStatement        # note: always "static" or "private"
+     *     MethodDeclarationStatement
+     *     VariableDeclaration ";"
+     *     Assignment ";"
      *     LabeledStatement
      *     AssertStatement
-     *     "break" Name-opt ";"
-     *     "continue" Name-opt ";"
-     *     "do" StatementBlock "while" "(" ConditionalDeclaration-opt Expression ")" ";"
+     *     BreakStatement
+     *     ContinueStatement
+     *     DoStatement
      *     ForStatement
      *     IfStatement
      *     ImportStatement
@@ -1466,78 +1479,27 @@ public final class Parser {
      *     SwitchStatement
      *     TryStatement
      *     TypeDefStatement
-     *     "using" ResourceDeclaration StatementBlock
-     *     "while" "(" ConditionalDeclaration-opt Expression ")" StatementBlock
-     *
-     * PropertyDeclarationStatement
-     *     "static" TypeExpression Name PropertyDeclarationFinish-opt
+     *     UsingStatement
+     *     WhileStatement
+     *     StatementBlock
+     *     Expression ";"    # for parsing purposes (compilation will only allow specific expression forms)
      *
      * StatementBlock
-     *     "{" Statements "}"
+     *     "{" Statements-opt "}"
      *
-     * VariableDeclarationStatement
-     *     TypeExpression Name VariableInitializerFinish-opt ";"
+     * Statements
+     *     Statement
+     *     Statements Statement
      *
-     * AssignmentStatement
-     *     Assignee AssignmentOperator Expression ";"
-     *
-     * Assignee
-     *     Assignable
-     *     "(" AssignableList "," Assignable ")"
-     *
-     * AssignableList
-     *     Assignable
-     *     AssignableList "," Assignable
-     *
-     * # Assignable turns out to be just an Expression that meets certain requirements, i.e. one that ends
-     * # with a Name or an ArrayIndex
-     * Assignable
-     *     Name
-     *     Expression "." Name
-     *     Expression ArrayIndex
-     *
-     * ExpressionStatement
-     *     Expression ";"
-     *
+     * # whitespace is documented here to differentiate from the left hand side type name using ":"+access
      * LabeledStatement
-     *     Name ":" Statement
+     *     Name NoWhitespace ":" Whitespace Statement
      *
-     * AssertStatement
-     *     AssertInstruction ConditionList-opt AssertMessage-opt ";"
+     * BreakStatement
+     *     "break" Name-opt ";"
      *
-     * AssertInstruction                      # (when active, what gets thrown)
-     *     "assert"                           # runtime, IllegalState
-     *     "assert:arg"                       # runtime, IllegalArgument
-     *     "assert:bounds"                    # runtime, OutOfBounds
-     *     "assert:T0D0"                      # runtime, NotImplemented
-     *     "assert:once"                      # runtime, Assertion (only tested "the first time")
-     *     "assert:rnd(" Expression ")"       # runtime (sampling), IllegalState
-     *     "assert:test"                      # test mode (e.g. CI/QC), Assertion
-     *     "assert:debug"                     # debug mode, breakpoint-only (i.e. no throw)
-     *
-     * AssertMessage
-     *     "as" Expression
-     *
-     * ForStatement
-     *     "for" "(" ForCondition ")" StatementBlock
-     *
-     * IfStatement
-     *     "if" "(" ConditionalDeclaration-opt Expression ")" StatementBlock ElseStatement-opt
-     *
-     * ImportStatement
-     *     "import" QualifiedName ImportAlias-opt ";"
-     *
-     * ReturnStatement
-     *     "return" ReturnValue-opt ";"
-     *
-     * SwitchStatement
-     *     switch "(" Expression ")" "{" SwitchBlocks-opt SwitchLabels-opt "}"
-     *
-     * TryStatement
-     *     "try" ResourceDeclaration-opt StatementBlock TryFinish
-     *
-     * TypeDefStatement
-     *     "typedef" TypeExpression Name ";"
+     * ContinueStatement
+     *     "continue" Name-opt ";"
      * }</pre>
      *
      * @return a statement
@@ -1649,15 +1611,15 @@ public final class Parser {
      * AssertStatement
      *     AssertInstruction ConditionList-opt AssertMessage-opt ";"
      *
-     * AssertInstruction                      # (when active, what gets thrown)
-     *     "assert"                           # runtime, IllegalState
-     *     "assert:arg"                       # runtime, IllegalArgument
-     *     "assert:bounds"                    # runtime, OutOfBounds
-     *     "assert:T0D0"                      # runtime, NotImplemented
-     *     "assert:once"                      # runtime, Assertion (only tested "the first time")
-     *     "assert:rnd(" Expression ")"       # runtime (sampling), IllegalState
-     *     "assert:test"                      # test mode (e.g. CI/QC), Assertion
-     *     "assert:debug"                     # debug mode, breakpoint-only (i.e. no throw)
+     * AssertInstruction                                 # (when active, what gets thrown)
+     *     "assert"                                      # runtime, IllegalState
+     *     "assert:arg"                                  # runtime, IllegalArgument
+     *     "assert:bounds"                               # runtime, OutOfBounds
+     *     "assert:T0D0"                                 # runtime, NotImplemented
+     *     "assert:once"                                 # runtime, Assertion (only tested "the first time")
+     *     "assert:rnd" NoWhitespace "(" Expression ")"  # runtime (sampling), IllegalState
+     *     "assert:test"                                 # test mode (e.g. CI/QC), Assertion
+     *     "assert:debug"                                # debug mode, breakpoint-only (i.e. no throw)
      *
      * AssertMessage
      *     "as" Expression
@@ -1707,7 +1669,7 @@ public final class Parser {
      *
      * <pre>{@code
      * DoStatement
-     *     "do" StatementBlock "while" "(" ConditionList ")" ";"
+     *     "do" StatementBlock "while" "(" ConditionList ","-opt ")" ";"
      * }</pre>
      *
      * @return a "do" statement
@@ -1731,31 +1693,27 @@ public final class Parser {
      *     "for" "(" ForCondition ")" StatementBlock
      *
      * ForCondition
-     *     VariableInitializationList-opt ";" Expression-opt ";" VariableModificationList-opt
-     *     OptionalDeclarationList ":" Expression
+     *     VariableInitializationList-opt ";" ConditionList-opt ";" VariableModificationList-opt
+     *     OptionalDeclaration ":" Expression
+     *     "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ":" Expression
      *
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * VariableInitializationList
      *     VariableInitializer
      *     VariableInitializationList "," VariableInitializer
      *
      * VariableInitializer
-     *     VariableTypeExpression-opt Name VariableInitializerFinish
+     *     OptionalDeclaration "=" Expression
+     *     "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression
      *
-     * VariableTypeExpression
-     *     "var"
-     *     "val"
-     *     TypeExpression
-     *
-     * VariableInitializerFinish
-     *     "=" Expression
-     *
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * VariableModificationList
      *     VariableModification
      *     VariableModificationList "," VariableModification
      *
      * VariableModification
      *     Assignment
-     *     Expression
+     *     Expression    # note: expression must have side-effects (i.e. not a constant)
      * }</pre>
      *
      * @return a for statement
@@ -1868,7 +1826,7 @@ public final class Parser {
      *
      * <pre>{@code
      * IfStatement
-     *     "if" "(" ConditionList ")" StatementBlock ElseStatement-opt
+     *     "if" "(" ConditionList ","-opt ")" StatementBlock ElseStatement-opt
      *
      * ElseStatement
      *     "else" IfStatement
@@ -1896,29 +1854,36 @@ public final class Parser {
      * Parse a ConditionList, which is used in "assert", "if", "for", "while", and "do" statements.
      *
      * <pre>{@code
+     * # T0D0 CP trailing comma support (the parser takes one only where "if", "do" and "while" close the list)
      * ConditionList
      *     Condition
-     *     ConditionList, Condition
+     *     ConditionList "," Condition
      *
      * Condition
+     *     ConditionalAssignmentCondition
+     *     "!" "(" ConditionalAssignmentCondition ")"
      *     Expression
+     *
+     * ConditionalAssignmentCondition
      *     OptionalDeclaration ConditionalAssignmentOp Expression
-     *     ( OptionalDeclarationList, OptionalDeclaration ) ConditionalAssignmentOp Expression
+     *     "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ConditionalAssignmentOp Expression
      *
      * ConditionalAssignmentOp
-     *     :=
-     *     ?=
+     *     ":="
+     *     "?="
      *
-     * OptionalDeclarationList
+     * OptionalDeclarations
      *     OptionalDeclaration
-     *     OptionalDeclarationList "," OptionalDeclaration
+     *     OptionalDeclarations "," OptionalDeclaration
      *
+     * # "_" ignores a value
      * OptionalDeclaration
      *     Assignable
      *     VariableTypeExpression Name
+     *     "_"
      *
-     * # Assignable turns out to be just an Expression that meets certain requirements, i.e. one
-     * # that ends with a Name or an ArrayIndexes
+     * # Assignable turns out to be just an Expression that meets certain requirements, i.e. one that ends
+     * # with a Name or an ArrayIndexes
      * Assignable
      *     Name
      *     TernaryExpression "." Name
@@ -2020,7 +1985,7 @@ public final class Parser {
      * ImportFinish
      *     ";"
      *     "as" Name ";"
-     *     NoWhitespace ".*" ";"
+     *     "." "*" ";"
      * }</pre>
      *
      * @return an ImportStatement
@@ -2098,7 +2063,7 @@ public final class Parser {
      *
      * <pre>{@code
      * SwitchStatement
-     *     switch "(" SwitchCondition-opt ")" "{" SwitchBlocks "}"
+     *     "switch" "(" SwitchConditionList-opt ")" "{" SwitchBlocks "}"
      *
      * SwitchBlocks
      *     SwitchBlock
@@ -2112,35 +2077,35 @@ public final class Parser {
      *     SwitchLabel
      *     SwitchLabels SwitchLabel
      *
-     * # 1) for a SwitchStatement with a SwitchCondition, each "case" expression must be a
-     * #    "constant expression", i.e. compiler has to be able to determine the value (or a constant that
-     * #    points to a value that is constant at run-time, e.g. a property constant for a static property)
-     * # 2) for a SwitchStatement without a SwitchCondition, each "case" expression must be of type Boolean
-     * #    and is not required to be a constant
-     * # 3) for a SwitchStatement with a SwitchCondition, a case may specify a list of values, which is
-     * #    semantically identical to having that same number of "case" labels each with one of those values.
-     * # 4) for a SwitchStatement with multiple SwitchConditionExpressions in the SwitchCondition or with
-     * #    a single SwitchConditionExpression of a tuple type, each "case" value must be either:
+     * # 1) for a SwitchStatement or SwitchExpression, each "case" expression must be a "runtime constant
+     * #    expression", i.e. the compiler must be able to determine the value, or the value is known to be
+     * #    a runtime constant, e.g. a property constant for a static property).
+     * # 2) for a SwitchStatement or SwitchExpression, a case may specify a list of values, which is
+     * #    semantically identical to having that same number of "case" labels each with one of those
+     * #    values.
+     * # 3) for a SwitchStatement or SwitchExpression with multiple SwitchConditions in the
+     * #    SwitchConditionList or with a single SwitchCondition of a tuple type, each "case" value must be
+     * #    either:
      * #    (a) a parenthesized list of expressions (a compatible tuple constant), or
      * #    (b) a constant expression of a compatible tuple type
-     * # 5) each "case" expression may be any of:
+     * # 4) each "case" expression may be any of:
      * #    (a) the type of the corresponding expression (or tuple field value) in the SwitchCondition;
      * #    (b) a Range of that type; or
      * #    (c) the wild-card "_" (compiled as the "blackhole" constant)
-     * #    a CaseExpressionList of all wild-cards is semantically equivalent to the use of a "default"
+     * # 5) a CaseExpressionList of all wild-cards is semantically equivalent to the use of a "default"
      * #    label, and would predictably conflict with the same if both were specified.
      * SwitchLabel
      *     "case" CaseOptionList ":"
      *     "default" ":"
      *
-     * SwitchBlockFinish:
+     * SwitchBlockFinish
      *     BreakStatement
      *     ContinueStatement
      *
-     * BreakStatement:
+     * BreakStatement
      *     "break" Name-opt ";"
      *
-     * ContinueStatement:
+     * ContinueStatement
      *     "continue" Name-opt ";"
      * }</pre>
      *
@@ -2226,33 +2191,33 @@ public final class Parser {
      * Parse a "switch" condition.
      *
      * <pre>{@code
-     * SwitchCondition
-     *     SwitchConditionExpression
-     *     SwitchCondition "," SwitchConditionExpression
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
+     * SwitchConditionList
+     *     SwitchCondition
+     *     SwitchConditionList "," SwitchCondition
      *
-     * SwitchConditionExpression
+     * SwitchCondition
      *     VariableInitializer
      *     Expression
      *
      * VariableInitializer
-     *     "(" OptionalDeclarationList "," OptionalDeclaration ")" VariableInitializerFinish
-     *     OptionalDeclaration VariableInitializerFinish
+     *     OptionalDeclaration "=" Expression
+     *     "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression
      *
-     * OptionalDeclarationList
+     * OptionalDeclarations
      *     OptionalDeclaration
-     *     OptionalDeclarationList "," OptionalDeclaration
+     *     OptionalDeclarations "," OptionalDeclaration
      *
+     * # "_" ignores a value
      * OptionalDeclaration
      *     Assignable
      *     VariableTypeExpression Name
+     *     "_"
      *
      * VariableTypeExpression
      *     "val"
      *     "var"
      *     TypeExpression
-     *
-     * VariableInitializerFinish
-     *     "=" Expression
      * }</pre>
      *
      * @return a switch condition, or null if there is none
@@ -2316,28 +2281,50 @@ public final class Parser {
      * Parse an expression list for a case label, but one that does not look for a trailing ':'.
      *
      * <pre>{@code
+     * # 1) for a SwitchStatement or SwitchExpression, each "case" expression must be a "runtime constant
+     * #    expression", i.e. the compiler must be able to determine the value, or the value is known to be
+     * #    a runtime constant, e.g. a property constant for a static property).
+     * # 2) for a SwitchStatement or SwitchExpression, a case may specify a list of values, which is
+     * #    semantically identical to having that same number of "case" labels each with one of those
+     * #    values.
+     * # 3) for a SwitchStatement or SwitchExpression with multiple SwitchConditions in the
+     * #    SwitchConditionList or with a single SwitchCondition of a tuple type, each "case" value must be
+     * #    either:
+     * #    (a) a parenthesized list of expressions (a compatible tuple constant), or
+     * #    (b) a constant expression of a compatible tuple type
+     * # 4) each "case" expression may be any of:
+     * #    (a) the type of the corresponding expression (or tuple field value) in the SwitchCondition;
+     * #    (b) a Range of that type; or
+     * #    (c) the wild-card "_" (compiled as the "blackhole" constant)
+     * # 5) a CaseExpressionList of all wild-cards is semantically equivalent to the use of a "default"
+     * #    label, and would predictably conflict with the same if both were specified.
      * SwitchLabel
      *     "case" CaseOptionList ":"
      *     "default" ":"
      *
-     * CaseOptionList:
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
+     * CaseOptionList
      *     CaseOption
      *     CaseOptionList "," CaseOption
      *
-     * CaseOption:
-     *     "(" CaseExpressionList "," CaseExpression ")"
+     * CaseOption
+     *     "(" CaseExpressionList ")"
      *     SafeCaseExpression
      *
-     * CaseExpressionList:
-     *     CaseExpression
-     *     CaseExpressionList "," CaseExpression
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
+     * CaseExpressionList
+     *     CaseExpressions "," CaseExpression
      *
-     * CaseExpression:
+     * CaseExpressions
+     *     CaseExpression
+     *     CaseExpressions "," CaseExpression
+     *
+     * CaseExpression
      *     "_"
      *     Expression
      *
      * # parse for "case TernaryExpression:" because Expression parsing looks for a possible trailing ':'
-     * SafeCaseExpression:
+     * SafeCaseExpression
      *     "_"
      *     TernaryExpression
      * }</pre>
@@ -2468,11 +2455,13 @@ public final class Parser {
      * Parse a "try" statement.
      *
      * <pre>{@code
+     * # note: a "try" without a "catch" or a "finally" must have resources, which the compiler checks
      * TryStatement
-     *     "try" ResourceDeclaration-opt StatementBlock TryFinish
+     *     "try" TryResources-opt StatementBlock TryFinish-opt
      *
-     * ResourceDeclaration
-     *     "(" VariableInitializationList ")"
+     * # note: unlike "using", "try" takes no resource that is just an expression
+     * TryResources
+     *     "(" TryResourceList ")"
      *
      * TryFinish
      *     Catches
@@ -2483,7 +2472,7 @@ public final class Parser {
      *     Catches Catch
      *
      * Catch
-     *     "catch" "(" TypeExpression Name ")" StatementBlock
+     *     "catch" "(" TypeExpression VariableName ")" StatementBlock
      * }</pre>
      *
      * @return a "try" statement
@@ -2521,7 +2510,7 @@ public final class Parser {
      *
      * <pre>{@code
      * TypeDefStatement
-     *     "typedef" Type Name ";"
+     *     "typedef" ExtendedTypeExpression "as" Name ";"
      * }</pre>
      *
      * @param tokenAccess  if the typedef is a type composition component, it can be declared with
@@ -2549,10 +2538,15 @@ public final class Parser {
      *
      * <pre>{@code
      * UsingStatement
-     *     "using" ResourceDeclaration StatementBlock
+     *     "using" "(" UsingResources ")" StatementBlock
      *
-     * ResourceDeclaration
-     *     "(" VariableInitializationList ")"
+     * UsingResources
+     *     UsingResource
+     *     UsingResources "," UsingResource
+     *
+     * UsingResource
+     *     TryResource
+     *     Expression                                          # implicitly "val _ = Expression"
      * }</pre>
      *
      * @return a "using" statement
@@ -2570,7 +2564,7 @@ public final class Parser {
      *
      * <pre>{@code
      * WhileStatement
-     *     "while" "(" ConditionList ")" StatementBlock
+     *     "while" "(" ConditionList ","-opt ")" StatementBlock
      * }</pre>
      *
      * @return a "while" statement
@@ -2588,15 +2582,13 @@ public final class Parser {
      * Parse a variable initializer:
      *
      * <pre>{@code
-     * VariableInitializationList
-     *     VariableInitializer
-     *     VariableInitializationList "," VariableInitializer
+     * TryResourceList
+     *     TryResource
+     *     TryResourceList "," TryResource
      *
-     * VariableInitializer
-     *     TypeExpression-opt Name VariableInitializerFinish
-     *
-     * VariableInitializerFinish
-     *     "=" Expression
+     * UsingResources
+     *     UsingResource
+     *     UsingResources "," UsingResource
      * }</pre>
      *
      * @param fRequired   true iff at least one VariableInitializer is required
@@ -2625,11 +2617,17 @@ public final class Parser {
      * Parse a variable initializer:
      *
      * <pre>{@code
-     * VariableInitializer
-     *     TypeExpression-opt Name VariableInitializerFinish
+     * TryResource
+     *     VariableTypeExpression VariableName ResourceAssignmentOp Expression
+     *     Assignable ResourceAssignmentOp Expression
      *
-     * VariableInitializerFinish
-     *     "=" Expression
+     * UsingResource
+     *     TryResource
+     *     Expression                                          # implicitly "val _ = Expression"
+     *
+     * ResourceAssignmentOp
+     *     "="
+     *     ConditionalAssignmentOp
      * }</pre>
      *
      * @param fAllowExpr  allow an R-Value expression to be specified, as if an implicit "val _ ="

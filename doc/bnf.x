@@ -384,15 +384,17 @@ Statement
     Expression ";"    # for parsing purposes (compilation will only allow specific expression forms)
 
 StatementBlock
-    "{" Statements "}"
+    "{" Statements-opt "}"
 
 Statements
     Statement
     Statements Statement
 
+# TODO CP trailing comma support in the parenthesized forms (the parser takes none there yet)
 VariableDeclaration
-    VariableTypeExpression Name VariableInitializerFinish-opt
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression      // TODO CP optional trailing comma
+    VariableTypeExpression VariableName VariableInitializerFinish-opt
+    "(" OptionalDeclarations "," OptionalDeclaration ")" "=" Expression
+    "(" OptionalDeclarations "," OptionalDeclaration ")" ":=" Expression
 
 VariableInitializerFinish
     "=" Expression
@@ -401,9 +403,11 @@ OptionalDeclarations
     OptionalDeclaration
     OptionalDeclarations "," OptionalDeclaration
 
+# "_" ignores a value
 OptionalDeclaration
     Assignable
     VariableTypeExpression Name
+    "_"
 
 VariableTypeExpression
     "val"
@@ -413,9 +417,10 @@ VariableTypeExpression
 Assignment
     Assignee AssignmentOperator Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 Assignee
     Assignable
-    "(" AssignableList "," Assignable ","-opt ")"   // TODO CP optional trailing comma
+    "(" AssignableList "," Assignable ")"
 
 AssignableList
     Assignable
@@ -449,20 +454,20 @@ AssignmentOperator
 
 # whitespace is documented here to differentiate from the left hand side type name using ":"+access
 LabeledStatement
-    Name ":" Whitespace Statement
+    Name NoWhitespace ":" Whitespace Statement
 
 AssertStatement
     AssertInstruction ConditionList-opt AssertMessage-opt ";"
 
-AssertInstruction                               # (when active, what gets thrown)
-    "assert"                                    # runtime, IllegalState
-    "assert:arg"                                # runtime, IllegalArgument
-    "assert:bounds"                             # runtime, OutOfBounds
-    "assert:TODO"                               # runtime, NotImplemented
-    "assert:once"                               # runtime, Assertion (only tested "the first time")
-    "assert:rnd(" Expression ")"                # runtime (sampling), IllegalState
-    "assert:test"                               # test mode (e.g. CI/QC), Assertion
-    "assert:debug"                              # debug mode, breakpoint-only (i.e. no throw)
+AssertInstruction                                 # (when active, what gets thrown)
+    "assert"                                      # runtime, IllegalState
+    "assert:arg"                                  # runtime, IllegalArgument
+    "assert:bounds"                               # runtime, OutOfBounds
+    "assert:TODO"                                 # runtime, NotImplemented
+    "assert:once"                                 # runtime, Assertion (only tested "the first time")
+    "assert:rnd" NoWhitespace "(" Expression ")"  # runtime (sampling), IllegalState
+    "assert:test"                                 # test mode (e.g. CI/QC), Assertion
+    "assert:debug"                                # debug mode, breakpoint-only (i.e. no throw)
 
 AssertMessage
     "as" Expression
@@ -473,49 +478,43 @@ ForStatement
 ForCondition
     VariableInitializationList-opt ";" ConditionList-opt ";" VariableModificationList-opt
     OptionalDeclaration ":" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ":" Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ":" Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 VariableInitializationList
-    VariableInitializers ","-opt    // TODO CP optional trailing comma
-
-VariableInitializers
     VariableInitializer
-    VariableInitializers "," VariableInitializer
+    VariableInitializationList "," VariableInitializer
 
 VariableInitializer
     OptionalDeclaration "=" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 VariableModificationList
-    VariableModifications ","-opt       // TODO CP optional trailing comma
-
-VariableModifications
     VariableModification
-    VariableModifications "," VariableModification
+    VariableModificationList "," VariableModification
 
 VariableModification
     Assignment
     Expression    # note: expression must have side-effects (i.e. not a constant)
 
 IfStatement
-    "if" "(" ConditionList ")" StatementBlock ElseStatement-opt
+    "if" "(" ConditionList ","-opt ")" StatementBlock ElseStatement-opt
 
 ElseStatement
     "else" IfStatement
     "else" StatementBlock
 
 DoStatement
-    "do" StatementBlock "while" "(" ConditionList ")" ";"
+    "do" StatementBlock "while" "(" ConditionList ","-opt ")" ";"
 
 WhileStatement
-    "while" "(" ConditionList ")" StatementBlock
+    "while" "(" ConditionList ","-opt ")" StatementBlock
 
+# TODO CP trailing comma support (the parser takes one only where "if", "do" and "while" close the list)
 ConditionList
-    Conditions ","-opt  // TODO CP optional trailing comma
-
-Conditions
     Condition
-    Conditions "," Condition
+    ConditionList "," Condition
 
 Condition
     ConditionalAssignmentCondition
@@ -524,7 +523,7 @@ Condition
 
 ConditionalAssignmentCondition
     OptionalDeclaration ConditionalAssignmentOp Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ConditionalAssignmentOp Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ConditionalAssignmentOp Expression
 
 ConditionalAssignmentOp
     ":="
@@ -536,7 +535,7 @@ ImportStatement
 ImportFinish
     ";"
     "as" Name ";"
-    NoWhitespace ".*" ";"
+    "." "*" ";"
 
 ReturnStatement
     "return" ReturnValue-opt ";"
@@ -546,14 +545,12 @@ ReturnValue
     ExpressionList
 
 SwitchStatement
-    "switch" "(" SwitchConditionList ")" "{" SwitchBlocks "}"
+    "switch" "(" SwitchConditionList-opt ")" "{" SwitchBlocks "}"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 SwitchConditionList
-    SwitchConditions ","-opt        // TODO CP optional trailing comma
-
-SwitchConditions
     SwitchCondition
-    SwitchConditions "," SwitchCondition
+    SwitchConditionList "," SwitchCondition
 
 SwitchCondition
     VariableInitializer
@@ -588,7 +585,6 @@ SwitchLabels
 #    (c) the wild-card "_" (compiled as the "blackhole" constant)
 # 5) a CaseExpressionList of all wild-cards is semantically equivalent to the use of a "default"
 #    label, and would predictably conflict with the same if both were specified.
-
 SwitchLabel
     "case" CaseOptionList ":"
     "default" ":"
@@ -603,19 +599,18 @@ BreakStatement
 ContinueStatement
     "continue" Name-opt ";"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 CaseOptionList
-    CaseOptions ","-opt     // TODO CP optional trailing comma
-
-CaseOptions
     CaseOption
-    CaseOptions "," CaseOption
+    CaseOptionList "," CaseOption
 
 CaseOption
     "(" CaseExpressionList ")"
     SafeCaseExpression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 CaseExpressionList
-    CaseExpressions "," CaseExpression ","-opt   // TODO CP optional trailing comma
+    CaseExpressions "," CaseExpression
 
 CaseExpressions
     CaseExpression
@@ -630,11 +625,13 @@ SafeCaseExpression
     "_"
     TernaryExpression
 
+# note: a "try" without a "catch" or a "finally" must have resources, which the compiler checks
 TryStatement
-    "try" TryResources-opt StatementBlock TryFinish
+    "try" TryResources-opt StatementBlock TryFinish-opt
 
+# note: unlike "using", "try" takes no resource that is just an expression
 TryResources
-    "(" UsingResourceList ")"       // TODO CP verify that "try" parses the same as "using"
+    "(" TryResourceList ")"
 
 TryFinish
     Catches
@@ -645,25 +642,33 @@ Catches
     Catches Catch
 
 Catch
-    "catch" "(" TypeExpression Name ")" StatementBlock
+    "catch" "(" TypeExpression VariableName ")" StatementBlock
 
-UsingResourceList
-    UsingResources ","-opt  // TODO CP optional trailing comma
+TryResourceList
+    TryResource
+    TryResourceList "," TryResource
+
+TryResource
+    VariableTypeExpression VariableName ResourceAssignmentOp Expression
+    Assignable ResourceAssignmentOp Expression
+
+ResourceAssignmentOp
+    "="
+    ConditionalAssignmentOp
+
+UsingStatement
+    "using" "(" UsingResources ")" StatementBlock
 
 UsingResources
     UsingResource
     UsingResources "," UsingResource
 
 UsingResource
-    OptionalDeclaration "=" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression      // TODO CP optional trailing comma (and can this be simplified to not require >1?)
+    TryResource
     Expression                                          # implicitly "val _ = Expression"
 
-UsingStatement
-    "using" "(" UsingResources ")" StatementBlock
-
 TypeDefStatement
-    "typedef" AnyTypeExpression "as" Name ";"
+    "typedef" ExtendedTypeExpression "as" Name ";"
 
 #
 # expressions
