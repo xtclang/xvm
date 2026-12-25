@@ -1,6 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-25. A1.1 to A1.9 and A2.2 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
+Status: 2026-12-25. A1.1 to A1.9, A2.2 and A2.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
 of it was built, and rests on two research notes of that day: **the spec note** ([`notes/spec-note.md`](notes/spec-note.md):
@@ -758,8 +758,16 @@ points to 6.3.
   - [ ] A fixture server on our layer with the tools the scenarios call; the suite pinned in CI with
     `--requirements 2026-07-28`; every required scenario except the 14 MRTR ones
   - [ ] Decide D3 again: the Java SDK's modern server behind the same catalog, measured against ours
-- [ ] **A2.9 VS Code: an MCP server definition provider** — S, needs: A1.9; check the API's status at
+- [x] **A2.9 VS Code: an MCP server definition provider** — S, needs: A1.9; check the API's status at
   `^1.140.0` first; container playbook. New: N9
+  - Done 2026-12-25. The API is stable in `@types/vscode` 1.140.0 and needs no proposal. `mcp-server.ts`
+    offers one stdio server, **Ecstasy**, over the workspace's file folders: the bundled jar's `--mcp`,
+    with the Java that the language server uses and the settings' JVM options, both found when VS Code
+    starts it (`resolveMcpServerDefinition`, as finding Java may download it), and the extension's
+    version, so an update tells VS Code that the tools may have changed. A folder change fires
+    `onDidChangeMcpServerDefinitions`. No playbook case: the test profile has VS Code's AI features off
+    (`chat.disableAIFeatures`), so VS Code starts no MCP server there; the suite's test resolves the
+    definition and starts the server from it, and VS Code's log of the run shows the server registered
 - [ ] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry and skills — S, needs:
   0.1, A1.9, D6
 - [ ] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for

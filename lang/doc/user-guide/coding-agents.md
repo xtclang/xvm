@@ -41,6 +41,10 @@ A long answer is cut, and says how to narrow it.
 
 ## Requirements
 
+In VS Code, the Ecstasy extension has both and offers the server itself, as **Ecstasy**, over the
+workspace's folders: Copilot's agent mode lists its tools once you turn them on in its tool picker.
+Elsewhere, you need:
+
 - **Java 25 or later**, to run the server.
 - **The server's jar.** MCP is not in a release yet: build the jar with
   `./gradlew :lang:lsp-server:fatJar -PincludeBuildLang=true -PincludeBuildAttachLang=true`, which
@@ -69,7 +73,7 @@ project as the folder. Most agents take it as this entry under `mcpServers`, wit
 |---|---|---|
 | Claude Code | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
 | Codex | `codex mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp /path/to/project`, which writes it to `~/.codex/config.toml` as `[mcp_servers.ecstasy]` | an absolute path: Codex's servers are for every project |
-| GitHub Copilot in VS Code | `.mcp.json` at the workspace root | an absolute path: that file takes no `${...}` variables |
+| GitHub Copilot in VS Code | nowhere, with the Ecstasy extension; without it, `.mcp.json` at the workspace root | the extension's server has the workspace's folders; in `.mcp.json`, an absolute path: that file takes no `${...}` variables |
 | Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
 | JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
 

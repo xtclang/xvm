@@ -29,13 +29,9 @@ export async function findJavaExecutable(
   }
 
   // 2. jdk-utils: comprehensive cross-platform JDK/JRE discovery
-  const runtimes = await findRuntimes({ checkJavac: false, withVersion: true });
-  const suitable = runtimes
-    .filter((r) => (r.version?.major ?? 0) >= REQUIRED_MAJOR)
-    .sort((a, b) => (b.version?.major ?? 0) - (a.version?.major ?? 0));
-  if (suitable.length > 0) {
-    const javaExe = process.platform === "win32" ? "java.exe" : "java";
-    return path.join(suitable[0].homedir, "bin", javaExe);
+  const discovered = await discoveredJava();
+  if (discovered) {
+    return discovered;
   }
 
   // 3. Previously downloaded JRE in global storage
@@ -46,6 +42,19 @@ export async function findJavaExecutable(
 
   // 4. Download from Adoptium, cache in global storage
   return downloadJre(context);
+}
+
+/** The newest Java 25+ that jdk-utils finds installed (JAVA_HOME, PATH, SDKMAN, mise, asdf, jEnv, Homebrew, etc.). */
+export async function discoveredJava(): Promise<string | null> {
+  const runtimes = await findRuntimes({ checkJavac: false, withVersion: true });
+  const suitable = runtimes
+    .filter((r) => (r.version?.major ?? 0) >= REQUIRED_MAJOR)
+    .sort((a, b) => (b.version?.major ?? 0) - (a.version?.major ?? 0));
+  if (suitable.length === 0) {
+    return null;
+  }
+  const javaExe = process.platform === "win32" ? "java.exe" : "java";
+  return path.join(suitable[0].homedir, "bin", javaExe);
 }
 
 function configuredJavaHome(): string | null {

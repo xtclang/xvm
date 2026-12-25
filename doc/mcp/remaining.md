@@ -123,6 +123,15 @@ an item, add the commit that closes it.
   undo. Each file is written at once, by the formatter command's `rewrite`
 - [ ] A2.2: the rename's note of outside uses reads as the editors' does, "Ecstasy: modules outside
   the workspace …", with the MCP server's own advice at its end (`xtcAddConsumers`)
+- [ ] A2.9: no test starts the server through VS Code or calls a tool from Copilot: the test profile
+  turns VS Code's AI features off, and Copilot needs a signed-in account. The suite starts the
+  server from the resolved definition; VS Code's log of that run has the server's log file
+  (`mcpServer.xtclang.xtc-languageEcstasy.log`), so VS Code registered it
+- [ ] A2.9: the server is a second JVM with its own compiler beside the language server's (the plan's
+  D7), started when an agent first needs it; no setting turns the offer off, as VS Code's own MCP
+  settings and the tool picker do
+- [ ] A2.9: a change of `xtc.java.home` or the JVM options applies when the server next starts; the
+  definition does not change with them, so VS Code does not restart a running server
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).
