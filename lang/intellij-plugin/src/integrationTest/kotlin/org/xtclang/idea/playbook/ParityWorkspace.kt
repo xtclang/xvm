@@ -240,13 +240,19 @@ class ParityWorkspace(
             )
         }
 
-    /** Opens the file at [path], which may be outside [directory], in an editor, as [file] names it in messages. */
+    /**
+     * Opens the file at [path], which may be outside [directory], in an editor, as [file] names it in messages. A file
+     * that IntelliJ has is opened as it knows it, and only a path that it doesn't have is refreshed: one that the IDE
+     * has just moved itself, by Move, Undo or Redo, is in its VFS, while a refresh of its path, alongside the move's
+     * own changes of its records, can find nothing (X219, as #1135 in [documentText]).
+     */
     fun open(
         path: Path,
         file: String,
     ): Document =
         with(driver) {
-            val target = requireNotNull(refresh(path))
+            val known = utility(ParityFiles::class).getInstance().findFileByPath(path.toString())
+            val target = requireNotNull(known ?: refresh(path))
             withContext(OnDispatcher.EDT) {
                 service<FileEditorManager>(singleProject()).openFile(target, false, false)
             }
