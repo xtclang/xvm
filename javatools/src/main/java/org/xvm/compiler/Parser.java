@@ -144,8 +144,17 @@ public final class Parser {
      * Parse the compilation unit.
      *
      * <pre>{@code
+     * # a file holds one type composition; the imports and typedefs that precede it belong to it
      * CompilationUnit
-     *     AliasStatements-opt TypeDeclaration
+     *     CompilationUnitDirectives-opt TypeCompositionStatement
+     *
+     * CompilationUnitDirectives
+     *     CompilationUnitDirective
+     *     CompilationUnitDirectives CompilationUnitDirective
+     *
+     * CompilationUnitDirective
+     *     ImportStatement
+     *     TypeDefStatement
      * }</pre>
      *
      * <p>Recover at statement/declaration boundaries when possible. Recovered syntax is incomplete;
@@ -353,12 +362,12 @@ public final class Parser {
      * Parse a type declaration
      *
      * <pre>{@code
-     * TypeComposition
-     *     Modifiers-opt Category QualifiedName TypeParameterList-opt     ->
-     *             ParameterList-opt Compositions-opt TypeCompositionBody
+     * # only a module has a qualified name
+     * TypeCompositionStatement
+     *     Modifiers-opt "module" QualifiedName TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
+     *     Modifiers-opt Category Name TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
      *
      * Category
-     *     "module"
      *     "package"
      *     "class"
      *     "interface"
@@ -368,21 +377,28 @@ public final class Parser {
      *     "annotation"
      *     "mixin"
      *
+     * # note: the parser does not read conditional compositions or components, such as an "if" around
+     * #       "import" compositions
      * Compositions
      *     Composition
      *     Compositions Composition
      *
      * Composition
-     *     "extends" Type ArgumentList-opt
-     *     "implements" Type
-     *     "delegates" Type "(" Expression ")"
-     *     "incorporates" Type ArgumentList-opt
-     *     "into" Type
-     *     "import" QualifiedName VersionRequirement-opt
+     *     "extends" ExtendsList
+     *     "implements" ImplementsList
+     *     "delegates" DelegatesList
+     *     "incorporates" IncorporatesList
+     *     "into" ExtendedTypeExpression
+     *     "import" ImportModifier-opt QualifiedName VersionRequirement-opt ResourceProvider-opt
      *     "default" "(" Expression ")"
      *
+     * # note: EnumBody is only valid (and is not actually optional) for the "enum" category, but that
+     * # check can be deferred to a syntactic or semantic analysis phase
+     * # note: an empty body is rare, but does occur e.g. "package x import ..", and simple classes
+     * # with constructors specified in the type composition e.g. "const Point(Int x, Int y);"
      * TypeCompositionBody
-     *     "{" EnumList-opt TypeCompositionComponents-opt "}"
+     *     "{" EnumBody "}"
+     *     "{" TypeCompositionComponents-opt "}"
      *     ";"
      * }</pre>
      *
@@ -582,15 +598,21 @@ public final class Parser {
      * Parse the body of a type composition, including support for enum bodies.
      *
      * <pre>{@code
+     * EnumBody
+     *     EnumList EnumBodyFinish-opt
+     *
      * EnumList
-     *     Enums ";"
+     *     Enums ","-opt
      *
      * Enums
      *     Enum
      *     Enums "," Enum
      *
+     * EnumBodyFinish
+     *     ";" TypeCompositionComponents-opt
+     *
      * Enum
-     *     Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt TypeCompositionBody-opt
+     *     Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt AnonClassBody-opt
      * }</pre>
      *
      * @return
@@ -659,10 +681,9 @@ public final class Parser {
      * TypeCompositionComponent
      *     AccessModifier-opt TypeDefStatement
      *     ImportStatement
-     *     TypeComposition
-     *     PropertyDeclaration
-     *     MethodDeclaration
-     *     ConstantDeclaration
+     *     TypeCompositionStatement
+     *     PropertyDeclarationStatement
+     *     MethodDeclarationStatement
      * }</pre>
      *
      * @return a list of statements
@@ -737,11 +758,11 @@ public final class Parser {
      *
      * <pre>{@code
      * TypeCompositionComponent
-     *     [..]
-     *     TypeComposition
-     *     PropertyDeclaration
-     *     MethodDeclaration
-     *     ConstantDeclaration
+     *     AccessModifier-opt TypeDefStatement
+     *     ImportStatement
+     *     TypeCompositionStatement
+     *     PropertyDeclarationStatement
+     *     MethodDeclarationStatement
      * }</pre>
      *
      * <p>And if other statements are allowed:
@@ -1229,11 +1250,24 @@ public final class Parser {
 
     /**
      * <pre>{@code
-     * ParameterList MethodDeclarationFinish
+     * MethodDeclarationStatement
+     *     Modifiers-opt TypeParameterList-opt MethodIdentity ParameterList MethodDeclarationFinish
      *
+     * # "assert" names a validator, which checks the state of a newly constructed object
+     * MethodIdentity
+     *     "construct"
+     *     "assert"
+     *     "conditional"-opt ReturnList Name RedundantReturnSpecifier-opt
+     *
+     * RedundantReturnSpecifier
+     *     TypeParameterTypeList
+     *
+     * # only a constructor has a "finally" block
      * MethodDeclarationFinish
-     *     ;
+     *     ";"
+     *     "=" Expression ";"
      *     StatementBlock
+     *     StatementBlock "finally" StatementBlock
      * }</pre>
      *
      * @return a method declaration, or retained incomplete header syntax after a parse error
@@ -1297,9 +1331,14 @@ public final class Parser {
      *
      * <pre>{@code
      * PropertyDeclarationFinish
+     *     ";"
+     *     PropertyDeclarationInitialValue
+     *     "." Name ParameterList "=" Expression ";"
+     *     "." Name ParameterList StatementBlock PropertyDeclarationInitialValue-opt
+     *     AnonClassBody PropertyDeclarationInitialValue-opt
+     *
+     * PropertyDeclarationInitialValue
      *     "=" Expression ";"
-     *     "." Name Parameters MethodBody
-     *     TypeCompositionBody
      * }</pre>
      *
      * @return a StatementBlock
@@ -2648,15 +2687,15 @@ public final class Parser {
     /**
      * Parse a condition expression.
      *
-     * <pre>{@code
-     * while parsing is of a generic Expression, there are only a few expression
-     * forms that are permitted:
-     * 1. StringLiteral "." "defined"
-     * 2. QualifiedName "." "present"
-     * 3. QualifiedName "." "versionMatches" "(" VersionLiteral ")"
-     * 4. Any of 1-3 and 5 negated using "!"
-     * 5. Any two of 1-5 combined using "&", "&&", "|", or "||"
-     * }</pre>
+     * <p>While parsing is of a generic Expression, there are only a few expression forms that are
+     * permitted:
+     * <ol>
+     * <li>{@code StringLiteral "." "defined"}</li>
+     * <li>{@code QualifiedName "." "present"}</li>
+     * <li>{@code QualifiedName "." "versionMatches" "(" VersionLiteral ")"}</li>
+     * <li>Any of 1-3 and 5 negated using {@code "!"}</li>
+     * <li>Any two of 1-5 combined using {@code "&"}, {@code "&&"}, {@code "|"}, or {@code "||"}</li>
+     * </ol>
      *
      * @return an expression
      */
@@ -5010,6 +5049,15 @@ public final class Parser {
      * Mostly a continuation of the above, but also supporting the following parsing:
      *
      * <pre>{@code
+     * PropertyModifiers
+     *     PropertyModifier
+     *     PropertyModifiers PropertyModifier
+     *
+     * PropertyModifier
+     *     "static"
+     *     PropertyAccessModifier
+     *     Annotation
+     *
      * PropertyAccessModifier
      *     AccessModifier
      *     AccessModifier "/" AccessModifier
@@ -6100,8 +6148,11 @@ public final class Parser {
      *     TypeExpression
      *
      * MultiReturnList
+     *     MultiReturns ","-opt
+     *
+     * MultiReturns
      *     MultiReturn
-     *     MultiReturnList "," MultiReturn
+     *     MultiReturns "," MultiReturn
      *
      * MultiReturn
      *     TypeExpression Name-opt
@@ -6135,7 +6186,7 @@ public final class Parser {
      *
      * VersionOverrides
      *     VersionOverride
-     *     VersionOverrides "," VersionOverride
+     *     VersionOverrides VersionOverride
      *
      * VersionOverride
      *     VersionOverrideVerb Versions
@@ -6145,9 +6196,10 @@ public final class Parser {
      *     "avoid"
      *     "prefer"
      *
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * Versions
      *     Version
-     *     Versions, Version
+     *     Versions "," Version
      * }</pre>
      *
      * @param required  true if a version requirement must be present next in the stream of tokens

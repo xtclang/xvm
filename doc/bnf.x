@@ -121,57 +121,49 @@ ExtendedTypeExpressions
 # compilation unit
 #
 
+# a file holds one type composition; the imports and typedefs that precede it belong to it
 CompilationUnit
-    ImportStatements-opt TypeCompositionStatement
+    CompilationUnitDirectives-opt TypeCompositionStatement
 
-ImportStatements
+CompilationUnitDirectives
+    CompilationUnitDirective
+    CompilationUnitDirectives CompilationUnitDirective
+
+CompilationUnitDirective
     ImportStatement
-    ImportStatements ImportStatement
+    TypeDefStatement
 
 #
 # type compositions
 #
 
+# only a module has a qualified name
 TypeCompositionStatement
-    Modifiers-opt Category QualifiedName TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
+    Modifiers-opt "module" QualifiedName TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
+    Modifiers-opt Category Name TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
 
 Category
-    "module"
     "package"
     "class"
     "interface"
     "service"
     "const"
     "enum"
+    "annotation"
     "mixin"
 
+# note: the parser does not read conditional compositions or components, such as an "if" around
+#       "import" compositions
 Compositions
-    ConditionalComposition
-    Compositions ConditionalComposition
-
-# while parsing is of a generic Expression, there are only a few expression forms that are permitted:
-# 1. StringLiteral "." "defined"
-# 2. QualifiedName "." "present"
-# 3. QualifiedName "." "versionMatches" "(" VersionLiteral ")"
-# 4. Any of 1-3 and 5 negated using "!"
-# 5. Any two of 1-5 combined using "&", "&&", "|", or "||"
-ConditionalComposition
-    IfComposition
     Composition
-
-IfComposition
-    "if" "(" Expression ")" "{" Compositions "}" ElseComposition-opt
-
-ElseComposition
-    "else" IfComposition
-    "else" "{" Compositions "}"
+    Compositions Composition
 
 Composition
     "extends" ExtendsList
     "implements" ImplementsList
     "delegates" DelegatesList
     "incorporates" IncorporatesList
-    "into" AnyTypeExpression
+    "into" ExtendedTypeExpression
     "import" ImportModifier-opt QualifiedName VersionRequirement-opt ResourceProvider-opt
     "default" "(" Expression ")"
 
@@ -180,7 +172,7 @@ ExtendsList
     ExtendsList "," ExtendsSingle
 
 ExtendsSingle
-    TypeExpression ArgumentList-opt
+    ExtendedTypeExpression ArgumentList-opt
 
 ImplementsList
     ImplementsSingle
@@ -194,7 +186,7 @@ DelegatesList
     DelegatesList "," DelegatesSingle
 
 DelegatesSingle
-    AnyTypeExpression "(" Expression ")"
+    ExtendedTypeExpression "(" Expression ")"
 
 IncorporatesList
     IncorporatesSingle
@@ -211,14 +203,11 @@ ImportModifier
     "optional"
 
 VersionRequirement
-    Version VersionOverridesList-opt
-
-VersionOverridesList
-    VersionOverrides ","-opt            // TODO CP optional trailing comma
+    Version VersionOverrides-opt
 
 VersionOverrides
     VersionOverride
-    VersionOverrides "," VersionOverride
+    VersionOverrides VersionOverride
 
 VersionOverride
     VersionOverrideVerb Versions
@@ -228,6 +217,7 @@ VersionOverrideVerb
     "avoid"
     "prefer"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 Versions
     Version
     Versions "," Version
@@ -261,40 +251,28 @@ ResourceFinish
 # with constructors specified in the type composition e.g. "const Point(Int x, Int y);"
 TypeCompositionBody
     "{" EnumBody "}"
-    "{" TypeCompositionComponents "}"
+    "{" TypeCompositionComponents-opt "}"
     ";"
 
 EnumBody
     EnumList EnumBodyFinish-opt
 
 EnumList
-    Enums ","-opt       // TODO CP trailing optional comma
+    Enums ","-opt
 
 Enums
     Enum
     Enums "," Enum
 
 EnumBodyFinish
-    ";" TypeCompositionComponents
+    ";" TypeCompositionComponents-opt
 
 Enum
-    Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt TypeCompositionBody-opt
+    Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt AnonClassBody-opt
 
 TypeCompositionComponents
-    ConditionalTypeCompositionComponent
-    TypeCompositionComponents ConditionalTypeCompositionComponent
-
-ConditionalTypeCompositionComponent
-    IfTypeCompositionComponent
     TypeCompositionComponent
-
-# see special notes on ConditionalComposition related to the Expression
-IfTypeCompositionComponent
-    "if" "(" Expression ")" "{" TypeCompositionComponents "}" ElseTypeCompositionComponent-opt
-
-ElseTypeCompositionComponent
-    "else" IfTypeCompositionComponent
-    "else" "{" TypeCompositionComponents "}"
+    TypeCompositionComponents TypeCompositionComponent
 
 TypeCompositionComponent
     AccessModifier-opt TypeDefStatement
@@ -312,7 +290,7 @@ PropertyDeclarationStatement
 
 PropertyModifiers
     PropertyModifier
-    PropertyModifiers PropertyModifiers
+    PropertyModifiers PropertyModifier
 
 PropertyModifier
     "static"
@@ -326,8 +304,9 @@ PropertyAccessModifier
 PropertyDeclarationFinish
     ";"
     PropertyDeclarationInitialValue
-    "." Name Parameters MethodBody PropertyDeclarationInitialValue-opt
-    TypeCompositionBody PropertyDeclarationInitialValue-opt
+    "." Name ParameterList "=" Expression ";"
+    "." Name ParameterList StatementBlock PropertyDeclarationInitialValue-opt
+    AnonClassBody PropertyDeclarationInitialValue-opt
 
 PropertyDeclarationInitialValue
     "=" Expression ";"
@@ -337,18 +316,12 @@ PropertyDeclarationInitialValue
 #
 
 MethodDeclarationStatement
-    MethodModifiers-opt TypeParameterList-opt MethodIdentity ParameterList MethodDeclarationFinish
+    Modifiers-opt TypeParameterList-opt MethodIdentity ParameterList MethodDeclarationFinish
 
-MethodModifiers
-    MethodModifier
-    MethodModifiers MethodModifier
-
-MethodModifier
-    Modifier
-    Annotation
-
+# "assert" names a validator, which checks the state of a newly constructed object
 MethodIdentity
     "construct"
+    "assert"
     "conditional"-opt ReturnList Name RedundantReturnSpecifier-opt
 
 ReturnList
@@ -360,7 +333,7 @@ SingleReturnList
     TypeExpression
 
 MultiReturnList
-    MultiReturns ","-opt    // TODO CP trailing comma support
+    MultiReturns ","-opt
 
 MultiReturns
     MultiReturn
@@ -370,12 +343,14 @@ MultiReturn
     TypeExpression Name-opt
 
 RedundantReturnSpecifier
-    "<" TypeExpressionList ">"
+    TypeParameterTypeList
 
+# only a constructor has a "finally" block
 MethodDeclarationFinish
     ";"
     "=" Expression ";"
     StatementBlock
+    StatementBlock "finally" StatementBlock
 
 #
 # statements
