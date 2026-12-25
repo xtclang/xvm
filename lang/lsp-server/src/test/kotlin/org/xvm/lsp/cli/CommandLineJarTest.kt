@@ -35,8 +35,10 @@ import kotlin.io.path.readText
  * adapter's stdio mode, `--dap`, puts nothing but DAP's frames on standard output, with any logging configuration,
  * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
  * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
- * DAP says or is not DAP; `--help` and `-h` print the usage, and `--version` the versions that a client of the server
- * gets, each writing nothing else; and the language server starts with the arguments that a client adds, such as
+ * DAP says or is not DAP; the MCP mode, `--mcp`, puts nothing but MCP's lines on standard output, with any logging
+ * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder that is not one;
+ * `--help` and `-h` print the usage, and `--version` the versions that a client of the server gets, each writing nothing
+ * else; and the language server starts with the arguments that a client adds, such as
  * `--stdio`, and with others, which it warns of.
  */
 @Tag("compiler-stdio")
@@ -132,12 +134,72 @@ class CommandLineJarTest {
             .isEqualTo("The debug adapter stops: A message is not DAP: Unable to identify the input message. Missing 'type' field.$EOL")
     }
 
+    @ParameterizedTest(name = "{displayName} [{index}] logging to standard output: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `the MCP mode puts only MCP's lines on standard output, answers in both eras, and exits with 0 once its input ends`(
+        loggingToStdout: Boolean,
+    ) {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val out = directory.resolve("out.txt")
+        val err = directory.resolve("err.txt")
+        val options =
+            buildList {
+                add("-Duser.home=$home")
+                // every INFO line to standard output, which the server has go to standard error; or the jar's own logging
+                if (loggingToStdout) {
+                    val logging = Files.writeString(directory.resolve("logback-stdout.xml"), LOGGING_TO_STDOUT)
+                    add("-Dlogback.configurationFile=$logging")
+                }
+            }
+        val input = Files.writeString(directory.resolve("mcp-input.txt"), MCP_SESSION)
+        // no folder: the working directory is the workspace; the input ends after its last line
+        val process =
+            ProcessBuilder(listOf(currentJava()) + options + listOf("-jar", jar, "--mcp"))
+                .directory(directory.toFile())
+                .redirectInput(input.toFile())
+                .redirectOutput(out.toFile())
+                .redirectError(err.toFile())
+                .start()
+        try {
+            assertThat(process.awaited("the MCP server to end with its input")).isTrue()
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+        }
+        assertThat(process.exitValue()).describedAs(err.readText()).isZero()
+        val messages =
+            out
+                .readText()
+                .lines()
+                .filter(String::isNotEmpty)
+                .map { JsonParser.parseString(it).asJsonObject }
+        assertThat(messages.map { it["id"].asInt }).containsExactly(1, 2, 3, 4)
+        val results = messages.map { it["result"].asJsonObject }
+        assertThat(results[0]["resultType"].asString).isEqualTo("complete")
+        assertThat(results[1]["protocolVersion"].asString).isEqualTo("2025-11-25")
+        assertThat(results[2].entrySet()).isEmpty()
+        assertThat(results[3].has("resultType")).isFalse()
+        assertThat(err.readText()).contains("Ecstasy MCP server v")
+        if (loggingToStdout) {
+            assertThat(err.readText()).contains("the language server is ready over [${directory.toFile().canonicalFile}]")
+        }
+    }
+
+    @Test
+    fun `the MCP mode exits with 2 for a folder that is not one`() {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val absent = directory.resolve("absent")
+        val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
+        assertThat(folder.code).isEqualTo(2)
+        assertThat(folder.out).isEmpty()
+        assertThat(folder.err).startsWith("Not a folder: ${absent.toFile().canonicalFile}$EOL")
+    }
+
     @Test
     fun `help prints the usage, and starts nothing`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val help = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--help")
         assertThat(help.code).isZero()
-        assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
         assertThat(home.listDirectoryEntries()).isEmpty()
@@ -241,6 +303,17 @@ class CommandLineJarTest {
     private companion object {
         /** A frame's header, as the adapter writes it. */
         val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
+
+        /** A modern `server/discover`, then a legacy client's handshake, `ping` and `tools/list`, one message a line. */
+        val MCP_SESSION =
+            listOf(
+                """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
+                    """{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}""",
+                """{"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}}}""",
+                """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
+                """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
+                """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
+            ).joinToString("\n", postfix = "\n")
 
         /** A logback configuration that logs every INFO line to standard output. */
         val LOGGING_TO_STDOUT =

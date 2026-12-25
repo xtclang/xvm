@@ -1,20 +1,12 @@
 package org.xvm.lsp.mcp
 
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.xvm.testing.LIVELOCK
 import org.xvm.testing.awaited
-import org.xvm.testing.what
-import java.io.BufferedReader
-import java.io.InputStreamReader
-import java.nio.channels.Channels
-import java.nio.channels.Pipe
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
-import java.util.concurrent.LinkedBlockingQueue
 import kotlin.time.Duration
 
 /**
@@ -28,7 +20,7 @@ import kotlin.time.Duration
 class McpServerTest {
     @Test
     fun `a modern request is served by itself, its answer complete, signed and, for discover and list, cacheable`() {
-        McpClient(server()).use { client ->
+        client(server()).use { client ->
             client.request(1, "server/discover")
             val discovered = client.next().result()
             assertThat(discovered["supportedVersions"].asJsonArray.map { it.asString }).containsExactly("2026-07-28")
@@ -67,7 +59,7 @@ class McpServerTest {
 
     @Test
     fun `a legacy client opens the stream with initialize, and its answers have the legacy shape`() {
-        McpClient(server()).use { client ->
+        client(server()).use { client ->
             client.legacy(1, "initialize", """{"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "old"}}""")
             val opened = client.next().result()
             assertThat(opened["protocolVersion"].asString).isEqualTo("2025-06-18")
@@ -101,7 +93,7 @@ class McpServerTest {
 
     @Test
     fun `a request that the server can't serve gets an error that says why, and the stream goes on`() {
-        McpClient(server()).use { client ->
+        client(server()).use { client ->
             client.request(1, "server/discover", meta = """{"$PROTOCOL_VERSION": "1900-01-01", "$CLIENT_CAPABILITIES": {}}""")
             val unsupported = client.next().error()
             assertThat(unsupported["code"].asInt).isEqualTo(Codes.UNSUPPORTED_PROTOCOL_VERSION)
@@ -150,7 +142,7 @@ class McpServerTest {
     @Test
     fun `a cancelled call sends nothing more, and its tool sees the interrupt`() {
         val tools = Tools()
-        McpClient(server(tools)).use { client ->
+        client(server(tools)).use { client ->
             client.request(7, "tools/call", """"name": "wait"""")
             tools.started.awaited("the call to start")
             client.send("""{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7, "reason": "no longer"}}""")
@@ -164,7 +156,7 @@ class McpServerTest {
 
     @Test
     fun `progress goes to a client that asked for it, in increasing order, until the answer`() {
-        McpClient(server()).use { client ->
+        client(server()).use { client ->
             client.request(1, "tools/call", """"name": "count"""", meta = """{$MODERN, "$PROGRESS_TOKEN": "p1"}""")
             val first = client.next()
             val second = client.next()
@@ -184,7 +176,7 @@ class McpServerTest {
     @Test
     fun `the end of the input answers the calls read by then`() {
         val tools = Tools()
-        McpClient(server(tools), answerLimit = LIVELOCK).use { client ->
+        client(server(tools), LIVELOCK).use { client ->
             client.request(1, "tools/call", """"name": "wait"""")
             tools.started.awaited("the call to start")
             client.endInput()
@@ -196,7 +188,7 @@ class McpServerTest {
     @Test
     fun `the end of the input cancels the calls that still run once their limit has passed`() {
         val tools = Tools()
-        McpClient(server(tools), answerLimit = Duration.ZERO).use { client ->
+        client(server(tools), Duration.ZERO).use { client ->
             client.request(1, "tools/call", """"name": "wait"""")
             tools.started.awaited("the call to start")
             assertThat(client.end()).isEmpty()
@@ -246,85 +238,20 @@ class McpServerTest {
             )
     }
 
-    /**
-     * A client of [server] over pipes, as a host speaks to a stdio server: [request] and [send] write lines to the
-     * server's input, and [next] takes the server's next message. [end] ends the input and waits for the server to end.
-     */
-    private class McpClient(
-        server: McpServer,
-        answerLimit: Duration = ANSWER_LIMIT,
-    ) : AutoCloseable {
-        private val toServer = Pipe.open()
-        private val fromServer = Pipe.open()
-        private val input = Channels.newOutputStream(toServer.sink())
-        private val messages = LinkedBlockingQueue<JsonObject>()
-
-        private val served: CompletableFuture<Void> =
-            CompletableFuture.runAsync({
-                try {
-                    server.serve(Channels.newInputStream(toServer.source()), Channels.newOutputStream(fromServer.sink()), answerLimit)
-                } finally {
-                    fromServer.sink().close()
-                }
-            }) { Thread.ofVirtual().name("mcp-server").start(it) }
-
-        private val read: CompletableFuture<Void> =
-            CompletableFuture.runAsync({
-                BufferedReader(InputStreamReader(Channels.newInputStream(fromServer.source()), Charsets.UTF_8))
-                    .lineSequence()
-                    .forEach { messages += JsonParser.parseString(it).asJsonObject }
-            }) { Thread.ofVirtual().name("mcp-client").start(it) }
-
-        fun send(line: String) {
-            input.write((line + "\n").toByteArray(Charsets.UTF_8))
-            input.flush()
-        }
-
-        /** A modern request [id] of [method], whose params are [members] and the modern `_meta` [meta]. */
-        fun request(
-            id: Any,
-            method: String,
-            members: String = "",
-            meta: String = "{$MODERN}",
-        ) = send(
-            """{"jsonrpc": "2.0", "id": ${if (id is String) "\"$id\"" else id}, "method": "$method", "params": {"_meta": $meta""" +
-                (if (members.isEmpty()) "" else ", $members") + "}}",
-        )
-
-        /** A request [id] of [method], with [params] as they are, as a legacy client sends it. */
-        fun legacy(
-            id: Int,
-            method: String,
-            params: String = "{}",
-        ) = send("""{"jsonrpc": "2.0", "id": $id, "method": "$method", "params": $params}""")
-
-        fun next(): JsonObject = messages.awaited(what { "a message from the server" })
-
-        fun endInput() = input.close()
-
-        /** Ends the input, waits for the server to end, and gives the messages it sent that no [next] took. */
-        fun end(): List<JsonObject> {
-            endInput()
-            served.awaited("the server to end with its input")
-            read.awaited("the server's output to end")
-            return generateSequence { messages.poll() }.toList()
-        }
-
-        override fun close() {
-            end()
-        }
-    }
-
     private companion object {
         const val INSTRUCTIONS = "Use the tools of the test"
-
-        const val MODERN = """"$PROTOCOL_VERSION": "2026-07-28", "$CLIENT_CAPABILITIES": {}"""
 
         const val NO_REVISION =
             "The request names no protocol revision: a modern request names its revision in _meta.$PROTOCOL_VERSION, " +
                 "and a legacy client opens the stream with initialize first"
 
         fun server(tools: Tools = Tools()) = McpServer(Implementation("xtc-test", "1"), tools.all(), INSTRUCTIONS)
+
+        /** A client of [server], whose calls read by the end of its input have [answerLimit] to answer. */
+        fun client(
+            server: McpServer,
+            answerLimit: Duration = ANSWER_LIMIT,
+        ) = McpClient { input, output -> server.serve(input, output, answerLimit) }
 
         /** The schema of an object whose [required] members are strings. */
         fun schema(vararg required: String): JsonObject =
