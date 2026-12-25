@@ -46,8 +46,11 @@ waits on a stdin that reports end of input and on a stderr, both runtime API dec
 push-style streaming in xenia; a stdio client waits on process spawning. Its JSON-RPC, protocol,
 catalog and schema code can start now against in-memory streams.
 
-**Before any MCP code:** a Claude Code plugin that runs the existing language server for `.x` files
-through Claude Code's LSP support and ships the Ecstasy skill (S, no server change).
+**Host-neutral.** The server speaks MCP and nothing else. It reads no host's environment variables,
+assumes no host's limits, and every host starts it with the same command line. Anything host-specific,
+such as registration, a plugin or skills, is packaging, with one item per host (A1.9, A2.9 to A2.11).
+The Claude Code plugin over Claude Code's LSP support (0.1) is one such item. It is not MCP, and no
+step of the MCP path waits on it.
 
 **First three steps:**
 1. **Phase 0:** the LSP plugin and skill, the tracking issue, decisions D1 to D3 (direction, eras, SDK). S.
@@ -84,9 +87,9 @@ closed except #1011).
 | Capabilities | `tools` | plus `resources` (templates, subscribe, `listChanged`), `prompts`, `completions` | plus MRTR (elicitation), the Tasks extension, optionally the Skills extension |
 | Tools | 10 default: status, diagnostics, search, describe, references, outline, build, test, run, docs | plus edit (rename, fix, format), explore (hierarchies, implementations, inferred types, members), project (snippet check, new project, disassemble); `structuredContent` with `outputSchema` | plus debugging over `DebugRuns`; long builds and tests as tasks |
 | Utilities | progress, cancellation, caching hints on `server/discover` and `tools/list`, deterministic tool order, server instructions | plus `subscriptions/listen`, pagination | — |
-| Workspace | from arguments, `CLAUDE_PROJECT_DIR` or the working directory; an optional folder or path on each call | several roots | the editor's open buffers (attached mode) |
+| Workspace | from arguments, else the working directory; an optional folder or path on each call | several roots | the editor's open buffers (attached mode) |
 | Validation | our own unit and packaged-jar tests; Inspector CLI in both eras | the official conformance suite on the required 2026-07-28 server scenarios other than MRTR, run against a fixture server on our layer | 100% of the required 2026-07-28 scenarios, plus the legacy set if A3.4 keeps legacy HTTP |
-| Hosts | configuration snippets for Claude Code, Copilot, JetBrains AI Assistant and others | a VS Code server definition provider, the Claude Code plugin with MCP, LSP and skills, IntelliJ tools in JetBrains' MCP server | an OCI or MCPB listing in the MCP Registry |
+| Hosts | configuration snippets for Claude Code, VS Code (Copilot), Cursor, Codex, Gemini CLI, JetBrains AI Assistant and others | a VS Code server definition provider, the Claude Code plugin with MCP, LSP and skills, IntelliJ tools in JetBrains' MCP server | an OCI or MCPB listing in the MCP Registry |
 
 ### 2.2 Direction B tiers
 
@@ -383,9 +386,10 @@ tier:
   Code counts progress as activity and backgrounds calls over 2 minutes. `xtc_run` waits a bounded
   time, then returns a `runId`. Up to 4 programs run at once in worker JVMs (`RunWorkerProcess.kt:92-100`).
   Tasks are A3.2.
-- **Start and end.** Claude Code waits 30 s for a stdio server unless `MCP_TIMEOUT` is raised, so the
-  server answers before the core is deserialized and discovery is done; A1.2 measures the time to a
-  first answer and a first diagnostics result. On end of stdin it cancels everything, stops runs and
+- **Start and end.** A host gives a stdio server only a limited time to answer its first message.
+  Claude Code's limit is 30 s unless `MCP_TIMEOUT` is raised; the notes found no other host's limit.
+  So the server answers before the core is deserialized and discovery is done. A1.2 measures the time
+  to a first answer and a first diagnostics result. On end of stdin it cancels everything, stops runs and
   workers, and exits 0, as `--dap` does.
 
 **Memory** (codebase note 4; `lang/doc/configuration.md`, #1008):
@@ -425,8 +429,10 @@ report their own changes. A `WatchService` comes only if large trees or `listCha
 Roots are deprecated, and implementations take the workspace from arguments or configuration (spec
 note 3.7): JetBrains' `projectPath`, Dart's walk up to `pubspec.yaml`, mcp-language-server's
 `--workspace`, Claude Code's `CLAUDE_PROJECT_DIR`.
-- **Order:** the folders given to `--mcp`, else `CLAUDE_PROJECT_DIR`, else the working directory. The
-  language server already takes several workspace folders.
+- **Order:** the folders given to `--mcp`, else the working directory. The language server already
+  takes several workspace folders. The server reads no host's variables. Each host passes its
+  workspace as an argument, filled from its own variable (`${workspaceFolder}` in VS Code and Cursor,
+  `CLAUDE_PROJECT_DIR` in Claude Code), and A1.9's snippets show how **[unverified per host]**.
 - **Per call:** an optional `folder` or `path`, which must lie inside a root; a path outside is a tool
   error. Writes go only inside the roots, their `build/` directories and the temporary folder, which is
   #1013's constraint.
@@ -440,7 +446,7 @@ note 3.7): JetBrains' `projectPath`, Dart's walk up to `pubspec.yaml`, mcp-langu
 | Claude Code | A plugin bundling `.mcp.json` (`java -jar …/lsp-server-all.jar --mcp`), the `.lsp.json` of 3.2 and the skills; servers start when the plugin is enabled; also `claude mcp add --transport stdio ecstasy -- java -jar … --mcp` | S | Where the plugin lives and whether it goes to a marketplace (D6) |
 | VS Code (Copilot) | `contributes.mcpServerDefinitionProviders` in `package.json` and `vscode.lm.registerMcpServerDefinitionProvider`, returning an `McpStdioServerDefinition` built from the Java the extension already finds or downloads (`java.ts`) and its bundled `server/lsp-server.jar`, with `--mcp` and the workspace folders; `onDidChangeMcpServerDefinitions` when folders change. Eligible definitions are forwarded to the Copilot harness. Also document a native `.mcp.json` | S | Whether the API is stable at the extension's engine `^1.140.0`: the codebase note says "VS Code ≥1.101", while the spec note found no status or minimum engine **[unverified]** |
 | IntelliJ | **(a)** An `McpToolset` in the plugin, with an optional dependency on `com.intellij.mcpServer`, that adds Ecstasy tools to JetBrains' built-in MCP server. JetBrains already configures Junie, Claude Code, Codex and Copilot CLI for that server. The tools forward to the LSP4IJ-run server through `lang/protocol`'s `xtc/` interfaces, so they see unsaved buffers and need no second JVM. They share the editor's lane, so A2.1 comes first. **(b)** For AI Assistant, document the stdio server's `mcpServers` JSON | M; S | Only public LSP4IJ API may be used, because Marketplace rejects `@ApiStatus.Internal` use. Whether JetBrains' generic `get_file_problems` and `rename_refactoring` already work for LSP4IJ-backed languages is **[unverified]** |
-| Others (Cursor, Codex and other MCP hosts) | Configuration snippets in the server README | S | — |
+| Others (Cursor, Codex, Gemini CLI and other MCP hosts) | Configuration snippets in the server README | S | — |
 
 ### 4.10 Distribution
 
@@ -629,7 +635,10 @@ points to 6.3.
   - [ ] Protocol stream taken, then `System.setOut(System.err)`, as `debugAdapter` does; usage; exit codes
   - [ ] In-process `XtcLanguageServer` and recording client at process start; roots from 4.8; discovery
     in the background; `server/discover` answered at once; end of stdin cancels, stops, exits 0
-  - [ ] Measure the time to a first answer and a first diagnostics result (the 30 s start limit)
+  - [ ] Measure the time to a first answer and a first diagnostics result, against the strictest
+    known host limit (30 s, Claude Code's, so far)
+  - [ ] Check it first with a vendor-neutral client, the pinned MCP Inspector CLI in both eras, and
+    only then in any host
   - Touches: #1113, #1012 (the pattern), #1008. New: N3
 - [ ] **A1.3 Files changed on disk** — S/M, needs: A1.2
   - [ ] Snapshot and diff before each tool call; `workspace/didChangeWatchedFiles`; discovery's skips
@@ -851,7 +860,7 @@ Still open:
    demultiplexer of ours?
 7. **SDK details:** the Kotlin SDK's license (Apache-2.0 badge, a mixed transition in LICENSE); the
    exact dependencies and jar size each SDK would add.
-8. **Start-up time** to a first answer and a first diagnostics result, against the 30 s limit (A1.2).
+8. **Start-up time** to a first answer and a first diagnostics result, against the hosts' limits (A1.2).
 9. **The XDK distribution:** does it ship the language server jar? If so, an `xtc mcp` launcher is possible.
 10. **Position bases:** 1-based text beside #1005's zero-based JSON; confirm in A1.4.
 11. **Inferred, not run:** doc comments are absent from `.xtc`; a JSON-only xenia POST endpoint works
