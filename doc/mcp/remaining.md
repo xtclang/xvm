@@ -91,13 +91,21 @@ an item, add the commit that closes it.
   its type or stack, which the server logs; a message-less failure shows its class's simple name.
 - [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
   for them; check once the plugin of A1.9 is tried in Claude Code.
-- [ ] A1.9: the README's host entries follow each host's docs of 2026-12-25; none was tried in its
-  host. Cursor's docs now live at docs.grok.com, as "Grok Build", with Cursor's `.cursor/mcp.json`.
+- [ ] A1.9: two hosts ran the server on 2026-12-25. Claude Code 2.1.358: `claude mcp add` (local
+  scope) and `claude mcp list` connected, also with `MCP_PROTOCOL_NEGOTIATION=legacy`. Codex
+  0.173.0: `codex exec` with the server given by `-c` called `xtc_status` and `xtc_diagnostics`.
+  Copilot in VS Code, Cursor and JetBrains AI Assistant follow their docs of that day and are
+  untried. Cursor's docs now live at docs.grok.com, as "Grok Build", with Cursor's
+  `.cursor/mcp.json`. A scripted `codex exec` needs `< /dev/null`: it reads more prompt from a stdin
+  that is not a terminal, and waits.
+- [ ] A1.9: the guide says that MCP is not in a release, and how to build the jar; say where to
+  download it once a release, or master's snapshot, carries it.
 - [ ] A1.9: a shared `.mcp.json` can't name the project folder portably. Copilot's workspace-root
-  form rejects `${...}` variables. Claude Code sets `CLAUDE_PROJECT_DIR` only in the server's own
-  environment, so `${CLAUDE_PROJECT_DIR}` in `args` doesn't expand. Neither documents a stdio
-  server's working directory, which `--mcp` without a folder serves. So the README gives an
-  absolute path. A server that read `CLAUDE_PROJECT_DIR` itself would know the host, which the plan
+  form rejects `${...}` variables, and doesn't document a stdio server's working directory, which
+  `--mcp` without a folder serves, so the guide gives an absolute path. Claude Code sets
+  `CLAUDE_PROJECT_DIR` only in the server's own environment, so `${CLAUDE_PROJECT_DIR}` in `args`
+  doesn't expand; but 2.1.358 starts the server in the folder where `claude` runs (an entry without
+  a folder served it), which its docs don't say, and the guide relies on. A server that read `CLAUDE_PROJECT_DIR` itself would know the host, which the plan
   leaves to packaging; MCP's roots would do it host-neutrally, but 2026-07-28 deprecates them.
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar

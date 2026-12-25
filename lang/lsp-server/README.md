@@ -200,44 +200,8 @@ protocol eras: 2026-07-28, which a client starts with `server/discover`, and the
 `xtc_status` gives. The server exits with 0 once its input ends, and with 2 for an argument that is
 not a folder.
 
-| Tool | What it answers |
-|---|---|
-| `xtc_status` | the server's version and state, the workspace's folders and its source modules |
-| `xtc_diagnostics` | the problems of the files as they are on disk, by file |
-| `xtc_search` | the declarations of the workspace and its libraries, the XDK's among them, by name |
-| `xtc_describe` | one declaration, by the name that `xtc_search` gives |
-| `xtc_references` | a declaration's uses in the workspace |
-| `xtc_outline` | what a file, a folder or a module declares |
-| `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
-| `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
-| `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
-| `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
-
-The first seven only read, and their annotations say so. `xtc_build` writes the build output, and
-`xtc_test` and `xtc_run` run the workspace's code. The server's instructions tell a model which tool
-to call when.
-
-The hosts below take the same entry under `mcpServers`. Its `command` must be Java 25's `java`: on
-the path, or its full path.
-
-```json
-{
-    "mcpServers": {
-        "ecstasy": {
-            "type": "stdio",
-            "command": "java",
-            "args": ["-jar", "/path/to/lsp-server-all.jar", "--mcp", "/path/to/project"]
-        }
-    }
-}
-```
-
-| Host | Where the entry goes | The project folder |
-|---|---|---|
-| Claude Code | `.mcp.json` in the project, or `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` run in the project | an absolute path; the shell expands `"$PWD"` when the server is added |
-| GitHub Copilot in VS Code | `.mcp.json` at the workspace root | an absolute path: that file takes no `${...}` variables |
-| Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
-| JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
+Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
+Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
 
 ## Command line
 

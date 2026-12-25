@@ -178,7 +178,7 @@ class WorkspaceToolsTest {
             " rules.\n",
             "\n  cli  ",
             "\n  guide  ",
-            "lang/doc/user-guide/, 8 pages, ",
+            "lang/doc/user-guide/, 9 pages, ",
         )
         // a short topic comes whole, without the skill's front matter, which is for its host; a long one as its contents
         assertThat(tools.text(XTC_DOCS, """{"topic": "notes"}"""))

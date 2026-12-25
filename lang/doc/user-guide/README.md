@@ -36,6 +36,8 @@ project and walks through your first five minutes.
    evaluating expressions and running code.
 7. [Settings, troubleshooting and limitations](settings-and-troubleshooting.md): the settings that
    matter, what to do when something doesn't work, and the known limitations.
+8. [Coding agents](coding-agents.md): the language server's tools for an agent such as Claude Code,
+   Codex, GitHub Copilot, Cursor or JetBrains AI Assistant, over MCP, and how to add them.
 
 ## Index
 
@@ -106,6 +108,12 @@ Every page of the guide with its sections, and the areas of the lookup pages:
     - [Refactoring](settings-and-troubleshooting.md#refactoring)
     - [Building, running and testing](settings-and-troubleshooting.md#building-running-and-testing)
     - [Debugging](settings-and-troubleshooting.md#debugging)
+- [Coding agents](coding-agents.md)
+  - [What the agent gets](coding-agents.md#what-the-agent-gets)
+  - [Requirements](coding-agents.md#requirements)
+  - [Add the server to your agent](coding-agents.md#add-the-server-to-your-agent)
+  - [A program that keeps running](coding-agents.md#a-program-that-keeps-running)
+  - [Troubleshooting](coding-agents.md#troubleshooting)
 - [Features](features.md)
   - [Editing](features.md#editing)
   - [Navigation](features.md#navigation)

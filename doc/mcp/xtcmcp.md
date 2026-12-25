@@ -1,7 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-25. A1.1 to A1.8 are done on the `lagergren/mcp` branch, and A1.9 but for its
-user-guide page. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
+Status: 2026-12-25. A1.1 to A1.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
 of it was built, and rests on two research notes of that day: **the spec note** ([`notes/spec-note.md`](notes/spec-note.md):
@@ -710,10 +709,10 @@ points to 6.3.
     answer (with the server's name in `_meta` in the modern era only, so auto shows that it got
     modern), and `xtc_search` without its query as an error result. In `check` beside
     `compilerStdioTest`, and in the lang job's core tasks; 9 s on a built jar.
-- [ ] **A1.9 Docs** — S, needs: A1.6
+- [x] **A1.9 Docs** — S, needs: A1.6
   - [x] An MCP section in the server README's "Clients without an editor"; snippets for Claude Code,
     Copilot's `.mcp.json`, JetBrains AI Assistant and Cursor
-  - [ ] A user-guide page for agents (`lang/doc/user-guide/`), written once the tools are stable and
+  - [x] A user-guide page for agents (`lang/doc/user-guide/`), written once the tools are stable and
     tried in a host
   - [x] The rest of the server README: `mcp/` in "Architecture", `--mcp` in "Command line", and
     `mcpInspectorTest` and `mcp-inspector/` in "Building and testing", whose CI line names the MCP
@@ -721,10 +720,13 @@ points to 6.3.
     described that part before to a line and a link
   - [x] This plan's status line, which still says that nothing was changed, and links from its head
     to `remaining.md` and `spec/`
-  - Done in `lang/lsp-server/README.md`: "Agents over MCP" (the mode, both eras, the tools, one
-    `mcpServers` entry and where each host takes it, from each host's docs of 2026-12-25), `--mcp` in
-    "Command line", an `mcp/` entry in "Architecture", `mcpInspectorTest` and `mcp-inspector/` in
-    "Building and testing". No host has run the server yet, which the user-guide page waits for.
+  - Done as the user guide's `coding-agents.md`: the tools, the requirements, one `mcpServers` entry
+    and where each host takes it (Claude Code, Codex, Copilot in VS Code, Cursor, JetBrains AI
+    Assistant), long runs, and troubleshooting. The server README's "Agents over MCP" keeps the
+    mode's contract (folders, both eras, stdout, exit codes) and links the page; its "Command line",
+    "Architecture" and "Building and testing" name `--mcp`, `mcp/` and `mcpInspectorTest`. Tried in
+    two hosts: Claude Code 2.1.358 connected with either negotiation, and Codex 0.173.0 called
+    `xtc_status` and `xtc_diagnostics` in an agent session. The other three rows follow their docs.
   - Touches: #1013, #1011
 
 #### A2. Direction A, solid

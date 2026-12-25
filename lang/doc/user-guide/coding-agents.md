@@ -1,0 +1,84 @@
+# Coding agents
+
+A coding agent such as Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI Assistant can use
+the Ecstasy language server through the [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP). With it, the agent sees the compiler's errors and finds and reads declarations, the XDK's
+among them. It can list a declaration's uses before changing it, and build, test and run your
+modules. The agent edits the files with its own tools, and the server reads them from disk before
+each call.
+
+## What the agent gets
+
+| Tool | What it answers |
+|---|---|
+| `xtc_status` | the server's version and state, the workspace's folders and its source modules |
+| `xtc_diagnostics` | the problems of the files as they are on disk, by file |
+| `xtc_search` | the declarations of the workspace and its libraries, the XDK's among them, by name |
+| `xtc_describe` | one declaration, by the name that `xtc_search` gives |
+| `xtc_references` | a declaration's uses in the workspace |
+| `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
+| `xtc_build` | each module's build, into each folder's `build/xtc/embedded/lib` |
+| `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
+| `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
+
+The first seven only read, and their annotations say so. `xtc_build` writes the build output, and
+`xtc_test` and `xtc_run` run your code. The server tells the agent which tool to call when:
+`xtc_status` first, `xtc_docs`'s notes before it writes Ecstasy, `xtc_references` before it changes
+a declaration, and `xtc_diagnostics` after each edit. Places are `path:line:column`, counted from 1,
+with paths relative to a workspace folder. A long answer is cut, and says how to narrow it.
+
+## Requirements
+
+- **Java 25 or later**, to run the server.
+- **The server's jar.** MCP is not in a release yet: build the jar with
+  `./gradlew :lang:lsp-server:fatJar -PincludeBuildLang=true -PincludeBuildAttachLang=true`, which
+  writes `lang/lsp-server/build/libs/lsp-server-<version>-all.jar`. The
+  [server's README](../../lsp-server/README.md#building-and-testing) says more.
+
+## Add the server to your agent
+
+The agent starts the server as `java -jar lsp-server-<version>-all.jar --mcp <folder>`, with your
+project as the folder. Most agents take it as this entry under `mcpServers`, with your own paths.
+`command` must run Java 25: `java` on the path, or its full path.
+
+```json
+{
+    "mcpServers": {
+        "ecstasy": {
+            "type": "stdio",
+            "command": "java",
+            "args": ["-jar", "/path/to/lsp-server-all.jar", "--mcp", "/path/to/project"]
+        }
+    }
+}
+```
+
+| Agent | Where the server goes | The project folder |
+|---|---|---|
+| Claude Code | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
+| Codex | `codex mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp /path/to/project`, which writes it to `~/.codex/config.toml` as `[mcp_servers.ecstasy]` | an absolute path: Codex's servers are for every project |
+| GitHub Copilot in VS Code | `.mcp.json` at the workspace root | an absolute path: that file takes no `${...}` variables |
+| Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
+| JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
+
+To check that the agent sees the server, ask it to call `xtc_status`.
+
+## A program that keeps running
+
+`xtc_run` waits for a program to end, 30 seconds after its build by default. A program that runs
+longer, such as a server or one that waits for input, goes on under a run ID. The agent can then
+read its new output, send it input, or stop it. A run is forgotten once a call has said that it
+ended. One that no call asks about for 10 minutes is stopped.
+
+## Troubleshooting
+
+- **The agent lists no `xtc_` tools, or says that the server didn't start.** Run its command in a
+  terminal. The server prints its version, its folders and its log file on stderr, then waits for
+  an agent on stdin; Ctrl+D ends it with exit code 0. `Not a folder` and exit code 2 mean that the
+  folder is wrong. An error from `java` means that `command` doesn't run Java 25.
+- **`xtc_status` says that the server still starts.** A tool that needs the server waits for it.
+  A first start over a large project takes longer.
+- **A large project runs out of memory.** Give the server more: add `-Xmx2g`, say, before `-jar`
+  in `args`.
+- **The server's log** is the file that `xtc_status` names, under `~/.xtc/logs/lsp/`.
