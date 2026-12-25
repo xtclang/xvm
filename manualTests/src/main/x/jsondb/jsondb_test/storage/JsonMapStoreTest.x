@@ -49,6 +49,89 @@ class JsonMapStoreTest {
     }
 
     @Test
+    void shouldRetainUnchangedEntryAfterRestartAndCleanup() {
+        assert TestClient client := clientProvider.getClient();
+        client.testSchema.mapData.put("a1z", "one");
+        client.testSchema.mapData.put("a2z", "two");
+
+        Directory dir = closeDatabase(client);
+        reopen(dir, schema -> {
+            assert schema.mapData.size == 2;
+            // both keys share az.json; only the first acquires obsolete versions
+            for (Int i : 1..3) {
+                schema.mapData.put("a1z", $"change {i}");
+            }
+
+            val store = schema.getMapStore().as(protected JsonMapStore<String, String>);
+            Int size  = store.bytesUsed;
+            store.retainTx(new ArrayOrderedSet<Int>([store.lastCommit]), force=True);
+            assert store.bytesUsed < size;
+        });
+
+        reopen(dir, schema -> {
+            assert schema.mapData["a1z"] == "change 3";
+            assert schema.mapData["a2z"] == "two";
+        });
+    }
+
+    @Test
+    @TestInjectables(Map:[JsonMapStore.ConfigSmallModelMaxBytes="1"])
+    void shouldReadUtf8EntriesOffHeap() {
+        assert TestClient client := clientProvider.getClient();
+        TestSchema schema = client.testSchema;
+        using (client.ensureConnection().createTransaction()) {
+            schema.mapData.put("a1z", "café");
+            schema.mapData.put("a2z", "東京🍵");
+        }
+        val store = schema.getMapStore().as(protected JsonMapStore<String, String>);
+        assert store.isValueOffHeap("a1z");
+        assert store.isValueOffHeap("a2z");
+        assert schema.mapData["a1z"] == "café";
+        assert schema.mapData["a2z"] == "東京🍵";
+
+        Directory dir = closeDatabase(client);
+        reopen(dir, db -> {
+            assert db.mapData["a1z"] == "café";
+            assert db.mapData["a2z"] == "東京🍵";
+            db.mapData.put("a3z", "naïve");
+            assert db.mapData["a3z"] == "naïve";
+            db.mapData.put("a1z", "über");
+        });
+
+        // loading the duplicate key rebuilds the file
+        reopen(dir, db -> {
+            assert db.mapData["a1z"] == "über";
+            assert db.mapData["a2z"] == "東京🍵";
+            assert db.mapData["a3z"] == "naïve";
+            db.mapData.put("a1z", "雪");
+            db.mapData.put("a1z", "🌨");
+            val map = db.getMapStore().as(protected JsonMapStore<String, String>);
+            assert map.isValueOffHeap("a2z");
+            map.retainTx(new ArrayOrderedSet<Int>([map.lastCommit]), force=True);
+            assert db.mapData["a1z"] == "🌨";
+            assert db.mapData["a2z"] == "東京🍵";
+            db.mapData.put("a4z", "fin");
+            assert db.mapData["a4z"] == "fin";
+        });
+    }
+
+    private Directory closeDatabase(TestClient client) {
+        Directory dir = client.catalog.dir;
+        client.ensureConnection().close();
+        client.catalog.close();
+        return dir;
+    }
+
+    private void reopen(Directory dir, function void(TestSchema) check) {
+        using (val catalog = test_db.createCatalog(dir)) {
+            catalog.ensureOpenDB("jsondb_test");
+            using (val conn = catalog.createConnection()) {
+                check(conn.as(TestSchema));
+            }
+        }
+    }
+
+    @Test
     void shouldStoreComplexKey() {
         assert TestClient        client := clientProvider.getClient();
         TestSchema               schema = client.testSchema;
@@ -124,7 +207,7 @@ class JsonMapStoreTest {
         JsonMapStore<Int, Person> store = schema.getPeopleStore().as(protected JsonMapStore<Int, Person>);
         Int                       txId  = store.lastCommit;
 
-        // Overwrite the entry so we know we are not reading it from memory
+        // overwrite the entry so we know we are not reading it from memory
         schema.people.put(key, new Person("Four", "Five", "Six"));
 
         assert Person fromDisc := store.valueFrom(txId, key, Marker.OffHeap);
@@ -182,7 +265,7 @@ class JsonMapStoreTest {
         // totalFiles = 0 and totalBytes = ConfigMediumModelMaxBytes == Medium
         assert store.checkModelSize(0, store.mediumModelBytesMax) == Medium;
         // totalFiles = 0 and totalBytes > ConfigMediumModelMaxBytes == Large
-        // ToDo change assertions to Large when we add Large model support
+        // todo change assertions to Large when we add Large model support
         assert store.checkModelSize(0, store.mediumModelBytesMax + 1) == Medium;
 
         // totalFiles = ConfigSmallModelMaxFiles and totalBytes = 0 == Small
@@ -194,7 +277,7 @@ class JsonMapStoreTest {
         // totalFiles = ConfigSmallModelMaxFiles and totalBytes = ConfigMediumModelMaxBytes == Medium
         assert store.checkModelSize(store.smallModelFilesMax, store.mediumModelBytesMax) == Medium;
         // totalFiles = ConfigSmallModelMaxFiles and totalBytes > ConfigMediumModelMaxBytes == Large
-        // ToDo change assertions to Large when we add Large model support
+        // todo change assertions to Large when we add Large model support
         assert store.checkModelSize(store.smallModelFilesMax, store.mediumModelBytesMax + 1) == Medium;
 
         // totalFiles > ConfigSmallModelMaxFiles and totalBytes = 0 == Medium
@@ -206,7 +289,7 @@ class JsonMapStoreTest {
         // totalFiles > ConfigSmallModelMaxFiles and totalBytes = ConfigMediumModelMaxBytes == Medium
         assert store.checkModelSize(store.smallModelFilesMax + 1, store.mediumModelBytesMax) == Medium;
         // totalFiles > ConfigSmallModelMaxFiles and totalBytes > ConfigMediumModelMaxBytes == Large
-        // ToDo change assertions to Large when we add Large model support
+        // todo change assertions to Large when we add Large model support
         assert store.checkModelSize(store.smallModelFilesMax + 1, store.mediumModelBytesMax + 1) == Medium;
 
         // totalFiles = ConfigMediumModelMaxFiles and totalBytes = 0 == Medium
@@ -218,11 +301,11 @@ class JsonMapStoreTest {
         // totalFiles = ConfigMediumModelMaxFiles and totalBytes = ConfigMediumModelMaxBytes == Medium
         assert store.checkModelSize(store.mediumModelFilesMax, store.mediumModelBytesMax) == Medium;
         // totalFiles = ConfigMediumModelMaxFiles and totalBytes > ConfigMediumModelMaxBytes == Large
-        // ToDo change assertions to Large when we add Large model support
+        // todo change assertions to Large when we add Large model support
         assert store.checkModelSize(store.mediumModelFilesMax, store.mediumModelBytesMax + 1) == Medium;
 
         // totalFiles > ConfigMediumModelMaxFiles and totalBytes = 0 == Large
-        // ToDo change all assertions to Large when we add Large model support
+        // todo change all assertions to Large when we add Large model support
         assert store.checkModelSize(store.mediumModelFilesMax + 1, 0) == Medium;
         // totalFiles > ConfigMediumModelMaxFiles and totalBytes = ConfigSmallModelMaxBytes == Large
         assert store.checkModelSize(store.mediumModelFilesMax + 1, store.smallModelBytesMax) == Medium;
@@ -246,7 +329,7 @@ class JsonMapStoreTest {
 
         // initialize the people map otherwise forcing the model type will fail
         assert schema.people.size == 0;
-        // Force the model to be Medium
+        // force the model to be Medium
         store.model = Medium;
 
         schema.people.put(key, person);
@@ -286,7 +369,7 @@ class JsonMapStoreTest {
         TestSchema schema = client.testSchema;
 
         JsonMapStore<String, String> store = schema.getMapStore().as(protected JsonMapStore<String, String>);
-        // force the small file limit to be one.
+        // force the small file limit to be one
         store.smallModelFilesMax = 1;
 
         // adding first entry should remain small
@@ -313,16 +396,17 @@ class JsonMapStoreTest {
         TestSchema schema = client.testSchema;
 
         JsonMapStore<String, String> store = schema.getMapStore().as(protected JsonMapStore<String, String>);
-        // force the small file size limit so the store transitions to a Medium model.
-        store.smallModelBytesMax = 24000;
+
+        // force the small file size limit so the store transitions to a Medium model
+        store.smallModelBytesMax = 22_000;
         Catalog<TestSchema> catalog = schema.catalog.as(protected Catalog<TestSchema>);
         TxManager<TestSchema> txMgr = schema.txManager.as(protected TxManager<TestSchema>);
 
-        // The keys used to populate the DBMap, which should result in four data files.
+        // the keys used to populate the DBMap, which should result in four data files
         String[] keySetOne = ["A1A", "A2A", "A3A", "B1A", "B2A", "B3A"];
         String[] keySetTwo = ["C1A", "C2A", "C3A", "D1A", "D2A", "D3A"];
 
-        // Populate the DBMap, saving off some of the transaction ids
+        // populate the DBMap, saving off some of the transaction ids
         Int[] inUseTxIds = new Array<Int>();
         for (Int i : 0..25) {
             String value = $"Value-{i}";
@@ -352,10 +436,11 @@ class JsonMapStoreTest {
             }
         }
 
-        // There should have been enough data to transition to a Medium model
+        // there should have been enough data to transition to a Medium model
+        assert store.bytesUsed == store.dataDir.size;
         assert store.model == Medium;
 
-        // Some of the data for the any of the keys and inUseTxIds should still be on-heap
+        // some of the data for the any of the keys and inUseTxIds should still be on-heap
         Boolean anyOnHeap = False;
         for (Int txId : inUseTxIds) {
             if (Boolean offHeap := store.isValueOffHeap(txId, "A1A"), offHeap == False) {
@@ -365,15 +450,15 @@ class JsonMapStoreTest {
         }
         assert anyOnHeap == True;
 
-        // Force clean-up (this would normally be done as part of the TxManager maintenance phase)
+        // force clean-up (this would normally be done as part of the TxManager maintenance phase)
         ArrayOrderedSet<Int> txSet = new ArrayOrderedSet<Int>(txMgr.byReadId.keys.toArray(Constant));
         store.retainTx(txSet);
 
-        // All data should now be off-heap
+        // all data should now be off-heap
         for (String key : keySetOne) {
             // the value should be in the DBMap
             assert String value := schema.mapData.get(key);
-            // All history for the key should be OffHeap
+            // all history for the key should be OffHeap
             for (Int txId : inUseTxIds) {
                 if (Boolean offHeap := store.isValueOffHeap(txId, key)) {
                     assert offHeap == True as $"Key {key} txId {txId} is still on-heap";
@@ -381,7 +466,8 @@ class JsonMapStoreTest {
             }
         }
 
-        // Force clean-up, including file clean-up (this would normally be done as part of the TxManager maintenance phase)
+        // force clean-up, including file clean-up (this would normally be done as part
+        // of the TxManager maintenance phase)
         store.retainTx(txSet, True);
         // the file size should have reduced an the model should now be Small
         assert store.model == Small;
@@ -433,14 +519,14 @@ class JsonMapStoreTest {
 
         // initialize the people map otherwise forcing the model type will fail
         assert schema.people.size == 0;
-        // Force the model to be Medium
+        // force the model to be Medium
         store.model = Medium;
 
         schema.people.put(key, person);
         // should have gone to disc
         assert store.isValueOffHeap(key);
 
-        // Force the model to be Small
+        // force the model to be Small
         store.model = Small;
 
         assert Person stored := schema.people.get(key);
@@ -457,13 +543,13 @@ class JsonMapStoreTest {
         assert TestClient client := clientProvider.getClient();
         TestSchema        schema = client.testSchema;
 
-        // Seed committed history with keys that sort AFTER the key inserted below.
+        // seed committed history with keys that sort after the key inserted below
         schema.mapData.put("B", "existing-b");
         schema.mapData.put("C", "existing-c");
 
         Connection<TestSchema> conn = client.ensureConnection();
         using (conn.createTransaction()) {
-            // "A" sorts before "B" and "C", and is the only (last) pending mod in this tx.
+            // "A" sorts before "B" and "C", and is the only (last) pending mod in this tx
             schema.mapData.put("A", "new-a");
 
             Int      sizeInTx = schema.mapData.size;
@@ -489,13 +575,13 @@ class JsonMapStoreTest {
         assert TestClient client := clientProvider.getClient();
         TestSchema        schema = client.testSchema;
 
-        // Seed enough committed keys to exercise an update among many history entries.
+        // seed enough committed keys to exercise an update among many history entries
         String[] seeded = new String[40](i -> $"key{(i + 10)}");
         for (String k : seeded) {
             schema.mapData.put(k, $"v-{k}");
         }
 
-        // This shape previously failed when the history and modifications were zipper-merged.
+        // this shape previously failed when the history and modifications were zipper-merged
         String modKey = "key10";
         assert seeded.contains(modKey);
 
@@ -675,9 +761,9 @@ class JsonMapStoreTest {
                         }
                     }
                 } catch (Exception _) {
-                    // Concurrent writers hitting the same keys will legitimately conflict
-                    // sometimes (e.g. oodb:CommitFailed/ConcurrentConflict) -- that is correct
-                    // OODB behavior, not the bug being probed for.
+                    // concurrent writers hitting the same keys will legitimately conflict
+                    // sometimes (for example, oodb:CommitFailed/ConcurrentConflict) --
+                    // that is correct OODB behavior, not the bug being probed for
                     ++conflicts;
                 }
                 if (i % 200 == 0) {

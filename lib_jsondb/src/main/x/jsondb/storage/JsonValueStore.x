@@ -248,14 +248,7 @@ service JsonValueStore<Value extends immutable Const>
         assert !writeIds.empty;
 
         if (cleanupPending) {
-            // rebuild the contents of the file, keeping only the transactions that we need
-            (String json, storageLayout) = rebuildJson(dataFile.contents.unpackUtf8(), storageLayout);
-
-            dataFile.contents = json.utf8();
-
-            // we don't want the closing "\n]"
-            storageOffset  = json.size - 2;
-            cleanupPending = False;
+            rebuildFile();
         }
 
         StringBuffer buf    = new StringBuffer();
@@ -297,25 +290,10 @@ service JsonValueStore<Value extends immutable Const>
             // contents of the UTF-8 encoded file into Chars to calculate the "append location"
             storageOffset += buf.size;
 
-            // the JSON value data is inside an array, so "close" the array
-            buf.add('\n').add(']');
-
-            // write the changes to disk
-            File file = dataFile;
-            if (file.exists) {
-                Int length = file.size;
-
-                // TODO right now this assumes that no manual edits have occurred; must cache "last
-                //      update timestamp" and rebuild file if someone else changed it
-                assert length >= 6;
-
-                file.truncate(length-2)
-                    .append(buf.toString().utf8());
-            } else {
-                // replace the opening "," with an array begin "["
-                buf[0]         = '[';
-                file.contents  = buf.toString().utf8();
-            }
+            File    file   = dataFile;
+            Boolean append = file.exists;
+            assert !append || file.size >= 6;
+            writeFile(file, buf, append);
 
             // remember which is the "current" value
             lastCommit = lastCommitId;
@@ -324,8 +302,6 @@ service JsonValueStore<Value extends immutable Const>
             for (Int writeId : writeIds) {
                 inFlight.remove(writeId);
             }
-
-            updateWriteStats();
         }
     }
 
@@ -358,15 +334,8 @@ service JsonValueStore<Value extends immutable Const>
         if (processDiscarded(lastCommit, history.keys.iterator(), inUseTxIds.iterator(), discard)) {
             if (force) {
                 using (new SynchronizedSection()) {
-                    (String json, storageLayout) =
-                        rebuildJson(dataFile.contents.unpackUtf8(), storageLayout);
-
-                    storageOffset += json.size - 2; // appends will occur before the closing "\n]"
-                    dataFile.contents = json.utf8();
+                    rebuildFile();
                 }
-                cleanupPending = False;
-
-                updateWriteStats();
             } else {
                 cleanupPending = True;
             }
@@ -436,8 +405,7 @@ service JsonValueStore<Value extends immutable Const>
         Int     desired     = txManager.lastCommitted;
         assert desired != NO_TX && desired > 0;
 
-        Byte[] bytes      = file.contents;
-        String jsonStr    = bytes.unpackUtf8();
+        String jsonStr    = file.contents.unpackUtf8();
         Parser fileParser = new Parser(jsonStr.toReader());
         Int    txCount    = 0;
         using (val arrayParser = fileParser.expectArray()) {
@@ -459,6 +427,7 @@ service JsonValueStore<Value extends immutable Const>
         if (closest == NO_TX) {
             // the store doesn't have any valid data; nuke the file
             file.delete();
+            updateWriteStats();
             model = Empty;
             initializeEmpty();
             return;
@@ -472,9 +441,8 @@ service JsonValueStore<Value extends immutable Const>
         Range<Int> txLoc;
         if (txCount > 1) {
             // there's extra stuff in the file that we should get rid of now
-            (jsonStr, txLoc)  = rebuildJson(closest, valueTokens);
-            dataFile.contents = jsonStr.utf8();
-            updateWriteStats();
+            (jsonStr, txLoc) = rebuildJson(closest, valueTokens);
+            writeFile(file, jsonStr.utf8());
         } else {
             Token first = valueTokens[0];
             Token last  = valueTokens[valueTokens.size-1];
@@ -483,9 +451,8 @@ service JsonValueStore<Value extends immutable Const>
 
         history.put(closest, value);
         storageLayout.put(closest, txLoc);
-        storageOffset = jsonStr.size - 2; // append position is before the closing "\n]"
+        storageOffset = jsonStr.size - CONTENT_END_TEXT.size;
         lastCommit    = closest;
-        bytesUsed     = bytes.size;
     }
 
     @Override
@@ -572,7 +539,6 @@ service JsonValueStore<Value extends immutable Const>
                     // format all of the parsed data into a newly formatted file
                     String jsonFix = rebuildJson(jsonStr, byTx);
                     dataFile.contents = jsonFix.utf8();
-                    updateWriteStats();
                     log($|During deepScan() of DBValue "{info.path}", {byTx.size} transactions were\
                          | recovered.
                          );
@@ -594,8 +560,18 @@ service JsonValueStore<Value extends immutable Const>
         assert Int     latest      := sealsByTxId.last();
         assert Token[] valueTokens := sealsByTxId.get(latest);
 
-        dataFile.contents = rebuildJson(latest, valueTokens).utf8();
+        writeFile(dataFile, rebuildJson(latest, valueTokens).utf8());
         return True;
+    }
+
+    /**
+     * Keep only the transactions still in use and reset the character offset for the next append.
+     */
+    private void rebuildFile() {
+        (String json, storageLayout) = rebuildJson(dataFile.contents.unpackUtf8(), storageLayout);
+        writeFile(dataFile, json.utf8());
+        storageOffset  = json.size - CONTENT_END_TEXT.size;
+        cleanupPending = False;
     }
 
     /**
@@ -613,7 +589,7 @@ service JsonValueStore<Value extends immutable Const>
         }
         Int endPos = buf.size;
 
-        buf.append("}\n]");
+        buf.add('}').append(CONTENT_END_TEXT);
 
         return buf.toString(), startPos ..< endPos;
     }
@@ -644,7 +620,7 @@ service JsonValueStore<Value extends immutable Const>
             buf.add('}').add(',');
         }
 
-        buf.truncate(-1).append("\n]");
+        buf.truncate(-1).append(CONTENT_END_TEXT);
         return buf.toString(), newLoc;
     }
 

@@ -830,6 +830,41 @@ service ObjectStore(Catalog catalog, DboInfo info)
         lastAccessed = clock.now;
     }
 
+    /**
+     * Finish a JSON array or a batch of entries to append to an existing array.
+     */
+    protected void writeFile(File file, StringBuffer buf, Boolean append) {
+        if (!append && buf[0] == ',') {
+            // replace the opening "," with an array begin "["
+            buf[0] = '[';
+        }
+
+        writeFile(file, buf.append(CONTENT_END_TEXT).toString().utf8(), append);
+    }
+
+    /**
+     * Write the encoded contents of a file. When appending to a JSON array, replace its closing
+     * newline and bracket and count only the bytes added to the file.
+     */
+    protected void writeFile(File file, immutable Byte[] bytes, Boolean append = False) {
+        if (append) {
+            // TODO right now this assumes that no manual edits have occurred; must cache "last
+            //      update timestamp" and rebuild file if someone else changed it
+            file.truncate(-CONTENT_END_SIZE).append(bytes);
+            bytesUsed += bytes.size - CONTENT_END_SIZE;
+        } else {
+            Int     oldSize = file.size;
+            Boolean newFile = oldSize == 0 && !file.exists;
+
+            file.contents = bytes;
+            bytesUsed += bytes.size - oldSize;
+            if (newFile) {
+                filesUsed++;
+            }
+        }
+        lastModified = file.modified;
+    }
+
     // ----- helper methods ------------------------------------------------------------------------
 
     /**
@@ -942,4 +977,10 @@ service ObjectStore(Catalog catalog, DboInfo info)
         // equality of ObjectStore references is very strict
         return &value1 == &value2;
     }
+
+    // ----- constants -----------------------------------------------------------------------------
+
+    static String CONTENT_END_TEXT = "\n]";
+    static Byte[] CONTENT_END      = CONTENT_END_TEXT.utf8();
+    static Int    CONTENT_END_SIZE = CONTENT_END.size;
 }
