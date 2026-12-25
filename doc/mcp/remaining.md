@@ -1,0 +1,36 @@
+# Remaining work
+
+Refinements and future work on `lagergren/mcp`, as one list to tick off. The main work is
+[the plan](xtcmcp.md)'s roadmap, step by step, each step a commit, ticked in the plan. What a step
+leaves open, or what turns up along the way, goes here, to pick up between steps. When you tick
+an item, add the commit that closes it.
+
+## 1. Decisions put off
+
+- [ ] **Structured content.** The tools return readable text, with 1-based `line:col`. JSON beside
+  it would be the server's own LSP objects, as `xtc build --diagnostics json` (#1005) already gives
+  them: diagnostics by URI, zero-based ranges, LSP severities. The spec says a tool that returns
+  structured content should also return it serialized in a text block, which would double each
+  result. Decide once a client uses `structuredContent`; first find out what Claude Code, VS Code
+  and Cursor do with it.
+- [ ] **`xtc_status` right after start** says the server still starts, and it never waits. An agent's
+  first call usually comes seconds after its host starts the server, by which time the server is
+  ready (0.8 s on `manualTests`); the Inspector's comes at once. Decide whether it should wait a
+  little.
+- [ ] **Paths with several workspace folders.** A path is shown relative to the innermost folder that
+  holds it, so two folders' `src/App.x` look alike, and a relative path given to a tool is read in
+  the first folder that has it. Fine for one folder, which is the common case.
+- [ ] **The tool prefix** `xtc_` (the plan's D5).
+
+## 2. Limits that finished steps left
+
+- [ ] A1.2: not yet tried in a host (Claude Code, VS Code, Cursor, Codex, Gemini CLI); only the MCP
+  Inspector CLI 2.20.0 so far.
+- [ ] A1.2: no Gradle build model; the workspace's modules come from discovery, as in an editor
+  without one.
+- [ ] A1.3: resource folders outside the workspace folders, which the server asks an editor to watch
+  separately, are not looked at.
+- [ ] A1.3: files under directories that discovery skips are not looked at, though an editor's `**/*`
+  watcher sees them.
+- [ ] A1.4: `xtc_diagnostics` lists no related information, and its excerpt is a problem's first line
+  only.

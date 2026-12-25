@@ -248,6 +248,9 @@ A1's façade, refined from the codebase note's sketch to fit the modern, statele
   `(client() as? XtcClientProtocol)` (`EmbeddedRuns.kt:181-192`), the one coupling to satisfy.
 - **Calls** go to Kotlin methods of `XtcLanguageServer` and its services, not wire messages: the `xtc/`
   messages beyond the README's five change with the editors.
+- **Generic logic goes in the servers.** What another client could use too, such as a query by name
+  (gap A-6) or a member list, goes into the language server or the debug adapter, with its tests
+  there, as a method of their services or an `xtc/` request. The façade only adapts it into tools.
 
 ### 4.2 SDK choice
 
@@ -657,6 +660,10 @@ points to 6.3.
 - [ ] **A1.4 Read tools** — M, needs: A1.2, A1.3
   - [ ] `xtc_status`, `xtc_diagnostics`, `xtc_search`, `xtc_describe`, `xtc_references`,
     `xtc_outline`, `xtc_docs`
+    - [x] The tool plumbing (read-only hints, argument checks, paths relative to a workspace
+      folder, tool errors), `xtc_status` and `xtc_diagnostics`
+    - [ ] `xtc_search`, `xtc_describe`, `xtc_references` and `xtc_outline`
+    - [ ] `xtc_docs`, and instructions that name every read tool
   - [ ] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors
   - [ ] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
