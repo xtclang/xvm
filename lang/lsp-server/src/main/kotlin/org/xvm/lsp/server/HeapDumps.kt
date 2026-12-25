@@ -7,6 +7,7 @@ import org.xvm.lsp.heap.HeapReport
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.heap.HprofAnalyzer
 import org.xvm.lsp.run.currentJava
+import org.xvm.lsp.run.serverClassPath
 import java.io.IOException
 import java.lang.management.ManagementFactory
 import java.lang.ref.Reference
@@ -232,7 +233,7 @@ internal class HeapDumps(
                 currentJava(),
                 "-Xmx${analysisHeap(Files.size(dump)) / MEGABYTE}m",
                 "-cp",
-                System.getProperty("java.class.path"),
+                serverClassPath(),
                 HprofAnalyzer::class.java.name,
                 HprofAnalyzer.UNTIL_INPUT_ENDS,
                 dump.toString(),

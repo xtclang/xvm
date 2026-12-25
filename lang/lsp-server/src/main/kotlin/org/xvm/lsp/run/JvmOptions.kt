@@ -12,6 +12,17 @@ internal fun currentJava(): String =
         .getOrDefault("java")
 
 /**
+ * The language server's class path, which its child JVMs run on, each entry as an absolute path: a child that runs in
+ * another directory, as a test run does in its module's, finds the jars that a relative path names, as when the server
+ * was started with `java -jar` and a relative path.
+ */
+internal fun serverClassPath(): String =
+    System
+        .getProperty("java.class.path")
+        .split(File.pathSeparator)
+        .joinToString(File.pathSeparator) { File(it).absolutePath }
+
+/**
  * JVM options that a run takes from its Gradle project, for the JVM that runs it: the execution worker's, or a test
  * run's. [accepted] go on that JVM's command line as given; [refused] are left out, each with why, as that JVM would
  * not run its own main class on the language server's class path with them, or would not run at all: a class path or
