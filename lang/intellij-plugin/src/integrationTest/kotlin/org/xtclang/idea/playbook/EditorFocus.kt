@@ -6,9 +6,11 @@ import com.intellij.driver.client.service
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.Project
+import com.intellij.driver.sdk.invokeAction
 import com.intellij.driver.sdk.ui.components.common.IdeaFrameUI
 import com.intellij.driver.sdk.ui.components.common.JEditorUiComponent
 import com.intellij.driver.sdk.ui.components.common.ideFrame
+import com.intellij.driver.sdk.ui.remote.Component
 import com.intellij.driver.sdk.ui.remote.Window
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
 
@@ -19,6 +21,24 @@ fun Driver.dismissPopups() {
         service<EditorHints>().hideAllHints()
     }
 }
+
+/**
+ * Runs the action [actionId] on [component], as its key does, once IntelliJ lets it, as [what] names it in messages: in
+ * dumb mode, as for a moment when a change on disk is pushed, IntelliJ disables an action that is not dumb aware, or
+ * refuses one that starts then as not DumbAware, as X38 and X357 found once each in a full catalog.
+ */
+internal fun Driver.invokeWhenSmart(
+    actionId: String,
+    component: Component,
+    what: String,
+) = awaitUi("$what runs", HANG_LIMIT) {
+    runCatching { invokeAction(actionId, component = component) }
+        .onFailure { failure -> if (DUMB_REFUSALS.none { failure.message.orEmpty().contains(it) }) throw failure }
+        .isSuccess
+}
+
+/** How IntelliJ refuses an action that is not dumb aware in dumb mode, in [invokeWhenSmart]: disabled, or as it starts. */
+private val DUMB_REFUSALS = listOf("action is disabled", "action is not DumbAware")
 
 /** Locates IntelliJ's popup manager so cleanup can dismiss native popups deterministically. */
 @Remote("com.intellij.ide.IdeEventQueue")

@@ -127,27 +127,37 @@ internal fun ParityScenarios.typeMoveCases() {
                     moved: Boolean,
                 ) = file[if (moved) "expected" else "source"]?.asString ?: file.string("source")
 
-                fun verify(moved: Boolean) {
-                    awaitApplied("source Move ${if (moved) "applied" else "undone"}", refusals::first) {
-                        files.all { file ->
-                            val path = directory.resolve(file.string(if (moved) "destination" else "file"))
-                            val expected = expected(file, moved)
-                            Files.exists(path) &&
-                                (
-                                    if (path.toString().endsWith(".x")) {
-                                        // IntelliJ normalizes document buffers to LF; closed files
-                                        // below still assert exact disk bytes, including CRLF.
-                                        documentText(path) ==
-                                            expected.replace("\r\n", "\n").replace('\r', '\n')
-                                    } else {
-                                        Files.readString(path) == expected
-                                    }
-                                ) &&
-                                (
-                                    file.string("file") == file.string("destination") ||
-                                        !Files.exists(directory.resolve(file.string(if (moved) "file" else "destination")))
-                                )
+                // each file that is not yet as the move, or its Undo, leaves it, with what it waits for
+                fun pending(moved: Boolean): List<String> =
+                    files.mapNotNull { file ->
+                        val path = directory.resolve(file.string(if (moved) "destination" else "file"))
+                        val left = directory.resolve(file.string(if (moved) "file" else "destination"))
+                        val expected = expected(file, moved)
+                        val source = path.toString().endsWith(".x")
+                        // IntelliJ normalizes document buffers to LF; closed files below still assert exact disk
+                        // bytes, including CRLF.
+                        val text = if (source && Files.exists(path)) documentText(path) else null
+                        when {
+                            !Files.exists(path) -> "${directory.relativize(path)} is not there"
+
+                            source && text == null -> "IntelliJ has no document of ${directory.relativize(path)}"
+
+                            source && text != expected.replace("\r\n", "\n").replace('\r', '\n') ->
+                                "IntelliJ's document of ${directory.relativize(path)} differs"
+
+                            !source && Files.readString(path) != expected -> "${directory.relativize(path)} differs"
+
+                            file.string("file") != file.string("destination") && Files.exists(left) ->
+                                "${directory.relativize(left)} is still there"
+
+                            else -> null
                         }
+                    }
+
+                fun verify(moved: Boolean) {
+                    val what = "source Move ${if (moved) "applied" else "undone"}"
+                    awaitApplied(what, refusals::first, { "Failed: $what: ${pending(moved).joinToString("; ")}" }) {
+                        pending(moved).isEmpty()
                     }
                     val openPaths =
                         withContext(OnDispatcher.EDT) {
