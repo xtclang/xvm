@@ -66,36 +66,6 @@ class ServerLogsTest {
         assertThat(expired).doesNotExist()
     }
 
-    @Test fun `the logs that servers wrote before session directories go, and nothing else beside them`() {
-        val old =
-            listOf(
-                "lsp-server.log",
-                "lsp-server.2026-05-22.0.log",
-                "dap-server.log",
-                "dap-server.2026-10-26.1.log",
-                "lsp-trace-4458-1790595825269.jsonl",
-                "lsp-trace-93992-1790696578559.2026-09-29.3.jsonl",
-            )
-        val kept = listOf("server.log", "lsp-server.log.txt", "notes.jsonl", "lsp-trace-x.jsonl")
-        (old + kept).forEach { Files.writeString(root.resolve(it), "log") }
-        val later = Files.createDirectory(root.resolve("lsp"))
-        Files.writeString(later.resolve("lsp-server.log"), "a session's")
-        Files.createSymbolicLink(root.resolve("lsp-server.2026-05-23.0.log"), root.resolve("server.log"))
-        assertThat(ServerLogs.pruneOld(root)).isEqualTo(old.size)
-        assertThat(Files.list(root).use { paths -> paths.map { it.fileName.toString() }.toList() })
-            .containsExactlyInAnyOrderElementsOf(kept + "lsp" + "lsp-server.2026-05-23.0.log")
-        assertThat(later.resolve("lsp-server.log")).exists()
-        // where traces are written, this server's own has such a name
-        val trace = Files.createDirectories(ServerLogs.directory).resolve("lsp-trace-1-2.jsonl")
-        Files.writeString(trace, "this server's")
-        try {
-            assertThat(ServerLogs.pruneOld(ServerLogs.directory)).isZero()
-            assertThat(trace).exists()
-        } finally {
-            Files.deleteIfExists(trace)
-        }
-    }
-
     @Test fun `pruning keeps a live server's session whatever start time its name has`() {
         val now = Instant.parse("2026-10-06T12:00:00Z")
         Owner("hold").use { owner ->

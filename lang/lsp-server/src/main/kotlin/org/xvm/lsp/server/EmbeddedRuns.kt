@@ -28,6 +28,7 @@ import org.xvm.debug.VariableState
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildOutput
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkBuiltModule
 import org.xvm.lsp.adapter.xdk.XdkLibraries
@@ -465,7 +466,7 @@ internal class EmbeddedRuns(
                 bundled,
                 result.modulePath,
                 tests,
-                File(File(result.workingDirectory), XUNIT_OUTPUT).path,
+                XdkBuildOutput(File(result.workingDirectory)).xunit.path,
                 server?.let { "connect:$LOOPBACK:${it.localPort},suspend,token=$token" },
                 options.accepted,
             )
@@ -1120,9 +1121,6 @@ internal class EmbeddedRuns(
 
         /** The end of a run stopped while it ran its tests. */
         const val STOPPED = "Stopped."
-
-        /** Where xunit writes a test run's files, under the workspace folder, beside the embedded build's. */
-        private const val XUNIT_OUTPUT = "build/xtc/embedded/xunit"
 
         /** The end of a program that [task] ran under the debugger, once the task was stopped. */
         fun stoppedWith(task: DebugTask) = "Stopped, with its ${task.task}."

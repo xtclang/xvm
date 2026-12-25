@@ -271,9 +271,6 @@ keeps for itself is in that editor's own storage.
 | Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart`; `XTC_EDITOR_CONTROL_DIR`, an absolute path, moves it for both editors and `xtc-lsp` | Removed with the session; one that an editor that exited left, by the next editor that starts |
 | Downloaded Java | `<VS Code global storage>/jre` | Kept |
 
-A server deletes the logs that servers wrote straight into `~/.xtc/logs` before each had a session directory:
-`lsp-server*.log`, `dap-server*.log` and `lsp-trace-*.jsonl`.
-
 A home directory that several machines share holds the editor control of each. An editor that starts deletes a record
 whose process it does not find, which on another machine may still be running, so give each machine its own
 `XTC_EDITOR_CONTROL_DIR` there.
