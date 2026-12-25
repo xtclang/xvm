@@ -6,6 +6,7 @@ import com.intellij.openapi.actionSystem.impl.SimpleDataContext
 import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.testFramework.IndexingTestUtil
 import com.intellij.testFramework.runInEdtAndGet
 import com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyIncomingCallsTreeStructure
 import com.redhat.devtools.lsp4ij.features.callHierarchy.LSPCallHierarchyProvider
@@ -70,6 +71,9 @@ class CallHierarchyTest {
                     // LSP4IJ offers a call hierarchy only once the file's server has connected it and said it has one
                     synchronizer(this.file)
                     editor.caretModel.moveToOffset(SOURCE.indexOf("cardMatches"))
+                    // and none while IntelliJ indexes or scans, which the file's creation on disk can start: the
+                    // fixture waits that out only for the files it creates itself
+                    IndexingTestUtil.waitUntilIndexesAreReady(project)
                     val context =
                         SimpleDataContext
                             .builder()
