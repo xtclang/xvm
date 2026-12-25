@@ -390,7 +390,13 @@ The `lang` build is off by default. From the repository root, every `:lang:*` ta
 
 # the packaged jar over stdio, as a client starts it
 ./gradlew :lang:lsp-server:compilerStdioTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
+
+# the packaged jar's MCP mode, through the pinned MCP Inspector CLI, in each protocol era
+./gradlew :lang:lsp-server:mcpInspectorTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
+
+`mcp-inspector/` pins the Inspector (`package.json`, `package-lock.json`), which the build installs
+on the catalog's Node. Its `check.mjs` says what the check calls.
 
 `-Plsp.adapter=treesitter` or `mock` builds a jar with another default backend. The IntelliJ plugin
 ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server/lsp-server.jar`.
@@ -411,7 +417,7 @@ ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server
 
 `build.gradle.kts` also defines focused tasks, such as `graphQueryTest` and `dependencyHostTest`.
 
-CI runs the default tier and `compilerStdioTest` for changes that touch lang. The nightly build runs
+CI runs the default tier, `compilerStdioTest` and `mcpInspectorTest` for changes that touch lang. The nightly build runs
 every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
 **lsp-heavy-tests** or **tree-sitter-tests**.
 
