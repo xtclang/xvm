@@ -19,6 +19,7 @@ import org.xvm.runtime.CallChain;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
+import org.xvm.runtime.ObjectHandle.GenericHandle;
 import org.xvm.runtime.ObjectHandle.JavaLong;
 import org.xvm.runtime.TypeComposition;
 import org.xvm.runtime.Utils;
@@ -27,6 +28,7 @@ import org.xvm.runtime.template.IndexSupport;
 import org.xvm.runtime.template.xBoolean;
 import org.xvm.runtime.template.xConst;
 import org.xvm.runtime.template.xException;
+import org.xvm.runtime.template.xNullable;
 import org.xvm.runtime.template.xOrdered;
 
 import org.xvm.runtime.template.collections.xArray;
@@ -81,6 +83,7 @@ public class xString
                                     new String[]{"Boolean", "numbers.Int64"});
         markNativeMethod("indexOf", new String[]{"text.String", "numbers.Int64"},
                                     new String[]{"Boolean", "numbers.Int64"});
+        markNativeMethod("calcUtf8Length", null, INT);
         markNativeMethod("hashCode", null, INT);
         markNativeMethod("equals",   null, BOOLEAN);
         markNativeMethod("compare",  null, null);
@@ -114,12 +117,19 @@ public class xString
     }
 
     @Override
-    public int invoke1(Frame frame, CallChain chain, ObjectHandle hTarget,
-                       ObjectHandle[] ahVar, int iReturn) {
+    public int invoke1(Frame frame, CallChain chain, ObjectHandle hTarget, ObjectHandle[] ahVar, int iReturn) {
         MethodStructure method = chain.getTop();
         if (method != null && method.getName().equals("utf8")) {
+            StringHandle hString = (StringHandle) hTarget;
+            Range        range   = resolveRange(frame, ahVar[0], hString.length());
+
+            if (range == null) {
+                // OutOfBounds exception has already been raised
+                return Op.R_EXCEPTION;
+            }
+
             // try to run the native optimization; any failure will fall back on the natural code
-            ArrayHandle hBytes = tryPackUtf8((StringHandle) hTarget);
+            ArrayHandle hBytes = tryPackUtf8(hString, range);
             if (hBytes != null) {
                 return frame.assignValue(iReturn, hBytes);
             }
@@ -163,6 +173,21 @@ public class xString
         }
 
         return super.invokeNativeGet(frame, sPropName, hTarget, iReturn);
+    }
+
+    @Override
+    public int invokeNative1(Frame frame, MethodStructure method, ObjectHandle hTarget,
+                             ObjectHandle hArg, int iReturn) {
+        switch (method.getName()) {
+        case "calcUtf8Length":
+            StringHandle hString = (StringHandle) hTarget;
+            Range        range   = resolveRange(frame, hArg, hString.length());
+            return range == null
+                    ? Op.R_EXCEPTION // OutOfBounds
+                    : invokeCalcUtf8Length(frame, hString, range, iReturn);
+        }
+
+        return super.invokeNative1(frame, method, hTarget, hArg, iReturn);
     }
 
     @Override
@@ -290,9 +315,67 @@ public class xString
     }
 
     /**
+     * Resolve the character range for {@code utf8()} and {@code calcUtf8Length()}.
+     *
+     * @return the half-open range, or null if an exception was raised
+     */
+    private static Range resolveRange(Frame frame, ObjectHandle hIndexes, int cChars) {
+        if (hIndexes == ObjectHandle.DEFAULT || hIndexes == xNullable.NULL) {
+            return new Range(0, cChars, false);
+        }
+
+        GenericHandle hRange   = (GenericHandle) hIndexes;
+        long          ixLower  = ((JavaLong) hRange.getField(frame, "lowerBound")).getValue();
+        long          ixUpper  = ((JavaLong) hRange.getField(frame, "upperBound")).getValue();
+        boolean       fExLower = hRange.getField(frame, "lowerExclusive") == xBoolean.TRUE;
+        boolean       fExUpper = hRange.getField(frame, "upperExclusive") == xBoolean.TRUE;
+
+        if (ixLower == ixUpper && (fExLower || fExUpper)
+                || fExLower && fExUpper && ixLower + 1 == ixUpper) {
+            return new Range(0, 0, false);
+        }
+
+        ixLower += fExLower ? 1 : 0;
+        ixUpper -= fExUpper ? 1 : 0;
+
+        boolean fReverse = hRange.getField(frame, "descending") == xBoolean.TRUE;
+        if (ixLower < 0 || ixUpper >= cChars) {
+            // report the first invalid index in iteration order
+            long ixBad = fReverse ? ixUpper : ixLower;
+            if (ixBad >= 0 && ixBad < cChars) {
+                ixBad = fReverse ? -1 : cChars;
+            }
+            frame.raiseException(xException.outOfBounds(frame, ixBad, cChars));
+            return null;
+        }
+        return new Range((int) ixLower, (int) ixUpper + 1, fReverse);
+    }
+
+    /**
+     * {@code Int calcUtf8Length(Range<Int>? indexes = Null)}
+     */
+    private int invokeCalcUtf8Length(Frame frame, StringHandle hString, Range range, int iReturn) {
+        if (range.ofFrom == range.ofEnd) {
+            return frame.assignValue(iReturn, xInt64.makeHandle(0));
+        }
+
+        int[] anChars = hString.hasSurrogates() ? hString.getCodePoints() : null;
+        long  cb      = 0;
+        for (int i = range.ofFrom; i < range.ofEnd; ++i) {
+            int ch = anChars == null ? hString.f_sValue.charAt(i) : anChars[i];
+            cb += ch <= 0x7F ? 1 : ch <= 0x7FF ? 2 : ch <= 0xFFFF ? 3 : 4;
+        }
+        return frame.assignValue(iReturn, xInt64.makeHandle(cb));
+    }
+
+    /**
      * Encode a string as immutable UTF-8 bytes, or return null for the Ecstasy encoder.
      */
-    private static ArrayHandle tryPackUtf8(StringHandle hString) {
+    private static ArrayHandle tryPackUtf8(StringHandle hString, Range range) {
+        if (range.ofFrom == range.ofEnd) {
+            return xArray.ensureEmptyByteArray();
+        }
+
         String sValue  = hString.f_sValue;
         int[]  anChars = hString.m_anCodePoints;
 
@@ -301,16 +384,33 @@ public class xString
             return null;
         }
 
+        int ofStart = hString.toUtf16Offset(range.ofFrom);
+        int ofLimit = range.ofEnd == hString.length()
+                ? sValue.length()
+                : hString.toUtf16Offset(range.ofEnd);
+
         ByteBuffer buffer;
         try {
-            buffer = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(sValue));
+            buffer = StandardCharsets.UTF_8.newEncoder().
+                        encode(CharBuffer.wrap(sValue, ofStart, ofLimit));
         } catch (CharacterCodingException e) {
             // the Ecstasy encoder handles unpaired surrogates
             return null;
         }
 
         byte[] ab = new byte[buffer.remaining()];
-        buffer.get(ab);
+        if (range.fReverse) {
+            // copy each UTF-8 sequence intact, starting with the last character
+            int of = ab.length;
+            for (int i = of - 1; i >= 0; --i) {
+                if ((buffer.get(i) & 0xC0) != 0x80) {
+                    buffer.get(i, ab, ab.length - of, of - i);
+                    of = i;
+                }
+            }
+        } else {
+            buffer.get(ab);
+        }
         return xArray.makeByteArrayHandle(ab, Mutability.Constant);
     }
 
@@ -331,6 +431,8 @@ public class xString
 
         return frame.call1(METHOD_APPEND_TO, hString, ahArg, iReturn);
     }
+
+    private record Range(int ofFrom, int ofEnd, boolean fReverse) {}
 
     // ----- handle --------------------------------------------------------------------------------
 

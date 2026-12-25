@@ -649,8 +649,10 @@ public class RelOpExpression
             }
         }
 
-        if (typeRequired.isParamsSpecified()) {
-            for (TypeConstant typeParam : typeRequired.getParamTypesArray()) {
+        // a nullable result such as Range<Int>? still implies Int for the operands
+        TypeConstant typeResult = typeRequired.removeNullable();
+        if (typeResult.isParamsSpecified()) {
+            for (TypeConstant typeParam : typeResult.getParamTypesArray()) {
                 if (expr1.testFit(ctx, typeParam, false, probe).isFit()) {
                     Set<MethodConstant> setOps = typeParam.ensureTypeInfo().findOpMethods(sMethod, sOp, 1);
                     for (MethodConstant idMethod : setOps) {

@@ -995,12 +995,15 @@ const String
     // ----- conversions ---------------------------------------------------------------------------
 
     /**
-     * @return the UTF-8 conversion of this String into a byte array
+     * @param indexes  (optional) the range of character indexes to encode, defaulting to the
+     *                 entire string; a descending range encodes the characters in reverse order.
+     *
+     * @return the UTF-8 encoding of the specified characters
      */
-    immutable Byte[] utf8() {
-        Int    length = calcUtf8Length();
+    immutable Byte[] utf8(Range<Int>? indexes = Null) {
+        Int    length = calcUtf8Length(indexes);
         Byte[] bytes  = new Byte[length];
-        Int    actual = formatUtf8(bytes, 0);
+        Int    actual = formatUtf8(bytes, 0, indexes);
         assert actual == length;
         return bytes.makeImmutable();
     }
@@ -1055,28 +1058,35 @@ const String
     // ----- helper methods ------------------------------------------------------------------------
 
     /**
-     * @return the minimum number of bytes necessary to encode the string in UTF8 format
+     * Calculate the length of the byte array that [utf8] would return.
+     *
+     * @param indexes  (optional) the range of character indexes to encode, defaulting to the
+     *                 entire string
+     *
+     * @return the number of bytes needed to encode the specified characters in UTF-8
      */
-    Int calcUtf8Length() {
+    Int calcUtf8Length(Range<Int>? indexes = Null) {
         Int len = 0;
-        for (Char ch : chars) {
-            len += ch.calcUtf8Length();
+        for (Int index : indexes ?: (0 ..< size)) {
+            len += this[index].calcUtf8Length();
         }
         return len;
     }
 
     /**
-     * Encode this string into the passed byte array using the UTF8 format.
+     * Encode the specified characters into the passed byte array using UTF-8.
      *
-     * @param bytes  the byte array to write the UTF8 bytes into
-     * @param of     the offset into the byte array to write the first byte
+     * @param bytes    the byte array to write the UTF-8 bytes into
+     * @param of       the offset into the byte array to write the first byte
+     * @param indexes  (optional) the range of character indexes to encode, defaulting to the
+     *                 entire string; a descending range encodes the characters in reverse order
      *
-     * @return the number of bytes used to encode the character in UTF8 format
+     * @return the number of bytes written
      */
-    Int formatUtf8(Byte[] bytes, Int of) {
+    Int formatUtf8(Byte[] bytes, Int of, Range<Int>? indexes = Null) {
         Int len = 0;
-        for (Char ch : chars) {
-            len += ch.formatUtf8(bytes, of + len);
+        for (Int index : indexes ?: (0 ..< size)) {
+            len += this[index].formatUtf8(bytes, of + len);
         }
         return len;
     }
