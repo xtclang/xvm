@@ -682,7 +682,8 @@ points to 6.3.
     bounded wait, a `runId`, input and stop; progress; cancellation stops the build or run
     - [x] `xtc_build`, with each module's outcome and the build's problems; a cancelled call cancels
       the build
-    - [ ] `xtc_test`
+    - [x] `xtc_test`, with the counts, each failure's message, place and the start of its stack, and the
+      tests that a stop leaves running; `wait` and a cancelled call stop the run
     - [ ] `xtc_run`
   - [ ] Summaries: per-module outcomes, failed tests with message and location, output head and tail
   - Touches: #756, #1005, PR #910 (its closure builds help unchanged). New: N5

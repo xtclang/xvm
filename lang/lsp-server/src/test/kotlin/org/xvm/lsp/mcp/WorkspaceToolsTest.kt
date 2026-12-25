@@ -4,6 +4,7 @@ import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -39,6 +40,7 @@ class WorkspaceToolsTest {
                 XTC_OUTLINE,
                 XTC_DOCS,
                 XTC_BUILD,
+                XTC_TEST,
             )
             val readOnly =
                 tools.mapValues {
@@ -47,7 +49,7 @@ class WorkspaceToolsTest {
                         .asJsonObject["readOnlyHint"]
                         .asBoolean
                 }
-            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD)
+            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_BUILD, XTC_TEST)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
             val status = tools.text(XTC_STATUS)
@@ -204,6 +206,35 @@ class WorkspaceToolsTest {
     }
 
     @Test
+    @Slow
+    fun `xtc_test runs a module's tests, or those that its selectors select, and says each failure with its message and place`() {
+        CompilerTestSupport.configure()
+        write("Mathy.x", MATHY)
+        write("App.x", "module App {\n    void run() {}\n}\n")
+        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+            val tools = tools(workspace)
+            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+            // every module's that has tests; a failure has its message, its place and its stack down to xunit's frames
+            assertThat(tools.text(XTC_TEST))
+                .startsWith("Tests of `Mathy`: 2 passed, 1 failed, in ")
+                .contains("\n✗ fails  Mathy.x:8\n    one and one are not three\n", "\n    at fails() (Mathy.x:10)\n\nThe run's output, ")
+                .doesNotContain("executor.", "inside works")
+            assertThat(tools.text(XTC_TEST, """{"module": "Mathy", "tests": ["adds", "Inner"], "output": true}"""))
+                .startsWith("Tests of `Mathy`: 2 passed, in ")
+                .contains("\nOutput:\n", "inside works")
+            assertThat(tools.error(XTC_TEST, """{"tests": ["adds"]}""")).isEqualTo("`tests` selects tests of one module: give `module`.")
+            assertThat(tools.error(XTC_TEST, """{"module": "Mathy", "tests": ["nope"]}"""))
+                .isEqualTo("No test of `Mathy` has the selector `nope`; its selectors: adds, fails, Inner, Inner.works.")
+            assertThat(tools.error(XTC_TEST, """{"module": "App"}"""))
+                .isEqualTo("The module `App` has no tests: xunit runs a module's methods annotated @Test.")
+            // a test that never ends is stopped once `wait` runs out, whether it started by then or not
+            write("Loops.x", LOOPS)
+            assertThat(tools.text(XTC_TEST, """{"module": "Loops", "wait": 1}""")).contains("`wait`, 1 s, ran out")
+            assertThat(tools.error(XTC_TEST, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
+        }
+    }
+
+    @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
         McpWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
@@ -230,6 +261,45 @@ class WorkspaceToolsTest {
     }
 
     private companion object {
+        /** A module with a test that passes, one that fails, and one in a class that prints. */
+        val MATHY =
+            """
+            module Mathy {
+                @Test
+                void adds() {
+                    assert 1 + 1 == 2;
+                }
+
+                @Test
+                void fails() {
+                    Int n = 1;
+                    assert n + n == 3 as "one and one are not three";
+                }
+
+                class Inner {
+                    @Test
+                    void works() {
+                        @Inject Console console;
+                        console.print("inside works");
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A module with a test that never ends. */
+        val LOOPS =
+            """
+            module Loops {
+                @Test
+                void forever() {
+                    Int n = 0;
+                    while (True) {
+                        n++;
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
         fun tools(workspace: McpWorkspace): Map<String, McpTool> =
             workspaceTools(workspace, Implementation(SERVER_NAME, "1")).associateBy { it.name }
 

@@ -27,7 +27,7 @@ internal fun buildTool(
         val what = module?.let { "`$it`" } ?: folder?.let { "the modules of `${roots.shown(it)}`" } ?: "the workspace's modules"
         call.progress(1.0, message = "Building $what")
         val built = server.build(BuildParams(module, rebuild, folder?.toURI()?.toString())).answer()
-        ToolResult.text(report(built, roots))
+        ToolResult.text(buildReport(built, roots))
     }
 
 /** The workspace folder that [path] names; a tool error for another folder or a file. */
@@ -38,8 +38,8 @@ private fun folder(
     roots.resolve(path).takeIf { it in roots.folders }
         ?: throw ToolError("`$path` is no workspace folder; they are ${roots.folders.joinToString { "`${it.path}`" }}.")
 
-/** The build as the tool says it: its outcome, then each module's, then its errors and warnings. */
-private fun report(
+/** The build as the tools say it: its outcome, then each module's, then its errors and warnings. */
+internal fun buildReport(
     build: BuildResponse,
     roots: Roots,
 ): String {

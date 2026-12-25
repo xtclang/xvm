@@ -23,6 +23,7 @@ import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
+import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
@@ -185,9 +186,12 @@ internal const val CLIENT_NAME = "Ecstasy MCP server"
 /**
  * The client of the in-process language server ([McpWorkspace]). It keeps what the server tells an editor, for the tools
  * to read: the diagnostics that it publishes, which a server publishes only to an adapter without pulls, by document,
- * and the last [MESSAGES] messages that it shows. What the server asks, it answers as a user who chooses nothing.
+ * and the last [MESSAGES] messages that it shows. The reports of a run go to the tool that started it ([runs]). What
+ * the server asks, it answers as a user who chooses nothing.
  */
 internal class RecordingClient : XtcClientProtocol {
+    val runs = Runs()
+
     private val diagnostics = ConcurrentHashMap<String, List<Diagnostic>>()
 
     /** The messages shown, oldest first; under its own lock. */
@@ -214,9 +218,11 @@ internal class RecordingClient : XtcClientProtocol {
 
     override fun telemetryEvent(event: Any?) = Unit
 
-    override fun runOutput(params: RunOutputParams) = Unit
+    override fun runOutput(params: RunOutputParams) = runs.output(params)
 
-    override fun runExited(params: RunExitedParams) = Unit
+    override fun runExited(params: RunExitedParams) = runs.exited(params)
+
+    override fun testEvent(params: TestEventParams) = runs.tested(params)
 
     private fun shown(params: MessageParams) {
         logger.info("the language server shows: {}", params.message)
