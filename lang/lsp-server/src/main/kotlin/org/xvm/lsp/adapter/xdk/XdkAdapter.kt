@@ -2137,7 +2137,26 @@ class XdkAdapter
             val symbols: List<SymbolInfo> = emptyList(),
             val outline: XdkOutline? = null,
             val semantics: SemanticModel? = null,
-        )
+        ) {
+            /**
+             * The module and the packages that [outermost], one of this document's outermost [symbols], is in: a module's
+             * own name, as what it holds is in it; for a declaration of one of a module's other files, as its identity in
+             * [semantics] names them, which the declaration's name, at the start of its range, finds. Null without one.
+             */
+            fun place(outermost: SymbolInfo): SemanticModel.Place? {
+                if (outermost.kind == SymbolInfo.SymbolKind.MODULE) return SemanticModel.Place(outermost.name, emptyList())
+                val model = semantics ?: return null
+                val range =
+                    with(outermost.location) {
+                        SemanticModel.Range(SemanticModel.Position(startLine, startColumn), SemanticModel.Position(endLine, endColumn))
+                    }
+                return model.symbols
+                    .filter { it.name == outermost.name && it.declarationSource == model.sourceName && it.place != null }
+                    .filter { symbol -> symbol.declaration?.start?.let { it in range } == true }
+                    .minByOrNull { requireNotNull(it.declaration).start }
+                    ?.place
+            }
+        }
 
         private fun module(uri: String): ModuleAnalysis? = completed[analysisScope(uri)]
 
@@ -3169,9 +3188,18 @@ class XdkAdapter
                 val asked = SymbolQuery(query)
                 completed.values
                     .flatMap { it.documents.values }
-                    .flatMap { contained(it.symbols, emptyList()) }
-                    .filter { (symbol, containers) -> query.isBlank() || asked.matches(symbol.name) { containers } }
-                    .map { it.first }
+                    .flatMap { document ->
+                        document.symbols.flatMap { outermost ->
+                            val place = document.place(outermost)
+                            contained(listOf(outermost), place?.containers.orEmpty()).mapNotNull { (symbol, containers) ->
+                                // a module is in none, and its declarations are in it, not in a container of its name
+                                val home = place?.module.takeUnless { symbol.kind == SymbolInfo.SymbolKind.MODULE }
+                                symbol.within(home, containers).takeIf {
+                                    query.isBlank() || asked.matches(symbol.name) { listOfNotNull(home) + containers }
+                                }
+                            }
+                        }
+                    }
             } else {
                 projectQuery(ProjectQueryKey(root, ProjectQueryKind.SYMBOLS), emptyList(), asks = query) {
                     it.symbols(query)
@@ -3193,8 +3221,7 @@ class XdkAdapter
             val attached =
                 artifacts
                     .asSequence()
-                    .flatMap { it.symbols }
-                    .filter { symbol -> asked.matches(symbol.name) { symbol.qualifiedName.split('.').dropLast(1) } }
+                    .flatMap { it.symbols(asked) }
                     .sortedWith(compareBy({ matchRank(it.name, asked.name) }, { it.name }, { it.location.uri }))
                     .take(XdkLibrarySources.SYMBOL_LIMIT)
                     .toList()
@@ -3240,13 +3267,18 @@ class XdkAdapter
             }
         }
 
-        /** Each of [symbols] and of their children, with the names of the symbols that it is in, outermost first. */
+        /**
+         * Each of [symbols] and of their children, with the names of the declarations that it is in, after [containers],
+         * outermost first. A module isn't one of them: what it holds is in it as its module ([SymbolInfo.within]).
+         */
         private fun contained(
             symbols: List<SymbolInfo>,
             containers: List<String>,
         ): List<Pair<SymbolInfo, List<String>>> =
             symbols.flatMap {
-                listOf(it to containers) + contained(it.children, containers + it.name)
+                // nor is an anonymous class: its name is the compiler's, with a colon that no source can write
+                val inside = if (it.kind == SymbolInfo.SymbolKind.MODULE || ':' in it.name) containers else containers + it.name
+                listOf(it to containers) + contained(it.children, inside)
             }
 
         // ----- what the name resolved to -------------------------------------------------------------

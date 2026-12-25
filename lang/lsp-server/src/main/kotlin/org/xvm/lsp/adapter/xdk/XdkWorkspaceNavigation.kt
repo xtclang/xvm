@@ -27,7 +27,9 @@ internal class XdkWorkspaceNavigation(
 
     /**
      * The workspace's types, methods, properties, modules and packages that [query] asks for, as [SymbolQuery] matches a
-     * name or a qualified name: a declaration is in the types whose declarations span its name.
+     * name or a qualified name: a declaration is in its module and the packages, types, properties and methods that its
+     * identity names ([SemanticModel.Symbol.place]); a module, or a declaration without an identity, is in the types
+     * whose declarations span its name.
      */
     fun symbols(query: String): List<SymbolInfo> {
         val asked = SymbolQuery(query)
@@ -38,6 +40,14 @@ internal class XdkWorkspaceNavigation(
                         .filter { it.location.sourceName == model.sourceName }
                         .sortedBy { it.location.range.start }
                 val names = model.symbols.associate { it.id to it.name }
+
+                // the module and the packages, types, properties and methods that the symbol is in, as its identity has
+                // them; for a module, or one without an identity, the types whose declarations span its name, outermost first
+                fun within(symbol: SemanticModel.Symbol): Pair<String?, List<String>> {
+                    symbol.place?.let { return it.module to it.containers }
+                    val at = requireNotNull(symbol.declaration).start
+                    return null to types.filter { it.symbol != symbol.id && at in it.location.range }.mapNotNull { names[it.symbol] }
+                }
                 model.symbols
                     .filter { symbol ->
                         symbol.declarationSource == model.sourceName &&
@@ -52,15 +62,11 @@ internal class XdkWorkspaceNavigation(
                             ) &&
                             (
                                 query.isBlank() ||
-                                    asked.matches(symbol.name) {
-                                        val at = requireNotNull(symbol.declaration).start
-                                        types
-                                            .filter { it.symbol != symbol.id && at in it.location.range }
-                                            .mapNotNull { names[it.symbol] }
-                                    }
+                                    asked.matches(symbol.name) { within(symbol).let { (module, path) -> listOfNotNull(module) + path } }
                             )
                     }.map { symbol ->
                         val range = requireNotNull(symbol.declaration)
+                        val (module, path) = within(symbol)
                         SymbolInfo.of(
                             symbol.name,
                             when (symbol.kind) {
@@ -77,6 +83,8 @@ internal class XdkWorkspaceNavigation(
                                 range.end.line,
                                 range.end.column,
                             ),
+                            module,
+                            path,
                         )
                     }
             }.distinctBy { it.location }

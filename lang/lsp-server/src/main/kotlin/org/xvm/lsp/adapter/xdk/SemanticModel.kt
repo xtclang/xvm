@@ -201,6 +201,20 @@ class SemanticModel
             val isDefaultLibrary: Boolean = false,
             /** First written header token, including modifiers/annotations; absent on generated declarations. */
             val headerStart: Position? = null,
+            /**
+             * Where its identity places it; null for a module, which is in none, and for a declaration whose identity is in
+             * no module or that has none.
+             */
+            val place: Place? = null,
+        )
+
+        /**
+         * The qualified name of the module that declares a declaration, and the names of the packages, types, properties
+         * and methods that it is in there, outermost first, as a source writes them.
+         */
+        data class Place(
+            val module: String,
+            val containers: List<String>,
         )
 
         /** A written name; a null symbol explicitly represents an unresolved occurrence. */

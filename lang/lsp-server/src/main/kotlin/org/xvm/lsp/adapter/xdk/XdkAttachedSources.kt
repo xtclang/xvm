@@ -37,6 +37,12 @@ internal object XdkAttachedSources {
         val parameters: Map<Int, Map<String, SemanticModel.Range>>,
     )
 
+    /**
+     * The path of [document], one of an [Index]'s documents, in its module's sources, as [read] ends its URI's path with
+     * it, after the module and the two revisions: the folders that hold a module's other files are its packages.
+     */
+    fun sourcePath(document: ReadOnlyDocument): String = URI(document.uri).path.split('/', limit = 5).last()
+
     fun read(
         dependency: XdkDependency,
         roots: List<File>,

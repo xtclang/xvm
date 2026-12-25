@@ -22,6 +22,7 @@ import org.xvm.asm.constants.FormalTypeChildConstant
 import org.xvm.asm.constants.IdentityConstant
 import org.xvm.asm.constants.MethodConstant
 import org.xvm.asm.constants.ModuleConstant
+import org.xvm.asm.constants.MultiMethodConstant
 import org.xvm.asm.constants.PropertyConstant
 import org.xvm.asm.constants.PseudoConstant
 import org.xvm.asm.constants.SignatureConstant
@@ -63,6 +64,7 @@ import org.xvm.compiler.ast.partial.IncompleteLocalDeclaration
 import org.xvm.compiler.ast.partial.IncompleteStatement
 import org.xvm.lsp.adapter.xdk.SemanticModel.ExpressionType
 import org.xvm.lsp.adapter.xdk.SemanticModel.Occurrence
+import org.xvm.lsp.adapter.xdk.SemanticModel.Place
 import org.xvm.lsp.adapter.xdk.SemanticModel.Position
 import org.xvm.lsp.adapter.xdk.SemanticModel.Range
 import org.xvm.lsp.adapter.xdk.SemanticModel.Role
@@ -1852,6 +1854,7 @@ private class SemanticModelBuilder(
         val dependency = (target as? IdentityConstant)?.let(::dependency)
         val location = declaration ?: dependency?.location
         val component = (target as? IdentityConstant)?.component
+        val place = (target as? IdentityConstant)?.let(::place)
         if (target is Register) {
             registers[target] = symbol
         } else {
@@ -1886,8 +1889,30 @@ private class SemanticModelBuilder(
                     },
                 isFunction = component is MethodStructure && component.isFunction,
                 isDefaultLibrary = (target as? IdentityConstant)?.moduleConstant?.name?.let { it in XdkLibraries.moduleNames } == true,
+                place = place,
             )
         return symbol
+    }
+
+    /**
+     * The qualified name of the module that declares [identity], and the names of the packages, types, properties and
+     * methods that it is in there, outermost first, as a source writes them: without a method's own name, and without a
+     * lambda or an anonymous class, whose names the compiler makes up. Null for a module, which is in none, and for an
+     * identity in no module, as the method that the compiler merges for a union type is, whose parent is the union's
+     * identity, which has none.
+     */
+    private fun place(identity: IdentityConstant): Place? {
+        val parents = generateSequence(identity.parentConstant) { it.parentConstant }.toList()
+        val module = parents.lastOrNull() as? ModuleConstant ?: return null
+        // a multimethod only repeats the name of its method, or of the identity; a lambda and an anonymous class have
+        // the compiler's names
+        val named =
+            parents.dropLast(1).filterNot {
+                it is MultiMethodConstant ||
+                    (it is MethodConstant && it.isLambda) ||
+                    (it is ClassConstant && (it.component as? ClassStructure)?.isAnonInnerClass == true)
+            }
+        return Place(module.name, immutableList(named.map { it.name }.asReversed()))
     }
 
     /** Where another module, a dependency or a bundled library, declares [identity], or null for one of the module's own. */

@@ -340,6 +340,7 @@ class XdkAdapterTest {
             assertThat(xdk.findWorkspaceSymbols("dist").map { it.name })
                 .`as`("nested in one document")
                 .contains("distance")
+            assertThat(xdk.findWorkspaceSymbols("dist").single { it.name == "distance" }.containerName).isEqualTo("Outline:Point")
             assertThat(xdk.findWorkspaceSymbols("Uses").map { it.name }).contains("Uses")
             assertThat(xdk.findWorkspaceSymbols("nothing-called-this")).isEmpty()
         }

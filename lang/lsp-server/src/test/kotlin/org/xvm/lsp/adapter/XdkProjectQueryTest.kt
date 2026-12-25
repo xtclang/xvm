@@ -91,6 +91,11 @@ class XdkProjectQueryTest {
         val references = query.references(library.toURI().toString(), 0, library.readText().indexOf("pick"), true)
         assertThat(references.map { it.uri }).containsExactlyInAnyOrder(library.toURI().toString(), helper.toURI().toString())
         assertThat(query.symbols("Helper").map { it.location.uri }).containsExactly(helper.toURI().toString())
+        // a method of a type in a package of a multi-file module is in each, as its identity names them, which a query
+        // can name too
+        assertThat(query.symbols("pick").single().containerName).isEqualTo("Library:tools.Helper")
+        assertThat(query.symbols("Library.tools.pick").map { it.name }).containsExactly("pick")
+        assertThat(query.symbols("Library:tools.Helper.pick").map { it.name }).containsExactly("pick")
     }
 
     @Test

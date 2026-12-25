@@ -11098,7 +11098,7 @@
       }
     },
     "X356": {
-      "title": "Go to Symbol in Workspace finds the XDK's declarations, as a method of Map, in its read-only source",
+      "title": "Go to Symbol in Workspace finds the XDK's declarations, as a method of Map, in its read-only source, in its container, also by a qualified name",
       "manual": [],
       "values": {
         "file": "Symbols.x",
@@ -11106,7 +11106,9 @@
         "source": "module Symbols {\n    Int size(Map<String, Int> map) = map.size;\n}\n",
         "query": "getOrDefault",
         "librarySource": "ecstasy/maps/Map.x",
-        "declaration": "Value getOrDefault(Key key"
+        "declaration": "Value getOrDefault(Key key",
+        "container": "ecstasy:maps.Map",
+        "qualifiedQuery": "Map.getOrDefault"
       },
       "intellij": {
         "coverage": "full",

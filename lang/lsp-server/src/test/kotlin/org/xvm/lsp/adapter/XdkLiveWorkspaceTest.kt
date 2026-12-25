@@ -42,7 +42,7 @@ class XdkLiveWorkspaceTest {
                     .toString()
             assertThat(adapter.compile(fresh, "module Fresh { class OnlyInBuffer {} }").success)
                 .isTrue()
-            assertThat(adapter.findWorkspaceSymbols("OnlyInBuffer")).hasSize(1)
+            assertThat(adapter.findWorkspaceSymbols("OnlyInBuffer").single().containerName).isEqualTo("Fresh")
             adapter.closeDocument(fresh)
             assertThat(adapter.findWorkspaceSymbols("OnlyInBuffer")).isEmpty()
             adapter.closeDocument(app)

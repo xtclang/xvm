@@ -60,15 +60,27 @@ class XdkDependency
         /**
          * The types, methods and properties of the attached sources, as Go to Symbol finds them, where Go to Definition
          * opens them: in the read-only snapshots of [documents]; none for an artifact without attached sources. Parsed at
-         * the first search.
+         * the first search. Each with the declarations that it is in, outermost first.
          */
-        internal val symbols: List<SymbolInfo> by lazy {
+        private val declared: List<Pair<SymbolInfo, List<String>>> by lazy {
             documents.flatMap { (uri, document) ->
-                symbolic(libraryDeclarations(document.text, "")).map {
-                    SymbolInfo(it.name, it.path.joinToString("."), it.kind, it.range.location(uri))
+                symbolic(libraryDeclarations(document.text, XdkAttachedSources.sourcePath(document))).map {
+                    val containers = it.path.dropLast(1)
+                    SymbolInfo.of(it.name, it.kind, it.range.location(uri), module, containers) to containers
                 }
             }
         }
+
+        /**
+         * The declarations of the attached sources that [asked] asks for, where Go to Definition opens them: a qualified
+         * query matches this module by its qualified name, as the workspace's and the bundled libraries' searches do, then
+         * the declarations that each is in.
+         */
+        internal fun symbols(asked: SymbolQuery): Sequence<SymbolInfo> =
+            declared
+                .asSequence()
+                .filter { (symbol, containers) -> asked.matches(symbol.name) { listOf(module) + containers } }
+                .map { it.first }
 
         internal fun withSources(roots: List<File>): XdkDependency {
             val index = XdkAttachedSources.read(this, roots)

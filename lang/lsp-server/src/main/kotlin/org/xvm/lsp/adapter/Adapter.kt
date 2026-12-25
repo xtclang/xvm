@@ -810,10 +810,10 @@ interface Adapter : Closeable {
      * - *Mock:* Returns empty (no workspace index).
      * - *TreeSitter:* Searches the [WorkspaceIndex] built by [WorkspaceIndexer] during
      *   initialization. Supports fuzzy name matching across all indexed `.x` files.
-     * - *Compiler:* Searches a workspace-wide symbol index with full semantic resolution.
+     * - *Compiler:* Searches a workspace-wide symbol index with full semantic resolution. A
+     *   qualified query matches the declarations that a symbol is in ([SymbolInfo.containerName]).
      *
-     * **Compiler upgrade path:** Add type-aware filtering, ranking by relevance, and support for
-     * qualified name search.
+     * **Compiler upgrade path:** Add type-aware filtering and ranking by relevance.
      *
      * @param query search query string
      * @return list of matching symbols

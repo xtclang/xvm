@@ -139,6 +139,11 @@ export function librarySymbolCases(): void {
         const declared = found.filter(symbol => symbol.name === data.query && symbol.location.uri.path.endsWith(`/${data.librarySource}`));
         assert.strictEqual(declared.length, 1, `${data.query} in ${data.librarySource}: ${JSON.stringify(found.map(symbol => `${symbol.name} ${symbol.location.uri}`))}`);
         assert.strictEqual(declared[0].location.uri.scheme, 'ecstasy-library', 'The declaration is in the read-only library source');
+        // the declaration names its container, as the server writes it, and a qualified query finds it too
+        assert.strictEqual(declared[0].containerName, data.container, `${data.query}'s container`);
+        const qualified = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', data.qualifiedQuery) ?? [];
+        assert.strictEqual(qualified.filter(symbol => symbol.name === data.query && symbol.location.uri.path.endsWith(`/${data.librarySource}`)).length, 1,
+            `${data.qualifiedQuery}: ${JSON.stringify(qualified.map(symbol => `${symbol.containerName} ${symbol.name}`))}`);
         const library = await vscode.workspace.openTextDocument(declared[0].location.uri);
         assert.ok(library.getText().includes(data.declaration), `${data.declaration} in ${library.uri}`);
     });

@@ -43,6 +43,7 @@ class XdkLibrarySymbolsTest {
             assertThat(listOf(member.name, member.kind)).containsExactly("getOrDefault", SymbolKind.METHOD)
             assertThat(member.location.uri).endsWith("/ecstasy/maps/Map.x")
             assertThat(named(member)).isEqualTo("getOrDefault")
+            assertThat(member.containerName).isEqualTo("ecstasy:maps.Map")
             // a read-only library document, as Go to Definition's
             assertThat(adapter.readOnlyDocument(member.location.uri)).isNotNull()
         }
@@ -77,6 +78,9 @@ class XdkLibrarySymbolsTest {
             assertThat(found.map { it.name to it.kind }).containsExactly("toShelf" to SymbolKind.METHOD)
             val uri = found.single().location.uri
             assertThat(uri).isIn(attached.documents.keys)
+            // in its module, which a query can name
+            assertThat(found.single().containerName).isEqualTo("Shelving")
+            assertThat(adapter.findLibrarySymbols("Shelving.toShelf").map { it.qualifiedName }).containsExactly("Shelving:toShelf")
             assertThat(adapter.readOnlyDocument(uri)?.text).isEqualTo(text)
             // the attached library's first, as the workspace's dependency, then the bundled libraries'
             assertThat(adapter.findLibrarySymbols("to").first().name).isEqualTo("toShelf")

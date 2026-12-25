@@ -240,7 +240,13 @@ internal object XdkLibrarySources {
             .map { (module, path, declaration) ->
                 val entry = entries.getValue(path)
                 val source = sources.computeIfAbsent(path) { parse(module, path, entry) }
-                SymbolInfo.of(declaration.name, declaration.kind, declaration.range.location(source.uri))
+                SymbolInfo.of(
+                    declaration.name,
+                    declaration.kind,
+                    declaration.range.location(source.uri),
+                    module,
+                    declaration.path.dropLast(1),
+                )
             }
     }
 
