@@ -2,11 +2,9 @@ package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
-import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.server.XtcLanguageServer
-import java.io.IOException
 
 /**
  * `xtc_describe`: the declaration that a handle names ([declarations]): its kind and `path:line`, its signature and
@@ -80,32 +78,6 @@ private fun Hover.text(): String =
         contents.left.joinToString("\n") { if (it.isLeft) it.left else it.right.value }.trim()
     }
 
-/** The lines of the file of [uri], or none when it is no file on disk that can be read. */
-private fun sourceLines(uri: String): List<String> =
-    try {
-        Roots
-            .file(uri)
-            ?.takeIf { it.isFile }
-            ?.readLines()
-            .orEmpty()
-    } catch (_: IOException) {
-        emptyList()
-    }
-
-/** Where [name] is written first, at or after [start], within a few lines; [start] itself when it is not found. */
-private fun namePosition(
-    lines: List<String>,
-    start: Position,
-    name: String,
-): Position {
-    val word = Regex("(?<![\\w$])${Regex.escape(name)}(?![\\w$])")
-    for (line in start.line until minOf(lines.size, start.line + NAME_LINES)) {
-        val from = if (line == start.line) start.character else 0
-        word.find(lines[line], from)?.let { return Position(line, it.range.first) }
-    }
-    return start
-}
-
 /**
  * The declaration's lines from [first], as (index, text): up to the line that closes its first brace, or that ends it
  * with a semicolon before any brace opens, and at most [EXCERPT_LINES].
@@ -149,9 +121,6 @@ private const val DECLARATION_LIMIT = 10
 
 /** How many lines of a declaration's source are shown at most. */
 private const val EXCERPT_LINES = 20
-
-/** How many lines after a declaration's start its name is looked for. */
-private const val NAME_LINES = 5
 
 /** The most characters of a description, below a host's warning for a long result. */
 private const val TEXT_LIMIT = 20_000

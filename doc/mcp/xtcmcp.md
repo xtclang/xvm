@@ -317,7 +317,7 @@ tools, as gopls' `go_` does.
 | `xtc_diagnostics` | `paths?`, `severity?` (default errors and warnings), `limit?` | `workspace/diagnostic` once `xtc/busy` is 0 | read-only | by file: `line:col`, code, message, a one-line excerpt; totals; what was cut and how to narrow |
 | `xtc_search` | `query`, `kind?`, `scope?` (workspace, libraries, all), `limit?` | `xtc/symbols`: `workspace/symbol`'s search, with qualified names | read-only | symbol, kind, `path:line` |
 | `xtc_describe` | `symbol` | `xtc/symbols` with `exact`, hover at the declaration's name, its source on disk | read-only | signature, doc comment, declared type, a bounded source excerpt; each overload |
-| `xtc_references` | `symbol`, `limit?` | references | read-only | grouped by file, one line each |
+| `xtc_references` | `symbol`, `at?` (an overload's `path:line`), `limit?` | `xtc/symbols` with `exact`, references at the declaration's name | read-only | grouped by file, one line each |
 | `xtc_outline` | `path` or `module` | document symbols, `xtc/compilerSourceModules`, discovery | read-only | a tree to a given depth |
 | `xtc_build` | `folder?` or `module?` | `xtc/build` (`BuildResponse`) | writes `build/xtc/embedded/`; idempotent | per-module outcome, diagnostics summary; progress while building |
 | `xtc_test` | `module?`, `selectors?` (class, group, package, test) | `xtc/tests`; `xtc/run` with tests; `xtc/testEvent` (xunit's JSON, #756) | runs code | counts; each failure with message and location; progress |
@@ -667,7 +667,8 @@ points to 6.3.
       folder, tool errors), `xtc_status` and `xtc_diagnostics`
     - [x] `xtc_search`, over the language server's new `xtc/symbols`
     - [x] `xtc_describe`
-    - [ ] `xtc_references` and `xtc_outline`
+    - [x] `xtc_references`
+    - [ ] `xtc_outline`
     - [ ] `xtc_docs`, and instructions that name every read tool
   - [x] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors

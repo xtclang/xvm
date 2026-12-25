@@ -1,8 +1,10 @@
 package org.xvm.lsp.mcp
 
+import org.eclipse.lsp4j.Position
 import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.lsp.server.XtcLanguageServer
+import java.io.IOException
 
 /**
  * The declarations that [symbol], a handle as `xtc_search` lists it, names exactly (`xtc/symbols` with `exact`): its
@@ -27,6 +29,35 @@ internal fun XtcLanguageServer.declarations(symbol: String): List<QualifiedSymbo
             " xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
     )
 }
+
+/** The lines of the file of [uri], or none when it is no file on disk that can be read. */
+internal fun sourceLines(uri: String): List<String> =
+    try {
+        Roots
+            .file(uri)
+            ?.takeIf { it.isFile }
+            ?.readLines()
+            .orEmpty()
+    } catch (_: IOException) {
+        emptyList()
+    }
+
+/** Where [name] is written first, at or after [start], within a few lines; [start] itself when it is not found. */
+internal fun namePosition(
+    lines: List<String>,
+    start: Position,
+    name: String,
+): Position {
+    val word = Regex("(?<![\\w$])${Regex.escape(name)}(?![\\w$])")
+    for (line in start.line until minOf(lines.size, start.line + NAME_LINES)) {
+        val from = if (line == start.line) start.character else 0
+        word.find(lines[line], from)?.let { return Position(line, it.range.first) }
+    }
+    return start
+}
+
+/** How many lines after a declaration's start its name is looked for. */
+private const val NAME_LINES = 5
 
 /** How many near matches a handle that names nothing lists. */
 private const val NEAR_MATCHES = 5

@@ -14,9 +14,9 @@ import java.nio.file.Path
 /**
  * The workspace's tools, as a model calls them: `xtc_status` says what the server is and has found, without waiting for
  * a start that still runs, `xtc_diagnostics` lists the problems of the files on disk, most severe first, and
- * `xtc_search` the declarations of the workspace and the XDK by their qualified names, which `xtc_describe` takes, each
- * narrowed by its arguments, with a tool error for an argument that it cannot take, a name that names nothing, or a
- * server that could not start.
+ * `xtc_search` the declarations of the workspace and the XDK by their qualified names, which `xtc_describe` and
+ * `xtc_references` take, each narrowed by its arguments, with a tool error for an argument that it cannot take, a name
+ * that names nothing, or a server that could not start.
  */
 class WorkspaceToolsTest {
     @TempDir lateinit var directory: Path
@@ -25,10 +25,10 @@ class WorkspaceToolsTest {
     fun `the tools report a folder's modules and problems, narrowed by their arguments`() {
         CompilerTestSupport.configure()
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
-        write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n}\n")
+        write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe")
+            assertThat(tools.keys).containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references")
             assertThat(tools.values.map { it.json()["annotations"].asJsonObject["readOnlyHint"].asBoolean }).containsOnly(true)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
@@ -85,6 +85,25 @@ class WorkspaceToolsTest {
                 "No declaration is named `Good:answe`; near matches: `Good:answer`. " +
                     "xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
             )
+        }
+    }
+
+    @Test
+    fun `xtc_references lists a declaration's uses by file, and an overload's place picks it`() {
+        CompilerTestSupport.configure()
+        // TODO the language server finds no references while any module of the workspace fails to compile, so this
+        //  workspace has none that does (doc/mcp/remaining.md)
+        write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
+        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+            val tools = tools(workspace)
+            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
+            assertThat(tools.text("xtc_references", """{"symbol": "answer"}""")).isEqualTo(
+                "1 reference to `Good:answer` (lib/Good.x:3) in 1 file.\n\nlib/Good.x\n  5:19  Int twice() = answer() * 2;\n",
+            )
+            assertThat(tools.text("xtc_references", """{"symbol": "Good:twice", "at": "lib/Good.x:5"}"""))
+                .isEqualTo("No references to `Good:twice` (lib/Good.x:5).")
+            assertThat(tools.error("xtc_references", """{"symbol": "answer", "at": "lib/Good.x:4"}"""))
+                .isEqualTo("No declaration named `answer` is at `lib/Good.x:4`; those named so are at:\n  lib/Good.x:3")
         }
     }
 
