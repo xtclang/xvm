@@ -229,7 +229,7 @@
  *   Stop, in a test run                             check Stop ends a test run partway, and the test that was running does
  *                                                   not pass
  *   Rerun Failed Tests                              check Rerun Failed Tests runs only the test that failed
- *   the results tree to the source                  check a test in the results goes to its source
+ *   the results tree to the source                  check a failed test in the results goes to the line that failed
  *   embedded and Gradle results, test by test       check embedded and Gradle runs give each test the same result
  *   Debug a test                                    step Debug a test
  *   LSP4IJ's Restart                                check Restart in the Language Servers window restarts the server; the
@@ -2578,11 +2578,12 @@ private fun Tour.testing() {
     ) {
         open(test("DeckTest.x"), 0)
         replace("assert deck.size() == GameConstants.DECK_SIZE as", 0, "assert deck.size() == GameConstants.DECK_SIZE + 1 as")
-        failing = at("void testDeckHas52Cards")
+        // the line that failed, where Edit Source on the test in the results goes (#1152)
+        failing = at("assert deck.size() == GameConstants.DECK_SIZE + 1")
         within(HANG) { analyzed(test("DeckTest.x")) }
         started = runTests(module, "Tests of DeckTest")
     }
-    verify("a test in the results goes to its source") {
+    verify("a failed test in the results goes to the line that failed") {
         expect(selectRow("Run", "testDeckHas52Cards")) { "No testDeckHas52Cards in ${toolWindowText("Run").take(400)}" }
         windowAction("Run", "EditSource")
         expect(within(HANG) { editor().let { it["file"].asString == "DeckTest.x" && it["line"].asInt == failing } }) {

@@ -16,6 +16,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // Longer than any download takes: a lock this old was left by a run that died.
 const STALE_LOCK_MS = 15 * 60 * 1000;
 const LOCK_POLL_MS = 1000;
+// A download that Microsoft's servers don't answer is tried again, after 15 s, then 30 s: a CI run once failed on one
+const DOWNLOAD_ATTEMPTS = 3;
+const DOWNLOAD_PAUSE_MS = 15_000;
 
 /** Smoke, playbook and lifecycle tests all run once on the declared minimum supported IDE. */
 export async function testVSCodeBuild(extensionRoot: string): Promise<{ version: string; executable: string }> {
@@ -28,13 +31,29 @@ export async function testVSCodeBuild(extensionRoot: string): Promise<{ version:
         console.log(`[vscode-test] Removed ${build}: builds now live in ${cachePath}`);
     }
     const executable = await withDownloadLock(cachePath, async () => {
-        const executable = await downloadAndUnzipVSCode({ version, cachePath });
+        const executable = await download(version, cachePath);
         for (const build of markUsedAndPrune(cachePath, [buildDirectory(cachePath, executable)])) {
             console.log(`[vscode-test] Removed ${build}: unused for 30 days`);
         }
         return executable;
     });
     return { version, executable };
+}
+
+/** The VS Code build of [version] in [cachePath], downloaded when it is not there, tried again when that fails. */
+async function download(version: string, cachePath: string): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await downloadAndUnzipVSCode({ version, cachePath });
+        } catch (error) {
+            if (attempt === DOWNLOAD_ATTEMPTS) {
+                throw error;
+            }
+            const pause = DOWNLOAD_PAUSE_MS * attempt;
+            console.log(`[vscode-test] VS Code ${version} did not download (attempt ${attempt} of ${DOWNLOAD_ATTEMPTS}): ${error}; again in ${pause / 1000} s`);
+            await new Promise(resolve => setTimeout(resolve, pause));
+        }
+    }
 }
 
 /** The per-user VS Code build cache, or XTC_VSCODE_TEST_CACHE when set. */

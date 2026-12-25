@@ -1657,7 +1657,10 @@ export function gradleTestCases(): void {
                 await tests.debugAtCursor(editor, data, 'testXtc runs the test under the debugger, which stops at the breakpoint');
             } finally {
                 tests.dispose();
-                await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+                // the server hears the test file close now, while the file is there: VS Code releases a document that
+                // no editor shows three minutes after it opened it, as text that no file has once the project is gone,
+                // which overtakes the workspace queries of the case that runs then (X356's Go to Symbol got nothing)
+                await workspace.discard(editor.document);
             }
         });
     });

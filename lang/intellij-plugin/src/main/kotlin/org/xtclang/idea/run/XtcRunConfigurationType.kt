@@ -4,6 +4,7 @@ import com.intellij.execution.configurations.ConfigurationFactory
 import com.intellij.execution.configurations.ConfigurationType
 import com.intellij.execution.configurations.ConfigurationTypeUtil
 import com.intellij.execution.configurations.RunConfiguration
+import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import org.xtclang.idea.XtcIconProvider
 import org.xtclang.idea.xtcIcon
@@ -15,8 +16,13 @@ import javax.swing.Icon
  * `getId()` and `XtcConfigurationFactory.getId()` are internal identifiers persisted in
  * workspace.xml across sessions — they MUST remain stable ("XtcRunConfiguration",
  * "XtcConfigurationFactory") even though everything user-facing now reads "Ecstasy".
+ *
+ * It is dumb aware, so that IntelliJ shows, and starts, its configurations' Run and Debug while it indexes: what a run
+ * or debug session does is the language server's, Gradle's or `xtc`'s, and none of it reads an index.
  */
-class XtcRunConfigurationType : ConfigurationType {
+class XtcRunConfigurationType :
+    ConfigurationType,
+    DumbAware {
     override fun getDisplayName(): String = "Ecstasy Application"
 
     override fun getConfigurationTypeDescription(): String = "Run an Ecstasy application"

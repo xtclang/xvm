@@ -3,6 +3,7 @@ package org.xtclang.idea.run
 import com.intellij.execution.actions.ConfigurationContext
 import com.intellij.execution.actions.LazyRunConfigurationProducer
 import com.intellij.execution.configurations.ConfigurationFactory
+import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -12,8 +13,12 @@ import com.intellij.psi.PsiFile
  * file context.
  *
  * This allows users to run Ecstasy modules without manually creating run configurations.
+ *
+ * It reads only the file's name, text and path, no index, so it is dumb aware: IntelliJ asks it while it indexes too.
  */
-class XtcRunConfigurationProducer : LazyRunConfigurationProducer<XtcRunConfiguration>() {
+class XtcRunConfigurationProducer :
+    LazyRunConfigurationProducer<XtcRunConfiguration>(),
+    DumbAware {
     override fun getConfigurationFactory(): ConfigurationFactory = xtcRunConfigurationType.configurationFactories.first()
 
     override fun setupConfigurationFromContext(

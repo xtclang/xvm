@@ -892,6 +892,23 @@ jobs:
                   cache-read-only: ${{ github.ref != 'refs/heads/master' }}
                   enable-debug: false
 
+            # the VS Code build that the extension's tests run, the version its package.json declares: kept between runs on
+            # a GitHub-hosted runner, as each run downloaded it from Microsoft and one timed out there (#1157); our own
+            # runner keeps it in its home
+            - name: Read the VS Code version that the extension's tests run
+              id: vscode-version
+              if: needs.lang-plan.outputs.validate-vscode == 'true' && runner.environment == 'github-hosted'
+              shell: bash
+              run: echo "version=$(jq -r '.engines.vscode | ltrimstr("^")' lang/vscode-extension/package.json)" >> "$GITHUB_OUTPUT"
+
+            - name: Restore the VS Code build that the extension's tests run
+              id: vscode-build
+              if: needs.lang-plan.outputs.validate-vscode == 'true' && runner.environment == 'github-hosted'
+              uses: actions/cache/restore@v6
+              with:
+                  path: ~/.cache/xtclang/vscode-test
+                  key: vscode-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.vscode-version.outputs.version }}
+
             - name: Build and check lang (tree-sitter, LSP adapters, VS Code extension, IntelliJ plugin)
               shell: bash
               env:
@@ -997,6 +1014,13 @@ jobs:
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
                   echo "🎉 ALL LANG CHECKS COMPLETE"
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+            - name: Save the VS Code build that the extension's tests run
+              if: github.ref == 'refs/heads/master' && steps.vscode-build.outcome == 'success' && steps.vscode-build.outputs.cache-hit != 'true'
+              uses: actions/cache/save@v6
+              with:
+                  path: ~/.cache/xtclang/vscode-test
+                  key: ${{ steps.vscode-build.outputs.cache-primary-key }}
 
             - name: Summarize LSP test timings
               if: |
