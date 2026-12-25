@@ -7,7 +7,7 @@ import com.intellij.execution.runners.ExecutionEnvironmentBuilder
 import com.intellij.execution.runners.ProgramRunner
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.psi.PsiManager
-import com.intellij.testFramework.IndexingTestUtil
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.runInEdtAndWait
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -36,12 +36,14 @@ class XtcCurrentFileDebugTest {
             val project = editor.fixture.project
             val virtual = requireNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(source))
             val file = requireNotNull(PsiManager.getInstance(project).findFile(virtual))
-            // the file's creation on disk can start a dumb mode, in which IntelliJ asks only dumb-aware producers,
-            // and ours is not one: the fixture waits that out only for the files it creates itself
-            IndexingTestUtil.waitUntilIndexesAreReady(project)
 
-            // what the widget's buttons find for Current File: the producers' configurations from the file's context
-            val settings = ExecutorAction.getRunConfigsForCurrentFile(file, true).single { it.configuration is XtcRunConfiguration }
+            // what the widget's buttons find for Current File: the producers' configurations from the file's context,
+            // the same while IntelliJ indexes, as the file's creation on disk can make it do, when it asks only the
+            // producers that are dumb aware
+            val settings =
+                DumbModeTestUtils.computeInDumbModeSynchronously(project) {
+                    ExecutorAction.getRunConfigsForCurrentFile(file, true).single { it.configuration is XtcRunConfiguration }
+                }
             val configuration = settings.configuration as XtcRunConfiguration
             assertThat(configuration.moduleName).isEqualTo("cardGame")
             assertThat(configuration.moduleUri).isEqualTo(source.toUri().toString())

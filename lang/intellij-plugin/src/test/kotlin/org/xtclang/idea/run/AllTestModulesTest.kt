@@ -35,6 +35,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.TestActionEvent
 import com.intellij.testFramework.runInEdtAndGet
 import com.intellij.testFramework.runInEdtAndWait
@@ -170,6 +171,9 @@ class AllTestModulesTest {
         // without the test sources' own element as Run All's source, Gradle's replaces it, and the menu has only Gradle's
         assertThat(offered("src/test/x")).containsExactly(XtcAllTestsConfigurationProducer.NAME)
         assertThat(offered("src/test")).containsExactly(XtcAllTestsConfigurationProducer.NAME)
+        // and while IntelliJ indexes, when it asks only the producers that are dumb aware, and Gradle's is not one
+        assertThat(DumbModeTestUtils.computeInDumbModeSynchronously(editor.fixture.project) { offered("src/test/x") })
+            .containsExactly(XtcAllTestsConfigurationProducer.NAME)
     }
 
     @Test

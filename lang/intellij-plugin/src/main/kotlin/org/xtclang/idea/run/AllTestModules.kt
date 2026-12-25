@@ -14,6 +14,7 @@ import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.execution.process.ProcessTerminatedListener
 import com.intellij.execution.runners.ExecutionEnvironment
 import com.intellij.execution.runners.ProgramRunner
+import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.util.Key
@@ -204,8 +205,13 @@ internal class SequentialProcessHandler(
  * folder holds no Java or Kotlin tests: a source element inside another's ranks before it, ahead of what replaces
  * what, and Gradle's, which would run only the JVM tests, then is not offered. Where the folder holds JVM tests, Run
  * All gives the folder, and Gradle's "Tests in" stays; [XtcRunAllTestsAction] offers Run All there.
+ *
+ * It reads only the project's folders and their files, no index, so it is dumb aware: IntelliJ asks it while it
+ * indexes too, when it does not ask Gradle's.
  */
-class XtcAllTestsConfigurationProducer : LazyRunConfigurationProducer<XtcRunConfiguration>() {
+class XtcAllTestsConfigurationProducer :
+    LazyRunConfigurationProducer<XtcRunConfiguration>(),
+    DumbAware {
     override fun getConfigurationFactory(): ConfigurationFactory = xtcRunConfigurationType.configurationFactories.first()
 
     override fun setupConfigurationFromContext(
