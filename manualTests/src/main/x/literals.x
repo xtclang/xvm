@@ -24,6 +24,7 @@ module TestLiterals {
         testLiteralText();
         testEscapes();
         testSupplementaryStrings();
+        testUtf8Ranges();
     }
 
     void testFactors() {
@@ -494,5 +495,27 @@ module TestLiterals {
         assert Match match := pattern.find(mixed, 2);
         assert (String found, Range<Int> range) := match.group();
         assert found == literal && range.first == 3 && range.last == 4;
+    }
+
+    void testUtf8Ranges() {
+        String text = "a👍éb";
+        assert text.calcUtf8Length(1..2) == 6;
+        assert text.utf8(1..2) == #F09F918DC3A9;
+        assert text.utf8(2..1).unpackUtf8() == "é👍";
+        assert text.utf8(4..<4).empty;
+
+        Byte[] buf = new Byte[4];
+        assert text.formatUtf8(buf, 1, 2..<3) == 2;
+        assert buf == #00C3A900;
+
+        try {
+            text.utf8(1..4);
+            assert;
+        } catch (OutOfBounds expected) {}
+
+        try {
+            text.calcUtf8Length(-1..2);
+            assert;
+        } catch (OutOfBounds expected) {}
     }
 }
