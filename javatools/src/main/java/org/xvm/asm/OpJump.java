@@ -94,7 +94,8 @@ public abstract class OpJump
      * @return a String to use for debugging to denote the destination of the jump
      */
     protected String getLabelDesc() {
-        return getLabelDesc(m_opDest, m_ofJmp);
+        // an unreachable jump can have itself as its destination, which would describe itself without end
+        return m_opDest == this ? "+0" : getLabelDesc(m_opDest, m_ofJmp);
     }
 
     public static String getLabelDesc(Op opDest, int ofJmp) {

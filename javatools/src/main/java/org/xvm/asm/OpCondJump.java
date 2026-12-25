@@ -274,7 +274,8 @@ public abstract class OpCondJump
     protected String getLabelDesc() {
         if (m_opDest instanceof org.xvm.asm.op.Label label) {
             return label.getName();
-        } else if (m_ofJmp != 0) {
+        } else if (m_ofJmp != 0 || m_opDest == this) {
+            // an unreachable jump can have itself as its destination, which would describe itself without end
             return (m_ofJmp > 0 ? "+" : "") + m_ofJmp;
         } else if (m_opDest != null) {
             return "-> " + m_opDest;
