@@ -362,6 +362,18 @@ module TestMisc {
             default: return "many";
             }
         }
+
+        assert dinero(2) == "1, 2 or 3";
+        assert dinero(1000000) == "mucho dinero";
+        assert dinero(Int64:4294967297) == "other";
+        assert dinero(Int64:4294968296) == "other";
+        private String dinero(Int64 x) {
+            switch (x) {
+            case 1, 2, 3:                 return "1, 2 or 3";
+            case 1000, 1000000, 10000000: return "mucho dinero";
+            default:                      return "other";
+            }
+        }
     }
 
     void testSwitchExpr() {

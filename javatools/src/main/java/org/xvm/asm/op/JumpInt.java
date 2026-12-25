@@ -8,9 +8,6 @@ import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 import java.lang.classfile.instruction.SwitchCase;
 
-import java.lang.constant.ClassDesc;
-import java.lang.constant.MethodTypeDesc;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,9 +23,6 @@ import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.JavaLong;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
-
-import static java.lang.constant.ConstantDescs.CD_int;
-import static java.lang.constant.ConstantDescs.CD_long;
 
 import static org.xvm.util.Handy.readPackedInt;
 import static org.xvm.util.Handy.writePackedLong;
@@ -229,10 +223,7 @@ public class JumpInt
             break;
 
         case "J":
-            // any value outside of the table must stay outside of it when narrowed to an int
-            code.iconst_m1()
-                .loadConstant(cCases)
-                .invokestatic(CD_Math, "clamp", MD_clamp);
+            OpSwitch.narrowSwitchValue(code, cCases);
             break;
 
         default:
@@ -251,10 +242,6 @@ public class JumpInt
     }
 
     // ----- fields --------------------------------------------------------------------------------
-
-    private static final ClassDesc      CD_Math  = ClassDesc.of("java.lang.Math");
-    private static final MethodTypeDesc MD_clamp =
-            MethodTypeDesc.of(CD_int, CD_long, CD_int, CD_int);
 
     protected int   m_nArg;
     protected int[] m_aofCase;
