@@ -20,6 +20,9 @@ internal class Roots(
     /** Where [location] starts, as the tools show it: its file ([shown]), a colon and its 1-based line. */
     fun shown(location: Location): String = "${shown(location.uri)}:${location.range.start.line + 1}"
 
+    /** Where [location] starts, as the tools show it: its file ([shown]), a colon and its 1-based line. */
+    fun shown(location: Location): String = "${shown(location.uri)}:${location.range.start.line + 1}"
+
     /** [file] as the tools show it: relative to the innermost folder that holds it, else absolute. */
     fun shown(file: File): String =
         folders

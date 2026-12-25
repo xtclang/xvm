@@ -41,3 +41,8 @@ an item, add the commit that closes it.
   instead, as the bundled libraries' copies are.
 - [ ] A1.4: overloads share a qualified name; a handle with parameter types (the plan's 4.3) waits
   until a tool needs more than `path:line` to tell them apart.
+- [ ] A1.4: `xtc_describe` ends a declaration's source at the line that closes its first brace, or at
+  a semicolon before any brace, up to 20 lines; a brace in a string or a comment misleads it. The
+  declaration's full range, which the language server has, would end it exactly.
+- [ ] A1.4: `xtc_describe` shows no source for an attached source's declaration, whose
+  `ecstasy-library:` URI names no file (see the attached sources' URIs above).
