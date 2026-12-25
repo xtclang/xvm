@@ -158,7 +158,8 @@ module TestCrypto {
     }
 
     void testPbkdf2(Algorithms algorithms, CryptoPassword pwd) {
-        assert PasswordKeyDeriver sha256 := algorithms.keyDeriverFor("PBKDF2WithHmacSHA256");
+        assert PasswordKeyDeriver sha256 :=
+                algorithms.passwordKeyDeriverFor("PBKDF2WithHmacSHA256");
         assert sha256.algorithm.category == Algorithm.Category.KeyDerivation;
 
         // RFC 7914 section 11, both vectors derive two SHA-256 blocks
@@ -174,21 +175,36 @@ module TestCrypto {
 
         // Python hashlib.pbkdf2_hmac with a UTF-8 password and a partial final block
         Byte[] bytes = #AA00FF8001BB;
-        assert sha256.derive("päss🔐", bytes[1..4], 2, 37) ==
-                #33e9d607440e426981e03e52e5db12931d535c6f905b530feb149b9ea8204a47c3b1c9be5e;
+        Byte[] key   = #33e9d607440e426981e03e52e5db12931d535c6f905b530feb149b9ea8204a47c3b1c9be5e;
+        assert sha256.derive("päss🔐", bytes[1..4], 2, 37) == key;
+        assert sha256.verify(key, "päss🔐", bytes[1..4], 2);
 
-        assert sha256.derive(pwd, salt, 2, 32) ==
-                sha256.derive("super-secret", salt, 2, 32);
+        Byte[] expected = sha256.derive("super-secret", salt, 2, 32);
+        assert sha256.derive(pwd, salt, 2, 32) == expected;
+        assert sha256.verify(expected, pwd, salt, 2);
+        assert !sha256.verify(expected, "wrong", salt, 2);
+
+        Byte[] changed = expected.toArray(Mutable);
+        changed[changed.size - 1] ^= 1;
+        assert !sha256.verify(changed.freeze(inPlace=True), pwd, salt, 2);
+
+        try {
+            sha256.verify([], pwd, salt, 2);
+            assert False;
+        } catch (IllegalArgument e) {
+            // expected
+        }
+
         assert sha256.derive("", salt, 1, 16) == #f135c27993baf98773c5cdb40a5706ce;
 
         val derivation = algorithms.byCategory[Algorithm.Category.KeyDerivation.ordinal];
         assert Algorithm algorithm := derivation.get("PBKDF2WithHmacSHA512");
-        assert PasswordKeyDeriver sha512 := algorithms.keyDeriverFor(algorithm);
+        assert PasswordKeyDeriver sha512 := algorithms.passwordKeyDeriverFor(algorithm);
         assert sha512.derive("passwd", salt, 1, 32) ==
                 #c74319d99499fc3e9013acff597c23c5baf0a0bec5634c46b8352b793e324723;
 
-        assert !algorithms.keyDeriverFor("HmacSHA512");
-        assert !algorithms.keyDeriverFor("Unknown");
+        assert !algorithms.passwordKeyDeriverFor("HmacSHA512");
+        assert !algorithms.passwordKeyDeriverFor("Unknown");
 
         Tuple<Password, Byte[], Int, Int>[] invalid = [
             (new HiddenPassword(), salt, 1, 32),

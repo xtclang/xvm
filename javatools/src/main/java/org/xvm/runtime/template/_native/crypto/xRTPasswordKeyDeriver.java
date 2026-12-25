@@ -1,11 +1,9 @@
 package org.xvm.runtime.template._native.crypto;
 
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 
 import java.util.Arrays;
-
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
 
 import javax.crypto.SecretKeyFactory;
 
@@ -19,6 +17,7 @@ import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.JavaLong;
 
+import org.xvm.runtime.template.xBoolean;
 import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xService;
 
@@ -43,6 +42,7 @@ public class xRTPasswordKeyDeriver
     @Override
     public void initNative() {
         markNativeMethod("deriveKey", null, null);
+        markNativeMethod("verifyKey", null, null);
 
         invalidateTypeInfo();
     }
@@ -52,18 +52,32 @@ public class xRTPasswordKeyDeriver
                              ObjectHandle[] ahArg, int iReturn) {
         switch (method.getName()) {
         case "deriveKey":
-            return invokeDeriveKey(frame, ((KeyDeriverHandle) ahArg[0]).f_factory,
-                    (StringHandle) ahArg[1], (ArrayHandle) ahArg[2],
-                    ((JavaLong) ahArg[3]).getValue(), ((JavaLong) ahArg[4]).getValue(), iReturn);
+            return invokeDeriveKey(frame, ahArg, false, iReturn);
+
+        case "verifyKey":
+            return invokeDeriveKey(frame, ahArg, true, iReturn);
         }
+
         return super.invokeNativeN(frame, method, hTarget, ahArg, iReturn);
     }
 
     /**
-     * Derive a key without blocking the interpreter worker during the iteration loop.
+     * Native implementations of
+     * {@code Byte[] deriveKey(Object factory, String password, Byte[] salt, Int iterations,
+     *                         Int length)},
+     * and
+     * {@code Boolean verifyKey(Object factory, String password, Byte[] salt, Int iterations,
+     *                          Byte[] expected)}.
      */
-    private int invokeDeriveKey(Frame frame, SecretKeyFactory factory, StringHandle hPassword,
-                                ArrayHandle hSalt, long cIterations, long cbKey, int iReturn) {
+    private int invokeDeriveKey(Frame frame, ObjectHandle[] ahArg, boolean fVerify, int iReturn) {
+        SecretKeyFactory factory     = ((KeyDeriverHandle) ahArg[0]).f_factory;
+        StringHandle     hPassword   = (StringHandle) ahArg[1];
+        ArrayHandle      hSalt       = (ArrayHandle) ahArg[2];
+        long             cIterations = ((JavaLong) ahArg[3]).getValue();
+
+        byte[] abExpected = fVerify ? xByteArray.getBytes((ArrayHandle) ahArg[4]) : null;
+        long   cbKey      = fVerify ? abExpected.length : ((JavaLong) ahArg[4]).getValue();
+
         // SunJCE increments an int past the last iteration, so the counter must not wrap
         if (cIterations <= 0 || cIterations >= Integer.MAX_VALUE) {
             return frame.raiseException(xException.illegalArgument(frame, "Invalid iteration count"));
@@ -77,18 +91,24 @@ public class xRTPasswordKeyDeriver
             return frame.raiseException(xException.illegalArgument(frame, "Missing salt"));
         }
 
-        CompletableFuture<byte[]> cfKey = frame.f_context.f_container.scheduleIO(() ->
-                deriveKey(factory, hPassword.getValue(), abSalt, (int) cIterations, (int) cbKey));
+        byte[] abKey;
+        try {
+            abKey = deriveKey(factory, hPassword.getValue(), abSalt, (int) cIterations, (int) cbKey);
+        } catch (GeneralSecurityException | RuntimeException e) {
+            return frame.raiseException(xException.makeObscure(frame,
+                    factory.getAlgorithm() + " key derivation failed"));
+        }
 
-        return frame.waitForIO(cfKey, frameCaller -> {
+        if (fVerify) {
             try {
-                return frameCaller.assignValue(iReturn,
-                        xArray.makeByteArrayHandle(cfKey.join(), Mutability.Constant));
-            } catch (CompletionException e) {
-                return frameCaller.raiseException(xException.makeObscure(frameCaller,
-                        factory.getAlgorithm() + " key derivation failed"));
+                return frame.assignValue(iReturn,
+                        xBoolean.makeHandle(MessageDigest.isEqual(abExpected, abKey)));
+            } finally {
+                Arrays.fill(abKey, (byte) 0);
             }
-        });
+        }
+
+        return frame.assignValue(iReturn, xArray.makeByteArrayHandle(abKey, Mutability.Constant));
     }
 
     /**

@@ -20,4 +20,21 @@ interface PasswordKeyDeriver {
      * @see [RFC 8018 §5.2: PBKDF2](https://www.rfc-editor.org/rfc/rfc8018.html#section-5.2)
      */
     Byte[] derive(Password password, Byte[] salt, Int iterations, Int length);
+
+    /**
+     * Verify a password against a previously derived key. The time taken to compare the keys
+     * must be independent of their contents.
+     *
+     * @param expected    the previously derived key, whose size determines how many bytes to derive
+     * @param password    the password, encoded as UTF-8 without normalization
+     * @param salt        the non-empty salt
+     * @param iterations  the iteration count, in the range 1 ..< Int32.MaxValue
+     *
+     * @return True iff the derived key matches the expected key
+     *
+     * @throws IllegalArgument  if the key is empty or the arguments are invalid for [derive]
+     *
+     * @see [Algorithms.passwordKeyDeriverFor]
+     */
+    Boolean verify(Byte[] expected, Password password, Byte[] salt, Int iterations);
 }
