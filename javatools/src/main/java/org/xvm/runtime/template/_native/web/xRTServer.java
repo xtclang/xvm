@@ -8,6 +8,8 @@ import java.net.Socket;
 
 import java.nio.ByteBuffer;
 
+import java.nio.charset.StandardCharsets;
+
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.KeyStoreException;
@@ -21,10 +23,13 @@ import java.time.Duration;
 
 import java.util.Arrays;
 import java.util.Enumeration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 
@@ -41,9 +46,11 @@ import javax.net.ssl.SSLSession;
 import javax.net.ssl.X509ExtendedKeyManager;
 
 import org.eclipse.jetty.http.HostPortHttpField;
+import org.eclipse.jetty.http.HttpField;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 
 import org.eclipse.jetty.io.Content;
 
@@ -57,6 +64,8 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 
+import org.eclipse.jetty.server.handler.ErrorHandler;
+
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.IO;
 
@@ -64,6 +73,8 @@ import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 
 import org.eclipse.jetty.websocket.server.ServerWebSocketContainer;
+
+import org.jetbrains.annotations.VisibleForTesting;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
@@ -92,6 +103,7 @@ import org.xvm.runtime.template.collections.xArray.ArrayHandle;
 import org.xvm.runtime.template.collections.xArray.Mutability;
 import org.xvm.runtime.template.collections.xByteArray;
 import org.xvm.runtime.template.collections.xTuple;
+import org.xvm.runtime.template.collections.xTuple.TupleHandle;
 
 import org.xvm.runtime.template.numbers.xInt64;
 import org.xvm.runtime.template.numbers.xUInt16;
@@ -297,8 +309,8 @@ public class xRTServer
     // ----- native implementations ----------------------------------------------------------------
 
     /**
-     * Implementation of
-     * "void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort)" method.
+     * Implementation of "void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort,
+     * UInt16 httpsPort, Int idleMillis, Int requestHeaderSize, ErrorWrapper? onError)" method.
      */
     private int invokeBind(Frame frame, HttpServerHandle hServer, ObjectHandle[] ahArg) {
         if (hServer.getBinding() != null) {
@@ -309,25 +321,23 @@ public class xRTServer
         String       sBindAddr  = ((StringHandle)   ahArg[1]).getStringValue();
         int          nHttpPort  = (int) ((JavaLong) ahArg[2]).getValue();
         int          nHttpsPort = (int) ((JavaLong) ahArg[3]).getValue();
+        long         cIdleMs    = ((JavaLong) ahArg[4]).getValue();
+        int          cbHeader   = (int) ((JavaLong) ahArg[5]).getValue(); // at most 1 MiB
+        ServerErrors errors     = ahArg[6] instanceof ServiceHandle hWrapper
+                ? createServerErrors(frame, hWrapper)
+                : null;
         Container    container  = frame.f_context.f_container;
 
-        Router           router = new Router(hBinding);
-        QueuedThreadPool pool   = new QueuedThreadPool();
-        pool.setName("HttpHandler");
-        pool.setDaemon(true);
+        Router             router   = new Router(hBinding, errors);
+        Server             server   = createServer(router);
+        Binding            binding  = new Binding(server, router, null);
+        ConnectionSettings settings = new ConnectionSettings(cIdleMs, cbHeader);
 
-        Server  server  = new Server(pool);
-        Binding binding = new Binding(server, router, null);
-
-        server.setStopTimeout(STOP_TIMEOUT_MS);
-        server.setStopAtShutdown(true); // send WebSocket close frames when the server or JVM stops
-        server.setHandler(router);
-        ServerWebSocketContainer.ensure(server);
         hServer.setBinding(binding);
 
         try {
-            configureHttpServer (binding, new InetSocketAddress(sBindAddr, nHttpPort));
-            configureHttpsServer(binding, new InetSocketAddress(sBindAddr, nHttpsPort));
+            configureHttpServer (binding, new InetSocketAddress(sBindAddr, nHttpPort), settings);
+            configureHttpsServer(binding, new InetSocketAddress(sBindAddr, nHttpsPort), settings);
         } catch (GeneralSecurityException e) {
             hServer.setBinding(null);
             return frame.raiseException(xException.obscureIoException(frame, e.getMessage()));
@@ -366,7 +376,34 @@ public class xRTServer
         });
     }
 
-    private void configureHttpServer(Binding binding, InetSocketAddress addr) {
+    /**
+     * Create the Jetty server for a binding: its handler is the router, and if the application
+     * gives the answers that the server sends by itself, its error handler asks the router's
+     * {@link ServerErrors} for them.
+     *
+     * @param router  the binding's router
+     *
+     * @return the server, with no connectors yet
+     */
+    @VisibleForTesting
+    static Server createServer(Router router) {
+        QueuedThreadPool pool = new QueuedThreadPool();
+        pool.setName("HttpHandler");
+        pool.setDaemon(true);
+
+        Server server = new Server(pool);
+        server.setStopTimeout(STOP_TIMEOUT_MS);
+        server.setStopAtShutdown(true); // send WebSocket close frames when the server or JVM stops
+        server.setHandler(router);
+        if (router.errors() != null) {
+            server.setErrorHandler(new ErrorAnswers(router.errors()));
+        }
+        ServerWebSocketContainer.ensure(server);
+        return server;
+    }
+
+    private void configureHttpServer(Binding binding, InetSocketAddress addr,
+                                     ConnectionSettings settings) {
         HttpConfiguration config    = new HttpConfiguration();
         Server            server    = binding.server();
         ServerConnector   connector = new ServerConnector(server, new HttpConnectionFactory(config));
@@ -374,10 +411,12 @@ public class xRTServer
         config.setSendServerVersion(false);
         connector.setHost(addr.getHostString());
         connector.setPort(addr.getPort());
+        settings.applyTo(connector, config);
         server.addConnector(connector);
     }
 
-    private void configureHttpsServer(Binding binding, InetSocketAddress addr)
+    private void configureHttpsServer(Binding binding, InetSocketAddress addr,
+                                      ConnectionSettings settings)
             throws GeneralSecurityException {
         SSLContext ctxSSL = SSLContext.getInstance("TLS");
         Server     server = binding.server();
@@ -402,6 +441,7 @@ public class xRTServer
                 new SslConnectionFactory(ssl, http11.getProtocol()), http11);
         connector.setHost(addr.getHostString());
         connector.setPort(addr.getPort());
+        settings.applyTo(connector, config);
         server.addConnector(connector);
     }
 
@@ -502,6 +542,16 @@ public class xRTServer
         FunctionHandle hFunction =
                 xRTFunction.makeInternalHandle(frame, method).bindTarget(frame, hWrapper);
         return new RequestHandler(hWrapper.f_context, hFunction, hBinding);
+    }
+
+    private ServerErrors createServerErrors(Frame frame, ServiceHandle hWrapper) {
+        ClassStructure  clzWrapper = hWrapper.getTemplate().getStructure();
+        MethodStructure method     = clzWrapper.findMethodDeep("answer", m -> m.getParamCount() == 1);
+        assert method != null;
+
+        FunctionHandle hFunction =
+                xRTFunction.makeInternalHandle(frame, method).bindTarget(frame, hWrapper);
+        return new ServerErrors(hWrapper.f_context, hFunction);
     }
 
     /**
@@ -1021,8 +1071,9 @@ public class xRTServer
 
     protected static class Router
             extends Handler.Abstract.NonBlocking {
-        public Router(ObjectHandle hBinding) {
+        public Router(ObjectHandle hBinding, ServerErrors errors) {
             f_hBinding = hBinding;
+            f_errors   = errors;
         }
 
         private final Map<String, RouteInfo> mapRoutes = new ConcurrentHashMap<>();
@@ -1032,6 +1083,17 @@ public class xRTServer
         private final ObjectHandle f_hBinding;
 
         private RouteInfo m_routeDirect;
+
+        /**
+         * The name of the attribute that marks a request that a route has taken.
+         */
+        static final String ROUTED = Router.class.getName() + ".routed";
+
+        /**
+         * The application's answers to the requests that the server answers by itself, or null
+         * for the server's own.
+         */
+        private final ServerErrors f_errors;
 
         @Override
         public boolean handle(Request request, Response response, Callback callback) {
@@ -1046,9 +1108,15 @@ public class xRTServer
                 System.err.println(Handy.logTime() + " Trace: Request for unregistered route: "
                     + (fTls ? "https://" : "http://") + sHost + request.getHttpURI().getPathQuery() + " from "
                     + Request.getRemoteAddr(request));
-                response.setStatus(421); // HttpStatus.MisdirectedRequest
-                response.write(true, null, callback);
+                if (f_errors == null) {
+                    misdirected(request, response, callback);
+                } else {
+                    f_errors.send(request, response, callback, HttpStatus.MISDIRECTED_REQUEST_421,
+                            Router::misdirected);
+                }
             } else {
+                // from here on, the request's errors are the application's, not the server's
+                request.setAttribute(ROUTED, Boolean.TRUE);
                 route.handler.handle(new HttpContextHandle(request, response, callback));
             }
             return true;
@@ -1084,6 +1152,210 @@ public class xRTServer
 
         protected void setDirectRoute(RouteInfo route) {
             m_routeDirect = route;
+        }
+
+        protected ServerErrors errors() {
+            return f_errors;
+        }
+
+        /**
+         * The server's own answer to a request that no route takes: a 421 with no body.
+         *
+         * @return true, as a {@link Request.Handler} does once it has taken the request
+         */
+        private static boolean misdirected(Request request, Response response, Callback callback) {
+            response.setStatus(HttpStatus.MISDIRECTED_REQUEST_421);
+            response.write(true, null, callback);
+            return true;
+        }
+    }
+
+    /**
+     * The server's error handler when the application gives the answers that the server sends by
+     * itself: it sends the error answers that Jetty gives before routing a request, such as the
+     * 400 for a request that is not HTTP, as the application's {@link ServerErrors} give them. The
+     * error answers of a request that a route has taken, such as the 500 when its handler fails,
+     * stay Jetty's.
+     *
+     * @param errors  the application's answers
+     */
+    protected record ErrorAnswers(ServerErrors errors)
+            implements Request.Handler {
+        private static final ErrorHandler JETTY_ANSWERS = new ErrorHandler();
+
+        @Override
+        public boolean handle(Request request, Response response, Callback callback)
+                throws Exception {
+            if (request.getAttribute(Router.ROUTED) != null) {
+                return JETTY_ANSWERS.handle(request, response, callback);
+            }
+
+            // an unsupported version is answered as any other request that could not be read
+            int nStatus = response.getStatus();
+            return errors.send(request, response, callback,
+                    nStatus == HttpStatus.HTTP_VERSION_NOT_SUPPORTED_505
+                            ? HttpStatus.BAD_REQUEST_400
+                            : nStatus,
+                    JETTY_ANSWERS);
+        }
+    }
+
+    /**
+     * The settings of a binding's connections, as {@code HttpServer.bind} passes them from its
+     * {@code ServerSettings}: each is set only if it is positive, so the -1 that a bind without the
+     * setting passes keeps Jetty's default, and Jetty never gets the zero that it takes as no
+     * limit.
+     *
+     * @param cIdleMs          how long a connection may stay idle before it is closed, in
+     *                         milliseconds
+     * @param cbRequestHeader  the most bytes that a request's line and headers may take together
+     */
+    protected record ConnectionSettings(long cIdleMs, int cbRequestHeader) {
+        /**
+         * Set the settings on a connector and on the HTTP configuration of its connections.
+         *
+         * @param connector  the connector
+         * @param config     the HTTP configuration of the connector's connections
+         */
+        @VisibleForTesting
+        void applyTo(ServerConnector connector, HttpConfiguration config) {
+            if (cIdleMs > 0) {
+                connector.setIdleTimeout(cIdleMs);
+            }
+            if (cbRequestHeader > 0) {
+                config.setRequestHeaderSize(cbRequestHeader);
+            }
+        }
+    }
+
+    /**
+     * The bridge that asks the natural "ErrorWrapper.answer()" method, which calls the
+     * application's {@code ServerErrorHandler}, for the answers that the server sends by itself,
+     * before routing a request, which no handler sees.
+     */
+    protected static class ServerErrors {
+        public ServerErrors(ServiceContext context, FunctionHandle hFunction) {
+            f_context   = context;
+            f_hFunction = hFunction;
+        }
+
+        /**
+         * Send the application's answer with the specified status, and then close the connection;
+         * or, if the application's handler fails or gives an answer that the server cannot send,
+         * the server's own.
+         *
+         * @param nStatus   the answer's status
+         * @param fallback  the handler that sends the server's own answer
+         *
+         * @return true, as a {@link Request.Handler} does once it has taken the request
+         */
+        boolean send(Request request, Response response, Callback callback, int nStatus,
+                     Request.Handler fallback) {
+            answer(nStatus).whenComplete((answer, failure) -> {
+                if (failure == null) {
+                    answer.send(response, callback, nStatus);
+                    return;
+                }
+
+                // the exception names itself, as its message alone may say nothing
+                Throwable cause = failure instanceof CompletionException ? failure.getCause() : failure;
+                System.err.println(Handy.logTime() + " Error: The server's error handler gave no answer"
+                    + " with status " + nStatus + ", so the server sends its own: " + cause);
+                try {
+                    fallback.handle(request, response, callback);
+                } catch (Throwable t) {
+                    callback.failed(t);
+                }
+            });
+            return true;
+        }
+
+        /**
+         * Ask the application for its answer with the specified status.
+         *
+         * @param nStatus  the answer's status
+         *
+         * @return the application's answer, which fails if its handler fails or gives an answer
+         *         that the server cannot send, as the natural code checks it
+         */
+        @VisibleForTesting
+        protected CompletableFuture<ErrorAnswer> answer(int nStatus) {
+            try (var _ = ConstantPool.withPool(f_context.f_pool)) {
+                CompletableFuture<ObjectHandle> future = f_context.postRequest(null, f_hFunction,
+                        new ObjectHandle[]{xInt64.makeHandle(nStatus)}, 1);
+                return future == null
+                        ? CompletableFuture.failedFuture(
+                                new IllegalStateException("The error handler's service has terminated"))
+                        : future.thenApply(hAnswer -> ErrorAnswer.of((TupleHandle) hAnswer));
+            }
+        }
+
+        private final ServiceContext f_context;
+        private final FunctionHandle f_hFunction;
+    }
+
+    /**
+     * An answer that the application gives to a request that the server answers by itself: its
+     * headers and its body.
+     *
+     * @param headers  the answer's headers
+     * @param sBody    the answer's body
+     */
+    protected record ErrorAnswer(HttpFields headers, String sBody) {
+        /**
+         * @param hAnswer  the result of "Tuple<String[], String[], String> answer(Int status)",
+         *                 whose headers the natural code has checked
+         *
+         * @return the answer that the result describes
+         */
+        static ErrorAnswer of(TupleHandle hAnswer) {
+            ObjectHandle[] ahValue = hAnswer.m_ahValue;
+            return of(getStrings((ArrayHandle) ahValue[0]), getStrings((ArrayHandle) ahValue[1]),
+                    ((StringHandle) ahValue[2]).getStringValue());
+        }
+
+        /**
+         * @param asNames   the names of the answer's headers
+         * @param asValues  their values
+         * @param sBody     the answer's body
+         *
+         * @return the answer
+         */
+        @VisibleForTesting
+        static ErrorAnswer of(String[] asNames, String[] asValues, String sBody) {
+            HttpFields.Mutable headers = HttpFields.build();
+            for (int i = 0; i < asNames.length; i++) {
+                headers.add(asNames[i], asValues[i]);
+            }
+            return new ErrorAnswer(headers.asImmutable(), sBody);
+        }
+
+        /**
+         * Send the answer with the specified status, and then close the connection.
+         *
+         * @param nStatus  the answer's status
+         */
+        void send(Response response, Callback callback, int nStatus) {
+            byte[]             abBody = sBody.getBytes(StandardCharsets.UTF_8);
+            HttpFields.Mutable fields = response.getHeaders();
+
+            response.setStatus(nStatus);
+            // an application's first field of a name replaces any that Jetty has set, such as
+            // Date, which only a put can replace; its later fields of that name add to it
+            Set<String> setNames = new HashSet<>();
+            for (HttpField field : headers) {
+                if (setNames.add(field.getLowerCaseName())) {
+                    fields.put(field);
+                } else {
+                    fields.add(field);
+                }
+            }
+            if (!headers.contains(HttpHeader.CONTENT_TYPE)) {
+                fields.put(HttpHeader.CONTENT_TYPE, "text/plain; charset=utf-8");
+            }
+            fields.put(HttpFields.CONNECTION_CLOSE);
+            fields.put(HttpHeader.CONTENT_LENGTH, abBody.length);
+            response.write(true, ByteBuffer.wrap(abBody), callback);
         }
     }
 
