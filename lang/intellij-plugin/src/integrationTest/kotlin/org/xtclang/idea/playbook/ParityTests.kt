@@ -11,9 +11,9 @@ import java.nio.file.Files
 
 /**
  * X339: the module's tests have icons in the gutter, the module's and its class's too; Run of the module's icon runs
- * them in IntelliJ's test console, which marks each passed or failed and goes to each one's declaration; Debug of a
- * test's icon stops at a breakpoint in it, in a Tests tab of the debug session, and Resume runs it to its end, which
- * passes it alone.
+ * them in IntelliJ's test console, which marks each passed or failed and goes to each one's declaration, and the failed
+ * one's to the line of its failure; Debug of a test's icon stops at a breakpoint in it, in a Tests tab of the debug
+ * session, and Resume runs it to its end, which passes it alone.
  */
 internal fun ParityScenarios.testRunCases() {
     case("X339") { data ->
@@ -24,6 +24,7 @@ internal fun ParityScenarios.testRunCases() {
         // the console goes to the test's declaration, the line of its name
         val works = ran.result(console.location(data.string("debugged")))
         check(works.int("line") == data.int("nameLine") - 1 && works.string("file").endsWith(data.string("file"))) { "works: $works" }
+        jumpsToFailure(console, data, data.string("file"))
 
         debugTest(console, editor, data, data.string("file"), uri(data.string("file")), "the debugged test stops at the breakpoint")
     }
@@ -31,8 +32,9 @@ internal fun ParityScenarios.testRunCases() {
 
 /**
  * X340: in Gradle mode, Run of a test class's gutter icon runs the project's testXtc for its tests, in IntelliJ's test
- * console, and Debug of a test's icon has testXtc run it under the debugger, with the console in the session's Tests
- * tab; Resume runs it to its end, which passes it alone. The project is made as X337's.
+ * console, which goes to the failed test's failure, and Debug of a test's icon has testXtc run it under the debugger,
+ * with the console in the session's Tests tab; Resume runs it to its end, which passes it alone. The project is made as
+ * X337's.
  */
 internal fun ParityScenarios.gradleTestCases() {
     case("X340") { data ->
@@ -51,6 +53,7 @@ internal fun ParityScenarios.gradleTestCases() {
             val console = TestConsole(this)
             val editor = document.editor.editor
             runTests(console, editor, data, data.string("runIcon"), "testXtc runs the class's tests")
+            jumpsToFailure(console, data, data.string("testFile"))
 
             try {
                 val stops = "testXtc runs the test under the debugger, which stops at the breakpoint"
@@ -93,6 +96,42 @@ private fun ParityWorkspace.runTests(
     val failure = ran.result(console.location(data.string("failed")))
     check(failure.string("state") == "failed" && data.string("failure") in failure.string("message")) { "Failure: $failure" }
     return ran
+}
+
+/**
+ * Jump to Source on the case's failed test in the console's tree, as F4 does there, goes to the line of [file] that its
+ * failure's stack names, the case's failureLine, as VS Code's Test Explorer shows the failure there; the editor's caret
+ * lands on it.
+ */
+private fun ParityWorkspace.jumpsToFailure(
+    console: TestConsole,
+    data: JsonObject,
+    file: String,
+) {
+    val failed = console.location(data.string("failed"))
+    awaitUi("the console selects the failed test", HANG_LIMIT) {
+        with(driver) { withContext(OnDispatcher.EDT) { console.tests.select(console.project, failed) } }
+    }
+    val target =
+        JsonParser
+            .parseString(
+                with(driver) { withContext(OnDispatcher.EDT) { console.tests.jumpToSource(console.project, failed) } },
+            ).asJsonObject
+    check(target["line"]?.asInt == data.int("failureLine") - 1 && target["file"]?.asString?.endsWith(file) == true) {
+        "Jump to Source of the failed test goes to $target, not line ${data.int("failureLine")} of $file"
+    }
+    awaitUi(
+        "the editor shows the failure's line",
+        HANG_LIMIT,
+        errorMessage = { it.toString() },
+        getter = {
+            JsonParser
+                .parseString(
+                    with(driver) { withContext(OnDispatcher.EDT) { console.tests.caret(console.project) } },
+                ).asJsonObject
+        },
+        checker = { it == target },
+    )
 }
 
 /**
@@ -191,6 +230,18 @@ internal interface TestRunProbe {
     ): Boolean
 
     fun gradleProjects(project: Project): String
+
+    fun select(
+        project: Project,
+        url: String,
+    ): Boolean
+
+    fun jumpToSource(
+        project: Project,
+        url: String,
+    ): String
+
+    fun caret(project: Project): String
 }
 
 /** Whether the results hold the test at [location] as finished: the probe also lists a test while it runs. */

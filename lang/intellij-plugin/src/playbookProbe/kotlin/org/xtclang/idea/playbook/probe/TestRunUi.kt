@@ -9,12 +9,14 @@ import com.intellij.execution.filters.HyperlinkInfo
 import com.intellij.execution.impl.ConsoleViewImpl
 import com.intellij.execution.testframework.Printable
 import com.intellij.execution.testframework.Printer
+import com.intellij.execution.testframework.TestsUIUtil
 import com.intellij.execution.testframework.actions.AbstractRerunFailedTestsAction
 import com.intellij.execution.testframework.sm.runner.SMTRunnerEventsAdapter
 import com.intellij.execution.testframework.sm.runner.SMTRunnerEventsListener
 import com.intellij.execution.testframework.sm.runner.SMTestProxy
 import com.intellij.execution.testframework.sm.runner.states.TestStateInfo
 import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
+import com.intellij.execution.testframework.sm.runner.ui.SMTestRunnerResultsForm
 import com.intellij.execution.ui.ConsoleViewContentType
 import com.intellij.execution.ui.RunContentManager
 import com.intellij.ide.DataManager
@@ -24,12 +26,15 @@ import com.intellij.openapi.actionSystem.ActionUiKind
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.impl.DocumentMarkupModel
 import com.intellij.openapi.editor.markup.GutterIconRenderer
 import com.intellij.openapi.editor.markup.RangeHighlighter
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.util.ui.UIUtil
@@ -205,6 +210,79 @@ object TestRunUi {
         project: Project,
         name: String,
     ): Boolean = descriptor(project, name).restartActions.any { it is AbstractRerunFailedTestsAction }
+
+    /** The test at [url] in the latest test console that has it, with the console's results view. */
+    private fun consoleTest(
+        project: Project,
+        url: String,
+    ): Pair<SMTestRunnerResultsForm, SMTestProxy> =
+        checkNotNull(
+            RunContentManager.getInstance(project).allDescriptors.asReversed().firstNotNullOfOrNull { run ->
+                (run.executionConsole as? SMTRunnerConsoleView)?.resultsViewer?.let { viewer ->
+                    viewer.testsRootNode.allTests
+                        .firstOrNull { it.locationUrl == url }
+                        ?.let { viewer to it }
+                }
+            },
+        ) { "No test console has $url" }
+
+    /**
+     * Selects the test at [url] in its console's tree, as a click on its node does, and answers whether it is the
+     * tree's selected test, which it becomes once the tree has shown it; on the EDT.
+     */
+    @JvmStatic
+    fun select(
+        project: Project,
+        url: String,
+    ): Boolean {
+        val (viewer, test) = consoleTest(project, url)
+        if (viewer.treeView?.selectedTest !== test) viewer.selectAndNotify(test)
+        return viewer.treeView?.selectedTest === test
+    }
+
+    /**
+     * Chooses Jump to Source on the test at [url], the selected one of its console's tree ([select]), as F4 does
+     * there, and answers where the console goes for it: the `file` and zero-based `line` of the tree's navigatable, a
+     * JSON object, empty when it is not a place in a file; on the EDT. The test reads its location in the background,
+     * so the editor shows that place a moment later ([caret]).
+     */
+    @JvmStatic
+    fun jumpToSource(
+        project: Project,
+        url: String,
+    ): String {
+        val (viewer, test) = consoleTest(project, url)
+        val tree = checkNotNull(viewer.treeView) { "The console of $url has no tree" }
+        check(tree.selectedTest === test) { "$url is not the console's selected test, ${tree.selectedTest} is" }
+        val target =
+            ApplicationManager.getApplication().runReadAction<OpenFileDescriptor?> {
+                TestsUIUtil.getOpenFileDescriptor(test, viewer.properties) as? OpenFileDescriptor
+            }
+        val action = ActionManager.getInstance().getAction(IdeActions.ACTION_EDIT_SOURCE)
+        val context = DataManager.getInstance().getDataContext(tree)
+        ActionUtil.performAction(
+            action,
+            AnActionEvent.createEvent(action, context, null, ActionPlaces.TESTTREE_VIEW_POPUP, ActionUiKind.NONE, null),
+        )
+        return JsonObject()
+            .apply {
+                target?.let {
+                    addProperty("file", it.file.path)
+                    addProperty("line", it.line)
+                }
+            }.toString()
+    }
+
+    /** The selected editor's `file` and its caret's zero-based `line`, a JSON object, empty without one; on the EDT. */
+    @JvmStatic
+    fun caret(project: Project): String =
+        JsonObject()
+            .apply {
+                FileEditorManager.getInstance(project).selectedTextEditor?.let { editor ->
+                    editor.virtualFile?.let { addProperty("file", it.path) }
+                    addProperty("line", editor.caretModel.logicalPosition.line)
+                }
+            }.toString()
 
     /** The Gradle project of each source module, by its name, as the language server last said them, a JSON object. */
     @JvmStatic
