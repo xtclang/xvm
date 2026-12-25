@@ -22,7 +22,8 @@ const [java, jar, folder] = process.argv.slice(2);
 const inspector = join(dirname(fileURLToPath(import.meta.url)), "node_modules", "@modelcontextprotocol", "inspector");
 const cli = join(inspector, JSON.parse(readFileSync(join(inspector, "package.json"), "utf8")).bin.inspector);
 const workspace = join(folder, "workspace");
-const server = [java, `-Duser.home=${folder}`, "-Xmx1g", "-jar", jar, "--mcp", workspace];
+// every tool group on, so that --strict reads every tool's schema
+const server = [java, `-Duser.home=${folder}`, "-Xmx1g", "-jar", jar, "--mcp", "--tools=explore", workspace];
 const SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 // a bound for a hung client or server only, never reached otherwise: each call answers in about a second
 const HUNG = 5 * 60 * 1000;

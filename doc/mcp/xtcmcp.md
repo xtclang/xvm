@@ -743,8 +743,14 @@ points to 6.3.
     answer, through `provedRename`, an internal sibling of `xtc/rename` that does not show them.
     Limits in [`remaining.md`](remaining.md)
 - [ ] **A2.3 Explore and project tools** — M, needs: A1.4
-  - [ ] `xtc_members` and describe by type name (gap A-6), `xtc_hierarchy`, `xtc_implementations`,
-    `xtc_inferred_types`; `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`; opt-in by flag
+  - [x] Opt-in by flag: `--mcp --tools=<group>,...` (`ToolGroup`); the instructions name only the tools
+    that are on, and `xtc_status` names the groups that are off and the option that turns them on.
+    The edit tools of A2.2 stay on by default
+  - [x] `xtc_hierarchy` (a type's supertypes or subtypes, a callable's callers or callees, a tree to a
+    depth, a recursive call followed once), `xtc_implementations`, `xtc_inferred_types` (type inlay
+    hints), the `explore` group, over the server's own requests; 2026-12-25
+  - [ ] `xtc_members` (gap A-6); describe by type name is A1.4's
+  - [ ] `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`, the `project` group
   - New: N6
 - [ ] **A2.4 `structuredContent` with `outputSchema`** on data tools, text mirror kept — S, needs: A1.6
 - [ ] **A2.5 Resources, templates and completion** — M, needs: A1.4. XDK sources, docs, diagnostic

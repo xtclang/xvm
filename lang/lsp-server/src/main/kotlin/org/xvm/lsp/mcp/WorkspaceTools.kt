@@ -19,21 +19,26 @@ internal fun workspaceTools(
     groups: Set<ToolGroup> = emptySet(),
 ): List<McpTool> {
     val roots = Roots(workspace.folders)
-    return listOf(
-        statusTool(workspace, roots, info),
-        diagnosticsTool(workspace, roots),
-        searchTool(workspace, roots),
-        describeTool(workspace, roots),
-        referencesTool(workspace, roots),
-        outlineTool(workspace, roots),
-        renameTool(workspace, roots),
-        fixTool(workspace, roots),
-        formatTool(workspace, roots),
-        docsTool(),
-        buildTool(workspace, roots),
-        testTool(workspace, roots),
-        runTool(workspace, roots),
-    )
+    return buildList {
+        add(statusTool(workspace, roots, info, groups))
+        add(diagnosticsTool(workspace, roots))
+        add(searchTool(workspace, roots))
+        add(describeTool(workspace, roots))
+        add(referencesTool(workspace, roots))
+        add(outlineTool(workspace, roots))
+        if (ToolGroup.EXPLORE in groups) {
+            add(hierarchyTool(workspace, roots))
+            add(implementationsTool(workspace, roots))
+            add(inferredTypesTool(workspace, roots))
+        }
+        add(renameTool(workspace, roots))
+        add(fixTool(workspace, roots))
+        add(formatTool(workspace, roots))
+        add(docsTool())
+        add(buildTool(workspace, roots))
+        add(testTool(workspace, roots))
+        add(runTool(workspace, roots))
+    }
 }
 
 /**

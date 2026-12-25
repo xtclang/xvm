@@ -132,6 +132,15 @@ an item, add the commit that closes it.
   settings and the tool picker do
 - [ ] A2.9: a change of `xtc.java.home` or the JVM options applies when the server next starts; the
   definition does not change with them, so VS Code does not restart a running server
+- [ ] A2.3: hierarchies and implementations are the workspace's declarations': a library type's
+  subtypes in the workspace, or what in it implements a library interface, are not found from the
+  library's declaration (the language server's hierarchies start in the workspace's compile)
+- [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
+  `detail`); a type's have their handles
+- [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take
+  them all
+- [ ] A2.3: the Inspector's check turns every group on, which `check.mjs` names; a new group must be
+  added there
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).

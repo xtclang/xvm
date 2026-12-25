@@ -18,6 +18,9 @@ disk before each call.
 | `xtc_describe` | one declaration, by the name that `xtc_search` gives |
 | `xtc_references` | a declaration's uses in the workspace |
 | `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_hierarchy` | a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
+| `xtc_implementations` | what implements an interface or a method, or extends a class (`explore`) |
+| `xtc_inferred_types` | the types the compiler infers for a file's `val` and `var` declarations (`explore`) |
 | `xtc_rename` | renames a declaration and its uses, as the editors' Rename does, and writes the files |
 | `xtc_fix` | the quick fixes and refactorings at a place or a selection; applies the one named, and writes the files |
 | `xtc_format` | formats files with their `.editorconfig` settings, and writes those that change |
@@ -26,7 +29,11 @@ disk before each call.
 | `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
 | `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
 
-`xtc_status` to `xtc_outline`, and `xtc_docs`, only read, and their annotations say so.
+The tools marked `explore` come when the server's command line has `--tools=explore`, before the
+folder: each tool's definition takes room in the model's context, so the ones that most tasks need
+come without it. `xtc_status` says which groups are off.
+
+`xtc_status` to `xtc_inferred_types`, and `xtc_docs`, only read, and their annotations say so.
 `xtc_rename`, `xtc_fix` and `xtc_format` write your files, `xtc_build` writes the build output, and
 `xtc_test` and `xtc_run` run your code, so your agent may ask you before it calls them.
 

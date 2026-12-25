@@ -373,26 +373,17 @@ class CommandLineJarTest {
     }
 
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one`() {
+    fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
         assertThat(folder.code).isEqualTo(2)
         assertThat(folder.out).isEmpty()
         assertThat(folder.err).startsWith("Not a folder: ${absent.toFile().canonicalFile}$EOL")
-        val group = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--tools=debug,everything", "$directory")
+        val group = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--tools=explore,everything", "$directory")
         assertThat(group.code).isEqualTo(2)
         assertThat(group.out).isEmpty()
-        assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=debug,everything$EOL")
-        val port = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=65536", "$directory")
-        assertThat(port.code).isEqualTo(2)
-        assertThat(port.out).isEmpty()
-        assertThat(port.err).startsWith("Not one port: --http=65536$EOL")
-        val spaced = mapOf(TOKEN to "secret ")
-        val token = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0", "$directory", environment = spaced)
-        assertThat(token.code).isEqualTo(2)
-        assertThat(token.out).isEmpty()
-        assertThat(token.err).startsWith("$TOKEN is no token: ").doesNotContain("secret")
+        assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=explore,everything$EOL")
     }
 
     @Test

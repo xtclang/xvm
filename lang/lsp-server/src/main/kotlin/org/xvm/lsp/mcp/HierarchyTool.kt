@@ -4,7 +4,6 @@ import org.eclipse.lsp4j.CallHierarchyIncomingCallsParams
 import org.eclipse.lsp4j.CallHierarchyItem
 import org.eclipse.lsp4j.CallHierarchyOutgoingCallsParams
 import org.eclipse.lsp4j.CallHierarchyPrepareParams
-import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -13,96 +12,84 @@ import org.eclipse.lsp4j.TypeHierarchyPrepareParams
 import org.eclipse.lsp4j.TypeHierarchySubtypesParams
 import org.eclipse.lsp4j.TypeHierarchySupertypesParams
 import org.eclipse.lsp4j.services.TextDocumentService
-import org.xvm.lsp.adapter.xdk.XdkSources
 
 /**
  * `xtc_hierarchy`: a type's supertypes or subtypes, or a method's callers or callees, as the language server's type and
  * call hierarchies give them from the name of the declaration that a handle names ([declarations]): a tree, `depth`
  * levels deep, each node with its name, kind and `path:line`; a call's node also has the lines of its calls. A node
- * already on its own path, as a recursive call is, is marked and not followed. Of a library's type it has the subtypes in
- * the workspace, and of a library's method the callers there. The answer says what a direction leaves out
- * ([Direction.leftOut]). A change of the workspace during the walk, which leaves the server's items of the tree behind,
- * starts the call again ([Overtaken]).
+ * already on its own path, as a recursive call is, is marked and not followed.
  */
 internal fun hierarchyTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_HIERARCHY, "Ecstasy hierarchy", DESCRIPTION, HierarchyArguments) { call ->
-        val symbol = call[symbol]
-        val at = call[at]
-        val direction = call[direction]
-        val depth = call[depth]
+    workspaceTool(XTC_HIERARCHY, "Ecstasy hierarchy", DESCRIPTION, SCHEMA) { call ->
+        val arguments = call.arguments
+        val symbol = arguments.text("symbol")
+        val at = arguments.string("at")
+        val direction = Direction.valueOf(arguments.choice("direction", Direction.entries.map { it.word }).uppercase())
+        val depth = arguments.integer("depth", 1, 1..MAX_DEPTH)
         val server = workspace.ready(call)
-        server.withDeclarations(symbol, roots) { found ->
-            val declaration = chosen(symbol, at, found.items, roots)
-            val document = TextDocumentIdentifier(declaration.location.uri)
-            val position = declaration.location.range.start
-            val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-            val library = declaration.library
-            if (library && !direction.ofLibrary) throw ToolError("$named is a library's. $LIBRARY")
-            val docs = server.textDocumentService
-            val levels = (if (library) " in the workspace" else "") + if (depth == 1) "" else ", $depth levels deep"
-            val notSearched = server.notSearched(found.unasked, roots)
-            val leftOut = direction.leftOut?.let { "$it\n" }.orEmpty()
-            val header = "${direction.title} of $named$levels:\n$notSearched"
-            val room = TEXT_LIMIT - header.length - leftOut.length - NOTICE_ROOM
-            // the server's items name a compile of the workspace, and lead nowhere once it has another
-            val (shown, cut) =
-                if (direction.types) {
-                    val prepare = { docs.prepareTypeHierarchy(TypeHierarchyPrepareParams(document, position)).answer().orEmpty() }
-                    val items = prepare()
-                    if (items.isEmpty()) {
-                        if (declaration.kind !in TYPE_KINDS) throw ToolError("$named is no type. ${if (library) LIBRARY else CALLS}")
-                        if (!library) throw ToolError(unplaced(named, "type"))
-                    }
-                    val next = { item: TypeHierarchyItem ->
-                        direction.types(docs, item).filter { !library || XdkSources.file(it.uri)?.let(roots::holds) == true }
-                    }
-                    tree(items, depth, next, { it }, { it.key() }, { it.shown(roots) }).fitted(room) { prepare() == items }
-                } else {
-                    val prepare = { docs.prepareCallHierarchy(CallHierarchyPrepareParams(document, position)).answer().orEmpty() }
-                    val items = prepare()
-                    if (items.isEmpty()) {
-                        if (declaration.kind !in METHOD_KINDS) {
-                            throw ToolError("$named is no method or function. ${if (library) LIBRARY else TYPES}")
-                        }
-                        if (!library) throw ToolError(unplaced(named, "call"))
-                    }
-                    tree(items, depth, { direction.calls(docs, it) }, Call::item, { it.key() }, { it.shown(direction, roots) })
-                        .fitted(room) { prepare() == items }
+        val declaration = chosen(symbol, at, server.declarations(symbol), roots)
+        val document = TextDocumentIdentifier(declaration.location.uri)
+        val position = namePosition(sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
+        val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
+        val library = Roots.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
+        val docs = server.textDocumentService
+        val nodes =
+            if (direction.types) {
+                val items = docs.prepareTypeHierarchy(TypeHierarchyPrepareParams(document, position)).answer().orEmpty()
+                if (items.isEmpty()) throw ToolError(if (library) "$named is a library's. $WORKSPACE" else "$named is no type. $CALLS")
+                val next = { item: TypeHierarchyItem -> direction.types(docs, item) }
+                tree(items.flatMap(next), depth, next, { it.shown(roots) }, { it.key() }, items.map { it.key() }.toSet())
+            } else {
+                val items = docs.prepareCallHierarchy(CallHierarchyPrepareParams(document, position)).answer().orEmpty()
+                if (items.isEmpty()) {
+                    throw ToolError(
+                        if (library) "$named is a library's. $WORKSPACE" else "$named is no method or function. $TYPES",
+                    )
                 }
-            val notice = if (cut) "Shown: the first ${shown.size} lines. Lower `depth`, or follow a node.\n" else ""
-            ToolResult.text(
-                if (shown.isEmpty() && !cut) {
-                    "$named has no ${direction.word} in the workspace" +
-                        (if (notSearched.isEmpty()) ".\n" else "'s modules that compile.\n$notSearched") + leftOut
-                } else {
-                    header + shown.joinToString("") + notice + leftOut
-                },
-            )
-        }
+                tree(
+                    items.flatMap { direction.calls(docs, it) },
+                    depth,
+                    { direction.calls(docs, it.item) },
+                    { it.shown(direction, roots) },
+                    { it.item.key() },
+                    items.map { it.key() }.toSet(),
+                )
+            }
+        val levels = if (depth == 1) "" else ", $depth levels deep"
+        // the walk asks the server as it goes, so that it stops where the answer is full
+        val lines = nodes.take(NODE_LIMIT + 1).toList()
+        val header = "${direction.title} of $named$levels:\n"
+        val shown =
+            lines
+                .take(NODE_LIMIT)
+                .asSequence()
+                .map { "$it\n" }
+                .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM)
+        val notice = if (shown.size < lines.size) "Shown: the first ${shown.size} lines. Lower `depth`, or follow a node.\n" else ""
+        ToolResult.text(
+            if (lines.isEmpty()) {
+                "$named has no ${direction.word} in the workspace."
+            } else {
+                header + shown.joinToString("") +
+                    notice
+            },
+        )
     }
 
-/**
- * The way that a hierarchy is followed: up or down a type's, or to a callable's callers or callees; [ofLibrary] when a
- * library's declaration is followed this way too, to what the workspace has; [leftOut] what the server's hierarchies do
- * not have this way, which the answer says.
- */
+/** The way that a hierarchy is followed: up or down a type's, or to a callable's callers or callees. */
 private enum class Direction(
+    val word: String,
     val title: String,
     val types: Boolean,
-    val ofLibrary: Boolean,
-    val leftOut: String?,
 ) {
-    SUPERTYPES("Supertypes", true, false, "A library's types are left out; $XTC_MEMBERS lists what the type takes from each."),
-    SUBTYPES("Subtypes", true, true, null),
-    CALLERS("Callers", false, true, CALLS_BOUND),
-    CALLEES("Callees", false, false, "Calls of a library's methods are left out. $CALLS_BOUND"),
+    SUPERTYPES("supertypes", "Supertypes", true),
+    SUBTYPES("subtypes", "Subtypes", true),
+    CALLERS("callers", "Callers", false),
+    CALLEES("callees", "Callees", false),
     ;
-
-    /** The direction as the argument names it. */
-    val word: String get() = name.lowercase()
 
     /** The types one step from [item] this way. */
     fun types(
@@ -144,17 +131,6 @@ private data class Call(
     val sites: List<Range>,
 )
 
-/**
- * Why the [kind] hierarchy of [named], a workspace's declaration, has no start: the server's graph does not have it now.
- * A library's declaration that no module names has none, and so no subtypes or callers.
- */
-private fun unplaced(
-    named: String,
-    kind: String,
-): String =
-    "The language server has no $kind hierarchy of $named now; a compile of the workspace may not have ended. " +
-        "$XTC_STATUS says whether the compiler is busy."
-
 /** A type's identity in a tree: its file and the place of its name. */
 private fun TypeHierarchyItem.key(): String = "$uri@${selectionRange.start}"
 
@@ -168,7 +144,7 @@ private fun nodeLine(
     uri: String,
     range: Range,
     roots: Roots,
-): String = "$name  ${kindName(kind)}  ${roots.shown(Location(uri, range))}"
+): String = "$name  ${kindName(kind)}  ${roots.shown(uri)}:${range.start.line + 1}"
 
 /** A type as a node shows it: its qualified name, which the other tools take, its kind and place. */
 private fun TypeHierarchyItem.shown(roots: Roots): String = nodeLine(detail ?: name, kind, uri, selectionRange, roots)
@@ -178,68 +154,36 @@ private fun Call.shown(
     direction: Direction,
     roots: Roots,
 ): String {
-    val lines = sites.map { it.start.line + 1 }.distinct()
+    val lines = sites.map { it.start.line + 1 }.distinct().joinToString(", ")
     val calls = if (direction == Direction.CALLERS) "calls it at line" else "called at line"
-    val plural = if (lines.size == 1) "" else "s"
-    return nodeLine(item.name, item.kind, item.uri, item.selectionRange, roots) +
-        if (lines.isEmpty()) "" else ", $calls$plural ${lines.joinToString(", ")}"
+    val plural = if (sites.map { it.start.line }.distinct().size == 1) "" else "s"
+    return nodeLine(item.name, item.kind, item.uri, item.selectionRange, roots) + if (lines.isEmpty()) "" else ", $calls$plural $lines"
 }
 
 /**
- * The tree's first lines that fit in [room], each with its newline, at most [NODE_LIMIT], made as the walk asks the server
- * for them, so that it stops where the answer is full, and whether it has more; [Overtaken] unless the tree's start is
- * [unchanged] after the walk.
+ * The lines of the tree of [items], indented by their level, [depth] levels deep, each followed by what [next] leads it
+ * to, made as they are read; [shown] names a node, and [key] tells nodes apart, so that one on its [path], from the
+ * tree's start, is marked as such and not followed.
  */
-private fun Sequence<String>.fitted(
-    room: Int,
-    unchanged: () -> Boolean,
-): Pair<List<String>, Boolean> {
-    var made = 0
-    val shown =
-        take(NODE_LIMIT + 1)
-            .onEach { made++ }
-            .map { "$it\n" }
-            .fitting(room, length = String::length)
-            .take(NODE_LIMIT)
-    if (!unchanged()) throw Overtaken("The workspace changed")
-    return shown to (made > shown.size)
-}
-
-/**
- * The lines of the tree that starts at [starts], indented by their level, [depth] levels deep: the nodes that [next]
- * leads each to, made as they are read, each followed by its own; [shown] names a node, [item] is the start of its next
- * step, and [key] tells those apart, so that a node on its path from the tree's start is marked as such and not followed.
- */
-private fun <I, N> tree(
-    starts: List<I>,
+private fun <T> tree(
+    items: List<T>,
     depth: Int,
-    next: (I) -> List<N>,
-    item: (N) -> I,
-    key: (I) -> String,
-    shown: (N) -> String,
-): Sequence<String> {
-    fun walk(
-        nodes: List<N>,
-        path: Set<String>,
-        level: Int,
-    ): Sequence<String> =
-        nodes.asSequence().flatMap { node ->
-            val line = "  ".repeat(level) + shown(node)
-            val id = key(item(node))
-            when {
-                id in path -> sequenceOf("$line  (already above: not followed)")
-
-                level == depth -> sequenceOf(line)
-
-                else ->
-                    sequence {
-                        yield(line)
-                        yieldAll(walk(next(item(node)), path + id, level + 1))
-                    }
-            }
+    next: (T) -> List<T>,
+    shown: (T) -> String,
+    key: (T) -> String,
+    path: Set<String>,
+    level: Int = 1,
+): Sequence<String> =
+    items.asSequence().flatMap { item ->
+        val line = "  ".repeat(level) + shown(item)
+        when {
+            key(item) in path -> sequenceOf("$line  (already above: not followed)")
+            level == depth -> sequenceOf(line)
+            else -> sequenceOf(line) + tree(next(item), depth, next, shown, key, path + key(item), level + 1)
         }
-    return walk(starts.flatMap(next), starts.map(key).toSet(), 1)
-}
+    }
+
+private const val MAX_DEPTH = 5
 
 /** How many lines of a tree are made at most, each node one request of the server, before they are fitted into the answer. */
 private const val NODE_LIMIT = 500
@@ -249,23 +193,43 @@ private const val NOTICE_ROOM = 100
 
 private const val CALLS = "A type has `supertypes` and `subtypes`; a method or function has `callers` and `callees`."
 private const val TYPES = "A method or function has `callers` and `callees`; a type has `supertypes` and `subtypes`."
-private const val CALLS_BOUND =
-    "A call is one of the method that the compiler binds it to, such as an interface's, and not of those that override " +
-        "it; calls by an operator are left out."
-private const val LIBRARY =
-    "Of a library's declarations, only a type's `subtypes` and a method's `callers` in the workspace are followed; " +
-        "$XTC_REFERENCES lists what uses one."
+private const val WORKSPACE =
+    "The language server follows the hierarchies of the workspace's declarations only."
 
 private const val DESCRIPTION =
     "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, " +
-        "or a method's or function's `callers` or `callees`; of a library's, the `subtypes` or `callers` in the workspace. It " +
-        "answers a tree, `depth` levels deep: each node with its name, kind and path:line " +
-        "(1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its " +
-        "calls, each one of the method that the compiler binds it to, such as an interface's. `symbol` is a qualified " +
-        "name as $XTC_SEARCH lists it, or any end of it after a dot or the colon; " +
-        "overloads share a name, and `at`, a path:line, picks one."
+        "or a method's or function's `callers` or `callees`. It answers a tree, `depth` levels deep (1 by default, at " +
+        "most 5): each node with its name, kind and path:line (1-based), a type's by its qualified name, which the " +
+        "other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as $XTC_SEARCH lists " +
+        "it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one."
 
-private object HierarchyArguments : SymbolArguments() {
-    val direction by choice<Direction>("supertypes or subtypes of a type; callers or callees of a method or function.")
-    val depth by integer(1..5, "How many levels of the tree to follow.").default(1)
-}
+private val SCHEMA =
+    """
+    {
+      "type": "object",
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A qualified name as $XTC_SEARCH lists it, such as Shapes:Shape, or an end of it."
+        },
+        "at": {
+          "type": "string",
+          "description": "The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name."
+        },
+        "direction": {
+          "type": "string",
+          "enum": ["supertypes", "subtypes", "callers", "callees"],
+          "description": "supertypes or subtypes of a type; callers or callees of a method or function."
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "How many levels of the tree to follow; 1 by default."
+        }
+      },
+      "required": ["symbol", "direction"],
+      "additionalProperties": false
+    }
+    """.trimIndent()

@@ -29,25 +29,6 @@ internal fun tools(
     groups: Set<ToolGroup> = emptySet(),
 ): Map<String, McpTool> = workspaceTools(workspace, Implementation(SERVER_NAME, "1"), groups).associateBy { it.name }
 
-/** A call with [arguments], whose progress goes to [progressed]. */
-internal fun call(
-    arguments: String,
-    progressed: (String) -> Unit = {},
-): ToolCall = ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, message -> progressed(message) }
-
-/** Makes [call] of [tool], and interrupts it, as its cancel does, once [running] has returned; it ends so. */
-internal fun interrupted(
-    tool: McpTool,
-    call: ToolCall,
-    running: () -> Unit,
-) {
-    val outcome = CompletableFuture<Throwable?>()
-    val caller = Thread.ofVirtual().start { outcome.complete(runCatching { tool.call(call) }.exceptionOrNull()) }
-    running()
-    caller.interrupt()
-    assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
-}
-
 internal fun Map<String, McpTool>.result(
     name: String,
     arguments: String,

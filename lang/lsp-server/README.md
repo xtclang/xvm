@@ -329,8 +329,8 @@ java -jar lsp-server-<version>-all.jar --version
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
-# an MCP server over stdio or HTTP, whose tools read, edit, build and run the code in the folders
-java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
+# an MCP server over stdio, whose tools ask the language server about the folders
+java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
 ```
 
 `--version` prints, for example:
