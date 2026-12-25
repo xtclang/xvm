@@ -1,5 +1,8 @@
 import com.diffplug.gradle.spotless.SpotlessCheck
 import com.diffplug.gradle.spotless.SpotlessExtension
+import com.github.gradle.node.NodeExtension
+import com.github.gradle.node.npm.task.NpmTask
+import com.github.gradle.node.task.NodeTask
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 /*
@@ -14,10 +17,20 @@ import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
  * - vscode-extension: VS Code extension
  */
 
+// Build-classpath security constraint: node-gradle 7.1.0 drags Jackson 2.14.2 onto the build
+// classpath that the projects using Node share from here. The Jackson BOM raises it to at least the
+// patched version.
+buildscript {
+    dependencies {
+        classpath(platform(libs.lang.jackson.bom))
+    }
+}
+
 plugins {
     base
     alias(libs.plugins.lang.kotlin.jvm) apply false
     alias(libs.plugins.lang.kotlin.serialization) apply false
+    alias(libs.plugins.lang.node.gradle) apply false
     alias(libs.plugins.spotless)
 }
 
@@ -63,6 +76,28 @@ subprojects {
         tasks.withType<KotlinCompile>().configureEach { dependsOn(formatting) }
         rootProject.tasks.named("spotlessApply") { dependsOn(applyFormatting) }
         rootProject.tasks.named("spotlessCheck") { dependsOn(checkFormatting) }
+    }
+}
+
+// =============================================================================
+// Node
+// =============================================================================
+// One Node for every project that uses it (the VS Code extension, lsp-server's MCP Inspector
+// check): the catalog's lang-node, which node-gradle downloads, and which the release workflows'
+// setup-node reads too.
+subprojects {
+    pluginManager.withPlugin("com.github.node-gradle.node") {
+        val node = the<NodeExtension>()
+        node.version.set(
+            libs.versions.lang.node
+                .asProvider(),
+        )
+        node.download.set(true)
+        // node-gradle does not treat the Node version as a task input, so switching it would reuse
+        // results produced by the previous Node and its bundled npm. That includes npm install, whose
+        // output depends on the npm version (npm 11 skips unapproved dependency install scripts).
+        tasks.withType<NpmTask>().configureEach { inputs.property("nodeVersion", node.version) }
+        tasks.withType<NodeTask>().configureEach { inputs.property("nodeVersion", node.version) }
     }
 }
 
