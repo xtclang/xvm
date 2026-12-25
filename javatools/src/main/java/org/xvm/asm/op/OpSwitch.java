@@ -8,7 +8,6 @@ import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 
 import java.lang.constant.ClassDesc;
-import java.lang.constant.MethodTypeDesc;
 
 import java.util.List;
 
@@ -300,8 +299,6 @@ public abstract class OpSwitch
         }
         bctx.typeMatrix.follow(nAddrThis, nAddrThis + m_ofDefault, -1);
     }
-
-    // ----- JIT support ---------------------------------------------------------------------------
 
     protected void buildIfLadder(BuildContext bctx, CodeBuilder code, RegisterInfo... regArgs) {
         assert regArgs.length != 0;
