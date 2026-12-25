@@ -612,16 +612,19 @@ points to 6.3.
 
 #### A1. Direction A, minimum: `--mcp` over stdio (startable from master now)
 
-- [ ] **A1.1 Protocol layer: newline JSON-RPC over Gson, both eras** — M, needs: D2, D3
-  - [ ] Line reader; one writer on the protocol stream; dispatch on virtual threads;
+- [x] **A1.1 Protocol layer: newline JSON-RPC over Gson, both eras** — M, needs: D2, D3
+  - [x] Line reader; one writer on the protocol stream; dispatch on virtual threads;
     `notifications/cancelled` to future cancellation; progress with `progressToken`
-  - [ ] Legacy: `initialize` (2025-11-25; whether to accept 2025-06-18 too), `initialized`, `ping`,
+  - [x] Legacy: `initialize` (2025-11-25; whether to accept 2025-06-18 too), `initialized`, `ping`,
     `tools/list`, `tools/call`
-  - [ ] Modern: `_meta` checks, `server/discover` with `supportedVersions`, `resultType`, `serverInfo`
+  - [x] Modern: `_meta` checks, `server/discover` with `supportedVersions`, `resultType`, `serverInfo`
     in `_meta`, `ttlMs`/`cacheScope` on discover and list, `-32022` with `data.supported`, the
     `-32020..-32099` codes
-  - [ ] Seams: transport, envelope, result builders and catalog, each replaceable (2027-03-30; D3 at A2)
+  - [x] Seams: transport, envelope, result builders and catalog, each replaceable (2027-03-30; D3 at A2)
   - New: N3
+  - Done in `org.xvm.lsp.mcp` (lsp-server), with no tools yet: 2025-06-18 is accepted too. Of the
+    reserved codes only `-32022` is used: `-32020` is HTTP's, and `-32021` waits for a tool that
+    needs a client capability.
 - [ ] **A1.2 The `--mcp [folder…]` mode** — S, needs: A1.1
   - [ ] Protocol stream taken, then `System.setOut(System.err)`, as `debugAdapter` does; usage; exit codes
   - [ ] In-process `XtcLanguageServer` and recording client at process start; roots from 4.8; discovery
