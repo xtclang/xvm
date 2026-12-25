@@ -60,11 +60,34 @@ internal class XdkBuildModule(
 )
 
 /**
- * Embedded build output: writes what one closure compile of a captured source snapshot produced into
- * `build/xtc/embedded/lib` under the owning workspace folder, the binary dependencies it compiled against
- * into `build/xtc/embedded/dependencies`, and a source manifest into `build/xtc/embedded/manifest.json`.
- * These are kept apart from Gradle's outputs. A module that did not compile has no artifact here, so an
- * earlier one is never run in its place.
+ * Where the embedded build of the workspace folder [folder] keeps its files, apart from Gradle's outputs: the one place
+ * that names them. [lib] holds the modules it compiled, [dependencies] the binary dependencies they compiled against,
+ * [manifest] their sources, and [xunit] the files of a test run.
+ */
+internal class XdkBuildOutput(
+    folder: File,
+) {
+    val root = File(folder, "build/xtc/embedded")
+    val lib = File(root, "lib")
+    val dependencies = File(root, "dependencies")
+    val manifest = File(root, "manifest.json")
+    val xunit = File(root, "xunit")
+
+    /** The module path that runs the build's modules: [lib] and [dependencies]. */
+    val modulePath: List<String> get() = listOf(lib.path, dependencies.path)
+
+    /** The file of the module named [module] in [lib], or in [dependencies] for a binary one. */
+    fun artifact(
+        module: String,
+        directory: File = lib,
+    ) = File(directory, module.substringBefore('.') + ".xtc")
+}
+
+/**
+ * Embedded build output: writes what one closure compile of a captured source snapshot produced into the owning
+ * workspace folder's [XdkBuildOutput]: the modules into its `lib`, the binary dependencies they compiled against into
+ * its `dependencies`, and a source manifest. A module that did not compile has no artifact there, so an earlier one is
+ * never run in its place.
  */
 internal object XdkBuild {
     fun write(
@@ -72,15 +95,15 @@ internal object XdkBuild {
         binaries: XdkDependencies,
         folder: File,
     ): XdkBuildResult {
-        val root = File(folder, "build/xtc/embedded")
-        val lib = File(root, "lib").apply { mkdirs() }
-        val dependencies = File(root, "dependencies").apply { mkdirs() }
+        val output = XdkBuildOutput(folder)
+        output.lib.mkdirs()
+        output.dependencies.mkdirs()
         binaries.modules.values.forEach {
-            File(dependencies, artifactName(it.module)).writeBytes(it.bytes())
+            output.artifact(it.module, output.dependencies).writeBytes(it.bytes())
         }
         val built =
             modules.map { outcome ->
-                val file = File(lib, artifactName(outcome.module.name))
+                val file = output.artifact(outcome.module.name)
                 outcome.artifact?.let { file.writeBytes(it.bytes()) } ?: file.delete()
                 XdkBuiltModule(
                     outcome.module.name,
@@ -92,30 +115,28 @@ internal object XdkBuild {
                     revision = outcome.artifact?.revision,
                 )
             }
-        File(root, "manifest.json").writeText(manifest(modules, built))
+        output.manifest.writeText(manifest(modules, built))
         return XdkBuildResult(
             succeeded = modules.all { it.artifact != null },
             cancelled = false,
             modules = built,
             diagnostics = modules.flatMap { it.diagnostics },
-            modulePath = listOf(lib.path, dependencies.path),
+            modulePath = output.modulePath,
             workingDirectory = folder.path,
             compiled = modules.flatMap { it.texts.entries }.associate { it.key to it.value },
         )
     }
 
     /** A cancelled build writes nothing. */
-    fun cancelled(folder: File): XdkBuildResult {
-        val root = File(folder, "build/xtc/embedded")
-        return XdkBuildResult(
+    fun cancelled(folder: File): XdkBuildResult =
+        XdkBuildResult(
             succeeded = false,
             cancelled = true,
             modules = emptyList(),
             diagnostics = emptyList(),
-            modulePath = listOf(File(root, "lib").path, File(root, "dependencies").path),
+            modulePath = XdkBuildOutput(folder).modulePath,
             workingDirectory = folder.path,
         )
-    }
 
     /** A build that cannot start, e.g. because the source graph is misconfigured, reports why. */
     fun failed(
@@ -125,8 +146,6 @@ internal object XdkBuild {
 
     fun sha256(text: String): String =
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))
-
-    private fun artifactName(module: String) = module.substringBefore('.') + ".xtc"
 
     private fun manifest(
         modules: List<XdkBuildModule>,

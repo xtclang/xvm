@@ -27,6 +27,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
+import org.xvm.lsp.adapter.xdk.XdkBuildOutput
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.DebugSessionParams
@@ -683,7 +684,7 @@ class EmbeddedExecutionTest {
         stuckCompiling("Stuck", compiling, aborted).use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("Stuck", stuck)))
-            val artifact = directory.toRealPath().resolve("build/xtc/embedded/lib/Stuck.xtc").toFile()
+            val artifact = XdkBuildOutput(directory.toRealPath().toFile()).artifact("Stuck")
             // on the class's worker, which is already started; closing these runs would close it
             EmbeddedRuns(adapter, { client }, worker).let { runs ->
                 val started = runs.run(RunParams(module = "Stuck", runId = "stopped-compiling"))
@@ -2328,9 +2329,9 @@ class EmbeddedExecutionTest {
 
             assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
             assertThat(build.modules.map { it.name }).containsExactly("Library", "App")
-            val output = directory.resolve("build/xtc/embedded/lib").toFile()
-            assertThat(File(output, "Library.xtc")).isFile()
-            assertThat(File(output, "App.xtc")).isFile()
+            val output = XdkBuildOutput(directory.toFile())
+            assertThat(output.artifact("Library")).isFile()
+            assertThat(output.artifact("App")).isFile()
             assertThat(build.workingDirectory).isEqualTo(directory.toString())
         }
     }
@@ -2424,7 +2425,7 @@ class EmbeddedExecutionTest {
             val revisions = build.modules.associate { it.name to it.revision }
             val manifest =
                 JsonParser
-                    .parseString(directory.resolve("build/xtc/embedded/manifest.json").toFile().readText())
+                    .parseString(XdkBuildOutput(directory.toFile()).manifest.readText())
                     .asJsonObject["modules"]
                     .asJsonArray
                     .associateBy { it.asJsonObject["name"].asString }
@@ -2445,7 +2446,7 @@ class EmbeddedExecutionTest {
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("App", app)))
-            val artifact = directory.resolve("build/xtc/embedded/lib/App.xtc").toFile()
+            val artifact = XdkBuildOutput(directory.toFile()).artifact("App")
             assertThat(adapter.buildAsync("App", rebuild = false).awaited().succeeded).isTrue()
             assertThat(artifact).isFile()
 
