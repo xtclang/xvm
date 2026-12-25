@@ -5,8 +5,9 @@ import com.google.gson.JsonParser
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
-import org.xvm.asm.LinkedRepository
+import org.xvm.asm.FileStructure
 import org.xvm.asm.ModuleRepository
+import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.SessionDebugger
@@ -15,6 +16,7 @@ import org.xvm.runtime.debug.DebugCommands
 import org.xvm.runtime.debug.DebugProtocol
 import org.xvm.util.Severity
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStreamReader
@@ -27,6 +29,7 @@ import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
 import java.net.InetAddress
 import java.net.Socket
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -49,7 +52,7 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * of a line, never reaches the socket, so it cannot break the protocol's messages. Stdin closing, which is
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
- * Commands: `run` (`id`, `modulePath`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
+ * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
  * debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
  * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
  * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
@@ -166,13 +169,13 @@ object RunWorker {
             val input = ConsoleInput().also { inputs[id] = it }
             val control =
                 try {
-                    val repositories = command.strings("modulePath").map { ModuleRepository.of(File(it), true) }
+                    val repository = modules(command)
                     val debugger =
                         command["setup"]?.let(DebugProtocol::setup)?.let {
-                            debugger(id, repositories, it, output, command["onDemandMillis"]?.asLong)
+                            debugger(id, repository, it, output, command["onDemandMillis"]?.asLong)
                         }
                     EmbeddingSupport.instance().runMethod(
-                        LinkedRepository(*repositories.toTypedArray()),
+                        repository,
                         command["module"].asString,
                         null,
                         EmbeddingSupport.EntryPoint(command.string("method") ?: "run", command.strings("args")),
@@ -227,6 +230,17 @@ object RunWorker {
                 }
         }
 
+        /**
+         * The run's modules, the module and those it depends on, from the compiled bytes of each that the `run` command
+         * carries ([RunWorkerProcess.Request.modules]); the bundled XDK's come from the worker's own class path.
+         */
+        private fun modules(command: JsonObject): ModuleRepository =
+            BuildRepository().apply {
+                command["modules"].asJsonArray.forEach {
+                    storeModule(FileStructure(ByteArrayInputStream(Base64.getDecoder().decode(it.asString))).module)
+                }
+            }
+
         fun input(
             id: Long,
             text: String,
@@ -257,16 +271,14 @@ object RunWorker {
          */
         private fun debugger(
             id: Long,
-            repositories: List<ModuleRepository>,
+            repository: ModuleRepository,
             setup: DebugProtocol.Setup,
             output: OutputBatches,
             onDemandMillis: Long?,
         ): SessionDebugger {
             val debugger = SessionDebugger(debuggers.listener(id, output::sendNow))
             onDemandMillis?.let { debugger.setOnDemandLimit(it.milliseconds.toJavaDuration()) }
-            repositories.forEach { repository ->
-                repository.moduleNames.forEach { name -> repository.loadModule(name)?.let(debugger::addModule) }
-            }
+            repository.moduleNames.forEach { name -> repository.loadModule(name)?.let(debugger::addModule) }
             debuggers.start(id, debugger, setup)
             return debugger
         }

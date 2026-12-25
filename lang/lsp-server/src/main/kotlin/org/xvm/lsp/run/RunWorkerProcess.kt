@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
 import org.xvm.debug.DebugSetup
 import org.xvm.debug.ProgramEvents
+import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.BufferedReader
@@ -17,6 +18,7 @@ import java.io.PrintStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -64,11 +66,12 @@ internal class RunWorkerProcess(
 ) : RunDebugClient(),
     Closeable {
     /**
-     * What to run: the directories holding the module and its dependencies, and its entry point; with a [debug] setup,
-     * the run is under the runtime debugger, with the setup's breakpoints installed before its first line.
+     * What to run: the module, compiled, with the modules it depends on, other than the bundled XDK's, which the worker
+     * has, and its entry point; with a [debug] setup, the run is under the runtime debugger, with the setup's
+     * breakpoints installed before its first line. The modules go to the worker as their bytes: no file holds them.
      */
     data class Request(
-        val modulePath: List<String>,
+        val modules: List<XdkDependency>,
         val module: String,
         val method: String,
         val args: List<String>,
@@ -265,7 +268,7 @@ internal class RunWorkerProcess(
                         JsonObject().apply {
                             addProperty("command", "run")
                             addProperty("id", id)
-                            add("modulePath", JsonArray().apply { request.modulePath.forEach(::add) })
+                            add("modules", JsonArray().apply { request.modules.forEach { add(BASE64.encodeToString(it.bytes())) } })
                             addProperty("module", request.module)
                             addProperty("method", request.method)
                             add("args", JsonArray().apply { request.args.forEach(::add) })
@@ -808,6 +811,9 @@ internal class RunWorkerProcess(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(RunWorkerProcess::class.java)
+
+        /** How a run's modules travel to the worker, in the `run` command's `modules`. */
+        private val BASE64 = Base64.getEncoder()
 
         /** A run as the logs give it: the worker's run number, and the client's ID when it has one. */
         fun runFields(

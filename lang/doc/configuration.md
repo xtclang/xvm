@@ -265,7 +265,7 @@ keeps for itself is in that editor's own storage.
 | Attached source snapshots | `<temporary root>/xtc-attached-sources-<random>/` | As the copies |
 | Bundled libraries | `<temporary root>/xtc-lsp-xdk-<fingerprint>/`, the `-L` of test runs | Shared by the servers of one build |
 | Tree-sitter native libraries | `java.io.tmpdir` | Deleted when the server exits |
-| Embedded build output | `<workspace folder>/build/xtc/embedded/`: `lib/`, `dependencies/`, `manifest.json`, `xunit/` | Rewritten by each build or test run |
+| Embedded build output | `<workspace folder>/build/xtc/embedded/`: `lib/`, `dependencies/`, `manifest.json`, `xunit/` | Rewritten by each build or test run; a program's run builds in memory and writes none of it |
 | Module index cache | `~/.xtc/cache/dir-repository/` ([`xtc.cache.directory`](#system-properties-and-environment-variables)) | Rewritten when a folder's modules change |
 | Gradle model | `<Gradle root>/.gradle/xtc/lsp-model.json` and `lsp-workspace.json`, written when an editor imports | Rewritten by each import |
 | Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart`; `XTC_EDITOR_CONTROL_DIR`, an absolute path, moves it for both editors and `xtc-lsp` | Removed with the session; one that an editor that exited left, by the next editor that starts |
