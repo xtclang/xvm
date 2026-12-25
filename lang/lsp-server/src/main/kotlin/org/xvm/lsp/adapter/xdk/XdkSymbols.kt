@@ -85,7 +85,7 @@ internal object XdkSymbols {
                 if (symbol == null) {
                     addAll(declarationsIn(uri, child, source))
                 } else {
-                    add(symbol.withChildren(declarationsIn(uri, child, source)))
+                    add(symbol.copy(children = declarationsIn(uri, child, source)))
                 }
             }
         }
