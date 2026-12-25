@@ -91,6 +91,10 @@ an item, add the commit that closes it.
   its type or stack, which the server logs; a message-less failure shows its class's simple name.
 - [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
   for them; check once the plugin of A1.9 is tried in Claude Code.
+- [ ] A1.7: the packaged jar's MCP cases run in `compilerStdioTest`, so a change that touches only
+  the MCP code runs them only where lang's CI job runs that task. Their client is our own lines of
+  JSON; the Inspector CLI comes in A1.8. The session over the jar calls its tools one after another;
+  calls side by side are checked in process only (`McpServerTest`).
 - [ ] A1.5: `xtc_test` finds a module's tests, and checks `tests`' selectors, in the tests tree of
   the module's latest analysis, which a module that doesn't compile still has; its run then says
   the build's errors. A selector that the tree lacks is refused, with the tree's selectors.
