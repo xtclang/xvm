@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 
+import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 
 import java.util.List;
@@ -34,6 +35,8 @@ import org.xvm.runtime.template.xOrdered;
 
 import static java.lang.constant.ConstantDescs.CD_Object;
 import static java.lang.constant.ConstantDescs.CD_boolean;
+import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
 
 import static org.xvm.javajit.Builder.CD_TypeConstant;
 import static org.xvm.javajit.Builder.CD_nType;
@@ -447,6 +450,22 @@ public abstract class OpSwitch
             bctx.generateIsA(code, reg, typeConst);
             code.ifne(label);
         }
+    }
+
+    /**
+     * Narrow a zero-based long switch value to an int. Any value outside of the range
+     * {@code [0, cValues)} remains outside of that range.
+     *
+     * <p>In: a long value<br>
+     * Out: an int value
+     *
+     * @param cValues  the size of the range covered by the switch
+     */
+    protected static CodeBuilder narrowSwitchValue(CodeBuilder code, int cValues) {
+        return code.iconst_m1()
+                   .loadConstant(cValues)
+                   .invokestatic(ClassDesc.of(Math.class.getName()), "clamp",
+                        md(CD_int, CD_long, CD_int, CD_int));
     }
 
     // ----- fields and enums ----------------------------------------------------------------------

@@ -544,7 +544,7 @@ public class JumpVal
             regArg.load(code);
             code.ldc(lMin)
                 .lsub(); // (lArg - lMin);
-            Builder.narrowSwitchValue(code, cSpread + 1);
+            narrowSwitchValue(code, cSpread + 1);
 
             Map<Integer, Label> mapCases = new TreeMap<>();
             for (int iRow = 0; iRow < cRows; iRow++) {

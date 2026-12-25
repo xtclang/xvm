@@ -17,7 +17,6 @@ import org.xvm.asm.Op;
 import org.xvm.asm.OpJump;
 
 import org.xvm.javajit.BuildContext;
-import org.xvm.javajit.Builder;
 import org.xvm.javajit.RegisterInfo;
 
 import org.xvm.runtime.Frame;
@@ -224,7 +223,7 @@ public class JumpInt
             break;
 
         case "J":
-            Builder.narrowSwitchValue(code, cCases);
+            OpSwitch.narrowSwitchValue(code, cCases);
             break;
 
         default:
