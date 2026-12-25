@@ -318,7 +318,7 @@ fun Driver.quickFix(
     return refusals
 }
 
-/** Inspect the rendered native hierarchy, then the result of the native references action. */
+/** Inspect the rendered native hierarchy, then the result of the native references action, beside a broken neighbor. */
 fun Driver.partialGraphHierarchy(
     editor: JEditorUiComponent,
     at: Int,
@@ -340,11 +340,10 @@ fun Driver.partialGraphHierarchy(
     }
     focusEditor(editor)
     withContext(OnDispatcher.EDT) { editor.editor.getCaretModel().moveToOffset(at) }
-    awaitFindUsages(editor, "incomplete graph withholds references while retaining local navigation") { ranges ->
-        // LSP4IJ combines definitions, implementations, type definitions and references here.
-        // The declaration may remain, but the known extends-use must not masquerade as a
-        // complete workspace reference result beside the broken module.
-        ranges.any { at in it } && ranges.none { referenceAt in it }
+    awaitFindUsages(editor, "a broken module that can't use the type leaves its references") { ranges ->
+        // LSP4IJ combines definitions, implementations, type definitions and references here. The
+        // broken neighbor depends on neither module, so the extends-use is all of the references.
+        ranges.any { at in it } && ranges.any { referenceAt in it }
     }
 }
 

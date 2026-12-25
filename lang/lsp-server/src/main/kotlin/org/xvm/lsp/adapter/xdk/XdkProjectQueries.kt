@@ -298,9 +298,21 @@ internal class XdkProjectQueries(
                     model.sourceName?.let { uris.getValue(it) to model }
                 }.toMap()
         if (!isCurrent()) return null
-        val complete =
-            project.modules.values.all { module ->
-                models.any { it.sourceName == module.root.path }
+        val missing =
+            project.modules.values
+                .filter { module -> models.none { it.sourceName == module.root.path } }
+                .mapTo(hashSetOf()) { it.uri }
+        // a declaration's uses are in its module and the modules that depend on it, so one that fails elsewhere leaves
+        // them whole
+        val closed =
+            if (missing.isEmpty()) {
+                views.keys
+            } else {
+                views.keys
+                    .groupBy(project::scope)
+                    .filterKeys { scope -> scope != null && project.affected(scope).none(missing::contains) }
+                    .values
+                    .flatMapTo(hashSetOf()) { it }
             }
         val dependencySources =
             dependencies.modules.values
@@ -309,7 +321,7 @@ internal class XdkProjectQueries(
                 .distinct()
                 .mapNotNull { name -> XdkSources.sourceUri(name)?.let { name to it } }
                 .toMap()
-        return XdkWorkspaceNavigation(views, revision, complete, dependencySources).also {
+        return XdkWorkspaceNavigation(views, revision, missing.isEmpty(), closed, dependencySources).also {
             navigationIndex.publish(latest, builds, mapOf(revision to it))
         }
     }
