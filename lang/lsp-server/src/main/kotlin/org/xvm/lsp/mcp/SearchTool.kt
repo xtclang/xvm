@@ -14,7 +14,7 @@ internal fun searchTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_search", "Ecstasy symbol search", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_SEARCH, "Ecstasy symbol search", DESCRIPTION, SCHEMA) { call ->
         val arguments = call.arguments
         val query = arguments.text("query")
         val kind = arguments.get("kind")?.let { arguments.choice("kind", "", KINDS.keys) }

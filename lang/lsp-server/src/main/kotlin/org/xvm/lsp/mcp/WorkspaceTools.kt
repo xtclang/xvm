@@ -31,13 +31,13 @@ internal fun workspaceTools(
 /** What the model is told of the tools as a whole, a short workflow. */
 internal const val INSTRUCTIONS =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
-        "Call xtc_status first, for the workspace's modules and the server's state. " +
-        "Ecstasy is not Java: before writing it, read xtc_docs's notes (topic `notes`), and look up how a construct is " +
-        "written with xtc_docs's `query`, and what a diagnostic's code means with its `code`. " +
-        "Find declarations, the workspace's and the XDK's, with xtc_search, and read one with xtc_describe. " +
-        "Before changing a declaration, list its uses with xtc_references. See what a file or module declares with " +
-        "xtc_outline. " +
-        "Edit files with your own tools; after each edit, call xtc_diagnostics, which compiles the files as they are on disk."
+        "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
+        "Ecstasy is not Java: before writing it, read $XTC_DOCS's notes (topic `notes`), and look up how a construct is " +
+        "written with $XTC_DOCS's `query`, and what a diagnostic's code means with its `code`. " +
+        "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
+        "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
+        "$XTC_OUTLINE. " +
+        "Edit files with your own tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk."
 
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
@@ -79,7 +79,7 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
         current.get()
     } catch (failure: ExecutionException) {
         val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
-        throw ToolError("The language server could not start: ${cause?.message ?: cause}. xtc_status says more.")
+        throw ToolError("The language server could not start: ${cause?.message ?: cause}. $XTC_STATUS says more.")
     }
 }
 

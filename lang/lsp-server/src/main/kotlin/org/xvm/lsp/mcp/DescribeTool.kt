@@ -15,7 +15,7 @@ internal fun describeTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_describe", "Ecstasy declaration", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_DESCRIBE, "Ecstasy declaration", DESCRIPTION, SCHEMA) { call ->
         val symbol = call.arguments.text("symbol")
         val server = workspace.ready(call)
         val declarations = server.declarations(symbol)
@@ -116,7 +116,7 @@ private const val EXCERPT_LINES = 20
 private const val DESCRIPTION =
     "Describes the Ecstasy declaration that `symbol` names: a module, package, type, method or property of the " +
         "workspace or of its libraries (the XDK's among them). It gives the declaration's kind and path:line (1-based), " +
-        "its signature and documentation, and its source, up to 20 lines. `symbol` is a qualified name as xtc_search " +
+        "its signature and documentation, and its source, up to 20 lines. `symbol` is a qualified name as $XTC_SEARCH " +
         "lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon, `Map.getOrDefault`. " +
         "Overloads share a name, and each is described. A name that matches nothing is an error that lists near matches."
 
@@ -128,7 +128,7 @@ private val SCHEMA =
         "symbol": {
           "type": "string",
           "minLength": 1,
-          "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
+          "description": "A qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
         }
       },
       "required": ["symbol"],

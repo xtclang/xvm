@@ -26,7 +26,7 @@ internal fun XtcLanguageServer.declarations(symbol: String): List<QualifiedSymbo
     throw ToolError(
         "No declaration is named `$symbol`" +
             (if (near.isEmpty()) "." else "; near matches: ${near.joinToString { "`$it`" }}.") +
-            " xtc_search finds declarations by name, and lists each by the name that `symbol` takes.",
+            " $XTC_SEARCH finds declarations by name, and lists each by the name that `symbol` takes.",
     )
 }
 

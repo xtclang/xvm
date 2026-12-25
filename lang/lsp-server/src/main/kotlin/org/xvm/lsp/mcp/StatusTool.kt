@@ -14,7 +14,7 @@ internal fun statusTool(
     roots: Roots,
     info: Implementation,
 ): McpTool =
-    workspaceTool("xtc_status", "Ecstasy status", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_STATUS, "Ecstasy status", DESCRIPTION, SCHEMA) { call ->
         val text =
             buildString {
                 val start = workspace.server

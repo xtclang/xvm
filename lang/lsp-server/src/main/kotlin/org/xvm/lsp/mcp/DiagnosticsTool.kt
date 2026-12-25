@@ -15,7 +15,7 @@ internal fun diagnosticsTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_diagnostics", "Ecstasy diagnostics", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_DIAGNOSTICS, "Ecstasy diagnostics", DESCRIPTION, SCHEMA) { call ->
         val arguments = call.arguments
         val least = SEVERITIES.getValue(arguments.choice("severity", "warning", SEVERITIES.keys))
         val limit = arguments.integer("limit", DEFAULT_LIMIT, 1..MAX_LIMIT)

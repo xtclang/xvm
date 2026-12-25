@@ -15,7 +15,7 @@ internal fun referencesTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_references", "Ecstasy references", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_REFERENCES, "Ecstasy references", DESCRIPTION, SCHEMA) { call ->
         val arguments = call.arguments
         val symbol = arguments.text("symbol")
         val at = arguments.string("at")
@@ -102,8 +102,8 @@ private const val LINE_LIMIT = 160
 private const val DESCRIPTION =
     "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its " +
         "line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified " +
-        "name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. " +
-        "Overloads share a name: `at`, a path:line as xtc_search lists it, picks one. `limit` bounds how many it " +
+        "name as $XTC_SEARCH lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. " +
+        "Overloads share a name: `at`, a path:line as $XTC_SEARCH lists it, picks one. `limit` bounds how many it " +
         "lists (100 by default); a cut list says what it left out."
 
 private val SCHEMA =
@@ -114,11 +114,11 @@ private val SCHEMA =
         "symbol": {
           "type": "string",
           "minLength": 1,
-          "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it."
+          "description": "A qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it."
         },
         "at": {
           "type": "string",
-          "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
+          "description": "The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name."
         },
         "limit": {
           "type": "integer",

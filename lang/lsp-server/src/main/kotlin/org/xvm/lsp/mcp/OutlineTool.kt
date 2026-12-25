@@ -17,7 +17,7 @@ internal fun outlineTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool("xtc_outline", "Ecstasy outline", DESCRIPTION, SCHEMA) { call ->
+    workspaceTool(XTC_OUTLINE, "Ecstasy outline", DESCRIPTION, SCHEMA) { call ->
         val arguments = call.arguments
         val path = arguments.string("path")
         val module = arguments.string("module")
@@ -104,7 +104,7 @@ private fun block(
             .mapNotNull { if (it.isRight) it.right else null }
     return buildString {
         append('\n').append(roots.shown(file)).append('\n')
-        if (symbols.isEmpty()) append("  No declarations; xtc_diagnostics says whether it compiles.\n")
+        if (symbols.isEmpty()) append("  No declarations; $XTC_DIAGNOSTICS says whether it compiles.\n")
         symbols.forEach { tree(it, 1, depth) }
     }
 }
@@ -129,8 +129,8 @@ private const val MAX_DEPTH = 10
 
 private const val DESCRIPTION =
     "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's " +
-        "files (`module`, a name as xtc_status lists it), as a tree: each with its kind and its line (1-based); " +
-        "xtc_describe gives one's signature and documentation. `depth` bounds the tree (3 by default: a module, its " +
+        "files (`module`, a name as $XTC_STATUS lists it), as a tree: each with its kind and its line (1-based); " +
+        "$XTC_DESCRIBE gives one's signature and documentation. `depth` bounds the tree (3 by default: a module, its " +
         "classes, their members); a declaration whose members it leaves out says how many. The outline is of the " +
         "files as they are on disk."
 
@@ -147,7 +147,7 @@ private val SCHEMA =
         "module": {
           "type": "string",
           "minLength": 1,
-          "description": "A module's name, as xtc_status lists it, instead of path."
+          "description": "A module's name, as $XTC_STATUS lists it, instead of path."
         },
         "depth": {
           "type": "integer",
