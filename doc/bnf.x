@@ -1253,11 +1253,10 @@ IdentifierTrail
 TypeExpression
     IntersectingTypeExpression
 
+# the extended form also allows the types that name a kind of class or a view of an object, e.g.
+# "const", "struct Point" or "private Node"
 ExtendedTypeExpression
     ExtendedIntersectingTypeExpression
-
-AnyTypeExpression
-    ExtendedTypeExpression
 
 # '+' creates an intersection of two types; '-' creates a difference of two types
 IntersectingTypeExpression
@@ -1279,37 +1278,16 @@ ExtendedUnionedTypeExpression
     ExtendedUnionedTypeExpression "|" ExtendedPrefixTypeExpression
 
 PrefixTypeExpression
-    "immutable"-opt Annotations-opt PostfixTypeExpression
+    PostfixTypeExpression
+    "immutable" PrefixTypeExpression
+    Annotation PrefixTypeExpression
 
+# a lone "immutable" is followed by one of "as", ")", ">", ",", "|", "+" or "-"
 ExtendedPrefixTypeExpression
-    "immutable"-opt TypeAccessModifier-opt Annotations-opt ExtendedPostfixTypeExpression
-
-TypeAccessModifier
-    "struct"
-    AccessModifier
-
-PostfixTypeExpression
-    PrimaryTypeExpression
-    PostfixTypeExpression NoWhitespace "?"
-    PostfixTypeExpression ArrayDims
-    PostfixTypeExpression ArrayIndexes           # ArrayIndexes is not consumed by this construction
-
-ExtendedPostfixTypeExpression
-    ExtendedPrimaryTypeExpression
-    ExtendedPostfixTypeExpression NoWhitespace "?"
-    ExtendedPostfixTypeExpression ArrayDims
-    ExtendedPostfixTypeExpression ArrayIndexes   # ArrayIndexes is not consumed by this construction
-
-PrimaryTypeExpression
-    "(" ExtendedTypeExpression ")"
-    NamedTypeExpression
-    FunctionTypeExpression
-
-ExtendedPrimaryTypeExpression
-    "(" ExtendedTypeExpression ")"
-    NamedTypeExpression
-    FunctionTypeExpression
-    AnonTypeExpression
+    ExtendedPostfixTypeExpression
+    "immutable" ExtendedPrefixTypeExpression
+    Annotation ExtendedPrefixTypeExpression
+    "immutable"
     "const"
     "enum"
     "module"
@@ -1317,48 +1295,47 @@ ExtendedPrimaryTypeExpression
     "service"
     "class"
 
+# the sizes of an array, as in "Int[5]", are not part of the type; see NewFinish
+PostfixTypeExpression
+    PrimaryTypeExpression
+    PostfixTypeExpression NoWhitespace "?"
+    PostfixTypeExpression ArrayDims
+
+ExtendedPostfixTypeExpression
+    ExtendedPrimaryTypeExpression
+    ExtendedPostfixTypeExpression NoWhitespace "?"
+    ExtendedPostfixTypeExpression ArrayDims
+
+PrimaryTypeExpression
+    "(" ExtendedTypeExpression ")"
+    NamedTypeExpression
+    FunctionTypeExpression
+    "_"
+
+ExtendedPrimaryTypeExpression
+    PrimaryTypeExpression
+    TypeAccessModifier NamedTypeExpression
+
+TypeAccessModifier
+    "struct"
+    AccessModifier
+
 NamedTypeExpression
     NamedTypeExpressionPart
-    NamedTypeExpression "." Annotations-opt NamedTypeExpressionPart
+    NamedTypeExpression "." NamedTypeExpressionPart
 
 NamedTypeExpressionPart
-    QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt TypeValueSet-opt
+    QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt
 
 NoAutoNarrowModifier
     NoWhitespace "!"
 
-TypeValueSet
-    "{" TypeValueList "}"
-
-TypeValueList
-    TypeValues ","-opt  // TODO CP trailing comma support
-
-TypeValues
-    TypeValue
-    TypeValues "," TypeValue
-
-# 1. the expression must be a "constant expression", i.e. compiler has to be able to determine the
-#    value (or a constant that points to a value that is constant at run-time)
-# 2. the '!' aka "not" operator is permitted; it indicates exclusion from the set
-# 3. the '..' aka "range" operator is permitted; it indicates a range of values; when combined with
-#    the '!' operator, precedence rules require the range to be inside parens, e.g. "!(v1..v2)"
-TypeValue
-    Expression
-
-AnonTypeExpression
-    "{" NameOrSignatureList ";" "}"             # note: at least one name or signature is required
-
-NameOrSignatureList
-    NameOrSignature
-    NameOrSignatureList ";" NameOrSignature
-
-NameOrSignature
-    Name                                                                    # ref to 1+ property/method
-    PropertyModifiers-opt TypeExpression Name                               # property
-    MethodModifiers-opt TypeParameterList-opt MethodIdentity ParameterList  # method
-
-# Note: in the case that the name precedes the ParameterTypeList, the token
-#       stream is re-ordered such that the name is deposited into the stream
-#       after the ParameterTypeList, and is not consumed by this construction
+# Note: in the case that the name precedes the ParameterTypeList, as in
+#       "function Boolean process(Element)", the token stream is re-ordered such that the name is
+#       deposited into the stream after the ParameterTypeList, and is not consumed by this
+#       construction
 FunctionTypeExpression
-    "function" "conditional"-opt ReturnList Name-opt "(" TypeExpressionList-opt ")"
+    "function" "conditional"-opt ReturnList ParameterTypeList
+
+ParameterTypeList
+    "(" ExtendedTypeExpressions-opt ")"

@@ -4501,6 +4501,8 @@ public final class Parser {
      * Parse an extended type expression.
      *
      * <pre>{@code
+     * # the extended form also allows the types that name a kind of class or a view of an object, e.g.
+     * # "const", "struct Point" or "private Node"
      * ExtendedTypeExpression
      *     ExtendedIntersectingTypeExpression
      * }</pre>
@@ -4515,15 +4517,16 @@ public final class Parser {
      * Parse a type expression of the form "Type + Type" or "Type - Type".
      *
      * <pre>{@code
+     * # '+' creates an intersection of two types; '-' creates a difference of two types
      * IntersectingTypeExpression
      *     UnionedTypeExpression
-     *     IntersectingTypeExpression + UnionedTypeExpression
-     *     IntersectingTypeExpression - UnionedTypeExpression
+     *     IntersectingTypeExpression "+" UnionedTypeExpression
+     *     IntersectingTypeExpression "-" UnionedTypeExpression
      *
      * ExtendedIntersectingTypeExpression
      *     ExtendedUnionedTypeExpression
-     *     ExtendedIntersectingTypeExpression + ExtendedUnionedTypeExpression
-     *     ExtendedIntersectingTypeExpression - ExtendedUnionedTypeExpression
+     *     ExtendedIntersectingTypeExpression "+" ExtendedUnionedTypeExpression
+     *     ExtendedIntersectingTypeExpression "-" ExtendedUnionedTypeExpression
      * }</pre>
      *
      * @param fExtended  true to parse for the "extended" form instead of the "limited" form
@@ -4553,12 +4556,12 @@ public final class Parser {
      *
      * <pre>{@code
      * UnionedTypeExpression
-     *     NonBiTypeExpression
-     *     UnionedTypeExpression | NonBiTypeExpression
+     *     PrefixTypeExpression
+     *     UnionedTypeExpression "|" PrefixTypeExpression
      *
      * ExtendedUnionedTypeExpression
-     *     ExtendedNonBiTypeExpression
-     *     ExtendedUnionedTypeExpression | ExtendedNonBiTypeExpression
+     *     ExtendedPrefixTypeExpression
+     *     ExtendedUnionedTypeExpression "|" ExtendedPrefixTypeExpression
      * }</pre>
      *
      * @param fExtended  true to parse for the "extended" form instead of the "limited" form
@@ -4577,25 +4580,17 @@ public final class Parser {
      * Parse any type expression that does NOT look like "Type + Type" or "Type | Type".
      *
      * <pre>{@code
-     * NonBiTypeExpression
-     *     "(" TypeExpression ")"
-     *     AnnotatedTypeExpression
-     *     NamedTypeExpression
-     *     FunctionTypeExpression
-     *     NonBiTypeExpression NoWhitespace "?"
-     *     NonBiTypeExpression ArrayDims
-     *     NonBiTypeExpression ArrayIndexes            # ArrayIndexes is not consumed by this construction
-     *     "immutable" NonBiTypeExpression
+     * PrefixTypeExpression
+     *     PostfixTypeExpression
+     *     "immutable" PrefixTypeExpression
+     *     Annotation PrefixTypeExpression
      *
-     * ExtendedNonBiTypeExpression
-     *     "(" ExtendedTypeExpression ")"
-     *     ExtendedAnnotatedTypeExpression
-     *     TypeAccessModifier-opt NamedTypeExpression
-     *     FunctionTypeExpression
-     *     ExtendedNonBiTypeExpression NoWhitespace "?"
-     *     ExtendedNonBiTypeExpression ArrayDims
-     *     ExtendedNonBiTypeExpression ArrayIndexes            # ArrayIndexes is not consumed by this construction
-     *     "immutable" ExtendedNonBiTypeExpression-opt
+     * # a lone "immutable" is followed by one of "as", ")", ">", ",", "|", "+" or "-"
+     * ExtendedPrefixTypeExpression
+     *     ExtendedPostfixTypeExpression
+     *     "immutable" ExtendedPrefixTypeExpression
+     *     Annotation ExtendedPrefixTypeExpression
+     *     "immutable"
      *     "const"
      *     "enum"
      *     "module"
@@ -4603,25 +4598,41 @@ public final class Parser {
      *     "service"
      *     "class"
      *
-     * NamedTypeExpression
-     *     QualifiedName TypeParameterTypeList-opt
+     * # the sizes of an array, as in "Int[5]", are not part of the type; see NewFinish
+     * PostfixTypeExpression
+     *     PrimaryTypeExpression
+     *     PostfixTypeExpression NoWhitespace "?"
+     *     PostfixTypeExpression ArrayDims
+     *
+     * ExtendedPostfixTypeExpression
+     *     ExtendedPrimaryTypeExpression
+     *     ExtendedPostfixTypeExpression NoWhitespace "?"
+     *     ExtendedPostfixTypeExpression ArrayDims
+     *
+     * PrimaryTypeExpression
+     *     "(" ExtendedTypeExpression ")"
+     *     NamedTypeExpression
+     *     FunctionTypeExpression
+     *     "_"
+     *
+     * ExtendedPrimaryTypeExpression
+     *     PrimaryTypeExpression
+     *     TypeAccessModifier NamedTypeExpression
+     *
+     * TypeAccessModifier
+     *     "struct"
+     *     AccessModifier
      *
      * ArrayDims
      *     "[" DimIndicators-opt "]"
      *
+     * # T0D0 CP trailing comma support (the parser takes none here yet)
      * DimIndicators
      *     DimIndicator
      *     DimIndicators "," DimIndicator
      *
      * DimIndicator
      *     "?"
-     *
-     * ArrayIndexes
-     *     "[" ExpressionList "]"
-     *
-     * ExpressionList
-     *     Expression
-     *     ExpressionList "," Expression
      * }</pre>
      *
      * @param fExtended  true to parse for the "extended" form instead of the "limited" form
@@ -4786,11 +4797,14 @@ public final class Parser {
      * Parse a type expression that is preceded by an annotation.
      *
      * <pre>{@code
-     * AnnotatedTypeExpression
-     *     Annotation NonBiTypeExpression
+     * PrefixTypeExpression
+     *     ...
+     *     Annotation PrefixTypeExpression
      *
-     * ExtendedAnnotatedTypeExpression
-     *     Annotation ExtendedNonBiTypeExpression
+     * ExtendedPrefixTypeExpression
+     *     ...
+     *     Annotation ExtendedPrefixTypeExpression
+     *     ...
      * }</pre>
      *
      * @param fExtended  true to parse for the "extended" form instead of the "limited" form
@@ -4808,12 +4822,12 @@ public final class Parser {
      * Parse a function type expression.
      *
      * <pre>{@code
+     * # Note: in the case that the name precedes the ParameterTypeList, as in
+     * #       "function Boolean process(Element)", the token stream is re-ordered such that the name is
+     * #       deposited into the stream after the ParameterTypeList, and is not consumed by this
+     * #       construction
      * FunctionTypeExpression
-     *     "function" ReturnList FunctionTypeFinish
-     *
-     * FunctionTypeFinish
-     *     Name ParameterTypeList
-     *     ParameterTypeList Name
+     *     "function" "conditional"-opt ReturnList ParameterTypeList
      * }</pre>
      *
      * @return a FunctionTypeExpression
@@ -4852,7 +4866,7 @@ public final class Parser {
      * <pre>{@code
      * NamedTypeExpression
      *     NamedTypeExpressionPart
-     *     NamedTypeExpression '.' Annotations-opt NamedTypeExpressionPart
+     *     NamedTypeExpression "." NamedTypeExpressionPart
      *
      * NamedTypeExpressionPart
      *     QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt
@@ -5627,7 +5641,11 @@ public final class Parser {
      *
      * <pre>{@code
      * ParameterTypeList
-     *     "(" TypeExpressionList-opt ")"
+     *     "(" ExtendedTypeExpressions-opt ")"
+     *
+     * ExtendedTypeExpressions
+     *     ExtendedTypeExpression
+     *     ExtendedTypeExpressions "," ExtendedTypeExpression
      * }</pre>
      *
      * @param required
