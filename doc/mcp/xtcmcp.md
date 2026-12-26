@@ -1,6 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-25. A1.1 to A1.9, A2.2 and A2.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
+Status: 2026-12-26. A1.1 to A1.9, A2.2, A2.3 and A2.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
 of it was built, and rests on two research notes of that day: **the spec note** ([`notes/spec-note.md`](notes/spec-note.md):
@@ -742,14 +742,18 @@ points to 6.3.
     the document's module. Its notes, of outside uses and spellings left as they are, come in the
     answer, through `provedRename`, an internal sibling of `xtc/rename` that does not show them.
     Limits in [`remaining.md`](remaining.md)
-- [ ] **A2.3 Explore and project tools** — M, needs: A1.4
+- [x] **A2.3 Explore and project tools** — M, needs: A1.4
   - [x] Opt-in by flag: `--mcp --tools=<group>,...` (`ToolGroup`); the instructions name only the tools
     that are on, and `xtc_status` names the groups that are off and the option that turns them on.
     The edit tools of A2.2 stay on by default
   - [x] `xtc_hierarchy` (a type's supertypes or subtypes, a callable's callers or callees, a tree to a
     depth, a recursive call followed once), `xtc_implementations`, `xtc_inferred_types` (type inlay
     hints), the `explore` group, over the server's own requests; 2026-12-25
-  - [ ] `xtc_members` (gap A-6); describe by type name is A1.4's
+  - [x] `xtc_members` (gap A-6), in the `explore` group; describe by type name is A1.4's; 2026-12-26.
+    The member list is the language server's (`XtcLanguageServer.typeMembers`): the compiler's type
+    information of the type's module as the disassembly has it, from memory, copied to text on the
+    compiler's worker, each member with its signature as Ecstasy declares it and the type it comes
+    from; at public or private access, all or only the type's own
   - [x] `xtc_check_snippet`, `xtc_new_project`, `xtc_disassemble`, the `project` group; 2026-12-25.
     The snippet check compiles on the compiler's worker against the workspace's libraries
     (`XtcLanguageServer.checkSource`); the disassembly comes from the server's memory

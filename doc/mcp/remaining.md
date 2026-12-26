@@ -148,6 +148,16 @@ an item, add the commit that closes it.
   it in the IDE's, and then tells the server of the files; no server request makes projects
 - [ ] A2.3: the disassembly of a module that the server compiles with another XDK is refused, as its
   build is (the Gradle build mode); the code would be the bundled compiler's, not that build's
+- [ ] A2.3: `xtc_members` shows types as the compiler resolves them: a typedef by what it names
+  (`Int64` for `Int`), a type that a class narrows by the class that declares it (`Comparable` for
+  `this:class(Comparable)`), and the compiler's own spelling for the rare kinds it does not render
+  (annotated and access types, a recursive typedef). A source-faithful spelling needs the declaration's
+  own type expressions, which the compiled structures do not keep
+- [ ] A2.3: `xtc_members` gives no member a place in a file; `xtc_describe` on the member's name
+  finds it, and overloads share that name (the 4.3 handle again)
+- [ ] A2.3: `xtc_members` names, for an inherited member, the type of the body that the type uses (the
+  nearest one up the chain), not every type that declares it, and leaves out the capped and validator
+  methods and the members of a member, as a property's accessors are
 - [ ] Master: the embedded build's folder exists only as a hand-off between processes. Runs load the
   modules from it in the run worker (`modulePath`), and tests start `xtc test` on it and on a copy of
   the bundled XDK in a temporary folder. Sending the worker the module bytes that the server holds,

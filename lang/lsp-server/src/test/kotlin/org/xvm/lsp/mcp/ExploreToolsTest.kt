@@ -83,6 +83,41 @@ class ExploreToolsTest {
         }
     }
 
+    @Test
+    fun `a type's members are listed by kind, the inherited ones with the type they come from`() {
+        Files.writeString(directory.resolve("Shapes.x"), SHAPES)
+        withTools { tools ->
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Square", "scope": "own"}"""))
+                .isEqualTo(
+                    "`Shapes:Square`: 3 members at public access, its own, compiled from its sources as they are now:\n" +
+                        "\nProperties\n  Int64 side\n\nConstructors\n  construct(Int64 side)\n\nMethods\n  Int64 area()\n",
+                )
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Shapes:Shape"}"""))
+                .isEqualTo(
+                    "`Shapes:Shape`: 5 members at public access, 4 of them inherited, compiled from its sources as they are now:\n" +
+                        "\nMethods\n" +
+                        "  Int64 area()  (abstract)\n" +
+                        "  Boolean equals(Comparable that)  (from ecstasy:Comparable)\n" +
+                        "  immutable Object makeImmutable()  (from ecstasy:Object)\n" +
+                        "  String toString()  (from ecstasy:Object)\n" +
+                        "\nFunctions\n" +
+                        "  <CompileType> Boolean equals(CompileType o1, CompileType o2)  (from ecstasy:Object)\n",
+                )
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Square", "detail": "concise"}"""))
+                .endsWith(
+                    "\nProperties: side\n\nConstructors: construct\n\nMethods: area, equals, makeImmutable, toString\n\nFunctions: equals\n",
+                )
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "ecstasy:collections.Collection"}"""))
+                .startsWith("`ecstasy:collections.Collection`: ")
+                .contains("the XDK library that the language server bundles:\n\nType parameters\n  Element\n")
+                .contains("\n  conditional Element any(function Boolean(Element) match)\n")
+                .contains("\n  Appender<Element> ensureCapacity(Int64 count)  (from ecstasy:Appender)\n")
+                .doesNotContain("Appender<Element> add(Element)")
+            assertThat(tools.error(XTC_MEMBERS, """{"symbol": "Shapes:twice"}"""))
+                .isEqualTo("`Shapes:twice` names no type, but a method; $XTC_DESCRIBE describes it.")
+        }
+    }
+
     private fun withTools(test: (Map<String, McpTool>) -> Unit) = withTools(directory, setOf(ToolGroup.EXPLORE)) { _, tools -> test(tools) }
 
     private companion object {

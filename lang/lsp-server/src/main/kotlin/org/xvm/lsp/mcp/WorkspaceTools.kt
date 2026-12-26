@@ -29,6 +29,7 @@ internal fun workspaceTools(
         if (ToolGroup.EXPLORE in groups) {
             add(hierarchyTool(workspace, roots))
             add(implementationsTool(workspace, roots))
+            add(membersTool(workspace, roots))
             add(inferredTypesTool(workspace, roots))
         }
         add(renameTool(workspace, roots))
