@@ -188,10 +188,10 @@ the server to an editor such as Neovim or Emacs, see [editor setup](editor-setup
 ### Agents over MCP
 
 `--mcp` serves the language server to coding agents over the
-[Model Context Protocol](https://modelcontextprotocol.io), on stdio:
+[Model Context Protocol](https://modelcontextprotocol.io), on stdio, or over HTTP with `--http`:
 
 ```bash
-java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
+java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
 ```
 
 The folders are the workspace, or the working directory when none is given. `--tools` adds groups
@@ -201,6 +201,13 @@ protocol eras: 2026-07-28, which a client starts with `server/discover`, and the
 `initialize`. Stdout carries only MCP. The log goes to stderr and to the server log, whose path
 `xtc_status` gives. The server exits with 0 once its input ends, and with 2 for an argument that is
 not a folder.
+
+With `--http=<port>` the server listens on `http://127.0.0.1:<port>/mcp` until it is stopped, and `0`
+takes any free port. It serves only the 2026-07-28 revision there. A request needs the header
+`Authorization: Bearer <token>`, with the token that `XTC_MCP_TOKEN` gives the server, or else the one
+it makes up and prints on stderr with its address. Requests that name another host, or come from a web
+page of another origin, are refused. The answer to a call that takes over five seconds, or reports
+progress, is an event stream, and a client that closes it cancels the call.
 
 Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
 Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
@@ -228,8 +235,8 @@ java -jar lsp-server-<version>-all.jar --version
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
-# an MCP server over stdio, whose tools ask the language server about the folders
-java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
+# an MCP server over stdio or HTTP, whose tools ask the language server about the folders
+java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
 ```
 
 `--version` prints, for example:
@@ -292,10 +299,14 @@ The `lang` build is off by default. From the repository root, every `:lang:*` ta
 
 # the packaged jar's MCP mode, through the pinned MCP Inspector CLI, in each protocol era
 ./gradlew :lang:lsp-server:mcpInspectorTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
+
+# the MCP server's protocol layer, through MCP's own conformance suite
+./gradlew :lang:lsp-server:mcpConformanceTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
 
-`mcp-inspector/` pins the Inspector (`package.json`, `package-lock.json`), which the build installs
-on the catalog's Node. Its `check.mjs` says what the check calls.
+`mcp-checks/` pins the Inspector and the suite (`package.json`, `package-lock.json`), which the build
+installs on the catalog's Node. Its `inspector.mjs` and `conformance.mjs` say what they check, and
+`conformance-baseline.yml` lists the scenarios that the suite is expected to fail.
 
 `-Plsp.adapter=treesitter` or `mock` builds a jar with another default backend. The IntelliJ plugin
 ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server/lsp-server.jar`.
@@ -314,8 +325,8 @@ ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server
 
 `build.gradle.kts` also defines focused tasks, such as `graphQueryTest` and `dependencyHostTest`.
 
-CI runs the default tier, `compilerStdioTest` and `mcpInspectorTest` for changes that touch lang. The nightly build runs
-every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
+CI runs the default tier, `compilerStdioTest`, `mcpInspectorTest` and `mcpConformanceTest` for changes
+that touch lang. The nightly build runs every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
 **lsp-heavy-tests** or **tree-sitter-tests**.
 
 ### Tree-sitter native library
@@ -346,7 +357,7 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
 - **Debug adapter** (`DebugSessions`): DAP sessions over the LSP connection. Each session is the
   [`dap-server`](../dap-server/) project's `XtcDebugServer`, launching through the embedded runs.
 - **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks both protocol eras over one
-  stream, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
+  stream, `McpHttp` serves the modern one over HTTP, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
   process and tells it what changed on disk before each call (`FileSnapshot`). Each tool is a
   `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
   follows the tests and programs that `xtc_test` and `xtc_run` start. The edit tools write the

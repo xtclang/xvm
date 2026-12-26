@@ -40,7 +40,8 @@ decisions.
 - **Protocol layer.** Our own thin layer over Gson for the minimum tier: no new dependency, and one
   stream serves both eras, which the Java SDK cannot do in one server. Seams keep transport, envelope
   and result building apart, so the Java SDK's modern server can take over if HTTP, multi round-trip
-  requests (MRTR) and conformance cost more than it would (D3, taken again at A2).
+  requests (MRTR) and conformance cost more than it would. HTTP and conformance did not (D3, taken
+  again at A2.8).
 - **Tools.** Ten symbol-addressed tools by default; the heavy and redundant ones are opt-in.
 
 **Direction B** is lib_mcp, so that Ecstasy programs can be MCP servers or clients. Its stdio transport
@@ -261,7 +262,7 @@ A1's façade, refined from the codebase note's sketch to fit the modern, statele
 | Tier, version | Tier 2; v2.2.1 (2026-12-10), modern server since 2.2.0 | Tier 3; 0.17.0 (2026-12-22) | n/a |
 | Both eras on one stdio stream | **No.** The modern server rejects `initialize`; legacy clients need the separate legacy server, so we would write the demultiplexer ourselves **[open: whether the two can share one stream]** | **Yes**, one server serves both lifecycles | **Yes**, one dispatcher |
 | MRTR on the modern path | Yes, with an HMAC `requestState` codec | **No**: sampling, elicitation, roots, subscriptions, ping, logging and tasks fail with `-32601` on a modern connection | Ours to write (A3.1) |
-| Conformance | The modern server passes all 37 required 2026-07-28 scenarios | Not stated | Ours to earn (A2.8) |
+| Conformance | The modern server passes all 37 required 2026-07-28 scenarios | Not stated | 25 of the 37: all 23 without MRTR, 2 of the 14 with it (A2.8) |
 | Dependencies added to the jar | Reactor, Jackson 3 by default (2 pluggable), SLF4J; the exact set **[unverified]** | kotlinx-coroutines, kotlinx.serialization, Ktor for HTTP; the exact set **[unverified]** | None: Gson 2.15.0 is already in the jar |
 | Fit with lsp-server | Java API in a Kotlin module; the reactive core sits beside LSP4J's `CompletableFuture`s and virtual threads | Kotlin, but lsp-server uses no coroutines today (no `kotlinx.coroutines` in its main sources) | Same style as `RunWorker`'s line-JSON over Gson (`lsp/run/RunWorker.kt`) |
 | API stability | The modern API "may still change in minor releases until 3.0" | 0.x | Ours |
@@ -286,9 +287,15 @@ threads) is the run worker's pattern and the smaller of the two.
 **Recommendation (D3):**
 - **A1: our own layer on plain Gson:** transport, dispatcher, era envelope (legacy handshake or modern
   `_meta`), result builders, and a catalog of tools as plain Kotlin functions over the façade.
-- **A2: revisit.** When HTTP, conformance and MRTR come in, prototype the Java SDK's modern server
-  behind the same catalog and compare code size and conformance. Adopt it if clearly cheaper, keeping
-  our dispatcher for the legacy era on stdio.
+- **A2: revisited at A2.8 (2026-12-26): our own layer stays.** Measured on the SDK's 2.2.1 jars, and
+  not by a prototype behind the catalog, as these settle it:
+  - It adds 14 jars of 6.7 MB (Jackson 3, Reactor, a JSON Schema validator) to a jar of 38.6 MB.
+  - Its server's HTTP transport is a servlet, so it needs a servlet container as well, where ours
+    runs on the JDK's `HttpServer`.
+  - Its modern and its legacy stdio transports are two classes, so the dispatcher that serves both
+    eras on one stream stays ours. What it would replace is mostly `McpHttp`, 231 lines.
+  - Conformance is no longer a difference, but for MRTR, which it has and ours lacks. Take the
+    decision again only if A3.1 turns out large.
 - **The Kotlin SDK: not now;** look again if it reaches Tier 2 with MRTR. Any SDK adopted is pinned in
   the catalog, and its upstream gaps get rows in #741.
 
@@ -716,7 +723,7 @@ points to 6.3.
 - [x] **A1.8 The Inspector CLI in the lang CI jobs** — S, needs: A1.7; pinned version, Node 22.23.4+,
   both eras
   - Done as lsp-server's `mcpInspectorTest`: Inspector 2.20.0, pinned in
-    `lang/lsp-server/mcp-inspector/package-lock.json`, runs `check.mjs` on lang's one Node (the
+    `lang/lsp-server/mcp-checks/package-lock.json`, runs `inspector.mjs` on lang's one Node (the
     catalog's `lang-node`, moved to 24.24.0 for the Inspector's engines; the root build now sets up
     node-gradle for every project). Legacy, auto and modern: `tools/list --strict`, an `xtc_docs`
     answer (with the server's name in `_meta` in the modern era only, so auto shows that it got
@@ -728,8 +735,8 @@ points to 6.3.
   - [x] A user-guide page for agents (`lang/doc/user-guide/`), written once the tools are stable and
     tried in a host
   - [x] The rest of the server README: `mcp/` in "Architecture", `--mcp` in "Command line", and
-    `mcpInspectorTest` and `mcp-inspector/` in "Building and testing", whose CI line names the MCP
-    checks too. A README of its own anywhere (`mcp-inspector/`, `doc/mcp/`) shrinks the text that
+    `mcpInspectorTest` and `mcp-checks/` in "Building and testing", whose CI line names the MCP
+    checks too. A README of its own anywhere (`mcp-checks/`, `doc/mcp/`) shrinks the text that
     described that part before to a line and a link
   - [x] This plan's status line, which still says that nothing was changed, and links from its head
     to `remaining.md` and `spec/`
@@ -786,14 +793,23 @@ points to 6.3.
     those that the server has, never read as a path. The change notifications, a build's log and
     `resource_link` are left out, for the reasons in 4.4; A3.9 has what would bring them back
 - [ ] **A2.6 Prompts** — S, needs: 0.2 (#1011): write Ecstasy, fix the diagnostics, add a test
-- [ ] **A2.7 Streamable HTTP on loopback** — M, needs: A1.7. New: N8
-  - [ ] One POST endpoint (the JDK's `HttpServer`, or the Jetty 12 in the shaded javatools jar
-    *(inferred)*); JSON or SSE answers; `Mcp-Method`, `Mcp-Name`, `MCP-Protocol-Version` checked
-  - [ ] Origin validation, 127.0.0.1 only, a disconnect as cancel; modern only (A3.4)
-- [ ] **A2.8 Conformance** — M, needs: A2.7. New: N8
-  - [ ] A fixture server on our layer with the tools the scenarios call; the suite pinned in CI with
+- [x] **A2.7 Streamable HTTP on loopback** — M, needs: A1.7. New: N8
+  - [x] One POST endpoint on the JDK's `HttpServer`; JSON or SSE answers; `Mcp-Method`, `Mcp-Name`,
+    `MCP-Protocol-Version` checked
+  - [x] Origin validation, 127.0.0.1 only, a disconnect as cancel; modern only (A3.4)
+  - Done as `McpHttp` and `--mcp --http=<port>`, over the dispatch that stdio uses
+    (`McpServer.exchange` serves one request). Beyond the plan: a bearer token, always, from
+    `XTC_MCP_TOKEN` or made up at the start, as another user of the machine could otherwise run
+    programs through the tools; and the `Host` header is checked like `Origin`. Tried on the packaged
+    jar: the Inspector in the modern and auto eras, and Claude Code 2.1.358, which connects by default.
+- [x] **A2.8 Conformance** — M, needs: A2.7. New: N8
+  - [x] A fixture server on our layer with the tools the scenarios call; the suite pinned in CI with
     `--requirements 2026-07-28`; every required scenario except the 14 MRTR ones
-  - [ ] Decide D3 again: the Java SDK's modern server behind the same catalog, measured against ours
+  - [x] Decide D3 again: the Java SDK against ours: **ours stays** (4.2)
+  - Done as lsp-server's `mcpConformanceTest`: the suite 0.2.0, pinned beside the Inspector in
+    `lang/lsp-server/mcp-checks/`, against `ConformanceServer` in the tests. All 23 required scenarios
+    without MRTR pass, and 2 of the 14 with it. The other 12 are in `conformance-baseline.yml`, which
+    fails the check when one of them passes, too. The layer got prompts for it, which A2.6 fills.
 - [x] **A2.9 VS Code: an MCP server definition provider** — S, needs: A1.9; check the API's status at
   `^1.140.0` first; container playbook. New: N9
   - Done 2026-12-25. The API is stable in `@types/vscode` 1.140.0 and needs no proposal. `mcp-server.ts`
@@ -829,7 +845,7 @@ points to 6.3.
 - [ ] **A3.3 Debugging tools over `DebugRuns`** — L, needs: A1.5. Breakpoints, stack, variables and
   evaluate, behind a session handle; `--jit` programs cannot be debugged
 - [ ] **A3.4 Legacy Streamable HTTP, or a decision to stay modern-only on HTTP** — M or a decision,
-  needs: A2.7
+  needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP; the other hosts are untried
 - [ ] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
 - [ ] **A3.6 A registry listing** (OCI or MCPB, `server.json`) — S/M, needs: A2.10
@@ -953,7 +969,7 @@ None of these exists yet. The codebase note found no MCP issue. Titles are propo
 |---|---|---|---|
 | D1 | Which direction first | A. It gives agents value from code that exists. B waits on runtime API decisions; start those decisions and B1's in-memory work in parallel if wanted | Phase 0 |
 | D2 | Which spec revisions | Dual-era on stdio (2026-07-28 and 2025-11-25); modern only on HTTP until A3.4; no deprecated features | A1.1 |
-| D3 | An official SDK or our own layer | Our own thin Gson layer for A1, isolated; revisit the Java SDK's modern server at A2.8; not the Kotlin SDK while it is Tier 3 without modern MRTR | A1.1, again at A2.8 |
+| D3 | An official SDK or our own layer | Our own thin Gson layer for A1, isolated; confirmed against the Java SDK 2.2.1 at A2.8 (4.2); not the Kotlin SDK while it is Tier 3 without modern MRTR | A1.1, again at A2.8 |
 | D4 | Edit tools write to disk, or return edits | Write within the roots, return a summary diff | A2.2 |
 | D5 | Tool names and the default set | The `xtc_` prefix; the ten of 4.3 | A1.4 |
 | D6 | Where the Claude Code plugin lives (`lang/` in xvm, or its own repository) and whether it goes to a marketplace | Decided 2026-12-26: `lang/claude-plugin` in xvm, installed from a checkout; a marketplace later | 0.1 |

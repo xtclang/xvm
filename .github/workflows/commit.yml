@@ -939,7 +939,7 @@ jobs:
                           LANG_TASKS+=(:lang:tree-sitter:validateTreeSitterGrammar :lang:tree-sitter:testTreeSitterParse)
                       fi
                       LANG_TASKS+=(:lang:tree-sitter:buildAllNativeLibrariesOnDemand :lang:dsl:test)
-                      LANG_TASKS+=(:lang:lsp-server:compilerStdioTest :lang:lsp-server:mcpInspectorTest)
+                      LANG_TASKS+=(:lang:lsp-server:compilerStdioTest :lang:lsp-server:mcpInspectorTest :lang:lsp-server:mcpConformanceTest)
                   fi
                   if [ "$VALIDATE_VSCODE" = "true" ]; then
                       # @vscode/test-electron launches a real Electron build inside

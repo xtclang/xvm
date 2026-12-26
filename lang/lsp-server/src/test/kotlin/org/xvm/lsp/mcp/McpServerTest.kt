@@ -1,13 +1,19 @@
 package org.xvm.lsp.mcp
 
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.xvm.testing.LIVELOCK
 import org.xvm.testing.awaited
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.INFINITE
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The MCP server speaks both eras over one stream in stdio's framing. A modern request is served by itself, with the
@@ -15,8 +21,8 @@ import kotlin.time.Duration
  * while a modern request on the same stream is still served as modern. A request that the server can't serve gets an
  * error that says why, and the stream goes on. A cancelled call sends nothing more, and its tool sees the interrupt;
  * progress goes out in increasing order until the answer. The workspace's resources are listed, read and completed. The
- * end of the input answers the calls read by then, and
- * cancels those that still run once their limit has passed.
+ * end of the input answers the calls read by then, and cancels those that still run once their limit has passed. Over
+ * HTTP, a client that leaves cancels its call; MCP's conformance suite (mcp-checks/conformance.mjs) checks the rest.
  */
 class McpServerTest {
     @Test
@@ -298,6 +304,61 @@ class McpServerTest {
         assertThatThrownBy { McpTool("list", "d", JsonObject()) { ToolResult.text("") } }.hasMessageContaining("not an object's schema")
         val echo = McpTool("echo", "d", schema()) { ToolResult.text("") }
         assertThatThrownBy { McpServer(Implementation("x", "1"), listOf(echo, echo)) }.hasMessageContaining("share a name")
+    }
+
+    @Test
+    fun `over HTTP a request needs the server's token, its progress makes the answer a stream, and a client that leaves cancels`() {
+        val tools = Tools()
+
+        fun McpHttp.request(
+            name: String,
+            token: String = "secret",
+        ) = HttpRequest
+            .newBuilder(uri)
+            .header("Authorization", "Bearer $token")
+            .header("MCP-Protocol-Version", "2026-07-28")
+            .header("Mcp-Method", "tools/call")
+            .header("Mcp-Name", name)
+            .POST(
+                HttpRequest.BodyPublishers.ofString(
+                    """{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "$name", """ +
+                        """"_meta": {$MODERN, "$PROGRESS_TOKEN": 1}, "arguments": {"text": "hi"}}}""",
+                ),
+            ).build()
+
+        HttpClient.newHttpClient().use { client ->
+            // no comment keeps these streams open, however long a call takes
+            McpHttp(server(tools), port = 0, token = "secret", keepAlive = INFINITE).use { http ->
+                val refused = client.send(http.request("echo", token = "guess"), HttpResponse.BodyHandlers.ofString())
+                assertThat(refused.statusCode()).isEqualTo(401)
+
+                val echoed = client.send(http.request("echo"), HttpResponse.BodyHandlers.ofString())
+                assertThat(echoed.headers().firstValue("Content-Type")).hasValue("application/json")
+                assertThat(
+                    JsonParser
+                        .parseString(echoed.body())
+                        .asJsonObject
+                        .result()
+                        .text(),
+                ).isEqualTo("hi")
+
+                val counted = client.send(http.request("count"), HttpResponse.BodyHandlers.ofLines())
+                assertThat(counted.headers().firstValue("Content-Type")).hasValue("text/event-stream")
+                val events =
+                    counted
+                        .body()
+                        .filter { it.startsWith("data: ") }
+                        .map { it.removePrefix("data: ") }
+                        .toList()
+                assertThat(events.map { JsonParser.parseString(it).asJsonObject["method"]?.asString })
+                    .containsExactly("notifications/progress", "notifications/progress", null)
+            }
+            McpHttp(server(tools), port = 0, token = "secret", keepAlive = 10.milliseconds).use { http ->
+                // the comments come while the call waits, so the client can leave in the middle of it
+                client.send(http.request("wait"), HttpResponse.BodyHandlers.ofInputStream()).body().use { it.read() }
+                tools.interrupted.awaited("the client's leaving to interrupt the call")
+            }
+        }
     }
 
     /** The tools of the tests, with the latches by which a test follows the `wait` tool's call. */

@@ -80,11 +80,12 @@ internal data class ToolHints(
 }
 
 /**
- * One call of a tool: its [arguments], an empty object when the client gave none, and [progress], which tells a client
- * that asked for progress how far the call has come.
+ * One call of a tool: its [arguments], an empty object when the client gave none, the client's [capabilities], which a
+ * modern request declares, and [progress], which tells a client that asked for progress how far the call has come.
  */
 internal class ToolCall(
     val arguments: JsonObject,
+    val capabilities: JsonObject = JsonObject(),
     private val report: (done: Double, total: Double?, message: String) -> Unit,
 ) {
     /**
@@ -120,8 +121,8 @@ internal class ToolResult(
     }
 }
 
-/** A part of a tool's result. */
-internal sealed interface Content {
+/** A part of a tool's result or of a prompt's message. */
+internal interface Content {
     fun json(): JsonObject
 
     /** Text, for the model. */

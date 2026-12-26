@@ -50,6 +50,12 @@ internal object Codes {
     const val INVALID_PARAMS = -32602
     const val INTERNAL_ERROR = -32603
 
+    /** An HTTP request's headers don't say what its body does. */
+    const val HEADER_MISMATCH = -32020
+
+    /** A call needs what the client doesn't declare that it can do; the error's data names it. */
+    const val MISSING_CLIENT_CAPABILITY = -32021
+
     /** A modern request names a revision that the server doesn't serve; the error's data names those it does. */
     const val UNSUPPORTED_PROTOCOL_VERSION = -32022
 }

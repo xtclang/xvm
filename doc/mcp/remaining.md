@@ -149,7 +149,7 @@ an item, add the commit that closes it.
   `detail`); a type's have their handles
 - [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take
   them all
-- [ ] A2.3: the Inspector's check turns every group on, which `check.mjs` names; a new group must be
+- [ ] A2.3: the Inspector's check turns every group on, which `inspector.mjs` names; a new group must be
   added there
 - [ ] A2.3: a disassembly prints an op's constant arguments as pool indexes (`#-18`) or `<label>`, not
   by name, as `xtc disass` does: an agent sees the ops' shape, not which method a call calls. Naming
@@ -178,6 +178,20 @@ an item, add the commit that closes it.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
+- [ ] A2.7: over HTTP a client's leaving shows only when the server writes to it: at the next progress,
+  or at a comment, one each 5 seconds. The first write after it can still succeed, so a cancel takes
+  up to 10 seconds. The JDK's server gives no earlier sign.
+- [ ] A2.7: a server over HTTP serves one set of folders to every client, and runs until it is stopped;
+  no host starts one. A client that sends no progress token sees none, as over stdio.
+- [ ] A2.7: tried with the Inspector and Claude Code only. Codex, VS Code, Cursor and JetBrains AI
+  Assistant are untried over HTTP, and one that speaks only the legacy era is refused, with a message
+  that says to use stdio.
+- [ ] A2.8: the suite reads some answers loosely: it passed a server whose resources had the wrong
+  text, which `McpServerTest` caught. It is no replacement for our own tests.
+- [ ] A2.8: two scenarios outside the revision's required set fail, for want of their tools in
+  `ConformanceServer`: a schema's JSON Schema 2020-12 keywords, and tool parameters that a client
+  repeats as headers (`x-mcp-header`), which none of our tools asks for and the layer does not check.
+  Tasks (an extension, A3.2) fail too. None of them counts in the check.
 - [ ] A2.5: Claude Code 2.1.358 read `xtc://code/COMPILER-01` with its own tool for resources, and the
   Inspector reads one in each era. Not tried: an `@` mention, and whether a host completes a
   template's variable.
@@ -208,8 +222,8 @@ an item, add the commit that closes it.
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).
-- [ ] A1.8: Dependabot opens no version updates for `lang/lsp-server/mcp-inspector`; the Inspector
-  moves by hand. GitHub's security alerts read its lockfile all the same. CI caches no npm downloads,
+- [ ] A1.8: Dependabot opens no version updates for `lang/lsp-server/mcp-checks`; the Inspector and
+  the conformance suite move by hand. GitHub's security alerts read its lockfile all the same. CI caches no npm downloads,
   so each lang core run installs them again.
 - [ ] A1.8: the install skips every install script (`.npmrc`): the Inspector's own postinstall,
   which exits early in a dependency, and `fsevents`, an optional macOS file watcher. A later

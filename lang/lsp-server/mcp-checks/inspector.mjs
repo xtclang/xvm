@@ -11,7 +11,7 @@
 //
 // None of these calls waits for the language server, so each answers as soon as the server has started.
 //
-// lsp-server's mcpInspectorTest runs it as `node check.mjs <java> <server jar> <folder>`: the server runs over an empty
+// lsp-server's mcpInspectorTest runs it as `node inspector.mjs <java> <server jar> <folder>`: the server runs over an empty
 // workspace in the folder, with its home and so its logs there too, and the folder's report.txt gets what was checked.
 
 import { spawnSync } from "node:child_process";

@@ -681,11 +681,11 @@ val compilerStdioTest =
     }
 reportTimings(compilerStdioTest)
 
-// The packaged MCP server checked by a client that is not ours: the MCP Inspector's CLI, pinned in
-// mcp-inspector/package-lock.json and run on lang's one Node, in each protocol era it speaks.
-// mcp-inspector/check.mjs says what it checks.
+// The MCP server checked by clients that are not ours, pinned in mcp-checks/package-lock.json and run on lang's one Node:
+// the packaged server by the MCP Inspector's CLI, in each protocol era it speaks, and the protocol layer by MCP's own
+// conformance suite. mcp-checks/inspector.mjs and mcp-checks/conformance.mjs say what they check.
 node {
-    nodeProjectDir.set(layout.projectDirectory.dir("mcp-inspector"))
+    nodeProjectDir.set(layout.projectDirectory.dir("mcp-checks"))
     npmInstallCommand.set("ci")
 }
 
@@ -698,9 +698,9 @@ val mcpInspectorTest =
         val folder = layout.buildDirectory.dir("mcp-inspector")
         dependsOn(tasks.named("npmInstall"))
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
-        inputs.file("mcp-inspector/package-lock.json").withPropertyName("inspector").withPathSensitivity(PathSensitivity.NONE)
+        inputs.file("mcp-checks/package-lock.json").withPropertyName("inspector").withPathSensitivity(PathSensitivity.NONE)
         outputs.dir(folder).withPropertyName("folder")
-        script.set(layout.projectDirectory.file("mcp-inspector/check.mjs"))
+        script.set(layout.projectDirectory.file("mcp-checks/inspector.mjs"))
         args.add(serverJava.map { it.asFile.absolutePath })
         args.add(serverJar.map { it.asFile.absolutePath })
         args.add(folder.map { it.asFile.absolutePath })
@@ -708,9 +708,29 @@ val mcpInspectorTest =
         mustRunAfter(":vscode-extension:testVscodeExtension")
     }
 
+val mcpConformanceTest =
+    tasks.register<NodeTask>("mcpConformanceTest") {
+        group = "verification"
+        description = "Check the MCP server's protocol layer with the pinned MCP conformance suite"
+        val classPath = sourceSets.test.map { it.runtimeClasspath }
+        val serverJava = javaToolchains.launcherFor(java.toolchain).map { it.executablePath }
+        val folder = layout.buildDirectory.dir("mcp-conformance")
+        dependsOn(tasks.named("npmInstall"))
+        inputs.files(classPath).withPropertyName("classPath").withNormalizer(ClasspathNormalizer::class)
+        inputs
+            .files("mcp-checks/package-lock.json", "mcp-checks/conformance-baseline.yml")
+            .withPropertyName("suite")
+            .withPathSensitivity(PathSensitivity.NAME_ONLY)
+        outputs.dir(folder).withPropertyName("folder")
+        script.set(layout.projectDirectory.file("mcp-checks/conformance.mjs"))
+        args.add(serverJava.map { it.asFile.absolutePath })
+        args.add(classPath.map { it.asPath })
+        args.add(folder.map { it.asFile.absolutePath })
+    }
+
 tasks.check {
     if (lspAdapter in listOf("compiler", "xtc", "full")) {
-        dependsOn(compilerStdioTest, mcpInspectorTest)
+        dependsOn(compilerStdioTest, mcpInspectorTest, mcpConformanceTest)
     }
 }
 

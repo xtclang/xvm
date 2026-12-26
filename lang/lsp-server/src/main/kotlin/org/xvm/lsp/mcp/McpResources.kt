@@ -40,31 +40,34 @@ internal class McpResources(
         val value =
             argument.string("value").takeIf { argument.string("name") == template.variable }
                 ?: throw invalid("argument gives no value of ${template.variable}, the part that $uri leaves open")
-        val matches = template.complete(value)
-        return JsonObject().apply {
-            add(
-                "completion",
-                JsonObject().apply {
-                    add("values", matches.take(COMPLETION_LIMIT).json())
-                    addProperty("total", matches.size)
-                    addProperty("hasMore", matches.size > COMPLETION_LIMIT)
-                },
-            )
-        }
+        return completion(template.complete(value))
     }
 
     private companion object {
-        /** The most values that the protocol lets one answer give. */
-        const val COMPLETION_LIMIT = 100
-
         fun invalid(message: String) = McpError(Codes.INVALID_PARAMS, message)
 
         fun List<JsonObject>.array(): JsonArray = JsonArray().also { array -> forEach(array::add) }
     }
 }
 
+/** The answer to `completion/complete` that offers [values], best first. */
+internal fun completion(values: List<String>): JsonObject =
+    JsonObject().apply {
+        add(
+            "completion",
+            JsonObject().apply {
+                add("values", values.take(COMPLETION_LIMIT).json())
+                addProperty("total", values.size)
+                addProperty("hasMore", values.size > COMPLETION_LIMIT)
+            },
+        )
+    }
+
+/** The most values that the protocol lets one answer give. */
+private const val COMPLETION_LIMIT = 100
+
 /** A text at [uri], which [text] gives: what `resources/list` says of it, and its contents. */
-internal class McpResource(
+internal open class McpResource(
     val uri: String,
     private val name: String,
     private val description: String,
@@ -80,7 +83,7 @@ internal class McpResource(
             addProperty("size", text().toByteArray().size)
         }
 
-    fun contents(): JsonObject =
+    open fun contents(): JsonObject =
         JsonObject().apply {
             addProperty("uri", uri)
             addProperty("mimeType", mimeType)
@@ -89,8 +92,8 @@ internal class McpResource(
 }
 
 /**
- * Texts whose URIs [uriTemplate] gives, a URI template (RFC 6570) that ends in its one variable, `{name}`, or `{+name}`
- * for values with slashes: a value is one of [values], and [text] gives its text.
+ * Texts whose URIs [uriTemplate] gives, a URI template (RFC 6570) with one variable, `{name}`, or `{+name}` for values
+ * with slashes: a value is one of [values], and [text] gives its text.
  */
 internal class McpResourceTemplate(
     val uriTemplate: String,
@@ -101,9 +104,10 @@ internal class McpResourceTemplate(
     private val text: (String) -> String,
 ) {
     private val prefix = uriTemplate.substringBefore('{')
+    private val suffix = uriTemplate.substringAfter('}')
 
     /** The name of the variable. */
-    val variable = uriTemplate.substringAfter('{').removePrefix("+").removeSuffix("}")
+    val variable = uriTemplate.substringAfter('{').substringBefore('}').removePrefix("+")
 
     fun json(): JsonObject =
         JsonObject().apply {
@@ -116,8 +120,8 @@ internal class McpResourceTemplate(
     /** The contents at [uri], or null when it is no URI of this template's. */
     fun contents(uri: String): JsonObject? =
         uri
-            .takeIf { it.startsWith(prefix) }
-            ?.removePrefix(prefix)
+            .takeIf { it.startsWith(prefix) && it.endsWith(suffix) && it.length >= prefix.length + suffix.length }
+            ?.removeSurrounding(prefix, suffix)
             ?.takeIf { it in values() }
             ?.let { value -> McpResource(uri, value, description, mimeType) { text(value) }.contents() }
 
