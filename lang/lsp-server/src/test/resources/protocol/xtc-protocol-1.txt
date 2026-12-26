@@ -36,6 +36,7 @@ type BuildLocation uri: String
 type BuildParams folder: String
 type BuildParams module: String
 type BuildParams rebuild: Boolean
+type BuildParams write: Boolean
 type BuildPosition character: int
 type BuildPosition line: int
 type BuildRange end: BuildPosition

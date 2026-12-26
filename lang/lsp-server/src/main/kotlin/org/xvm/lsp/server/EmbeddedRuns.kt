@@ -171,7 +171,10 @@ internal class EmbeddedRuns(
 
     /** A client's cancellation of the request, as when VS Code's build terminal closes, stops the build. */
     fun build(params: BuildParams): CompletableFuture<BuildResponse> =
-        compiler()?.buildAsync(params.module, params.rebuild == true, folder = params.folder)?.mapCancellable(::response) ?: unsupported()
+        compiler()
+            ?.buildAsync(params.module, params.rebuild == true, folder = params.folder, write = params.write == true)
+            ?.mapCancellable(::response)
+            ?: unsupported()
 
     fun run(params: RunParams): CompletableFuture<RunResponse> {
         val runId = params.runId ?: UUID.randomUUID().toString()

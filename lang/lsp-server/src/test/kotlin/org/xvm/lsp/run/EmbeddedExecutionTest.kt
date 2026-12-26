@@ -704,7 +704,7 @@ class EmbeddedExecutionTest {
                 // again, rather than take what the canceled compile left
                 awaitUntil("the canceled build's job ends") { adapter.compilerQueueSnapshot()["runningSize"] == 0 }
                 assertThat(artifact).doesNotExist()
-                val built = adapter.buildAsync("Stuck", false).awaited()
+                val built = adapter.buildAsync("Stuck", false, write = true).awaited()
                 assertThat(built.succeeded).describedAs(built.diagnostics.toString()).isTrue()
                 assertThat(built.modules.single().reused).isFalse()
                 assertThat(built.modules.single().artifact).isEqualTo(artifact.path)
@@ -2317,7 +2317,7 @@ class EmbeddedExecutionTest {
     }
 
     @Test
-    fun `an embedded build writes modules in dependency order into the workspace's embedded output`() {
+    fun `an embedded build compiles modules in dependency order into memory, and writes them only when asked`() {
         CompilerTestSupport.configure()
         val library = source("Library.x", "module Library { static Int value() = 7; }")
         val app = source("App.x", "module App { package lib import Library; Int run() = lib.value(); }")
@@ -2326,14 +2326,23 @@ class EmbeddedExecutionTest {
             adapter.replaceSourceModules(
                 listOf(XdkSourceModule("Library", library), XdkSourceModule("App", app, setOf("Library"))),
             )
-            val build = adapter.buildAsync("App", rebuild = false).awaited()
-
-            assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
-            assertThat(build.modules.map { it.name }).containsExactly("Library", "App")
             val output = XdkBuildOutput(directory.toFile())
+            val compiled = adapter.buildAsync("App", rebuild = false).awaited()
+
+            assertThat(compiled.succeeded).describedAs(compiled.diagnostics.toString()).isTrue()
+            assertThat(compiled.modules.map { it.name }).containsExactly("Library", "App")
+            assertThat(compiled.modules.map { it.artifact }).containsOnlyNulls()
+            assertThat(compiled.artifacts.map { it.module }).containsExactly("Library", "App")
+            assertThat(compiled.modulePath).isEmpty()
+            assertThat(output.root).doesNotExist()
+
+            // the modules that the build in memory compiled are written as they are, not compiled again
+            val written = adapter.buildAsync("App", rebuild = false, write = true).awaited()
+            assertThat(written.modules.map { it.reused }).containsOnly(true)
             assertThat(output.artifact("Library")).isFile()
             assertThat(output.artifact("App")).isFile()
-            assertThat(build.workingDirectory).isEqualTo(directory.toString())
+            assertThat(written.modulePath).containsExactly(output.lib.path, output.dependencies.path)
+            assertThat(written.workingDirectory).isEqualTo(directory.toString())
         }
     }
 
@@ -2422,7 +2431,7 @@ class EmbeddedExecutionTest {
             adapter.replaceSourceModules(
                 listOf(XdkSourceModule("Library", library), XdkSourceModule("App", app, setOf("Library"))),
             )
-            val build = adapter.buildAsync("App", rebuild = false).awaited()
+            val build = adapter.buildAsync("App", rebuild = false, write = true).awaited()
             val revisions = build.modules.associate { it.name to it.revision }
             val manifest =
                 JsonParser
@@ -2448,11 +2457,11 @@ class EmbeddedExecutionTest {
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("App", app)))
             val artifact = XdkBuildOutput(directory.toFile()).artifact("App")
-            assertThat(adapter.buildAsync("App", rebuild = false).awaited().succeeded).isTrue()
+            assertThat(adapter.buildAsync("App", rebuild = false, write = true).awaited().succeeded).isTrue()
             assertThat(artifact).isFile()
 
             adapter.compile(app, "module App { Int run() = \"text\"; }")
-            assertThat(adapter.buildAsync("App", rebuild = false).awaited().succeeded).isFalse()
+            assertThat(adapter.buildAsync("App", rebuild = false, write = true).awaited().succeeded).isFalse()
             assertThat(artifact).doesNotExist()
         }
     }

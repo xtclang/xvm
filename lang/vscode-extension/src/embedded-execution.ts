@@ -376,7 +376,7 @@ class BuildTerminal extends ExecutionTerminal {
             // without a module, the folder's modules: a window's other folders may build only with Gradle
             const folder = this.module === undefined ? this.folder?.uri.toString() : undefined;
             const build = await client.sendRequest<BuildResponse>(
-                'xtc/build', { module: this.module, rebuild: this.rebuild, folder }, this.cancellation.token);
+                'xtc/build', { module: this.module, rebuild: this.rebuild, folder, write: true }, this.cancellation.token);
             this.line(describeBuild(build));
             this.line(build.succeeded ? 'Build succeeded.' : 'Build failed.');
             this.finish(build.succeeded ? 0 : 1);
