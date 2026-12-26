@@ -943,10 +943,10 @@
         "eslint": "^10.17.0",
         "glob": "^14.0.9",
         "mocha": "^12.0.3",
-        "playwright-core": "^1.66.0",
+        "playwright-core": "^1.66.1",
         "sharp": "^0.35.6",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.76.0",
+        "typescript-eslint": "^8.77.0",
         "yauzl": "^3.4.0"
     },
     "overrides": {
