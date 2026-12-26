@@ -15,6 +15,7 @@ import org.xvm.runtime.SessionDebugger
 import org.xvm.runtime.debug.DebugChannel
 import org.xvm.runtime.debug.DebugCommands
 import org.xvm.runtime.debug.DebugProtocol
+import org.xvm.tool.TestRunner
 import org.xvm.util.Severity
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
@@ -32,6 +33,10 @@ import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
 import java.net.InetAddress
 import java.net.Socket
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -186,7 +191,7 @@ object RunWorker {
                             debugger(id, repository, it, output, command["onDemandMillis"]?.asLong)
                         }
                     if (tests != null) {
-                        EmbeddingSupport.instance().runTests(repository, command["module"].asString, tests, debugger, errors)
+                        EmbeddingSupport.instance().runTests(repository, command["module"].asString, withOwnFolder(tests), debugger, errors)
                     } else {
                         EmbeddingSupport.instance().runMethod(
                             repository,
@@ -414,6 +419,28 @@ object RunWorker {
 
     /** The injections of a run of tests, each name's values. */
     private fun injections(tests: JsonObject): Map<String, List<String>> = tests.keySet().associateWith { tests.strings(it) }
+
+    /** The lock on the folder of this worker's tests, which the system releases when the worker ends with them, however it ends. */
+    private var folderLock: FileLock? = null
+
+    /**
+     * The injections [tests], with a folder for xunit's files that no other run of tests is using: the one they name, or
+     * its first free sibling, `xunit-2` and so on, while the same tests run twice at once, as from two editors.
+     */
+    private fun withOwnFolder(tests: Map<String, List<String>>): Map<String, List<String>> {
+        val folder = tests[TestRunner.XUNIT_TEST_OUTPUT_DIR]?.singleOrNull() ?: return tests
+        val own = generateSequence(1) { it + 1 }.map { if (it == 1) folder else "$folder-$it" }.first(::lock)
+        return tests + (TestRunner.XUNIT_TEST_OUTPUT_DIR to listOf(own))
+    }
+
+    /** Whether no other run had [folder], which is this one's from here on, by a lock on a file beside it. */
+    private fun lock(folder: String): Boolean {
+        val file = File("$folder.lock").absoluteFile.apply { parentFile.mkdirs() }
+        val channel = FileChannel.open(file.toPath(), CREATE, WRITE)
+        folderLock = channel.tryLock()
+        if (folderLock == null) channel.close()
+        return folderLock != null
+    }
 }
 
 /**
