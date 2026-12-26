@@ -180,12 +180,10 @@ module TestTry {
         console.print("\n** testAssertSample()");
 
         Int x   = 99;
-        Int ok  = 0;
         Int err = 0;
-        for (Int i : 1..1000) {
+        for (Int i : 1..10_000) {
             try {
                 assert:rnd(100) x < size();
-                ++ok;
             } catch (OutOfBounds e) {
                 assert;
             } catch (Exception e) {
@@ -195,7 +193,8 @@ module TestTry {
             }
         }
 
-        console.print($"results: ok={ok}, errs={err} (should be ~10)");
+        // about 100 of them are evaluated, and fail; the bounds are too wide to miss by chance
+        assert 1 <= err <= 300;
     }
 
     void testSwitch(Int n) {
