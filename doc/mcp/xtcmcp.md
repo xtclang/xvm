@@ -207,7 +207,7 @@ for the cost of a plugin manifest. The same plugin can ship `doc/llm/ecstasy-ski
 - **Reach:** plugin language servers do not run in cloud sessions, and other hosts (Copilot, Cursor)
   need MCP or their own LSP support.
 
-**To check in Phase 0.1** (neither note covers it):
+**Checked in Phase 0.1** (its answers are in 6.2; the XDK of a folder without Gradle is still open):
 - Does Claude Code's LSP client send `didOpen`/`didChange` for the files it edits, and
   `workspace/didChangeWatchedFiles` for created and deleted ones? The server has no watcher, so without
   them it may miss new and deleted files (codebase note 2.1).
@@ -618,11 +618,18 @@ points to 6.3.
 
 #### Phase 0. Before any MCP code (startable from master now)
 
-- [ ] **0.1 A Claude Code plugin that runs the language server for `.x` files** — S
-  - [ ] `.lsp.json` over the released jar; a bash launcher that finds Java 25 and fetches the pinned jar
-    with its `.sha256`; `doc/llm/ecstasy-skill.md` as a skill
-  - [ ] Check what Claude Code's LSP client sends and answers (3.2), and a folder without Gradle; file
+- [x] **0.1 A Claude Code plugin that runs the language server for `.x` files** — S
+  - [x] `.lsp.json` over the released jar; a bash launcher that finds Java 25 and fetches the pinned jar
+    with its `.sha256`. No skill: a plugin can't hold a link to `doc/llm/ecstasy-skill.md`, and in a
+    session with an ordinary task Claude read the same text through `xtc_docs`, as the MCP server's
+    instructions say
+  - [x] Check what Claude Code's LSP client sends and answers (3.2), and a folder without Gradle; file
     what is missing. A fixture session by hand: definition, references, diagnostics after an edit
+  - Done 2026-12-26, with A2.10, in `lang/claude-plugin`. Claude Code 2.1.358 starts the server at the
+    first `.x` file, over the project's folder, and sends `didOpen`, full-text `didChange` and `didSave`
+    for the files that Claude edits; it takes pushed diagnostics, and gives them to Claude with a later
+    call. It sends no `didChangeWatchedFiles` and no `didClose`, and declares no
+    `workspace/configuration`
   - Touches: #1013, #1001, #1003, #1004. New: N2
 - [ ] **0.2 The guide and `llms.txt`** — S/M. The input for the skill, server instructions, `xtc_docs`
   and prompts; split `ecstasy-skill.md`'s XDK-build notes from its idioms. Touches: #1011, #1013
@@ -797,8 +804,11 @@ points to 6.3.
     `onDidChangeMcpServerDefinitions`. No playbook case: the test profile has VS Code's AI features off
     (`chat.disableAIFeatures`), so VS Code starts no MCP server there; the suite's test resolves the
     definition and starts the server from it, and VS Code's log of the run shows the server registered
-- [ ] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry and skills — S, needs:
-  0.1, A1.9, D6
+- [x] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry — S, needs: 0.1, A1.9,
+  D6
+  - Done 2026-12-26: `lang/claude-plugin`, which is also a marketplace of itself, so that
+    `claude plugin marketplace add` takes it from a checkout. The plugin's version names the release
+    whose jar it downloads
 - [ ] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
   MCP work in `XdkAdapter`'s scheduling; editor work keeps precedence in the attached mode
   - Moved here on 2026-12-25: under `--mcp` the tools are the server's only client, so a priority
@@ -946,7 +956,7 @@ None of these exists yet. The codebase note found no MCP issue. Titles are propo
 | D3 | An official SDK or our own layer | Our own thin Gson layer for A1, isolated; revisit the Java SDK's modern server at A2.8; not the Kotlin SDK while it is Tier 3 without modern MRTR | A1.1, again at A2.8 |
 | D4 | Edit tools write to disk, or return edits | Write within the roots, return a summary diff | A2.2 |
 | D5 | Tool names and the default set | The `xtc_` prefix; the ten of 4.3 | A1.4 |
-| D6 | Where the Claude Code plugin lives (`lang/` in xvm, or its own repository) and whether it goes to a marketplace | In xvm beside the other editor integrations; a marketplace later | 0.1 |
+| D6 | Where the Claude Code plugin lives (`lang/` in xvm, or its own repository) and whether it goes to a marketplace | Decided 2026-12-26: `lang/claude-plugin` in xvm, installed from a checkout; a marketplace later | 0.1 |
 | D7 | A detached process (memory doubles beside an editor) or an attached mode | Detached first; attached through IntelliJ's `McpToolset` (A2.11), then A3.5 | A2.11 |
 | D8 | Direction B's runtime APIs: stdin with an end, stderr, process spawning | For the runtime's owners; this plan only asks | B0 |
 | D9 | Whether to list in the MCP Registry, and in which form | Later, after A2 | A3.6 |

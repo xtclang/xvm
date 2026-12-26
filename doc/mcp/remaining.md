@@ -178,8 +178,26 @@ an item, add the commit that closes it.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
-- [ ] A2.5: no host has tried the resources; the Inspector reads one in each era. Claude Code's docs
-  offer them as `@` mentions; whether it completes a template's variable is not known.
+- [ ] A2.5: Claude Code 2.1.358 read `xtc://code/COMPILER-01` with its own tool for resources, and the
+  Inspector reads one in each era. Not tried: an `@` mention, and whether a host completes a
+  template's variable.
+- [ ] A2.10: the plugin's version, in `lang/claude-plugin/.claude-plugin/plugin.json`, names the release
+  whose jar it downloads: 0.5.2, which is not out, and must be the first release with MCP. Until then
+  it needs `ECSTASY_SERVER_JAR`. Raise it after each release; a plugin left behind runs the older jar.
+- [ ] A2.10: `claude plugin marketplace add xtclang/xvm` needs a `.claude-plugin/marketplace.json` at the
+  repository's root; until there is one, the plugin installs from a checkout.
+- [ ] A2.10: the plugin runs two JVMs, one for each protocol, each with its own compiler. One that
+  spoke both would need a process that outlives either connection (A3.5).
+- [ ] A2.10: Claude Code reports to the language server only the files that Claude edits, so a file
+  changed by a shell command or by git stays as it was for the diagnostics after an edit and for its
+  LSP tool. The MCP tools look at the disk before each call. The language server could look too, for
+  a client that declares no dynamic registration of watched files.
+- [ ] A2.10: the start script is bash, so on Windows the plugin needs Git Bash or WSL, untried; and a
+  first download slower than Claude Code's time for an MCP server to start is cut short, and goes on
+  at the next start.
+- [ ] A2.10: no test or CI job checks the plugin. `claude plugin validate lang/claude-plugin --strict`
+  and `shellcheck` pass; the script was run by hand against release 0.5.1: a first download, one cut
+  short, one damaged, no Java 25 and no such jar.
 - [ ] A2.5: the XDK's sources are the ones that the server bundles, not those of a folder with another
   XDK, and no attached source or other dependency is a resource (the plan's A3.9).
 - [ ] A2.5: `doc/x.md` is one resource of 209 KB, which a host may cut or refuse; its listing gives the
