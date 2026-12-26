@@ -20,6 +20,12 @@ def mirrorAhead = { RepositoryHandler repositories ->
     def mirror = repositories.maven {
         name = 'MavenCentralMirror'
         url = mirrorUrl
+        // JetBrains' own modules, as lang/intellij-plugin/build.gradle.kts keeps them off Maven Central
+        content {
+            excludeGroup('idea')
+            excludeGroupByRegex('com\\.jetbrains(\\..+)?')
+            excludeGroupByRegex('org\\.jetbrains\\.(intellij\\.deps(?!\\.kotlinx)|jediterm|nativecerts|patronus|teamcity)(\\..+)?')
+        }
     }
     repositories.remove(mirror)
     repositories.add(index, mirror)
