@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.tool.Launcher
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -18,6 +19,8 @@ import java.nio.file.attribute.FileTime
  */
 class CommandLineTestsTest {
     @TempDir lateinit var project: Path
+
+    @TempDir lateinit var xdk: File
 
     @Test
     @Slow
@@ -69,6 +72,16 @@ class CommandLineTestsTest {
         )
     }
 
+    /** The bundled libraries, as files of the test's own, for the launcher's module path. */
+    private val libraries by lazy {
+        xdk.apply {
+            XdkLibraries.packagedResources.forEach { name ->
+                val library = checkNotNull(XdkLibraries::class.java.getResource("/org/xvm/lsp/xdk/$name")) { "$name is not bundled" }
+                resolve(name).writeBytes(library.readBytes())
+            }
+        }
+    }
+
     /** Runs the launcher with [args] in the project's directory, and returns its exit code and output. */
     private fun xtc(vararg args: String): Pair<Int, String> {
         val command =
@@ -80,7 +93,7 @@ class CommandLineTestsTest {
                 Launcher::class.java.name,
                 args.first(),
                 "-L",
-                XdkLibraries.directory.path,
+                libraries.path,
             ) + args.drop(1)
         return ProcessBuilder(command).directory(project.toFile()).toItsEnd()
     }
