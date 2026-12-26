@@ -272,10 +272,15 @@ logger.info("[ide]   First-time download may take several minutes if not already
 
 repositories {
     mavenCentral {
-        // IDE Starter, its driver and the platform's test framework come from JetBrains' repositories, under version ranges
-        // that Gradle resolves by listing each module's versions in every repository: Maven Central has none of them, and
-        // its 429 Too Many Requests to such a listing fails the build
-        content { excludeGroupByRegex("com\\.jetbrains\\.intellij\\..*") }
+        // JetBrains' own modules come from JetBrains' repositories: the LSP4IJ plugin from the JetBrains Marketplace, and IDE
+        // Starter, its driver and the platform's test framework under version ranges, which Gradle resolves by listing each
+        // module's versions in every repository. Maven Central has few of them, and its 429 Too Many Requests to a request
+        // for one fails the build. JetBrains' kotlinx-coroutines are only on Maven Central
+        content {
+            excludeGroup("idea")
+            excludeGroupByRegex("com\\.jetbrains(\\..+)?")
+            excludeGroupByRegex("org\\.jetbrains\\.(intellij\\.deps(?!\\.kotlinx)|jediterm|nativecerts|patronus|teamcity)(\\..+)?")
+        }
     }
     intellijPlatform {
         defaultRepositories()
