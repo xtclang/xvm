@@ -982,7 +982,14 @@ public final class FileStructure
                 }
 
                 if (fileTop.getModule(idModule) == null) {
-                    fileTop.addChild(moduleFingerprint);
+                    ModuleStructure moduleTop = moduleFingerprint;
+                    if (moduleFingerprint.isFingerprint()) {
+                        // a fingerprint is written with the constants of the file that contains it
+                        moduleTop = moduleFingerprint.cloneBody();
+                        moduleTop.setContaining(fileTop);
+                        moduleTop.setFingerprintOrigin(moduleFingerprint.getFingerprintOrigin());
+                    }
+                    fileTop.addChild(moduleTop);
                 }
 
                 if (!setFilesDone.contains(idModule)) {
