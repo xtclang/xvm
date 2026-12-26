@@ -126,7 +126,7 @@ internal class EmbeddedBuild(
             EmbeddedExecution
                 .server(project)
                 .thenCombine(editsSent) { server, _ -> server }
-                .thenCompose { it.build(BuildParams(rebuild = rebuild)) }
+                .thenCompose { it.build(BuildParams(rebuild = rebuild, write = true)) }
         }
     }
 

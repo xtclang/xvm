@@ -6,12 +6,15 @@ import java.nio.file.Path
 /**
  * `xtc/build` parameters: a module name or root URI; or when [module] is absent, the source modules of the workspace
  * folder [folder], a URI, or every source module without one. With [rebuild], a module whose sources and dependencies
- * have not changed since its last compile is compiled again.
+ * have not changed since its last compile is compiled again. The build compiles into the server's memory, where runs
+ * and test runs take the modules from; with [write], it also writes them as `.xtc` files to the workspace folder's
+ * embedded build output, for use outside the server, as an editor's Build command does.
  */
 data class BuildParams(
     val module: String? = null,
     val rebuild: Boolean? = null,
     val folder: String? = null,
+    val write: Boolean? = null,
 )
 
 /** One module's outcome in an embedded build. */
@@ -21,7 +24,7 @@ data class BuiltModule(
     val succeeded: Boolean = false,
     /** A dependency failed, so this module was not compiled. */
     val skipped: Boolean = false,
-    /** The written .xtc file, when the module compiled and the build wrote it, which a run's build does not. */
+    /** The written .xtc file, when the module compiled and the build wrote it, as only one asked to write does. */
     val artifact: String? = null,
     /** An earlier compile of exactly these sources and dependency revisions supplied the artifact. */
     val reused: Boolean = false,

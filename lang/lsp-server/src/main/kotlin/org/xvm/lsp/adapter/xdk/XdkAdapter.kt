@@ -622,8 +622,8 @@ class XdkAdapter
         /**
          * Compile [target] (a module name or root URI) and its source dependencies, or when [target] is null the
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
-         * one, into the embedded build directory of the owning workspace folder, or, unless [write], into memory only,
-         * as a run takes the modules ([XdkBuildResult.artifacts]). Shares the compiler worker with editor analysis, so
+         * one, into memory, where a run takes the modules from ([XdkBuildResult.artifacts]), and with [write] into the
+         * embedded build directory of the owning workspace folder too. Shares the compiler worker with editor analysis, so
          * it never runs concurrently with another compilation. Refused when a module it builds is built against a
          * replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
          */
@@ -632,7 +632,7 @@ class XdkAdapter
             rebuild: Boolean,
             fallback: String? = null,
             folder: String? = null,
-            write: Boolean = true,
+            write: Boolean = false,
         ): CompletableFuture<XdkBuildResult> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
