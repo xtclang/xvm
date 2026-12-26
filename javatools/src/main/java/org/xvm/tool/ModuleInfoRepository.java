@@ -43,6 +43,7 @@ public class ModuleInfoRepository
     /**
      * @return true iff read-only
      */
+    @Override
     public boolean isReadOnly() {
         return readOnly;
     }

@@ -7,10 +7,8 @@ import java.util.List;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.ConstantPool;
-import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
-import org.xvm.asm.FileRepository;
 import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.ModuleRepository;
@@ -142,8 +140,7 @@ public class xRTCompiler
 
         for (ModuleRepository repo : repoCore.asList()) {
             // take all read-only repositories
-            if (repo instanceof DirRepository  repoDir  && repoDir .isReadOnly() ||
-                repo instanceof FileRepository repoFile && repoFile.isReadOnly()) {
+            if (repo.isReadOnly()) {
                 listNew.add(repo);
             }
         }

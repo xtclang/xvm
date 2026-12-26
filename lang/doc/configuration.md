@@ -263,9 +263,8 @@ keeps for itself is in that editor's own storage.
 | Temporary root | `xtc-lsp-<user>/` under `$XDG_RUNTIME_DIR`, else under the cache, `$XDG_CACHE_HOME` or `~/.cache`, on Linux; under `java.io.tmpdir`, the user's own, on macOS and Windows | Shared by the user's servers |
 | Library source copies | `<temporary root>/xtc-library-sources-<random>/`, the read-only XDK sources that navigation opens | Deleted when the server exits, or by the next server |
 | Attached source snapshots | `<temporary root>/xtc-attached-sources-<random>/` | As the copies |
-| Bundled libraries | `<temporary root>/xtc-lsp-xdk-<fingerprint>/`, the `-L` of test runs | Shared by the servers of one build |
 | Tree-sitter native libraries | `java.io.tmpdir` | Deleted when the server exits |
-| Embedded build output | `<workspace folder>/build/xtc/embedded/`: `lib/`, `dependencies/`, `manifest.json`, `xunit/` | Rewritten by each test run and each build that asks for the files, as the editors' Build does; other builds and program runs stay in memory |
+| Embedded build output | `<workspace folder>/build/xtc/embedded/`: `lib/`, `dependencies/`, `manifest.json`, `xunit/` | Rewritten by each build that asks for the files, as the editors' Build does, and `xunit/` by each test run; other builds and the runs take the modules from memory |
 | Module index cache | `~/.xtc/cache/dir-repository/` ([`xtc.cache.directory`](#system-properties-and-environment-variables)) | Rewritten when a folder's modules change |
 | Gradle model | `<Gradle root>/.gradle/xtc/lsp-model.json` and `lsp-workspace.json`, written when an editor imports | Rewritten by each import |
 | Editor control | `~/.xtc/editor-control/<id>.json`, one per editor session, for `xtc-lsp restart`; `XTC_EDITOR_CONTROL_DIR`, an absolute path, moves it for both editors and `xtc-lsp` | Removed with the session; one that an editor that exited left, by the next editor that starts |
@@ -283,7 +282,7 @@ server through its editor: `xtc-lsp list`, and `xtc-lsp restart` with `--project
 ## Debugging and runs
 
 The debug adapter (`lang/dap-server`) is a library of the language server: each debug session runs in the server's
-process. Programs run in worker JVMs; tests run as `xtc test` processes.
+process. Programs and tests run in worker JVMs.
 
 ### Launch and attach arguments
 
@@ -312,7 +311,7 @@ No setting changes these, except the two time limits above.
 
 | Limit | Value |
 |-------|-------|
-| Programs running at once, each in its own worker | 4 |
+| Programs and test runs at once, each in its own worker | 4 |
 | Worker startup; worker stop | 60 seconds; 10 seconds |
 | An idle worker is kept for | 10 minutes |
 | A worker serves no further run above | 512 MB of heap, or 200 threads, after a run |
@@ -324,13 +323,12 @@ No setting changes these, except the two time limits above.
 
 | Process | Command |
 |---------|---------|
-| Run worker | The server's `java`, `-Dfile.encoding=UTF-8 [JVM options] -cp <server class path> org.xvm.lsp.run.RunWorker`, in the server's working directory |
-| Test run | `xtc test` on the server's class path, with `-L` the bundled libraries and the module path, `-x <folder>/build/xtc/embedded/xunit`, and `--debug` when debugged, in the workspace folder |
+| Run worker | The server's `java`, `-Dfile.encoding=UTF-8 [JVM options] -cp <server class path> org.xvm.lsp.run.RunWorker`, in the server's working directory, or for tests in the run's, by default the workspace folder |
 
 The JVM options are those of the module's Gradle `xtcRun` or `xtcTest`, from the imported model, or none. The
 worker leaves out options it cannot run with, such as its own class path or main class, a Java debugger's agent,
 options that print and exit, and argument files; the run's output names them. A relative path in an option resolves
-against the server's working directory, not the project's; the run's output names those too. What the worker's JVM
+against the worker's working directory, not the project's; the run's output names those too. What the worker's JVM
 writes itself, as `-Xlog` does, goes to the run's output.
 
 ## Editor settings

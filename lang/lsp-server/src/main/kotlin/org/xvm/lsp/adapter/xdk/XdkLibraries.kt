@@ -1,25 +1,14 @@
 package org.xvm.lsp.adapter.xdk
 
-import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.BuildInfo
 import org.xvm.asm.FileStructure
 import org.xvm.asm.ModuleStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.util.ExecutionTrace
-import org.xvm.lsp.util.SessionLock
-import org.xvm.lsp.util.UserTemporary
-import java.io.File
-import java.io.IOException
-import java.nio.channels.FileLock
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.Path
 import java.security.MessageDigest
-import java.time.Duration
 import java.util.HexFormat
 import java.util.Properties
-import java.util.concurrent.ConcurrentHashMap
 import java.util.Set.copyOf as immutableSet
 
 /** The compiler and its matching libraries travel together in the language server. */
@@ -133,90 +122,7 @@ internal object XdkLibraries {
             .joinToString("\n") { (name, revision) -> "$name=$revision" }
             .let { HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }
 
-    /**
-     * A directory with the bundled libraries' files, for a launcher in a process of its own, such as `xtc test`'s for
-     * an embedded test run, whose module path takes directories: [bundled] in this user's temporary root
-     * ([UserTemporary]), checked again at each use, as at each launch, which fails with why, an [IOException], where
-     * another server keeps it past the limit of its guard.
-     */
-    internal val directory: File get() = bundled(UserTemporary.current).toFile()
-
-    /**
-     * This process's shared [SessionLock] on each bundle's directory that it used, [SessionLock.beside] it, which the
-     * references keep while the process runs.
-     */
-    private val shares = ConcurrentHashMap<Path, FileLock>()
-
-    /**
-     * The bundle's directory in [temporary]'s root, taken once for the call, as [written] has it, which every server of
-     * the bundle shares and holds a shared [SessionLock] on while it runs; it stays for the next one. Its lock is taken
-     * again where its file is gone, as a cleaner of old files in the temporary directory deletes it. A server deletes
-     * the directories of other bundles that no process holds ([SessionLock.unheld]), which servers of other builds left.
-     * Another server's hold of the guard of the bundles' directories is waited for at most [limit], and the log says
-     * how long at each notice; past it, this fails with why, an [IOException], and so does each later call at once
-     * while that server holds it.
-     */
-    internal fun bundled(
-        temporary: UserTemporary,
-        limit: Duration = SessionLock.LIMIT,
-    ): Path {
-        val root = temporary.root()
-        val waiting = { waited: Duration ->
-            logger.info("waiting {} s for another server to write or delete the bundled libraries' directory", waited.toSeconds())
-        }
-        return SessionLock.guard(root.resolve(".${PREFIX}lock"), limit, waiting) { guarded ->
-            val dir = written(temporary, root)
-            val lock = SessionLock.beside(dir)
-            if (!shares.containsKey(dir) || !Files.isRegularFile(lock, NOFOLLOW_LINKS)) SessionLock.share(lock)?.let { shares[dir] = it }
-            if (guarded) {
-                SessionLock.unheld(dir, "$PREFIX*").forEach {
-                    temporary.delete(it)
-                    temporary.delete(SessionLock.beside(it))
-                }
-            }
-            dir
-        }
-    }
-
-    /**
-     * The bundle's directory in [root], [temporary]'s, by its fingerprint, with the bundle's files and nothing else, as
-     * their revisions tell ([holds]): `xtc test` loads every module in it, so one with other files or other content, as
-     * a server that was killed while it wrote it leaves, or a cleaner of old files, is written again rather than used.
-     */
-    private fun written(
-        temporary: UserTemporary,
-        root: Path,
-    ): Path {
-        val dir = root.resolve("$PREFIX${fingerprint.take(16)}")
-        if (!holds(dir)) {
-            val staging = Files.createTempDirectory(root, "${dir.fileName}.")
-            files.keys.forEach { name -> resource(name).use { Files.copy(it, staging.resolve(name)) } }
-            // another server may have written it meanwhile, where the guard is no lock
-            if (!holds(dir)) temporary.delete(dir)
-            try {
-                Files.move(staging, dir)
-            } catch (_: IOException) {
-                temporary.delete(staging)
-            }
-        }
-        check(holds(dir)) { "Cannot write the bundled libraries to $dir" }
-        return dir
-    }
-
-    /** Whether [dir] is a directory with the bundle's files alone, each a file, not a link, of the bundle's revision. */
-    private fun holds(dir: Path): Boolean {
-        if (!Files.isDirectory(dir, NOFOLLOW_LINKS)) return false
-        val entries = Files.list(dir).use { it.toList() }
-        return entries.map { it.fileName.toString() }.toSet() == files.keys &&
-            entries.all { Files.isRegularFile(it, NOFOLLOW_LINKS) && revision(Files.readAllBytes(it)) == files[it.fileName.toString()] }
-    }
-
-    /** The prefix of each bundle's directory in this user's temporary root. */
-    private const val PREFIX = "xtc-lsp-xdk-"
-
     private const val ECSTASY = "ecstasy.xtclang.org"
-
-    private val logger = LoggerFactory.getLogger(XdkLibraries::class.java)
 
     /** Bundled compiler repository and the SHA-256 revision of each bundled module's file, by module name. */
     private data class Bundle(
