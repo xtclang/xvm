@@ -125,8 +125,9 @@ public class LinkedRepository
             ModuleRepository repo   = repos[i];
             ModuleStructure  module = repo.loadModule(sModule, version, fExact);
             if (module != null) {
-                if (i > 0 && readThrough) {
+                if (readThrough) {
                     try {
+                        // repos[0] itself may have just extracted the version from what it has
                         repos[0].storeModule(module);
                     } catch (IOException e) {
                         System.err.println(e.getMessage());
