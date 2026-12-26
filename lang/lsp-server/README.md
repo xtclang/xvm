@@ -209,7 +209,7 @@ java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 ```text
 Ecstasy Language Server 0.5.1-SNAPSHOT
 xdkCommit 0123456789abcdef0123456789abcdef01234567
-xtcProtocol 1
+xtcProtocol 2
 ```
 
 ### Debugging over stdio

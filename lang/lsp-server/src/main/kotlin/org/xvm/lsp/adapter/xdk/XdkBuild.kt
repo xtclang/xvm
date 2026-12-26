@@ -3,6 +3,8 @@ package org.xvm.lsp.adapter.xdk
 import com.google.gson.GsonBuilder
 import org.xvm.lsp.model.Diagnostic
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.HexFormat
 
@@ -13,11 +15,11 @@ data class XdkBuiltModule(
     val succeeded: Boolean,
     /** A dependency failed, so this module was not compiled. */
     val skipped: Boolean,
-    /** The written .xtc file, when the module compiled and the build wrote it, which a run's build does not. */
+    /** The written .xtc file, when the module compiled and the build wrote it, as only one asked to write does. */
     val artifact: String?,
     /** An earlier compile of exactly these sources and dependency revisions supplied the artifact. */
     val reused: Boolean = false,
-    /** SHA-256 identity of the written artifact. */
+    /** SHA-256 identity of the compiled module, written or not. */
     val revision: String? = null,
 ) {
     /** The module as the logs give it: its name and the start of its artifact's revision, if it has one. */
@@ -26,8 +28,8 @@ data class XdkBuiltModule(
 
 /**
  * Outcome of compiling source modules. [artifacts] holds the built modules and their binary dependencies, as bytes in
- * memory, which is what a run needs; a build that writes them to disk lists their directories in [modulePath], which a
- * run's build leaves empty. [workingDirectory] is the workspace folder that owns them. [compiled] is the text of each source
+ * memory, which is what a run needs; a build that wrote them to disk lists their directories in [modulePath], which any
+ * other leaves empty. [workingDirectory] is the workspace folder that owns them. [compiled] is the text of each source
  * file of the built modules exactly as compiled, by its canonical file, which a debugger matches to
  * the editor's text once the file is edited. [id] is the build's ID, which is that of the compiler queue job that ran
  * it, as the trace and the logs give it.
@@ -103,7 +105,7 @@ internal class XdkBuildOutput(
  * did not compile has no artifact there, so an earlier one is never run in its place.
  */
 internal object XdkBuild {
-    /** What the compile produced, in memory only: a run's build, which writes no file. */
+    /** What the compile produced, in memory only. */
     fun compiled(
         modules: List<XdkBuildModule>,
         binaries: XdkDependencies,
@@ -120,7 +122,10 @@ internal object XdkBuild {
             artifacts = modules.mapNotNull { it.artifact } + binaries.modules.values,
         )
 
-    /** What the compile produced, written to the workspace folder's embedded build output too: the Build command's. */
+    /**
+     * What the compile produced, written to the workspace folder's embedded build output too, for a build that is asked to
+     * write; an [IOException] when a file there cannot be written or removed.
+     */
     fun write(
         modules: List<XdkBuildModule>,
         binaries: XdkDependencies,
@@ -135,7 +140,7 @@ internal object XdkBuild {
         val built =
             modules.map { outcome ->
                 val file = output.artifact(outcome.module.name)
-                outcome.artifact?.let { file.writeBytes(it.bytes()) } ?: file.delete()
+                outcome.artifact?.let { file.writeBytes(it.bytes()) } ?: Files.deleteIfExists(file.toPath())
                 outcome.built(file)
             }
         output.manifest.writeText(manifest(modules, built))
@@ -149,7 +154,7 @@ internal object XdkBuild {
             cancelled = true,
             modules = emptyList(),
             diagnostics = emptyList(),
-            modulePath = XdkBuildOutput(folder).modulePath,
+            modulePath = emptyList(),
             workingDirectory = folder.path,
         )
 

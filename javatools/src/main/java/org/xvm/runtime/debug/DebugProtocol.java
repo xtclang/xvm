@@ -34,7 +34,7 @@ public final class DebugProtocol {
      * The worker protocol's version, which a worker and an agent report in {@link Ready}; raised
      * whenever a command or event, of a run or of its debugger, changes.
      */
-    public static final int VERSION = 26;
+    public static final int VERSION = 27;
 
     private static final Gson GSON = new Gson();
 

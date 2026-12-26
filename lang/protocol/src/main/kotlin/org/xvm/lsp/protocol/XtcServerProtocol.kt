@@ -65,7 +65,7 @@ interface XtcServerProtocol : LanguageServer {
     @JsonRequest("xtc/renameFiles")
     fun renameFilesProposal(params: RenameFilesParams): CompletableFuture<RenameProposal?>
 
-    /** Embedded build through the compiler's queue, into the workspace's embedded output directory. */
+    /** Embedded build through the compiler's queue, into memory, and as files where [BuildParams.write] asks for them. */
     @JsonRequest("xtc/build")
     fun build(params: BuildParams): CompletableFuture<BuildResponse>
 

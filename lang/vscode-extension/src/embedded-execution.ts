@@ -8,9 +8,9 @@ import { ConsoleLineEditor } from './console-input';
 import { isTestEvent, type TestEvent } from './test-events';
 
 /**
- * Embedded build and run: the language server's compiler builds into the workspace's embedded output
- * directory, and its execution worker runs the result. This is the counterpart of building and running
- * with Gradle, chosen per folder by `xtc.build.mode`.
+ * Embedded build and run: the language server compiles into memory, and its execution worker runs the result.
+ * The Build command also has it write the modules to the workspace's embedded output directory. This is the
+ * counterpart of building and running with Gradle, chosen per folder by `xtc.build.mode`.
  */
 
 export type BuildMode = 'embedded' | 'gradle';

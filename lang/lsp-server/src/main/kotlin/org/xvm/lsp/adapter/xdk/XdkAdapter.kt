@@ -667,12 +667,8 @@ class XdkAdapter
                                 .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
                                 .map { it.name }
                         }
-                // a request failure with the reason, which the editors show, and not an internal error, which lsp4j
-                // logs with its stack trace and answers with "Internal error." alone (#926)
                 graph.noEmbedded(asked ?: order.map { it.name })?.let { refused ->
-                    return CompletableFuture.failedFuture(
-                        ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, refused.refusal, null)),
-                    )
+                    return CompletableFuture.failedFuture(requestFailed(refused.refusal))
                 }
                 val output = within ?: buildFolder(module ?: order.firstOrNull())
                 val scope = module?.uri ?: output.toURI().toString()
@@ -760,7 +756,7 @@ class XdkAdapter
                         .values
                         .toList(),
                 )
-            val finish = if (write) XdkBuild::write else XdkBuild::compiled
+            val finish = if (write) ::written else XdkBuild::compiled
             if (order.isEmpty()) return finish(emptyList(), binaries, folder)
             val cancelled = { closed || result.isCancelled }
             // a compile ends cancelled when its modules' files change on disk while it runs: an editor's compile runs
@@ -791,6 +787,24 @@ class XdkAdapter
                     ),
             )
         }
+
+        /** What the compile produced, written as [XdkBuild.write] does; the request fails when that cannot be written. */
+        private fun written(
+            modules: List<XdkBuildModule>,
+            binaries: XdkDependencies,
+            folder: File,
+        ): XdkBuildResult =
+            try {
+                XdkBuild.write(modules, binaries, folder)
+            } catch (failure: IOException) {
+                throw requestFailed("The compiled modules could not be written: ${failure.message}")
+            }
+
+        /**
+         * A request failure with the reason, which the editors show, and not an internal error, which lsp4j logs with its
+         * stack trace and answers with "Internal error." alone (#926).
+         */
+        private fun requestFailed(reason: String) = ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, reason, null))
 
         /**
          * One compile of a build's [order], as [build] describes; null when it ended cancelled, by [cancelled] or by a

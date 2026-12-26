@@ -7,6 +7,7 @@ import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
 import org.xvm.asm.ModuleRepository
+import org.xvm.asm.ModuleStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.util.snapshot
@@ -19,6 +20,7 @@ import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.PrintStream
@@ -232,14 +234,27 @@ object RunWorker {
 
         /**
          * The run's modules, the module and those it depends on, from the compiled bytes of each that the `run` command
-         * carries ([RunWorkerProcess.Request.modules]); the bundled XDK's come from the worker's own class path.
+         * carries by its name ([RunWorkerProcess.Request.modules]); the bundled XDK's come from the worker's own class path.
          */
         private fun modules(command: JsonObject): ModuleRepository =
             BuildRepository().apply {
-                command["modules"].asJsonArray.forEach {
-                    storeModule(FileStructure(ByteArrayInputStream(Base64.getDecoder().decode(it.asString))).module)
-                }
+                command["modules"].asJsonObject.entrySet().forEach { (name, bytes) -> storeModule(module(name, bytes.asString)) }
             }
+
+        private fun module(
+            name: String,
+            bytes: String,
+        ): ModuleStructure {
+            fun unreadable(cause: Throwable) = IOException("The compiled module $name could not be read: $cause", cause)
+            return try {
+                FileStructure(ByteArrayInputStream(Base64.getDecoder().decode(bytes))).module
+            } catch (failure: Exception) {
+                throw unreadable(failure)
+            } catch (failure: AssertionError) {
+                // the reader asserts what it reads
+                throw unreadable(failure)
+            }
+        }
 
         fun input(
             id: Long,
