@@ -416,13 +416,45 @@ public class Source
         assert m_of >= 0;
         assert m_iLine >= 0;
         assert iLineOffset >= 0;
-        if (m_of > 0xFFFFFF || m_iLine > 0xFFFFF || iLineOffset >= 0xFFFFF) {
+        if (!isPositionValid()) {
             throw new IllegalStateException();
         }
 
         return    (((long) m_of        & 0xFFFFFF) << 40)
                 | (((long) m_iLine     & 0x0FFFFF) << 20)
                 | (((long) iLineOffset & 0x0FFFFF)      );
+    }
+
+    /**
+     * @return true iff a position token can hold the current location
+     */
+    private boolean isPositionValid() {
+        return m_of <= MAX_OFFSET && m_iLine <= MAX_LINE && getOffset() <= MAX_LINE_OFFSET;
+    }
+
+    /**
+     * Determine if {@link #getPosition()} can represent every location within the source.
+     *
+     * @return -1 if it can, otherwise the position of the last line that starts before the first
+     *         location that it cannot represent
+     */
+    long findPositionLimit() {
+        if (m_cch <= MAX_LINE_OFFSET) {
+            return -1;
+        }
+
+        Source scan  = new Source(m_ach);
+        long   lLine = 0;
+        while (scan.isPositionValid()) {
+            if (scan.getOffset() == 0) {
+                lLine = scan.getPosition();
+            }
+            if (!scan.hasNext()) {
+                return -1;
+            }
+            scan.next();
+        }
+        return lLine;
     }
 
     /**
@@ -563,6 +595,23 @@ public class Source
     public String toRawString() {
         return new String(m_ach);
     }
+
+    // ----- constants -----------------------------------------------------------------------------
+
+    /**
+     * The largest offset within the source code that a position token can hold.
+     */
+    static final int MAX_OFFSET = 0xFFFFFF;
+
+    /**
+     * The largest zero-based line number that a position token can hold.
+     */
+    static final int MAX_LINE = 0xFFFFF;
+
+    /**
+     * The largest offset within a line that a position token can hold.
+     */
+    static final int MAX_LINE_OFFSET = 0xFFFFE;
 
     // ----- data members --------------------------------------------------------------------------
 
