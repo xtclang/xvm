@@ -1,0 +1,6 @@
+{
+    "name": "xtclang",
+    "description": "The Ecstasy project's plugins for Claude Code",
+    "owner": { "name": "xtclang.org", "url": "https://github.com/xtclang/xvm" },
+    "plugins": [{ "name": "ecstasy", "source": "./" }]
+}

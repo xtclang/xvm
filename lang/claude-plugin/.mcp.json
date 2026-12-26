@@ -1,0 +1,8 @@
+{
+    "mcpServers": {
+        "ecstasy": {
+            "command": "bash",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/ecstasy-server.sh", "${CLAUDE_PLUGIN_DATA}", "--mcp", "${CLAUDE_PROJECT_DIR}"]
+        }
+    }
+}

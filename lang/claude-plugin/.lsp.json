@@ -1,0 +1,7 @@
+{
+    "ecstasy": {
+        "command": "bash",
+        "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/ecstasy-server.sh", "${CLAUDE_PLUGIN_DATA}"],
+        "extensionToLanguage": { ".x": "xtc" }
+    }
+}

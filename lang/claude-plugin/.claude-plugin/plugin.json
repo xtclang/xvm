@@ -1,0 +1,10 @@
+{
+    "name": "ecstasy",
+    "version": "0.5.2",
+    "description": "Ecstasy (.x) for Claude Code: the language server's navigation and its diagnostics after each edit, and tools that build, test, run and refactor modules",
+    "author": { "name": "xtclang.org", "url": "https://github.com/xtclang/xvm" },
+    "homepage": "https://github.com/xtclang/xvm/blob/master/lang/doc/user-guide/coding-agents.md",
+    "repository": "https://github.com/xtclang/xvm",
+    "license": "Apache-2.0",
+    "keywords": ["ecstasy", "xtc", "xvm"]
+}

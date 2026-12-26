@@ -69,7 +69,26 @@ Elsewhere, you need:
   writes `lang/lsp-server/build/libs/lsp-server-<version>-all.jar`. The
   [server's README](../../lsp-server/README.md#building-and-testing) says more.
 
-## Add the server to your agent
+## Claude Code
+
+The Ecstasy plugin for Claude Code adds this server and the Ecstasy language server. From the second,
+Claude gets the errors of each `.x` file it edits without asking, and go to definition, references
+and symbols. Install it from a checkout of the [repository](https://github.com/xtclang/xvm):
+
+```bash
+claude plugin marketplace add /path/to/xvm/lang/claude-plugin
+claude plugin install ecstasy@xtclang
+```
+
+The plugin finds Java 25 through `JAVA_HOME` or the path, and downloads the server's jar the first
+time it starts. Until a release has MCP, set `ECSTASY_SERVER_JAR` to the jar you built, in the
+environment where you run `claude`. Check it with `/mcp`, which lists the server as
+`plugin:ecstasy:ecstasy`.
+
+Claude Code tells the language server only of the files that Claude edits itself. After a change from
+elsewhere, such as `git checkout`, `xtc_diagnostics` is the one to trust: it looks at the disk first.
+
+## Add the server to another agent
 
 The agent starts the server as `java -jar lsp-server-<version>-all.jar --mcp <folder>`, with your
 project as the folder. Most agents take it as this entry under `mcpServers`, with your own paths.
@@ -89,7 +108,7 @@ project as the folder. Most agents take it as this entry under `mcpServers`, wit
 
 | Agent | Where the server goes | The project folder |
 |---|---|---|
-| Claude Code | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
+| Claude Code, without the plugin | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
 | Codex | `codex mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp /path/to/project`, which writes it to `~/.codex/config.toml` as `[mcp_servers.ecstasy]` | an absolute path: Codex's servers are for every project |
 | GitHub Copilot in VS Code | nowhere, with the Ecstasy extension; without it, `.mcp.json` at the workspace root | the extension's server has the workspace's folders; in `.mcp.json`, an absolute path: that file takes no `${...}` variables |
 | Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
@@ -112,6 +131,9 @@ ended. One that no call asks about for 10 minutes is stopped.
   folder is wrong. An error from `java` means that `command` doesn't run Java 25.
 - **`xtc_status` says that the server still starts.** A tool that needs the server waits for it.
   A first start over a large project takes longer.
+- **The Claude Code plugin's server doesn't start.** `claude --debug` shows what its start script says:
+  that it found no Java 25, or could not download the jar. A download that was cut short goes on from
+  there when Claude Code starts again.
 - **A large project runs out of memory.** Give the server more: add `-Xmx2g`, say, before `-jar`
   in `args`.
 - **The server's log** is the file that `xtc_status` names, under `~/.xtc/logs/lsp/`.
