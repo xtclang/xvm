@@ -763,6 +763,9 @@ points to 6.3.
     is told of as an editor's file events tell it. Master fixes found on the way: `xtc disass` (#1164)
   - New: N6
 - [ ] **A2.4 `structuredContent` with `outputSchema`** on data tools, text mirror kept — S, needs: A1.6
+  - Parked 2026-12-26: Claude Code, VS Code and Codex give the model only `structuredContent` when a
+    result has it, so the text would not be kept beside it; the findings are in
+    [`remaining.md`](remaining.md)'s first section
 - [ ] **A2.5 Resources, templates and completion** — M, needs: A1.4. XDK sources, docs, diagnostic
   codes, the last build's log; `resource_link`; `listChanged` and `subscribe` in both eras
 - [ ] **A2.6 Prompts** — S, needs: 0.2 (#1011): write Ecstasy, fix the diagnostics, add a test
