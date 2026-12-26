@@ -63,6 +63,7 @@ import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.protocol.ServerOptions
+import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
 import org.xvm.tool.ModuleInfo
@@ -1688,9 +1689,13 @@ class XdkAdapter
             val project: XdkProject,
             val dependencies: XdkDependencies,
             val overlays: Map<String, String>,
+            agent: Boolean,
             trace: CompilerQueueTrace,
             work: (ProjectRequest<T>) -> Unit,
         ) : QueryWork {
+            /** Whether the query yields to the editor's other work ([yieldBackground]): one of its kind does, or an [agent]'s. */
+            val background = agent || key.kind.background
+
             override val result = CompletableFuture<T>()
             override val task = trace.task("project-${key.kind}", key.uri, result) { work(this) }
 
@@ -1772,23 +1777,26 @@ class XdkAdapter
 
         /**
          * The graph's answer to [query], on the compiler worker, or [unavailable] when the graph has none: discovery has a
-         * problem, or [key]'s document is in no module of the graph. With [refusal], such a query fails instead, with what
+         * problem, or [asked]'s document is in no module of the graph. With [refusal], such a query fails instead, with what
          * it makes of discovery's problem, or of none when the document is in no module, as a rename tells its client why.
-         * A request that [asks] what a pending query of [key] asks, of the same graph, libraries and documents, shares
+         * A request that [asks] what a pending query of [asked] asks, of the same graph, libraries and documents, shares
          * that query's answer, as an editor and a client of its own ask a document's code lenses at once; one that asks
          * something else, or of other inputs, takes its place. By default a request asks something of its own. It asks
          * [graph], the whole graph unless the request needs less of it, as a rename does ([renameGraph]). A key with a
          * [ProjectQueryKey.requestId] takes no query's place, and shares a pending one whose key is alike but for that ID,
          * as the listings of the tests that IntelliJ asks for each open file at once share the workspace's diagnostics.
+         * An agent's query ([AgentWork]) has such an ID in any case, so that it and the editor's end neither the other.
          */
         private fun <T> projectQuery(
-            key: ProjectQueryKey,
+            asked: ProjectQueryKey,
             unavailable: T,
             refusal: ((problem: String?) -> Throwable)? = null,
             asks: Any = Any(),
             graph: () -> XdkProject = { project },
             query: (XdkProjectQueries) -> T,
         ): CompletableFuture<T> {
+            val agent = AgentWork.current
+            val key = if (agent && asked.requestId == null) asked.copy(requestId = UUID.randomUUID()) else asked
             val (answer, previous) =
                 synchronized(lifecycle) {
                     if (closed) return closedAdapter()
@@ -1812,7 +1820,7 @@ class XdkAdapter
                         } as ProjectRequest<T>?
                     )?.let { return share(it) }
                     val request =
-                        ProjectRequest(key, asks, queried, dependencies, overlays.toMap(), queueTrace) { work: ProjectRequest<T> ->
+                        ProjectRequest(key, asks, queried, dependencies, overlays.toMap(), agent, queueTrace) { work: ProjectRequest<T> ->
                             fun superseded(): Boolean = projectQueries[key] !== work || work.result.isCancelled
 
                             // preempted, it stops, and runs again after the work that preempted it ([requeued])
@@ -1957,7 +1965,7 @@ class XdkAdapter
             previous?.let { compiles.remove(it.task) }
             compiles.execute(request.task.ready())
             if (request is QueryRequest && !XdkLibrarySources.isCopy(request.compilation.scope)) yieldCopyCompiles()
-            if (request is QueryRequest || (request is ProjectRequest<*> && !request.key.kind.background)) yieldBackground()
+            if (request is QueryRequest || (request is ProjectRequest<*> && !request.background)) yieldBackground()
             return previous
         }
 
@@ -1982,18 +1990,19 @@ class XdkAdapter
 
         /**
          * Called under lifecycle, after queuing the editor's work: a document's compile, a query of it, or a project query
-         * that the user asked for. The background queries that the editor asks on its own, the workspace's diagnostics,
-         * code actions as the caret moves and code lenses, would keep it waiting for as long as a compile of the whole
-         * graph: one that runs stops at the compiler's next check for cancellation and runs again after it ([requeued]),
-         * with the module compiles it finished, which the query caches keep; one that waits moves behind it.
+         * that the user asked for. The background queries, which the editor asks on its own, the workspace's diagnostics,
+         * code actions as the caret moves and code lenses, or which an agent asks ([AgentWork]), would keep it waiting for
+         * as long as a compile of the whole graph: one that runs stops at the compiler's next check for cancellation and
+         * runs again after it ([requeued]), with the module compiles it finished, which the query caches keep; one that
+         * waits moves behind it.
          */
         private fun yieldBackground() {
-            runningProject?.takeIf { it.key.kind.background && !it.preempted }?.let {
+            runningProject?.takeIf { it.background && !it.preempted }?.let {
                 it.preempted = true
                 it.task.preempted()
             }
             projectQueries.values
-                .filter { it.key.kind.background && compiles.remove(it.task) }
+                .filter { it.background && compiles.remove(it.task) }
                 .forEach { compiles.execute(it.task) }
         }
 

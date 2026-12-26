@@ -47,7 +47,7 @@ private fun description(
     detail: Detail,
     roots: Roots,
 ): String {
-    val lines = sourceLines(declaration.location.uri)
+    val lines = server.sourceLines(declaration.location.uri)
     val start = declaration.location.range.start
     val hover =
         server.textDocumentService

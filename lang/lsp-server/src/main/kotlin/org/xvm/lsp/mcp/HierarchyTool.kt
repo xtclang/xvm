@@ -32,7 +32,7 @@ internal fun hierarchyTool(
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
         val document = TextDocumentIdentifier(declaration.location.uri)
-        val position = namePosition(sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
+        val position = namePosition(server.sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
         val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
         val library = Roots.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
         val docs = server.textDocumentService

@@ -3,8 +3,8 @@ package org.xvm.lsp.mcp
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticSeverity
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
+import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
-import java.io.IOException
 
 /**
  * `xtc_diagnostics`: the workspace's problems as an editor shows them, from a workspace pull of the language server
@@ -29,7 +29,7 @@ internal fun diagnosticsTool(
                 .mapNotNull { it.left }
                 .flatMap { document -> document.items.map { Problem(document.uri, Roots.file(document.uri), it) } }
                 .filter { problem -> paths.isEmpty() || paths.any { problem.file?.toPath()?.startsWith(it.toPath()) == true } }
-        ToolResult.text(listing(problems, least, limit, detail, roots, paths.isNotEmpty()))
+        ToolResult.text(server.listing(problems, least, limit, detail, roots, paths.isNotEmpty()))
     }
 
 /** A diagnostic of the document at [uri], whose [file] it is when it is one. */
@@ -42,7 +42,7 @@ private class Problem(
     val severity: DiagnosticSeverity get() = diagnostic.severity ?: DiagnosticSeverity.Error
 }
 
-private fun listing(
+private fun XtcLanguageServer.listing(
     problems: List<Problem>,
     least: DiagnosticSeverity,
     limit: Int,
@@ -92,22 +92,12 @@ private fun listing(
  * A file's [problems] under its [path], in the order of their places, each with its source line, from one read of the
  * file, at full [detail].
  */
-private fun block(
+private fun XtcLanguageServer.block(
     path: String,
     problems: List<Problem>,
     detail: Detail,
 ): String {
-    val lines =
-        try {
-            problems
-                .first()
-                .file
-                ?.takeIf { detail == Detail.FULL }
-                ?.readLines()
-                .orEmpty()
-        } catch (_: IOException) {
-            emptyList()
-        }
+    val lines = if (detail == Detail.FULL) sourceLines(problems.first().uri) else emptyList()
     return problems
         .sortedWith(compareBy({ it.diagnostic.range.start.line }, { it.diagnostic.range.start.character }))
         .joinToString("", prefix = "\n$path\n") { entry(it, lines) }

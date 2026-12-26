@@ -4,7 +4,7 @@ import org.eclipse.lsp4j.Position
 import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.lsp.server.XtcLanguageServer
-import java.io.IOException
+import java.io.File
 
 /**
  * The declarations that [symbol], a handle as `xtc_search` lists it, names exactly (`xtc/symbols` with `exact`): its
@@ -30,17 +30,11 @@ internal fun XtcLanguageServer.declarations(symbol: String): List<QualifiedSymbo
     )
 }
 
-/** The lines of the file of [uri], or none when it is no file on disk that can be read. */
-internal fun sourceLines(uri: String): List<String> =
-    try {
-        Roots
-            .file(uri)
-            ?.takeIf { it.isFile }
-            ?.readLines()
-            .orEmpty()
-    } catch (_: IOException) {
-        emptyList()
-    }
+/** The lines of the document at [uri] that the server's answers are of, none after its last line break, or none when it can't be read. */
+internal fun XtcLanguageServer.sourceLines(uri: String): List<String> = sourceText(uri)?.reader()?.readLines().orEmpty()
+
+/** The URI of [file], a canonical one, as an editor that has it open spells it, whose text the server then answers for. */
+internal fun XtcLanguageServer.uri(file: File): String = openFiles()[file]?.uri ?: file.toURI().toString()
 
 /** Where [name] is written first, at or after [start], within a few lines; [start] itself when it is not found. */
 internal fun namePosition(

@@ -79,15 +79,19 @@ import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
+import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.adapter.xdk.XdkTypeMembers
 import org.xvm.lsp.adapter.xdk.matchRank
 import org.xvm.lsp.heap.HeapRoot
+import org.xvm.lsp.mcp.AgentTools
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.model.toLsp
+import org.xvm.lsp.protocol.AgentToolParams
+import org.xvm.lsp.protocol.AgentToolResult
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.ConfigurationSections
@@ -117,6 +121,7 @@ import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.protocol.XtcServerProtocol
 import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.treesitter.SemanticTokenLegend
+import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.ProgressLabels
 import org.xvm.lsp.util.ServerLogs
@@ -212,9 +217,7 @@ class XtcLanguageServer internal constructor(
     internal val openRequests = ConcurrentHashMap<Any, String>()
     internal val partialResults = PartialResults(client = { client })
     private val embeddedRuns =
-        EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = workerLimits), runSettings = { runSettings.get() }) {
-            compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
-        }
+        EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = workerLimits), runSettings = { runSettings.get() }, folders = ::folders)
     private val debugSessions = DebugSessions(embeddedRuns, { client })
 
     /** Whether the client opens a document that the server names, as `window/showDocument` asks. */
@@ -590,11 +593,12 @@ class XtcLanguageServer internal constructor(
     ): CompletableFuture<R> {
         RequestLog.started(logger, method, logParams)
         val trace = ExecutionTrace.current()
+        val agent = AgentWork.current
         return CompletableFuture.supplyAsync {
             val started = System.nanoTime()
             val result =
                 try {
-                    ExecutionTrace.within(trace, block)
+                    AgentWork.within(agent) { ExecutionTrace.within(trace, block) }
                 } catch (failure: Throwable) {
                     RequestLog.ended(logger, method, RequestLog.outcome(failure), (System.nanoTime() - started).nanoseconds, inner = inner)
                     throw failure
@@ -1638,6 +1642,31 @@ class XtcLanguageServer internal constructor(
      * reported as `xtc/runOutput` and `xtc/runExited` notifications for the client-chosen run ID.
      */
     override fun run(params: RunParams): CompletableFuture<RunResponse> = embeddedRuns.run(params)
+
+    /** Runs a module as `xtc/run` does, for a tool in this process, [client], which hears of the run in the client's place. */
+    internal fun run(
+        params: RunParams,
+        client: XtcClientProtocol,
+    ): CompletableFuture<RunResponse> = embeddedRuns.run(params) { client }
+
+    /** The workspace's folders. */
+    internal fun folders(): List<File> = compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
+
+    /** The files that the client has open, with their text there ([XtcTextDocumentService.openFiles]). */
+    internal fun openFiles(): Map<File, OpenFile> = textDocumentService.openFiles()
+
+    /** Closes the document at [uri] that a tool opened at [version] ([XtcTextDocumentService.close]). */
+    internal fun closeDocument(
+        uri: String,
+        version: Int,
+    ) = textDocumentService.close(uri, version)
+
+    /** The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one it can't read. */
+    internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
+
+    private val agentTools = AgentTools(this) { version }
+
+    override fun agentTool(params: AgentToolParams): CompletableFuture<AgentToolResult> = agentTools.call(params)
 
     /** The Run lenses of one document, for clients that mark the same lines elsewhere, such as IntelliJ's gutter. */
     override fun runLenses(params: TextDocumentIdentifier): CompletableFuture<List<RunLens>> =

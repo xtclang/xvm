@@ -4,9 +4,12 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.ContentModified
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.server.XtcLanguageServer
+import org.xvm.lsp.util.AgentWork
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
@@ -17,7 +20,7 @@ internal fun workspaceTools(
     info: Implementation,
     groups: Set<ToolGroup> = emptySet(),
 ): List<McpTool> {
-    val roots = Roots(workspace.folders)
+    val roots = Roots(workspace::folders)
     return buildList {
         add(statusTool(workspace, roots, info, groups))
         add(diagnosticsTool(workspace, roots))
@@ -131,9 +134,29 @@ internal fun instructions(groups: Set<ToolGroup>): String =
  * language server that could not start; its [message] says what to do. A workspace tool throws it, and its result is
  * [ToolResult.error] of that message.
  */
-internal class ToolError(
+internal open class ToolError(
     override val message: String,
 ) : Exception(message, null, false, false)
+
+/** A request that the server did not answer because the workspace changed meanwhile; asked again, it answers for it as it is. */
+internal class Overtaken(
+    message: String,
+) : ToolError("$message. Call the tool again.")
+
+/** [call]'s answer, made again when a change overtook it, as when the user types in an editor that shares the server. */
+private fun settled(call: () -> ToolResult): ToolResult {
+    repeat(OVERTAKEN_LIMIT) {
+        try {
+            return call()
+        } catch (_: Overtaken) {
+            logger.debug("a change overtook the tool's requests, which it makes again")
+        }
+    }
+    return call()
+}
+
+/** How many times a tool that only reads starts again after a change that overtook it. */
+private const val OVERTAKEN_LIMIT = 5
 
 /**
  * A tool of the workspace, read-only unless its [hints] say otherwise, whose [call] may throw [ToolError] for a failure
@@ -152,7 +175,7 @@ internal fun workspaceTool(
     return McpTool(name, description, schema, title, hints) { toolCall ->
         try {
             checkArguments(toolCall.arguments, schema)
-            call(toolCall)
+            AgentWork.within { if (hints.readOnly) settled { call(toolCall) } else call(toolCall) }
         } catch (failure: ToolError) {
             ToolResult.error(failure.message)
         } catch (interrupted: InterruptedException) {
@@ -190,7 +213,7 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
     val current = current()
     if (!current.isDone) call.progress(0.0, message = "The language server starts")
     return try {
-        current.get()
+        current.get().also { awaitReload() }
     } catch (failure: ExecutionException) {
         val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
         throw ToolError("The language server could not start: ${cause?.message ?: cause}. $XTC_STATUS says more.")
@@ -207,9 +230,12 @@ internal fun <T> CompletableFuture<T>.answer(): T =
     } catch (interrupted: InterruptedException) {
         cancel(true)
         throw interrupted
+    } catch (_: CancellationException) {
+        throw Overtaken("The language server ended the request")
     } catch (failure: ExecutionException) {
         val cause = (failure.cause as? CompletionException)?.cause ?: failure.cause
         throw when (cause) {
+            is ResponseErrorException if cause.responseError.code == ContentModified.value -> Overtaken(cause.responseError.message)
             is ResponseErrorException -> ToolError(cause.responseError.message)
             is UnsupportedOperationException -> ToolError("The language server can't: ${cause.message}")
             else -> failure

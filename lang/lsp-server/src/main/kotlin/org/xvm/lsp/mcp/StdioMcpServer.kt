@@ -75,7 +75,7 @@ internal fun mcpMode(
                 if (port.isEmpty()) {
                     serveMcp(folders, info, adapter, System.`in`, protocol, groups = on)
                 } else {
-                    McpWorkspace(folders, adapter).use { serveHttp(mcpServer(it, info, on), port.single() ?: 0) }
+                    OwnWorkspace(folders, adapter).use { serveHttp(mcpServer(it, info, on), port.single() ?: 0) }
                 }
                 0
             }
@@ -99,7 +99,7 @@ internal fun serveMcp(
     answerLimit: Duration = ANSWER_LIMIT,
     groups: Set<ToolGroup> = emptySet(),
 ) {
-    McpWorkspace(folders, adapter).use { mcpServer(it, info, groups).serve(input, output, answerLimit) }
+    OwnWorkspace(folders, adapter).use { mcpServer(it, info, groups).serve(input, output, answerLimit) }
 }
 
 private fun mcpServer(

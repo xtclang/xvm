@@ -117,7 +117,7 @@ class EditToolsTest {
     /** Calls [test] with the tools of a workspace over [directory], once its first diagnostics are pulled. */
     private fun withTools(test: (Map<String, McpTool>) -> Unit) {
         CompilerTestSupport.configure()
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
             test(tools(workspace))
         }

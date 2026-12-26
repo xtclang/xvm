@@ -29,6 +29,12 @@ internal fun statusTool(
                         )
                         appendLine(folders(roots))
                         appendLine("State: ready.")
+                        val unsaved = workspace.unsaved().map(roots::shown).sorted()
+                        if (unsaved.isNotEmpty()) {
+                            appendLine(
+                                "Not saved in the editor: ${unsaved.joinToString()}. The tools answer for the editor's text of them.",
+                            )
+                        }
                         val jobs = server.busy().answer()["compilerJobs"] as? Int ?: 0
                         appendLine(if (jobs == 0) "Compiler: idle." else "Compiler: ${counted(jobs, "job")} queued or running.")
                         val modules = server.compilerSourceModules().answer().sortedBy { it.name }

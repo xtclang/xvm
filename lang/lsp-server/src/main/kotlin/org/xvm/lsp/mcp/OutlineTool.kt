@@ -99,7 +99,7 @@ private fun block(
 ): String {
     val symbols =
         server.textDocumentService
-            .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(file.toURI().toString())))
+            .documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(server.uri(file))))
             .answer()
             .mapNotNull { if (it.isRight) it.right else null }
     return buildString {

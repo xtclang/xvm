@@ -11,8 +11,11 @@ import java.net.URI
  * absolute or relative to a folder.
  */
 internal class Roots(
-    val folders: List<File>,
+    /** The folders as they are now, as an editor's can change. */
+    private val current: () -> List<File>,
 ) {
+    val folders: List<File> get() = current()
+
     /** The file of [uri] as the tools show it: relative to the innermost folder that holds it, else absolute, else [uri]. */
     fun shown(uri: String): String = file(uri)?.let(::shown) ?: uri
 

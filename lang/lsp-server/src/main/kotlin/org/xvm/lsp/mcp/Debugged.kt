@@ -87,7 +87,7 @@ internal data class Stops(
  * ([halted]).
  */
 internal class DebuggedProgram(
-    server: XtcLanguageServer,
+    val server: XtcLanguageServer,
     val module: String,
 ) : XtcDebugClient,
     AutoCloseable {

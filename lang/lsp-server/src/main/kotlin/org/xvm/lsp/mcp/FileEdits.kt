@@ -236,6 +236,34 @@ internal fun Roots.read(file: File): String =
     }
 
 /**
+ * What [edit], the language server's, writes ([FileEdits.of]). It is of the text that the server answers for, so a file
+ * of which an editor has text that is not on disk stops it, as a tool error.
+ */
+internal fun McpWorkspace.edits(
+    edit: WorkspaceEdit,
+    roots: Roots,
+    again: String,
+    proved: Map<String, String>? = null,
+): FileEdits {
+    val uris = edit.documentChanges?.mapNotNull { it.left?.textDocument?.uri } ?: edit.changes.orEmpty().keys
+    val files = uris.mapNotNull { Roots.file(it)?.canonicalFile }.toSet()
+    requireSaved(roots, files::contains)
+    return FileEdits.of(edit, roots, again, proved)
+}
+
+/** Stops an edit with a tool error when an editor has text that is not on disk of a file that the edit [touches]. */
+private fun McpWorkspace.requireSaved(
+    roots: Roots,
+    touches: (File) -> Boolean,
+) {
+    val unsaved = unsaved().firstOrNull(touches) ?: return
+    throw ToolError(
+        "`${roots.shown(unsaved)}` has changes in the editor that are not on disk. Nothing was written: ask the user to " +
+            "save the file, or to discard its changes, and call the tool again.",
+    )
+}
+
+/**
  * Writes [edits], once each of its files may be written: each text at once where it can ([rewrite]), then the moves,
  * which never replace what is there. The language server is told of the files written, also of those that a failure
  * part way leaves written, before it answers, which a tool error then lists, with what it could not write.
@@ -246,6 +274,7 @@ internal fun McpWorkspace.write(
 ) {
     val unwritable = edits.texts.firstOrNull { !Files.isWritable(it.file.toPath()) }
     if (unwritable != null) throw ToolError("`${roots.shown(unwritable.file)}` may not be written.")
+    requireSaved(roots) { file -> edits.texts.any { it.file == file } || edits.moved(file) != file }
     val steps =
         edits.texts.map { change -> Step("write `${roots.shown(change.file)}`") { rewrite(change.file.toPath(), change.after) } } +
             edits.moves.map { move ->

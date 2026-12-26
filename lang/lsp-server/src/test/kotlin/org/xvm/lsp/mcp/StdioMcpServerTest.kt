@@ -48,7 +48,7 @@ class StdioMcpServerTest {
     fun `the language server is initialized over the folders, and the workspace's first diagnostics report a folder's problems`() {
         CompilerTestSupport.configure()
         Files.writeString(directory.resolve("Broken.x"), broken("Broken"))
-        McpWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
             assertThat(errors(workspace.firstDiagnostics.awaited("the workspace's first diagnostics"))).containsExactly("Broken.x")
         }
     }
@@ -57,7 +57,7 @@ class StdioMcpServerTest {
     fun `a file created, changed or deleted on disk shows in the diagnostics after the next look`() {
         CompilerTestSupport.configure()
         val good = Files.writeString(directory.resolve("Good.x"), "module Good {}\n")
-        McpWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
             assertThat(errors(workspace.firstDiagnostics.awaited("the workspace's first diagnostics"))).isEmpty()
 
             fun pulled(server: CompletableFuture<XtcLanguageServer>): Set<String> =

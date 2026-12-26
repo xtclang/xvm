@@ -53,6 +53,7 @@ import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.loggedAtDebug
 import org.xvm.lsp.run.RunWorkerProcess
+import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ProcessDirectories
 import org.xvm.lsp.util.UserTemporary
 import org.xvm.testing.awaitUntil
@@ -984,6 +985,34 @@ class XdkPullDiagnosticsTest {
             // the pull of the reports the client has does not wait out its interval
             assertThat(session.workspacePull(ids).single { it.uri.endsWith("/Bad.x") }.items).isEmpty()
             assertThat(documents.unreportedDiagnostics().filter { it.endsWith("/Project/Bad.x") }).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a pull of an agent beside the editor neither holds the editor's next pull nor takes its report of a deleted file`() {
+        val workspace = directory.toRealPath().toFile()
+        val root = workspace.resolve("Project.x").apply { writeText("module Project {}\n") }
+        val bad = workspace.resolve("Project/Bad.x").apply { parentFile.mkdirs() }
+        bad.writeText("class Bad extends Missing {}")
+
+        fun Session.badByAgent() =
+            AgentWork
+                .within { workspace() }
+                .items
+                .map { it.left }
+                .filter { it.uri.endsWith("/Bad.x") }
+        Session(pullSeconds = 3600).use { session ->
+            session.server.changeCompilerWorkspaceFolders(listOf(workspace.toURI().toString()), emptyList())
+            session.server.discoveryIdle().awaited()
+            val ids = mutableMapOf<String, String>()
+            assertThat(session.workspacePull(ids).single { it.uri.endsWith("/Bad.x") }.items).isNotEmpty()
+            assertThat(session.badByAgent().single().items).isNotEmpty()
+            assertThat(bad.delete()).isTrue()
+            watched(session, bad, FileChangeType.Deleted)
+            // the agent asks first after the change, and the editor's pull, of the reports it has, still starts at once
+            // and still clears the file's
+            assertThat(session.badByAgent()).isEmpty()
+            assertThat(session.workspacePull(ids).single { it.uri.endsWith("/Bad.x") }.items).isEmpty()
         }
     }
 

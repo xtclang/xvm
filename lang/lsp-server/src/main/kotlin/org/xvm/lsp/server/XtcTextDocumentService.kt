@@ -85,6 +85,7 @@ import org.eclipse.lsp4j.SignatureHelpParams
 import org.eclipse.lsp4j.SignatureInformation
 import org.eclipse.lsp4j.SymbolInformation
 import org.eclipse.lsp4j.TextDocumentEdit
+import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentPositionAndWorkDoneProgressAndPartialResultParams
 import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.TypeDefinitionParams
@@ -134,6 +135,7 @@ import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.RenameScope
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceGraphReplacement
+import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
 import java.io.File
@@ -518,6 +520,7 @@ class XtcTextDocumentService(
     ): CompletableFuture<R> {
         val result = CompletableFuture<R>()
         val trace = ExecutionTrace.span("lsp-query", method, uri)
+        val agent = AgentWork.current
         // the query's start, and one end that says how long each phase took and what it answered at DEBUG
         val phases = ExecutionTrace.Phases(trace)
         val answer = AtomicReference<Map<String, Any?>>(emptyMap())
@@ -582,7 +585,9 @@ class XtcTextDocumentService(
                         query.check()
                         phases.reached("started")
                         // as the compiler retires an older query's work of the same kind, which this one's takes the place of
-                        during("A newer $method request took the place of its work") { ExecutionTrace.within(trace) { request(query) } }
+                        during("A newer $method request took the place of its work") {
+                            AgentWork.within(agent) { ExecutionTrace.within(trace) { request(query) } }
+                        }
                     }
                 // what retired the work, when the compiler did on the server's thread, within a change or a query's start
                 work.whenComplete { _, failure ->
@@ -967,6 +972,22 @@ class XtcTextDocumentService(
                 if (unchanged && pendingQueries.isNotEmpty()) openDocuments[uri]?.let { opened[uri] = it.basis }
             }
         }
+    }
+
+    /** The files that the client has open, each by its canonical file; a library's content, which is no file, is not one. */
+    internal fun openFiles(): Map<File, OpenFile> =
+        synchronized(lifecycle) {
+            openDocuments.entries
+                .mapNotNull { (uri, document) -> XdkSources.file(uri)?.let { it to OpenFile(uri, document.content, document.version) } }
+                .toMap()
+        }
+
+    /** Closes the document at [uri] if it is still open at [version], as the tool that opened it had it, and no editor has it now. */
+    internal fun close(
+        uri: String,
+        version: Int,
+    ) = synchronized(lifecycle) {
+        if (openDocuments[uri]?.version == version) didClose(DidCloseTextDocumentParams(TextDocumentIdentifier(uri)))
     }
 
     /** Whether [text] is what the file of [uri] holds on disk, which the analyses of its module read while it was closed. */
@@ -1555,6 +1576,10 @@ class XtcTextDocumentService(
 
     private fun pullWorkspace(params: WorkspaceDiagnosticParams): CompletableFuture<WorkspaceDiagnosticReport> {
         val start = server.workspacePulls.start()
+        // an agent's pull is no report that the editor has: its next one must not wait as if it knew what changed, and
+        // must still clear the items of a file that is gone, which a report does once
+        val agent = AgentWork.current
+        val reports = if (agent) DiagnosticReports() else diagnosticReports
         return pullDiagnostics(
             "workspace/diagnostic",
             "",
@@ -1573,10 +1598,10 @@ class XtcTextDocumentService(
         ) { results ->
             // a module's tests are part of its root document's report, so that a client that lists them again as its
             // diagnostics change, as VS Code's Testing view does, follows a change to them in closed files too
-            val current = diagnosticReports.record(results, (adapter as? XdkAdapter)?.testsByRoot().orEmpty())
+            val current = reports.record(results, (adapter as? XdkAdapter)?.testsByRoot().orEmpty())
             // a pull that a change overtakes from here answers ContentModified, and the change makes the next pull start
-            server.workspacePulls.answered(start)
-            diagnosticReports.workspace(
+            if (!agent) server.workspacePulls.answered(start)
+            reports.workspace(
                 current,
                 params.previousResultIds.orEmpty().associate { it.uri to it.value },
                 openDocuments.mapValues { it.value.version },

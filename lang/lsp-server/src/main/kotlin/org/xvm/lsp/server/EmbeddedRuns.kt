@@ -176,7 +176,11 @@ internal class EmbeddedRuns(
             ?.mapCancellable(::response)
             ?: unsupported()
 
-    fun run(params: RunParams): CompletableFuture<RunResponse> {
+    /** Builds and runs the module of [params], and reports the run to [client], the server's unless a tool started it. */
+    fun run(
+        params: RunParams,
+        client: () -> LanguageClient? = this.client,
+    ): CompletableFuture<RunResponse> {
         val runId = params.runId ?: UUID.randomUUID().toString()
         return launch(
             params.copy(runId = runId),

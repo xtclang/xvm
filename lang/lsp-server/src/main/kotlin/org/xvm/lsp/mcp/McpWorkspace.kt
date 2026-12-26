@@ -10,7 +10,6 @@ import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
-import org.eclipse.lsp4j.DidCloseTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
@@ -52,27 +51,20 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * The language server that the MCP server's tools ask, in this process: an [XtcLanguageServer] over [folders], whose
- * adapter [adapter] makes, connected to [client] and initialized as an editor initializes it, so that the tools get the
- * answers that the editors get.
+ * The workspace that the tools work on: its [folders], and the language server over them, in this process, which the
+ * tools ask ([server]): the MCP server's own ([OwnWorkspace]), or an editor's ([EditorWorkspace]).
  *
- * It starts in the background, on a thread of its own, so that the MCP server answers its client at once, before the
- * compiler has loaded or the folders have been walked; [server] completes once it is initialized. The workspace's
- * diagnostics are then pulled once ([firstDiagnostics]), as an editor pulls them once it is initialized, so that the
- * first tool that needs them finds the workspace compiled.
- *
- * The client declares only what it can do. It pulls diagnostics, for the workspace as for a document, and asks for no
- * configuration, progress, file watchers or refreshes, which an agent has no use for.
- *
- * An agent changes the files on disk, with its host's own tools, and no watcher reports it. So a tool asks the server
- * through [current], which first looks at the disk and tells the server what changed since the look before, as a
- * watcher would have ([FileSnapshot]). The first look is before the server walks the folders, so that nothing changed
- * during the walk is missed.
+ * An agent changes the files on disk, with its host's own tools, and no watcher reports it, or none in time. So a tool
+ * asks the server through [current], which first looks at the disk and tells the server what changed since the look
+ * before, as a watcher would have ([FileSnapshot]).
  */
-internal class McpWorkspace(
-    val folders: List<File>,
-    adapter: () -> Adapter,
-) : AutoCloseable {
+internal abstract class McpWorkspace : AutoCloseable {
+    abstract val folders: List<File>
+
+    /** The language server, once it is initialized over [folders]. */
+    abstract val server: CompletableFuture<XtcLanguageServer>
+
+    /** The client that hears of the runs that a tool starts. */
     val client = RecordingClient()
 
     private val started = System.nanoTime()
@@ -83,34 +75,8 @@ internal class McpWorkspace(
     /** Held while a tool edits the workspace's files ([editing]). */
     private val edits = ReentrantLock()
 
-    /** The language server, once it is initialized over [folders]. */
-    val server: CompletableFuture<XtcLanguageServer> =
-        CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
-
-    /** The workspace's first diagnostics pull, which [close] cancels. */
-    private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
-        server.thenCompose { it.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())) }
-
-    /**
-     * The workspace's first diagnostics, which are pulled once the server is initialized. They fail as its start fails,
-     * which [close] logs, and are cancelled as [close] stops the server, which is no failure either.
-     */
-    val firstDiagnostics: CompletableFuture<WorkspaceDiagnosticReport> =
-        pull.whenComplete { report, failure ->
-            when {
-                failure == null ->
-                    logger.info(
-                        "the workspace's first diagnostics, after {}: {} documents, {} problems",
-                        elapsed(),
-                        report.items.size,
-                        report.items.sumOf { it.map({ full -> full.items.size }, { 0 }) },
-                    )
-
-                server.isCompletedExceptionally || pull.isCancelled -> Unit
-
-                else -> logger.warn("the workspace's first diagnostics failed", failure)
-            }
-        }
+    /** How long since the workspace was made, which its start began with. */
+    fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
 
     /**
      * The language server, once it has been told what changed on disk since the last look ([FileSnapshot]), and has
@@ -149,9 +115,10 @@ internal class McpWorkspace(
      * [action]'s answer, asked of [server] with the document at [uri] open in it with [text], its file's, once the
      * server has compiled its module, as an editor has open the document in which its user renames: a rename's proof
      * starts from the compile of the document's module, which a document that no editor opened does not have. The
-     * document is closed again after [action], and the server reads its file from the disk again.
+     * document is closed again after [action], unless an editor opened it meanwhile, and the server reads its file from
+     * the disk again.
      */
-    fun <T> withOpen(
+    open fun <T> withOpen(
         server: XtcLanguageServer,
         uri: String,
         text: String,
@@ -159,39 +126,110 @@ internal class McpWorkspace(
     ): T {
         val documents = server.textDocumentService
         val document = TextDocumentIdentifier(uri)
-        documents.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, LANGUAGE, 1, text)))
+        documents.didOpen(DidOpenTextDocumentParams(TextDocumentItem(uri, LANGUAGE, TOOL_VERSION, text)))
         try {
             // the document's diagnostics come once its module has compiled
             documents.diagnostic(DocumentDiagnosticParams(document)).answer()
             return action()
         } finally {
-            documents.didClose(DidCloseTextDocumentParams(document))
+            server.closeDocument(uri, TOOL_VERSION)
         }
     }
 
     /**
-     * Tells [server], once it is initialized, what changed in [folders] since the last look, and of [written] too;
-     * whether anything did.
+     * Looks at the disk for what changed in [folders] since the last look, and tells [server] of it, and of [written] too;
+     * whether anything changed. The lock holds until the server is told, so that a tool called meanwhile, whose look finds
+     * nothing more, does not go on ahead of that.
      */
     @Synchronized
     private fun look(
-        server: XtcLanguageServer?,
+        server: XtcLanguageServer,
         written: List<FileEvent> = emptyList(),
     ): Boolean {
-        val now = FileSnapshot.of(folders)
         // what the look found first, as a file that a move created is created, not changed
-        val changes = (seen.changes(now) + written).distinctBy(FileEvent::getUri)
-        seen = now
-        if (server == null || changes.isEmpty()) return false
+        val changes = (look() + written).distinctBy(FileEvent::getUri)
+        if (changes.isEmpty()) return false
         server.workspaceService.didChangeWatchedFiles(DidChangeWatchedFilesParams(changes))
+        changed(changes)
         return true
     }
+
+    /** Looks at the disk, and says what changed in [folders] since the last look, all that is there for the first. */
+    @Synchronized
+    protected fun look(): List<FileEvent> {
+        val now = FileSnapshot.of(folders)
+        return seen.changes(now).also { seen = now }
+    }
+
+    /** The server has been told of [changes] on disk. */
+    protected open fun changed(changes: List<FileEvent>) = Unit
+
+    /** Waits until an editor has read again its open files that changed on disk, which the server answers for as the editor has them. */
+    open fun awaitReload() = Unit
+
+    /** The files of which an editor has text that is not on disk, which an edit of the file would lose. */
+    open fun unsaved(): Set<File> = emptySet()
+
+    companion object {
+        /** The language of Ecstasy's documents, as the editors open them. */
+        private const val LANGUAGE = "xtc"
+
+        /** The version of a document that a tool opened, which no editor's has: theirs count up from 0 or 1. */
+        private const val TOOL_VERSION = -1
+    }
+}
+
+/**
+ * The workspace of the MCP server as a process of its own: an [XtcLanguageServer] over [folders], whose adapter
+ * [adapter] makes, connected to [client] and initialized as an editor initializes it, so that the tools get the answers
+ * that the editors get.
+ *
+ * It starts in the background, on a thread of its own, so that the MCP server answers its client at once, before the
+ * compiler has loaded or the folders have been walked; [server] completes once it is initialized. The workspace's
+ * diagnostics are then pulled once ([firstDiagnostics]), as an editor pulls them once it is initialized, so that the
+ * first tool that needs them finds the workspace compiled.
+ *
+ * The client declares only what it can do. It pulls diagnostics, for the workspace as for a document, and asks for no
+ * configuration, progress, file watchers or refreshes, which an agent has no use for. The first look at the disk is
+ * before the server walks the folders, so that nothing changed during the walk is missed.
+ */
+internal class OwnWorkspace(
+    override val folders: List<File>,
+    adapter: () -> Adapter,
+) : McpWorkspace() {
+    override val server: CompletableFuture<XtcLanguageServer> =
+        CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
+
+    /** The workspace's first diagnostics pull, which [close] cancels. */
+    private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
+        server.thenCompose { it.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())) }
+
+    /**
+     * The workspace's first diagnostics, which are pulled once the server is initialized. They fail as its start fails,
+     * which [close] logs, and are cancelled as [close] stops the server, which is no failure either.
+     */
+    val firstDiagnostics: CompletableFuture<WorkspaceDiagnosticReport> =
+        pull.whenComplete { report, failure ->
+            when {
+                failure == null ->
+                    logger.info(
+                        "the workspace's first diagnostics, after {}: {} documents, {} problems",
+                        elapsed(),
+                        report.items.size,
+                        report.items.sumOf { it.map({ full -> full.items.size }, { 0 }) },
+                    )
+
+                server.isCompletedExceptionally || pull.isCancelled -> Unit
+
+                else -> logger.warn("the workspace's first diagnostics failed", failure)
+            }
+        }
 
     private fun start(adapter: () -> Adapter): XtcLanguageServer {
         val server = XtcLanguageServer(adapter())
         try {
             // the first look, before the server walks the folders
-            look(null)
+            look()
             server.connect(client)
             server.initialize(initializeParams(folders)).join()
             server.initialized(InitializedParams())
@@ -222,13 +260,7 @@ internal class McpWorkspace(
         running?.shutdown()
     }
 
-    /** How long since the workspace was made, which its start began with. */
-    fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
-
     private companion object {
-        /** The language of Ecstasy's documents, as the editors open them. */
-        const val LANGUAGE = "xtc"
-
         /** The kinds of code actions that xtc_fix lists: all of LSP's. */
         val CODE_ACTION_KINDS =
             listOf(
@@ -244,7 +276,7 @@ internal class McpWorkspace(
         /** How long [close] waits for a start that still runs. */
         val START_LIMIT = 30.seconds
 
-        val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.McpWorkspace")
+        val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.OwnWorkspace")
 
         fun initializeParams(folders: List<File>): InitializeParams =
             InitializeParams().apply {

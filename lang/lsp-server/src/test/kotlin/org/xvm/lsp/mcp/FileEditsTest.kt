@@ -28,7 +28,7 @@ import java.nio.file.Path
 class FileEditsTest {
     @TempDir lateinit var directory: Path
 
-    private val roots by lazy { Roots(listOf(directory.toFile().canonicalFile)) }
+    private val roots by lazy { Roots { listOf(directory.toFile().canonicalFile) } }
 
     @Test
     fun `an edit applies by line and character, in any line breaks, and inserts at one place in their order`() {

@@ -27,7 +27,7 @@ class WorkspaceToolsTest {
         CompilerTestSupport.configure()
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             assertThat(
                 tools.keys,
@@ -237,7 +237,7 @@ class WorkspaceToolsTest {
         CompilerTestSupport.configure()
         write("Mathy.x", MATHY)
         write("App.x", "module App {\n    void run() {}\n}\n")
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
             // every module's that has tests; a failure has its message, its place and its stack down to xunit's frames
@@ -266,7 +266,7 @@ class WorkspaceToolsTest {
         write("Echo.x", ECHO)
         write("Spin.x", SPIN)
         write("Broken.x", "module Broken {\n    void run() {\n        Int x = \"nope\";\n    }\n}\n")
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
             assertThat(tools.text(XTC_RUN, """{"module": "Hello"}""")).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
@@ -298,7 +298,7 @@ class WorkspaceToolsTest {
         CompilerTestSupport.configure()
         write("Mathy.x", MATHY)
         write("App.x", "module App {\n    void run() {}\n}\n")
-        McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
             assertThat(tools.error(XTC_TEST, """{"tests": ["adds"]}""")).isEqualTo("`tests` selects tests of one module: give `module`.")
@@ -332,13 +332,13 @@ class WorkspaceToolsTest {
     @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
-        McpWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
+        OwnWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
             held.asked.awaited("the language server to start making its adapter")
             assertThat(tools(workspace).text(XTC_STATUS)).contains("State: starting, for ")
             held.release.countDown()
         }
         val failing: () -> Adapter = { throw IllegalStateException("no adapter in this test") }
-        McpWorkspace(listOf(directory.toFile()), failing).use { workspace ->
+        OwnWorkspace(listOf(directory.toFile()), failing).use { workspace ->
             val tools = tools(workspace)
             // the start fails on its own thread; until then the server still starts
             workspace.server.handle { _, _ -> }.awaited("the language server's start to fail")

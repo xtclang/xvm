@@ -5,6 +5,7 @@ import org.eclipse.lsp4j.ReferenceContext
 import org.eclipse.lsp4j.ReferenceParams
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.xvm.lsp.protocol.QualifiedSymbol
+import org.xvm.lsp.server.XtcLanguageServer
 
 /**
  * `xtc_references`: the uses of the declaration that a handle names ([declarations]), as the language server's Find
@@ -23,14 +24,14 @@ internal fun referencesTool(
         val detail = arguments.detail()
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
-        val lines = sourceLines(declaration.location.uri)
+        val lines = server.sourceLines(declaration.location.uri)
         val position = namePosition(lines, declaration.location.range.start, declaration.name)
         val uses =
             server.textDocumentService
                 .references(ReferenceParams(TextDocumentIdentifier(declaration.location.uri), position, ReferenceContext(false)))
                 .answer()
                 .orEmpty()
-        ToolResult.text(locationListing(declaration, uses, "reference", "to", limit, detail, roots))
+        ToolResult.text(server.locationListing(declaration, uses, "reference", "to", limit, detail, roots))
     }
 
 /** The one of [declarations], all named [symbol], that [at] picks, or the only one; a tool error lists their places. */
@@ -54,7 +55,7 @@ internal fun chosen(
  * [noun]s [relation] it, as "2 references to `Good:answer`": each with its line:column, and at full [detail] its source
  * line; a cut list says what it left out.
  */
-internal fun locationListing(
+internal fun XtcLanguageServer.locationListing(
     declaration: QualifiedSymbol,
     uses: List<Location>,
     noun: String,
@@ -98,7 +99,7 @@ private fun places(
     }
 
 /** The [uses] in the file at [uri], under its path, each with its line:column and its source line. */
-private fun block(
+private fun XtcLanguageServer.block(
     uri: String,
     uses: List<Location>,
     roots: Roots,

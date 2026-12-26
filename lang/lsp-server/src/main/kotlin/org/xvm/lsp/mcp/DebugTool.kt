@@ -18,6 +18,7 @@ import org.eclipse.lsp4j.debug.Variable
 import org.eclipse.lsp4j.debug.VariablesArguments
 import org.xvm.debug.XtcDebugServer
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -177,7 +178,7 @@ private class Debugging(
         val fibers = program.answer { threads() }.threads.filter { it.id != stop.fiber }
         return buildString {
             append("`${program.module}` stopped $how${top?.let { ", in ${it.shown(roots)}" }.orEmpty()}.\n")
-            top?.let { append(excerpt(it)) }
+            top?.let { append(excerpt(program.server, it)) }
             if (variables.isNotEmpty()) {
                 append("\nVariables:\n")
                 variables.take(VARIABLES).forEach { append("  ${it.shown()}\n") }
@@ -201,11 +202,14 @@ private class Debugging(
     }
 
     /** The source lines around where [frame] is, with a mark at its own. */
-    private fun excerpt(frame: StackFrame): String {
+    private fun excerpt(
+        server: XtcLanguageServer,
+        frame: StackFrame,
+    ): String {
         val lines =
             frame.source
                 ?.path
-                ?.let { sourceLines(File(it).toURI().toString()) }
+                ?.let { server.sourceLines(server.uri(File(it).canonicalFile)) }
                 .orEmpty()
         if (frame.line !in 1..lines.size) return ""
         val shown = maxOf(1, frame.line - AROUND)..minOf(lines.size, frame.line + AROUND)

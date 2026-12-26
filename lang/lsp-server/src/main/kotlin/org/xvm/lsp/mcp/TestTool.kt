@@ -42,7 +42,7 @@ internal fun testTool(
             }
         if (chosen.isEmpty()) return@workspaceTool ToolResult.text("No module of the workspace has tests: $XUNIT_RUNS")
         val selectors = selected.map { selector(chosen.single(), it) }
-        val testing = Testing(server, workspace.client.runs, call, roots, wait, output)
+        val testing = Testing(server, workspace.client, call, roots, wait, output)
         ToolResult.text(chosen.joinToString("\n") { testing.run(it, selectors) })
     }
 
@@ -78,18 +78,19 @@ internal fun selector(
 private fun ServerTest.flatten(): List<ServerTest> = listOf(this) + children.flatMap { it.flatten() }
 
 /**
- * One call's runs of tests, each module's in turn, by the [server], whose reports go to [runs]; all of them within
+ * One call's runs of tests, each module's in turn, by the [server], which reports to [client]; all of them within
  * [wait], after which the tests that still run are stopped. Each module that starts to build and each test that
  * finishes is a step of the [call]'s progress.
  */
 private class Testing(
     val server: XtcLanguageServer,
-    val runs: Runs,
+    val client: RecordingClient,
     val call: ToolCall,
     val roots: Roots,
     val wait: Duration,
     val output: Boolean,
 ) {
+    private val runs = client.runs
     private val deadline = TimeSource.Monotonic.markNow() + wait
     private val steps = AtomicInteger()
 
@@ -103,7 +104,7 @@ private class Testing(
         val run = runs.start(name) { test, finished -> step("${test.selector} ${finished.status}") }
         try {
             step("Building `$name` and running its tests")
-            val response = server.run(RunParams(module = name, runId = run.id, moduleName = name, tests = selectors)).answer()
+            val response = server.run(RunParams(module = name, runId = run.id, moduleName = name, tests = selectors), client).answer()
             if (response.runId == null) return "The tests of `$name` did not run: its build failed.\n" + buildReport(response.build, roots)
             val exit = run.exitWithin(-deadline.elapsedNow())
             val ended = exit ?: server.stopRun(StopRunParams(run.id)).let { run.exitWithin(STOP_LIMIT) }
