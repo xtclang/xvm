@@ -97,8 +97,7 @@ public class TestRunner extends Runner {
         // Load the xunit engine module (it will load the test module as a dependency)
         connector.loadModule(XUNIT_MODULE);
 
-        // Inject the test module information so xunit can discover and run tests
-        final var injections = injections(module, options.getInjections());
+        final var injections = new LinkedHashMap<>(options.getInjections());
 
         // the XUnit build and output directory must be relative paths to the current directory
         Path wd = new File("").getAbsoluteFile().toPath();
@@ -106,7 +105,9 @@ public class TestRunner extends Runner {
                     injections.put(XUNIT_TEST_OUTPUT_DIR,
                             List.of(wd.relativize(dir.getAbsoluteFile().toPath()).toString()));
                 });
-        connector.start(injections);
+
+        // Inject the test module information so xunit can discover and run tests
+        connector.start(injections(module, injections));
         return connector;
     }
 
@@ -116,14 +117,14 @@ public class TestRunner extends Runner {
      * @param module      the module whose tests to run
      * @param injections  the run's own injections, by name
      *
-     * @return a new map of the run's own injections and those that name the module
+     * @return an immutable map of the run's own injections and those that name the module
      */
     public static Map<String, List<String>> injections(final ModuleStructure module, final Map<String, List<String>> injections) {
         final var all     = new LinkedHashMap<>(injections);
         final var version = module.getVersionString();
         all.put(XUNIT_MODULE_ARG, List.of(module.getName()));
         all.put(XUNIT_MODULE_VERSION_ARG, version == null ? List.of() : List.of(version));
-        return all;
+        return Map.copyOf(all);
     }
 
     @Override
