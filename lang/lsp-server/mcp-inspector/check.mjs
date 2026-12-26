@@ -6,7 +6,8 @@
 //   object schema;
 // - tools/call of xtc_docs with an argument: an answer, which carries the server's name in _meta in the modern era
 //   only, and so says which era the Inspector got;
-// - tools/call of xtc_search without its argument: an error result, as MCP has a tool report a call it refuses.
+// - tools/call of xtc_search without its argument: an error result, as MCP has a tool report a call it refuses;
+// - resources/read of a diagnostic code: its message, by a URI of the template that the server gives.
 //
 // None of these calls waits for the language server, so each answers as soon as the server has started.
 //
@@ -78,6 +79,14 @@ const checks = {
             throw new Error(`${said}: exit code ${status}, not an error result:\n${JSON.stringify(answer)}\n${stderr}`);
         }
         return `xtc_search without its query: the error result "${text(answer)}"`;
+    },
+    resource: (era) => {
+        const { status, answer, said, stderr } = inspect(era, ["--method", "resources/read", "--uri", "xtc://code/COMPILER-01"]);
+        const read = answer.contents?.[0]?.text ?? "";
+        if (status !== 0 || !read.startsWith("COMPILER-01:")) {
+            throw new Error(`${said}: exit code ${status}, not the code's message:\n${JSON.stringify(answer)}\n${stderr}`);
+        }
+        return "xtc://code/COMPILER-01 read";
     },
 };
 

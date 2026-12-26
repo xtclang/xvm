@@ -178,6 +178,15 @@ an item, add the commit that closes it.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
+- [ ] A2.5: no host has tried the resources; the Inspector reads one in each era. Claude Code's docs
+  offer them as `@` mentions; whether it completes a template's variable is not known.
+- [ ] A2.5: the XDK's sources are the ones that the server bundles, not those of a folder with another
+  XDK, and no attached source or other dependency is a resource (the plan's A3.9).
+- [ ] A2.5: `doc/x.md` is one resource of 209 KB, which a host may cut or refuse; its listing gives the
+  size. `xtc_docs` gives it by section.
+- [ ] A2.5: a resource is read on the thread that reads the input, so the first one of the XDK's sources
+  holds up other requests while the bundled archives are unpacked. The whole test of the resources
+  takes 0.9 s.
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).

@@ -310,6 +310,10 @@ agent's half-made change is an error in every other agent's build.
 Every number here, and every other limit of the tools, is in the configuration reference, under
 [Coding agents: every limit](../doc/configuration.md#coding-agents-every-limit).
 
+It also offers resources: the docs of `xtc_docs` (`xtc://doc/<topic>`), the message of each
+diagnostic code (`xtc://code/{code}`) and the sources of the XDK's libraries (`xtc://xdk/{+path}`),
+with completion of codes and paths.
+
 ## Command line
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do

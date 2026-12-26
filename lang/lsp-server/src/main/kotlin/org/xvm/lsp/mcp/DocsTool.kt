@@ -23,7 +23,7 @@ internal fun docsTool(): McpTool {
                 code != null && (topic != null || query != null) ->
                     throw ToolError("Give `code` alone; `topic` and `query` are for the documents.")
 
-                code != null -> message(code)
+                code != null -> codeMessage(code)
 
                 query != null -> search(chosen, topic, query)
 
@@ -34,6 +34,25 @@ internal fun docsTool(): McpTool {
         )
     }
 }
+
+/** The files of the topics as resources, `xtc://doc/<topic>`, or `xtc://doc/<topic>/<page>` for a topic of several. */
+internal fun docResources(): List<McpResource> =
+    TOPICS.flatMap { topic ->
+        topic.files.map { file ->
+            val page = file.substringAfterLast('/').substringBeforeLast('.')
+            val (name, about) =
+                if (topic.files.size == 1) {
+                    topic.name to topic.about
+                } else {
+                    "${topic.name}/$page" to "A page of the editors' user guide: ${page.replace('-', ' ')}"
+                }
+            McpResource("xtc://doc/$name", name, about, if (topic.grammar) "text/plain" else "text/markdown") { document(file) }
+        }
+    }
+
+/** The text of [file], one of [Topic.files]. */
+private fun document(file: String): String =
+    Topic::class.java.getResource("$RESOURCES/$file")?.readText() ?: error("The server's jar has no $file, which $XTC_DOCS serves")
 
 /** A document that `topic` names: its [files], repository paths, in reading order, under [RESOURCES] in the jar. */
 private class Topic(
@@ -46,10 +65,8 @@ private class Topic(
         Document(
             this,
             files.flatMap { file ->
-                val text =
-                    Topic::class.java.getResource("$RESOURCES/$file")?.readText()
-                        ?: error("The server's jar has no $file, which $XTC_DOCS serves")
-                if (grammar) rules(file, text.lines()) else sections(file, text.lines())
+                val lines = document(file).lines()
+                if (grammar) rules(file, lines) else sections(file, lines)
             },
         )
 
@@ -236,7 +253,7 @@ private fun cut(block: String): String {
 }
 
 /** The compiler's message for [code], whose `{0}`, `{1}` and on a diagnostic fills in. */
-private fun message(code: String): String {
+internal fun codeMessage(code: String): String {
     val key = code.uppercase(Locale.ROOT)
     val codes = ErrorListener.RESOURCES.keySet()
     if (key !in codes) {

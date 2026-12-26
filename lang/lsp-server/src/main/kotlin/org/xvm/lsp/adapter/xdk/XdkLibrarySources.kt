@@ -58,6 +58,12 @@ internal object XdkLibrarySources {
         }
     }
 
+    /** The paths of the bundled sources, each under its library's name, as `ecstasy/collections/List.x`. */
+    val paths: Set<String> get() = entries.keys
+
+    /** The text of the bundled source at [path], one of [paths]. */
+    fun text(path: String): String = entries.getValue(path).text
+
     /** The start of the name of each server process's folder of read-only copies, in the temporary directory. */
     private const val FOLDER_PREFIX = "xtc-library-sources-"
 

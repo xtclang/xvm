@@ -51,6 +51,12 @@ it writes Ecstasy, `xtc_references` before it changes a declaration, and `xtc_di
 each edit. Places are `path:line:column`, counted from 1, with paths relative to a workspace folder.
 A long answer is cut, and says how to narrow it.
 
+If your agent supports MCP resources, you can also give it a text yourself. The server has the docs,
+as `xtc://doc/notes` and `xtc://doc/guide/testing`, what a diagnostic code means, as
+`xtc://code/COMPILER-01`, and the sources of the XDK's libraries, as
+`xtc://xdk/ecstasy/collections/List.x`. In Claude Code, mention one with `@`. GitHub Copilot doesn't
+offer them; there, the agent finds the same texts with its tools.
+
 ## Requirements
 
 In VS Code, the Ecstasy extension has both and offers the server itself, as **Ecstasy**, over the

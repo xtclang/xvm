@@ -24,16 +24,16 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
 /**
- * An MCP server that offers [tools], as [info], with [instructions] for the model when they aren't empty, to clients of
- * both of MCP's eras, over a byte stream in MCP's stdio framing, one JSON-RPC message per line, in UTF-8 ([serve]), or
- * one request at a time ([exchange]), as over HTTP ([McpHttp]).
+ * An MCP server that offers [tools] and [resources], as [info], with [instructions] for the model when they aren't empty,
+ * to clients of both of MCP's eras, over a byte stream in MCP's stdio framing: one JSON-RPC message per line, in UTF-8.
  *
  * - A request whose `_meta` names a modern revision ([MODERN_VERSIONS]) is served by itself, as the modern revision
- *   has every request do: `server/discover`, `tools/list` and `tools/call`. Its answer says that it is complete and
- *   which server gives it, and the answers to discover and list say how long a client may keep them.
+ *   has every request do: `server/discover`, the methods of the tools and resources, and `completion/complete`. Its
+ *   answer says that it is complete and which server gives it, and an answer that stays the same, as a list or a
+ *   resource's text does, says how long a client may keep it.
  * - `initialize` agrees on a legacy revision ([LEGACY_VERSIONS]) for the rest of the stream; after it, a request
- *   without a modern `_meta` is served as the legacy revision has it, with `ping` too, and `tools/list` and
- *   `tools/call` answer as they do for a modern request, without the modern marks.
+ *   without a modern `_meta` is served as the legacy revision has it, with `ping` too, and the other methods answer
+ *   as they do for a modern request, without the modern marks.
  * - A request that the server can't serve gets an error that says why, at once: a client that probes for the modern
  *   revision with `server/discover` waits for an answer, and a silent server would stall it. Nothing that a client
  *   sends ends the stream, an unknown method included.
@@ -49,6 +49,7 @@ internal class McpServer(
     val info: Implementation,
     val tools: List<McpTool>,
     val instructions: String = "",
+    val resources: McpResources = McpResources(),
 ) {
     private val byName: Map<String, McpTool> = tools.associateBy(McpTool::name)
 
@@ -258,7 +259,11 @@ internal class McpServer(
             when (method) {
                 "server/discover" -> if (era == Era.Modern) answer(id, era, discovery(), cacheable = true) else throw notFound(method)
                 "tools/list" -> answer(id, era, toolList(params), cacheable = true)
-                "tools/call" -> call(id, params, meta, era, log)
+                "tools/call" -> call(id, params, meta, era)
+                "resources/list" -> answer(id, era, onePage(params, resources.list()), cacheable = true)
+                "resources/templates/list" -> answer(id, era, onePage(params, resources.templates()), cacheable = true)
+                "resources/read" -> answer(id, era, resources.read(params), cacheable = true)
+                "completion/complete" -> answer(id, era, resources.complete(params))
                 else -> throw notFound(method)
             }
         }
@@ -277,11 +282,18 @@ internal class McpServer(
                 if (instructions.isNotEmpty()) addProperty("instructions", instructions)
             }
 
-        private fun toolList(params: JsonObject): JsonObject {
+        private fun toolList(): JsonObject =
+            JsonObject().apply { add("tools", JsonArray().also { array -> tools.forEach { array.add(it.json()) } }) }
+
+        /** The answer [list], which is whole: a cursor in [params], for a later page, is none that the server gave. */
+        private fun onePage(
+            params: JsonObject,
+            list: JsonObject,
+        ): JsonObject {
             if (params["cursor"]?.isJsonNull == false) {
-                throw McpError(Codes.INVALID_PARAMS, "Invalid cursor: the server lists every tool on the first page")
+                throw McpError(Codes.INVALID_PARAMS, "Invalid cursor: the server lists everything on the first page")
             }
-            return JsonObject().apply { add("tools", JsonArray().also { array -> tools.forEach { array.add(it.json()) } }) }
+            return list
         }
 
         private fun call(
@@ -473,8 +485,9 @@ private class Messages(
     }
 }
 
-/** What the server offers, in both eras: tools, whose list stays the same for the life of the process. */
-private fun capabilities(): JsonObject = JsonObject().apply { add("tools", JsonObject()) }
+/** What the server offers, in both eras, none of which changes for the life of the process. */
+private fun capabilities(): JsonObject =
+    JsonObject().apply { listOf("tools", "resources", "completions").forEach { add(it, JsonObject()) } }
 
 private fun notFound(method: String) = McpError(Codes.METHOD_NOT_FOUND, "Method not found: $method")
 

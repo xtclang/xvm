@@ -86,9 +86,9 @@ closed except #1011).
 |---|---|---|---|
 | Transport | stdio | plus Streamable HTTP (modern), loopback only | plus legacy Streamable HTTP, or an explicit decision to stay modern-only; an attached mode that sees the editor's buffers |
 | Protocol eras | dual-era on stdio: 2026-07-28 and 2025-11-25 | the same; modern only on HTTP | as decided in A3.4 |
-| Capabilities | `tools` | plus `resources` (templates, subscribe, `listChanged`), `prompts`, `completions` | plus MRTR (elicitation), the Tasks extension, optionally the Skills extension |
+| Capabilities | `tools` | plus `resources` with templates, `completions`, `prompts` | plus MRTR (elicitation), the Tasks extension, `listChanged` and `subscribe` once a resource changes (A3.9), optionally the Skills extension |
 | Tools | 10 default: status, diagnostics, search, describe, references, outline, build, test, run, docs | plus edit (rename, fix, format), explore (hierarchies, implementations, inferred types, members), project (snippet check, new project, disassemble); `structuredContent` with `outputSchema` | plus debugging over `DebugRuns`; long builds and tests as tasks |
-| Utilities | progress, cancellation, caching hints on `server/discover` and `tools/list`, deterministic tool order, server instructions | plus `subscriptions/listen`, pagination | — |
+| Utilities | progress, cancellation, caching hints on `server/discover` and `tools/list`, deterministic tool order, server instructions | plus pagination, if a list outgrows one page | plus `subscriptions/listen` (A3.9) |
 | Workspace | from arguments, else the working directory; an optional folder or path on each call | several roots | the editor's open buffers (attached mode) |
 | Validation | our own unit and packaged-jar tests; Inspector CLI in both eras | the official conformance suite on the required 2026-07-28 server scenarios other than MRTR, run against a fixture server on our layer | 100% of the required 2026-07-28 scenarios, plus the legacy set if A3.4 keeps legacy HTTP |
 | Hosts | configuration snippets for Claude Code, VS Code (Copilot), Cursor, Codex, Gemini CLI, JetBrains AI Assistant and others | a VS Code server definition provider, the Claude Code plugin with MCP, LSP and skills, IntelliJ tools in JetBrains' MCP server | an OCI or MCPB listing in the MCP Registry |
@@ -365,10 +365,16 @@ Hosts differ: Claude Code exposes resources as `@` mentions and prompts as comma
 Copilot harness exposes no prompts and uses resources only for MCP Apps (spec note 3.1). So anything
 essential is a tool first, as `xtc_docs` and `xtc_describe` are. Resources and prompts are the Solid
 tier:
-- **Resources:** the XDK sources (the server's `ecstasy-library:` documents), the documents `xtc_docs`
-  serves, diagnostic codes, the last build's log; templates such as `xtc://xdk/{module}/{path}` and
-  `xtc://doc/{topic}` with `completions`; `resource_link` from tool results; `listChanged` and
-  `subscribe` through `subscriptions/listen` on the modern path.
+- **Resources:** what the server's jar has and never changes: the documents `xtc_docs` serves
+  (`xtc://doc/<topic>`), and by template, with `completions`, the diagnostic codes
+  (`xtc://code/{code}`) and the XDK's sources (`xtc://xdk/{+path}`). Decided with A2.5, on 2026-12-26:
+  - No `listChanged` and no `subscribe`: the spec has both optional, and none of these changes while
+    the server runs. They come with the first resource that does (A3.9).
+  - No resource for the last build's log: a build has no log of its own, only its problems, which
+    `xtc_build` answers with and `xtc_diagnostics` lists as the files are now.
+  - No `resource_link` in the tools' answers: Copilot reads no resources, and the tools name files,
+    the libraries' read-only copies too, which every agent can open. The one exception is an attached
+    source, whose `ecstasy-library:` URI names no file (A3.9).
 - **Prompts:** "write Ecstasy" (the skill and #1011's guide), "fix the diagnostics in this folder",
   "add an xunit test for this symbol".
 - **Skills:** the Skills extension (Beta) could serve the same text as `SKILL.md` resources (A3, if
@@ -592,7 +598,7 @@ A1 minimum   A1.1 protocol ── A1.2 --mcp ──┬── A1.3 snapshots ─�
                                            └── A1.5 build/test/run ────────────────┴── A1.6 shaping ── A1.7 tests ── A1.8 Inspector CI ── A1.9 docs
 A2 solid     A2.1 lane priority   A2.2 edit   A2.3 explore/project   A2.4 structured   A2.5 resources   A2.6 prompts
              A2.7 HTTP ── A2.8 conformance (D3 revisited here)        A2.9 VS Code   A2.10 Claude Code plugin   A2.11 IntelliJ (needs A2.1)
-A3 full      A3.1 MRTR   A3.2 tasks   A3.3 debugger (L)   A3.4 legacy HTTP or not   A3.5 attached mode   A3.6 registry   A3.7 2027-03-30
+A3 full      A3.1 MRTR   A3.2 tasks   A3.3 debugger (L)   A3.4 legacy HTTP or not   A3.5 attached mode   A3.6 registry   A3.7 2027-03-30   A3.9 changing resources
 
 B0 runtime   B0.1 stdin end, B0.2 stderr (API decisions) ── B0.3 no library prints
              B0.4 #883   B0.5 #1033 ── B0.6 SSE   B0.7 streaming client   B0.8 processes (L)   B0.9 docs in .xtc (question)
@@ -766,8 +772,12 @@ points to 6.3.
   - Parked 2026-12-26: Claude Code, VS Code and Codex give the model only `structuredContent` when a
     result has it, so the text would not be kept beside it; the findings are in
     [`remaining.md`](remaining.md)'s first section
-- [ ] **A2.5 Resources, templates and completion** — M, needs: A1.4. XDK sources, docs, diagnostic
-  codes, the last build's log; `resource_link`; `listChanged` and `subscribe` in both eras
+- [x] **A2.5 Resources, templates and completion** — M, needs: A1.4. XDK sources, docs, diagnostic
+  codes, in both eras
+  - Done 2026-12-26. `McpResources` is the protocol's part, and `WorkspaceResources.kt` lists what the
+    server offers, all from its jar, so none waits for the language server. A URI is looked up among
+    those that the server has, never read as a path. The change notifications, a build's log and
+    `resource_link` are left out, for the reasons in 4.4; A3.9 has what would bring them back
 - [ ] **A2.6 Prompts** — S, needs: 0.2 (#1011): write Ecstasy, fix the diagnostics, add a test
 - [ ] **A2.7 Streamable HTTP on loopback** — M, needs: A1.7. New: N8
   - [ ] One POST endpoint (the JDK's `HttpServer`, or the Jetty 12 in the shaded javatools jar
@@ -816,6 +826,16 @@ points to 6.3.
 - [ ] **A3.7 Follow the 2027-03-30 revision**: the tool-result shape, HTTP over stdio, progressive
   discovery, Tasks in core — M when it lands
 - [ ] **A3.8 A second compile lane** — planned as parallel.md P3.2 (#1074), needs its P2.7
+- [ ] **A3.9 Resources that change, and links to them** — M, needs: A2.5, and a host that uses them.
+  Left out of A2.5; take each up when its condition holds
+  - [ ] The workspace's problems as a resource, for a host that keeps a resource in the model's context
+    as it changes: `subscribe` through `subscriptions/listen`, and `resources/subscribe` for legacy
+    clients. The server finds out what changed on disk only when a tool is called, so it needs a
+    watcher first (4.7), or A3.5, where the editor reports each change
+  - [ ] `listChanged`, once the list depends on the workspace, as with its libraries' attached sources
+  - [ ] `resource_link` from `xtc_search` and `xtc_describe` to an attached source, which no file tool
+    can read, once its text is a resource; or show its read-only copy's file, as the bundled
+    libraries' sources have, which needs no host support
 
 #### B0. Direction B, runtime and library prerequisites
 
