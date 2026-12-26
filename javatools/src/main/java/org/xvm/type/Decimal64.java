@@ -5,7 +5,6 @@ import java.io.DataOutput;
 import java.io.IOException;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.math.MathContext;
 
 /**
@@ -254,7 +253,7 @@ public class Decimal64
         dec = dec.round(MathContext.DECIMAL64);
 
         // obtain the significand
-        long nSig = dec.unscaledValue().longValueExact();
+        long nSig = dec.movePointRight(dec.scale()).longValueExact();
         if (nSig < -9999999999999999L || nSig > 9999999999999999L) {
             throw new RangeException("significand is >16 digits: " + nSig,
                     nSig > 0 ? POS_INFINITY : NEG_INFINITY);
@@ -344,7 +343,7 @@ public class Decimal64
                          * 1000 + decletToInt((int) (nBits       )))
                          * (((nBits & SIGN_BIT) >> 63) | 1);            // apply sign
 
-        return new BigDecimal(BigInteger.valueOf(nSig), -nExp, MathContext.DECIMAL64);
+        return BigDecimal.valueOf(nSig, -nExp);
     }
 
     // ----- constants -----------------------------------------------------------------------------

@@ -358,7 +358,7 @@ public abstract class xConstrainedInteger
             }
 
             if (template instanceof BaseDecFP templateTo) {
-                return templateTo.convertLong(frame, lValue, iReturn);
+                return templateTo.convertInteger(frame, lValue, iReturn, f_fSigned);
             }
 
             if (template instanceof xChar) {
@@ -403,6 +403,10 @@ public abstract class xConstrainedInteger
         case "toChar":
             // default argument: checkBounds = False;
             return invokeNative1(frame, method, hTarget, xBoolean.FALSE, iReturn);
+
+        case "toDec128":
+            return xDec128.INSTANCE.convertInteger(frame,
+                    ((JavaLong) hTarget).getValue(), iReturn, f_fSigned);
 
         case "neg":
             return invokeNeg(frame, hTarget, iReturn);
