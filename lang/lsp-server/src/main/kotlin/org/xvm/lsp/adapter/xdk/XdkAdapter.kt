@@ -4199,7 +4199,7 @@ class XdkAdapter
                 errors: ErrorListener,
             ): Long? {
                 if (position.line < 0 || position.column < 0) return null
-                val cursor = source.clone()
+                val cursor = source.copy()
                 while (
                     cursor.hasNext() &&
                     (
