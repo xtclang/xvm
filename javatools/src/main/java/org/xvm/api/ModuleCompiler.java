@@ -86,7 +86,11 @@ import static org.xvm.util.Severity.ERROR;
  * a compiler stage, with the compilation stopping at the end of the first stage that found any.
  */
 public class ModuleCompiler {
-    private static final Console SILENT_CONSOLE = new Console() {
+    /**
+     * The console of the compiles that run here: what the command line prints goes nowhere, and
+     * the diagnostics go to the caller's listeners.
+     */
+    static final Console SILENT_CONSOLE = new Console() {
         @Override
         public String out(Object value) {
             return String.valueOf(value);
@@ -517,6 +521,68 @@ public class ModuleCompiler {
                 errs.error(ERR_INTERNAL, NOWHERE, e, "Compilation failed");
             }
             return new CompilerAttempt(compiler, false);
+        }
+    }
+
+    /**
+     * Compile a set of source modules, as the command-line compiler compiles the modules it is
+     * given, against the core repository, and compile every one of them.
+     *
+     * @param set  the modules, each with the listener for its diagnostics, and the options
+     *
+     * @return each module's outcome, with the file of each module that compiled or was reused
+     *
+     * @see #compileModuleSet(ModuleSet, ModuleSet.Planner)
+     */
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set) {
+        return compileModuleSet(set, ModuleSet.Planner.COMPILE_ALL);
+    }
+
+    /**
+     * Compile a set of source modules, as the command-line compiler compiles the modules it is
+     * given, against the core repository.
+     *
+     * <p>Every module's sources are loaded first, which names the modules each one imports, and
+     * dropped again, as {@link ModuleSet.SourceModule} says. The modules then compile group by
+     * group, each group from its sources loaded again as its turn comes: each group is the modules
+     * that import each other, or a single module, and compiles after the groups it imports, in an
+     * attempt of its own, against what they compiled to. A visible module in the set takes
+     * precedence over a module of the same name in the input or core repository. As on the
+     * command line, a group stops at the end of the first stage that reports an error. The
+     * command line writes nothing when any module fails. Here, groups that depend on a failed
+     * module are skipped and independent groups continue. Each module that compiles is
+     * stamped as the options say and read back from the bytes it compiled to, which is the module
+     * that later groups link against, kept only while a later group needs it, directly or through
+     * the modules it imports; the outcome holds the bytes, as its file.
+     *
+     * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
+     * why, including one that is skipped for a module it needs, except one that the host's plan
+     * skips, of which the host knows why, and one that is cancelled. A host cancels the call
+     * through {@link ModuleSet.Planner#cancelled()}: once it answers true, the group that compiles
+     * stops at its next check, and the call plans no more groups; every module that has not
+     * compiled, failed on its own or been skipped ends {@link ModuleSetBuild.Status#CANCELLED}
+     * and hears nothing more. A listener's own {@link ErrorListener#isAbortDesired()}, such as an
+     * {@link ErrorList}'s once it heard as many errors as it holds, stops its module's compile,
+     * which then fails. The call runs as one of the compilations over the core repository
+     * object, which run one at a time.
+     *
+     * <p>The planner hears as {@link ModuleSet.Planner} says: a module is planned only after the
+     * planner has been told of every module of the set that it needs outside its own group of
+     * modules that import each other, the planner's methods never run at the same time, and the
+     * thread they run on is not specified; today it is the caller's.
+     *
+     * @param set      the modules, each with the listener for its diagnostics, and the options
+     * @param planner  what the host decides of each module before it compiles, and hears of it
+     *                 after
+     *
+     * @return each module's outcome, in build order, with the file of each module that compiled or
+     *         was reused
+     */
+    public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner) {
+        requireNonNull(set, "set");
+        requireNonNull(planner, "planner");
+        synchronized (compileLock) {
+            return new ModuleSetCompiler(coreRepo, set, planner).compile();
         }
     }
 
