@@ -378,6 +378,29 @@ class EmbeddedTestRunsTest {
 
     @Test
     @Slow
+    fun `the same tests run twice at once, each run with a folder of its own for xunit's files`() {
+        val endless = source("Endless.x", ENDLESS)
+        val embedded = directory.resolve("build/xtc/embedded")
+        val client = RunClient()
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Endless", endless)))
+            EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS)).use { runs ->
+                listOf("first", "second").forEachIndexed { before, id ->
+                    runs.run(RunParams(module = "Endless", runId = id, tests = emptyList())).awaited()
+                    awaitUntil { client.output.split("spinning").size - 1 > before }
+                }
+                assertThat(embedded.resolve("xunit/modules")).isNotEmptyDirectory()
+                assertThat(embedded.resolve("xunit-2/modules")).isNotEmptyDirectory()
+
+                listOf("first", "second").forEach { assertThat(runs.stop(StopRunParams(it))).isTrue() }
+                repeat(2) { assertThat(client.exits.awaited()!!.error).isEqualTo(TESTS_STOPPED) }
+            }
+        }
+    }
+
+    @Test
+    @Slow
     fun `a test that reads the console finds no input, not the worker's commands, and starts in the run's directory`() {
         val reads = source("Reads.x", READS)
         val helper = source("Helper.x", "module Helper { static String quoted(String text) = $\"[{text}]\"; }")
