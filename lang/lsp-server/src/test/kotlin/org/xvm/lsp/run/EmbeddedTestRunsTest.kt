@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
+import org.xvm.debug.ProgramEvents
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -27,6 +28,7 @@ import org.xvm.lsp.protocol.TestSelector
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.DebugSessions
 import org.xvm.lsp.server.EmbeddedRuns
+import org.xvm.lsp.server.TestLines
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Files
@@ -274,7 +276,7 @@ class EmbeddedTestRunsTest {
 
     @Test
     @Slow
-    fun `a run of one selected test runs it alone, and passes`() {
+    fun `a run of one selected class runs its test alone, and passes`() {
         val mathy = source("Mathy.x", MATHY)
         val client = RunClient()
         XdkAdapter().use { adapter ->
@@ -283,7 +285,7 @@ class EmbeddedTestRunsTest {
             EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS)).use { runs ->
                 runs
                     .run(
-                        RunParams(module = "Mathy", runId = "one", tests = listOf(TestSelector("Inner.works", "test"))),
+                        RunParams(module = "Mathy", runId = "one", tests = listOf(TestSelector("Inner", "class"))),
                     ).awaited()
                 val exit = client.exits.awaited()!!
                 val tests = client.events("one").filter { it.event == TestEvent.STARTED && it.container == false }
@@ -378,19 +380,23 @@ class EmbeddedTestRunsTest {
     @Slow
     fun `a test that reads the console finds no input, not the worker's commands, and starts in the run's directory`() {
         val reads = source("Reads.x", READS)
+        val helper = source("Helper.x", "module Helper { static String quoted(String text) = $\"[{text}]\"; }")
+        val data = Files.createDirectory(directory.resolve("data"))
         val client = RunClient()
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
-            adapter.replaceSourceModules(listOf(XdkSourceModule("Reads", reads)))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Helper", helper), XdkSourceModule("Reads", reads, setOf("Helper"))))
             EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS)).use { runs ->
-                runs.run(RunParams(module = "Reads", runId = "reads", tests = emptyList())).awaited()
+                runs.run(RunParams(module = "Reads", runId = "reads", workingDirectory = data.toString(), tests = emptyList())).awaited()
                 val exit = client.exits.awaited()!!
 
-                assertThat(client.output.toString()).contains("read [] in $directory")
+                assertThat(client.output.toString()).contains("read [] in $data")
                 assertThat(exit.error).isNull()
                 assertThat(exit.exitCode).isZero()
-                // the compiled modules went to the worker as data
+                // the compiled modules went to the worker as data; xunit's own output goes with the build's, wherever the run is
                 assertThat(directory.resolve("build/xtc/embedded/lib")).doesNotExist()
+                assertThat(directory.resolve("build/xtc/embedded/xunit")).isDirectory()
+                assertThat(data).isEmptyDirectory()
             }
         }
     }
@@ -398,26 +404,48 @@ class EmbeddedTestRunsTest {
     @Test
     @Slow
     fun `a JVM runs tests or a program, one at a time, and refuses another beside it`() {
-        val host =
+        val (_, output) =
             ProcessBuilder(currentJava(), "-cp", System.getProperty("java.class.path"), EmbeddedTestsHost::class.java.name)
                 .directory(directory.toFile())
-                .redirectErrorStream(true)
-                .start()
-        val output = host.inputStream.bufferedReader().use { it.readText() }
-        assertThat(host.awaited()).isTrue()
+                .toItsEnd()
 
         val lines = output.lines().filter { it.startsWith("host: ") }.map { it.removePrefix("host: ") }
         assertThat(lines).describedAs(output).hasSize(6)
-        assertThat(
-            lines[0],
-        ).describedAs(output).startsWith("second tests refused: ").contains("This JVM already runs other modules or tests")
+        assertThat(lines[0]).describedAs(output).startsWith("second tests refused: ").contains(TAKEN)
         assertThat(lines[1]).describedAs(output).startsWith("program refused: ").contains("Tests are running in this JVM")
         assertThat(lines[2]).describedAs(output).isEqualTo("first tests ended 0 running=false")
         assertThat(lines[3]).describedAs(output).isEqualTo("third tests ended 0 running=false")
         assertThat(lines[4]).describedAs(output).isEqualTo("program printed hello")
-        assertThat(
-            lines[5],
-        ).describedAs(output).startsWith("fourth tests refused: ").contains("This JVM already runs other modules or tests")
+        assertThat(lines[5]).describedAs(output).startsWith("fourth tests refused: ").contains(TAKEN)
+    }
+
+    @Test
+    fun `a test event is heard whole wherever the worker's output is cut, and the text after the last line comes ahead of the exit`() {
+        val heard = mutableListOf<String>()
+        val lines =
+            TestLines(
+                object : ProgramEvents {
+                    override fun output(text: String) {
+                        heard += text
+                    }
+
+                    override fun tested(event: TestEvent) {
+                        heard += "${event.event} ${event.id}"
+                    }
+
+                    override fun exited(
+                        code: Long?,
+                        error: String?,
+                    ) {
+                        heard += "exit $code"
+                    }
+                },
+            )
+        val event = TestEvent(event = TestEvent.STARTED, id = "Mathy.adds").line().trimEnd()
+        listOf("one\ntw", "o\n${event.take(20)}", event.drop(20), "\r\n\nlast").forEach(lines::output)
+        lines.exited(0, null)
+
+        assertThat(heard).containsExactly("one\n", "two\n", "${TestEvent.STARTED} Mathy.adds", "\n", "last", "exit 0")
     }
 
     @Test
@@ -626,19 +654,25 @@ class EmbeddedTestRunsTest {
             }
             """.trimIndent() + "\n"
 
-        /** A test that runs until it is stopped. */
+        /** Why tests are refused in a JVM whose one runtime is taken. */
+        const val TAKEN = "This JVM already runs other modules or tests"
+
+        /** A test that reads the console, with a module of the workspace's. */
         val READS =
             """
             module Reads {
+                package helper import Helper;
+
                 @Test
                 void reads() {
                     @Inject Console console;
                     @Inject Directory curDir;
-                    console.print($"read [{console.readLine()}] in {curDir}");
+                    console.print($"read {helper.quoted(console.readLine())} in {curDir}");
                 }
             }
             """.trimIndent()
 
+        /** A test that runs until it is stopped. */
         val ENDLESS =
             """
             module Endless {

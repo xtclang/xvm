@@ -45,7 +45,8 @@ internal const val TESTS_STOPPED = "Stopped."
  * Programs never execute in the language server process, so a hung or crashing program cannot take editor
  * features down with it. A worker runs with the JVM options of the run it was started for, its Gradle project's
  * ([Request.jvmOptions]), and serves only runs with the same options: a run with others gets a worker of its own,
- * and an idle worker with other options is retired as it starts, so that one idle worker is kept, as before.
+ * and an idle worker with other options is retired as it starts, so that one idle worker is kept, as before. A run of
+ * tests ([Request.tests]) always gets a new worker, which serves no other run and ends with it.
  *
  * The workers are supervised: one that does not report ready within [Limits.startup] is ended and its run
  * fails; a program still running [Limits.stop] after Stop has its worker ended; one idle worker is kept for
@@ -378,14 +379,12 @@ internal class RunWorkerProcess(
         val stopping =
             synchronized(lock) {
                 closed = true
-                workers.toList().onEach { worker ->
-                    worker.ended = "The execution worker was shut down"
-                    worker.shutdown()
-                }
+                // tests do not end when they are asked to, so their worker is not asked
+                workers.toList().onEach { if (it.worn == TESTED) it.end(SHUT_DOWN) else retire(it) }
             }
         stopping.forEach { if (!it.process.waitFor(5, TimeUnit.SECONDS)) it.process.destroyForcibly() }
         timers.shutdownNow()
-        endRuns(listeners.keys.snapshot(), "The execution worker was shut down")
+        endRuns(listeners.keys.snapshot(), SHUT_DOWN)
     }
 
     /**
@@ -829,7 +828,7 @@ internal class RunWorkerProcess(
 
     /** Asks an idle worker to exit; its reader thread then removes it. Called under [lock]. */
     private fun retire(worker: Worker) {
-        worker.ended = "The execution worker was shut down"
+        worker.ended = SHUT_DOWN
         worker.shutdown()
     }
 
@@ -857,6 +856,9 @@ internal class RunWorkerProcess(
     private companion object {
         /** Why a worker that ran tests serves no further run ([Worker.worn]). */
         const val TESTED = "it ran tests"
+
+        /** The end of a run whose worker the server shut down. */
+        const val SHUT_DOWN = "The execution worker was shut down"
 
         private val logger = LoggerFactory.getLogger(RunWorkerProcess::class.java)
 

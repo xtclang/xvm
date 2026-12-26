@@ -1,6 +1,8 @@
 package org.xvm.api;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -256,7 +258,9 @@ public class EmbeddingSupport {
      * @return the number of registered external consoles
      */
     public int registeredConsoles() {
-        return engine().registeredConsoles();
+        synchronized (LOCK) {
+            return engine == null ? 0 : engine.registeredConsoles();
+        }
     }
 
     /**
@@ -268,7 +272,9 @@ public class EmbeddingSupport {
      * @return the number of threads in the runtime's pool
      */
     public int runtimeThreads() {
-        return engine().runtimeThreads();
+        synchronized (LOCK) {
+            return engine == null ? 0 : engine.runtimeThreads();
+        }
     }
 
     // ----- API -----------------------------------------------------------------------------------
@@ -943,24 +949,30 @@ public class EmbeddingSupport {
 
     /**
      * Run the xunit tests of a module, as {@code xtc test} does: with xunit's engine as the main
-     * program, so that the tests have what they have on the command line. Nothing confines them, as
-     * {@link #runMethod} confines a module to its root directory.
+     * program, so that the tests have what they have on the command line. Unlike {@link #runMethod},
+     * this does not confine the module to a root directory.
      *
      * <p>The tests take a runtime of their own, and this JVM can have one at a time. They are refused
-     * once {@link #run} or {@link #runMethod} has started the one that runs modules, which lasts as
-     * long as the JVM, or while other tests run; and those are refused while the tests run.
+     * once {@link #run}, {@link #runMethod} or {@link #ensureConnector} has started the one that runs
+     * modules, which lasts as long as the JVM, or while other tests run; and those are refused while
+     * the tests run. They are refused under a custom injector too, as it would not apply to them.
      *
      * <p>They have the JVM's working directory, standard output and standard input. They cannot be
      * stopped within the JVM: {@link Control#close} waits for their end, so a host that has to stop
-     * them runs them in a process of its own, and ends that.
+     * them runs them in a process of its own, and ends that. xunit's engine compiles against the
+     * configured repository's modules, so a host that also compiles against them must serialize the
+     * two, as {@link ModuleCompiler} describes.
      *
      * @param input       the ModuleRepository providing the module and any modules it needs, other
-     *                    than the configured repository's
+     *                    than the configured repository's; those it needs must have been read from
+     *                    their files or bytes, as a module fresh from the compiler cannot run
      * @param moduleName  the name of the tests' module; must be loadable from "input"
      * @param injections  what the run injects by name, as the command line's {@code -I} gives it, and
-     *                    xunit's own settings, such as the selected tests, under TestRunner's names
+     *                    xunit's own settings, such as the selected tests, under TestRunner's names;
+     *                    its output directory is a path from the JVM's working directory
      * @param debugger    (optional) the debugger for this run, or null to run without one
-     * @param errs        an ErrorListener for the reason why the tests did not start
+     * @param errs        an ErrorListener for the reason why the tests did not start, or for a
+     *                    failure of the run itself; a test's failure is in the tests' own output
      *
      * @return a Control object for the run, whose result is 0 if every test passed, or null if it
      *         could not be started, in which case the reason is reported to "errs"
@@ -975,6 +987,10 @@ public class EmbeddingSupport {
         requireNonNull(errs, "errs");
         verifyConfigured();
 
+        if (cfgInjector != null) {
+            throw new UnsupportedOperationException("Custom injectors are not implemented yet");
+        }
+
         ModuleStructure module = input.loadModule(moduleName);
         if (module == null) {
             errs.error(ERR_NO_APP_MODULE, NOWHERE, moduleName, null);
@@ -986,7 +1002,11 @@ public class EmbeddingSupport {
                 if (engine != null || tests != null) {
                     throw new IllegalStateException("This JVM already runs other modules or tests");
                 }
-                tests = new EmbeddedTests(input, cfgRepo, module, injections, debugger, () -> {
+                ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo);
+                Connector        connector  = useJit()
+                        ? JitEngine.createConnector(repository)
+                        : InterpreterEngine.createConnector(repository, debugger == null ? Debugger.NONE : debugger);
+                tests = EmbeddedTests.start(connector, module, injections, errs, () -> {
                     synchronized (LOCK) {
                         tests = null;
                     }
@@ -996,6 +1016,25 @@ public class EmbeddingSupport {
                 errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start the tests of " + moduleName);
                 return null;
             }
+        }
+    }
+
+    /**
+     * Copy a module to run it: the runtime changes the modules that it runs, and one that the
+     * compiler just made cannot run until it is written and read back.
+     *
+     * @param module  the module, which is left as it is
+     *
+     * @return the module as it is when read from its file
+     */
+    static ModuleStructure copyOf(ModuleStructure module) {
+        try {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            module.getFileStructure().writeTo(bytes);
+            return new FileStructure(
+                    new ByteArrayInputStream(bytes.toByteArray()), true, false).getModule();
+        } catch (IOException e) {
+            throw new IllegalStateException("Unable to prepare module " + module.getName(), e);
         }
     }
 

@@ -437,6 +437,12 @@ internal class EmbeddedRuns(
             events.exited(null, STOPPED_BEFORE_START)
             return
         }
+        // ahead of what is kept for the run, which only its end removes: an unknown kind of test fails here
+        val directory = params.workingDirectory ?: result.workingDirectory
+        val injections =
+            params.tests?.let {
+                injections(it, XdkBuildOutput(File(result.workingDirectory)).xunit.relativeToOrSelf(File(directory).absoluteFile))
+            }
         // the debugger places breakpoints on the lines the program was compiled from, which the editor may have changed
         // since; one on a line changed since has no code, and says so before the program starts
         val sources =
@@ -461,20 +467,20 @@ internal class EmbeddedRuns(
         val gradle = runSettings()[module]
         val method = params.method ?: gradle?.method ?: "run"
         val args = params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty()
-        val tests = params.tests
-        val options = JvmOptions.of((if (tests == null) gradle?.jvmArgs else gradle?.testJvmArgs).orEmpty())
+        val options = JvmOptions.of((if (injections == null) gradle?.jvmArgs else gradle?.testJvmArgs).orEmpty())
         gradle?.let { settings ->
             val taken =
-                if (tests == null) {
+                if (injections == null) {
                     fromGradle(
                         settings.source("xtcRun"),
                         settings.method.takeIf { params.method == null && it != "run" },
                         settings.args.takeIf { params.args.isNullOrEmpty() && !it.isNullOrEmpty() },
                         options,
                         settings.problems,
+                        "the language server's",
                     )
                 } else {
-                    fromGradle(settings.source("xtcTest"), null, null, options, settings.testProblems)
+                    fromGradle(settings.source("xtcTest"), null, null, options, settings.testProblems, "the run's")
                 }
             if (taken.isNotEmpty()) events.output(taken)
         }
@@ -488,7 +494,6 @@ internal class EmbeddedRuns(
         )
         // a run can end before start returns, e.g. while another program still runs
         val ended = AtomicBoolean()
-        val directory = params.workingDirectory ?: result.workingDirectory
         val id =
             worker.start(
                 RunWorkerProcess.Request(
@@ -501,7 +506,7 @@ internal class EmbeddedRuns(
                     runId,
                     if (placed == null) emptyMap() else sourceDirs(),
                     options.accepted,
-                    tests?.let { injections(it, XdkBuildOutput(File(result.workingDirectory)).xunit.relativeTo(File(directory))) },
+                    injections,
                 ),
                 object : ProgramEvents {
                     override fun output(text: String) = events.output(text)
@@ -1002,7 +1007,8 @@ internal class EmbeddedRuns(
          * What a run takes from its Gradle project's [source], its `xtcRun` or `xtcTest`, as its output says ahead of the
          * program's: the [method] and the [args] that it takes from there, where it does, and the JVM options of
          * [options] that it runs with; then the options that it leaves out, each with why, those that hold a relative
-         * path, and the [problems], what the model's export could not read. Empty when there is none of these.
+         * path, which resolves against [directory] working directory, and the [problems], what the model's export could
+         * not read. Empty when there is none of these.
          */
         fun fromGradle(
             source: String,
@@ -1010,6 +1016,7 @@ internal class EmbeddedRuns(
             args: List<String>?,
             options: JvmOptions,
             problems: List<String>,
+            directory: String,
         ): String =
             buildString {
                 val named = source.replaceFirstChar(Char::uppercase)
@@ -1026,7 +1033,7 @@ internal class EmbeddedRuns(
                     append(".\n")
                 }
                 if (options.relative.isNotEmpty()) {
-                    append("$named JVM options with a relative path, which resolves against the language server's working directory, ")
+                    append("$named JVM options with a relative path, which resolves against $directory working directory, ")
                     append("not the project's: ${options.relative}.\n")
                 }
                 if (problems.isNotEmpty()) {
@@ -1047,7 +1054,7 @@ internal class EmbeddedRuns(
 internal class TestLines(
     private val events: ProgramEvents,
 ) : ProgramEvents by events {
-    /** The output after its last line's end so far, which the run's worker sends in order, on the one thread that reads it. */
+    /** The output after its last line's end so far. Its own guard: what the JVM itself prints comes on other threads. */
     private val partial = StringBuilder()
 
     override fun output(text: String) =

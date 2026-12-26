@@ -121,6 +121,14 @@ public interface ModuleRepository {
     }
 
     /**
+     * @return true if this repository is one of libraries, which modules are not stored in; false does
+     *         not promise that one can be
+     */
+    default boolean isReadOnly() {
+        return false;
+    }
+
+    /**
      * Store the specified module in the repository.
      *
      * @param module  a ModuleStructure to store in the repository
@@ -137,11 +145,4 @@ public interface ModuleRepository {
      * A constant empty array of <code>ModuleRepository</code>.
      */
     ModuleRepository[] NO_REPOS = new ModuleRepository[0];
-
-    /**
-     * @return true iff modules cannot be stored in this repository
-     */
-    default boolean isReadOnly() {
-        return false;
-    }
 }

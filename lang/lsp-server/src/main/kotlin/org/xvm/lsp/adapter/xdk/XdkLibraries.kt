@@ -134,10 +134,10 @@ internal object XdkLibraries {
             .let { HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray())) }
 
     /**
-     * A directory with the bundled libraries' files, for a launcher in a process of its own, such as `xtc test`'s for
-     * an embedded test run, whose module path takes directories: [bundled] in this user's temporary root
-     * ([UserTemporary]), checked again at each use, as at each launch, which fails with why, an [IOException], where
-     * another server keeps it past the limit of its guard.
+     * A directory with the bundled libraries' files, for a launcher in a process of its own, whose module path takes
+     * directories, which only tests start: [bundled] in this user's temporary root ([UserTemporary]), checked again at
+     * each use, as at each launch, which fails with why, an [IOException], where another server keeps it past the limit
+     * of its guard.
      */
     internal val directory: File get() = bundled(UserTemporary.current).toFile()
 

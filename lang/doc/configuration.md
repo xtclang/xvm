@@ -323,12 +323,12 @@ No setting changes these, except the two time limits above.
 
 | Process | Command |
 |---------|---------|
-| Run worker | The server's `java`, `-Dfile.encoding=UTF-8 [JVM options] -cp <server class path> org.xvm.lsp.run.RunWorker`, in the server's working directory, or for tests in the workspace folder |
+| Run worker | The server's `java`, `-Dfile.encoding=UTF-8 [JVM options] -cp <server class path> org.xvm.lsp.run.RunWorker`, in the server's working directory, or for tests in the run's, by default the workspace folder |
 
 The JVM options are those of the module's Gradle `xtcRun` or `xtcTest`, from the imported model, or none. The
 worker leaves out options it cannot run with, such as its own class path or main class, a Java debugger's agent,
 options that print and exit, and argument files; the run's output names them. A relative path in an option resolves
-against the server's working directory, not the project's; the run's output names those too. What the worker's JVM
+against the worker's working directory, not the project's; the run's output names those too. What the worker's JVM
 writes itself, as `-Xlog` does, goes to the run's output.
 
 ## Editor settings

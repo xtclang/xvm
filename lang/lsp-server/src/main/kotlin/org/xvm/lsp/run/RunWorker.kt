@@ -110,7 +110,7 @@ object RunWorker {
         channel.debug.send(RunWorkerIdentity.current().ready(ProcessHandle.current().pid()))
 
         val commands = System.`in`
-        // tests read the process's own input, which is not theirs: they find it at its end
+        // tests read the process's own input, where the commands come: they get an empty one instead
         System.setIn(InputStream.nullInputStream())
         BufferedReader(InputStreamReader(commands, Charsets.UTF_8)).useLines { lines ->
             for (line in lines) {
@@ -133,8 +133,9 @@ object RunWorker {
     }
 
     /**
-     * One run at a time, each a fresh application container in the shared runtime; the server starts a
-     * worker for each program it runs, so a second run here is refused only if a client bypasses it.
+     * One run at a time: a program is a fresh application container in the runtime that programs share, and tests
+     * have a runtime of their own. The server starts a worker for each run beside another, so a second run here is
+     * refused only if a client bypasses it.
      */
     private class Runs(
         private val channel: RunWorkerChannel,
@@ -232,12 +233,11 @@ object RunWorker {
                         inputs.remove(id)?.end()
                         debuggers.remove(id)
                         active.remove(id)
-                        // counted before the exit, so the next run, which may start right after it, is not; the runtime
-                        // that ran tests has ended
+                        // counted before the exit, so the next run, which may start right after it, is not
                         val kept =
                             Kept(
-                                if (tests == null) poolThreads() else 0,
-                                if (tests == null) EmbeddingSupport.instance().registeredConsoles() else 0,
+                                poolThreads(),
+                                EmbeddingSupport.instance().registeredConsoles(),
                                 active.size + inputs.size + debuggers.held(),
                             )
                         val stop = stopped.remove(id)

@@ -28,8 +28,8 @@ internal fun serverClassPath(): String =
  * not run its own main class on the language server's class path with them, or would not run at all: a class path or
  * main class of their own, a Java debugger's agent, options that print and exit, and argument and option files, whose
  * options cannot be checked. An option that takes its value as the next item is left out with that value. [relative]
- * are the accepted options that hold a relative path, which resolves against the language server's working directory,
- * not the project's, as Gradle's own runs resolve it.
+ * are the accepted options that hold a relative path, which resolves against that JVM's working directory, the language
+ * server's for a program and the run's for tests, and not the project's, as Gradle's own runs resolve it.
  */
 internal data class JvmOptions(
     val accepted: List<String>,

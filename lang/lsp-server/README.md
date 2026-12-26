@@ -134,8 +134,8 @@ this their *embedded* build mode. Other adapters refuse these requests.
   `dependencies/` and `manifest.json`.
 - A program's or a test run's worker receives the compiled modules with the `run` command. Tests
   have what `xtc test` gives them (`EmbeddingSupport.runTests`), in a worker that ends with them.
-- Programs never run inside the server. Each runs in an execution worker JVM of its own, up to four
-  at a time.
+- Programs and tests never run inside the server. Each run has an execution worker JVM of its own, up
+  to four at a time.
 - Test runs use xunit and report each test as an `xtc/testEvent`.
 - Debug sessions launch through the same build and workers. They can also attach to a program run
   with `xtc run --debug`.

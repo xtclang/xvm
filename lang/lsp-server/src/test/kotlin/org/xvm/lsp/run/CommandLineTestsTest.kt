@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.xdk.XdkLibraries
-import org.xvm.testing.awaited
 import org.xvm.tool.Launcher
 import java.nio.file.Files
 import java.nio.file.Path
@@ -83,10 +82,7 @@ class CommandLineTestsTest {
                 "-L",
                 XdkLibraries.directory.path,
             ) + args.drop(1)
-        val process = ProcessBuilder(command).directory(project.toFile()).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.awaited()) { "xtc ${args.joinToString(" ")} did not end" }
-        return process.exitValue() to output
+        return ProcessBuilder(command).directory(project.toFile()).toItsEnd()
     }
 
     private companion object {

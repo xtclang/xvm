@@ -95,6 +95,7 @@ public class DirRepository
     /**
      * @return true iff read-only
      */
+    @Override
     public boolean isReadOnly() {
         return m_fRO;
     }
