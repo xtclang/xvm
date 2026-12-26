@@ -169,27 +169,15 @@ an item, add the commit that closes it.
   nearest one up the chain), not every type that declares it, and leaves out the capped and validator
   methods and the members of a member, as a property's accessors are
 - [x] Master: a build compiles into memory and writes `.xtc` files only when asked, and a run takes the
-  modules from memory: `lagergren/modules-in-memory`, cherry-picked here on 2026-12-26 before its
-  review.
-- [ ] Master, parked on 2026-12-26: tests still start `xtc test` on the written modules and on a copy of
-  the bundled XDK in a temporary folder. It works, and no issue reports a problem with it. #1171,
-  #1175 and #1176 moved tests into the run worker and are closed: #1171 ran them as a task of the
-  `runner` module and widened what such a task gets, which let a program reach the host's file system
-  and console through an equivalent type. If it is taken up again:
-  - Start xunit's engine in the run worker as a main container, as `TestRunner` does:
-    `InterpreterConnector`, `loadModule(XUNIT_MODULE)`, `start(injections)`, `invoke0`, `join`. It gets
-    what `xtc test` gives, HTTP and `-I`'s rules included, with no change to `lib_runner`. A prototype
-    ran so with the tests and the whole XDK in memory; debugging, stop and console input are not tried.
-    The worker's standard input is its command channel, so a program's console needs its own.
-  - The native compiler (`xRTCompiler`) takes only the read-only `DirRepository` and `FileRepository`
-    from the container's repositories, so it does not see libraries in memory. `isReadOnly()` on
-    `ModuleRepository` instead of the class check is enough.
-  - Each program keeps a process of its own: the runtime's state is JVM-wide (#912), and a stop has to
-    be able to end it. xunit writes the host module it generates to disk in any case.
-  - Measure first whether anybody gains: no time was compared.
-- [ ] Master, parked with it: injections for the editors' runs, and `xtc_run`'s and `xtc_test`'s. Tests
-  need only `-I` on the `xtc test` command. An ordinary run is confined to its folder, which `xtc run`
-  is not, so its injections need a decision on which of the two it follows.
+  modules from memory: #1179, merged on 2026-12-26.
+- [ ] Master, in review since 2026-12-26: tests run through the embedding API in the run worker, with
+  the modules and the XDK in memory, not as an `xtc test` process (#1180), and each of two test runs
+  at once has its own xunit folder (#1191, for #1190). Rebase this branch once they are merged:
+  `xtc_test` goes through the server's `xtc/run` in either case, so only its tests may need a change.
+- [ ] Master, not started: injections for the editors' runs, and `xtc_run`'s and `xtc_test`'s. Tests
+  need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
+  confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
+  two it follows.
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).
