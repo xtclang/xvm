@@ -356,8 +356,11 @@ xtcRun {
         moduleName = "EchoTest"
         methodName = "run" // default
         moduleArgs("Hello", "World")
-        // what the module injects by name, as xtc run's -I gives it; runXtc --inject=greeting=... gives the last value
-        inject("greeting", "Hello from the build")
+    }
+    module {
+        // asserts its injection, given as xtc run's -I gives it
+        moduleName = "TestInjections"
+        inject("greeting", "hello")
     }
 }
 
@@ -386,8 +389,8 @@ xtcTest {
 
     module {
         moduleName = "xunit_demo"
-        // its testTwo fails without it
-        inject("greeting", "Hello from the build")
+        // its testTwo asserts it
+        inject("greeting", "hello")
     }
     /*
      * Test modules to run. Uses the same module { } DSL as xtcRun.

@@ -11,11 +11,5 @@ module EchoTest {
         loop: for (String arg : args) {
             console.print($"  [{loop.count}]={arg.quoted()}");
         }
-
-        // an injection that the run gives, as xtc run's -I, the build's inject or a task's --inject do
-        @Inject("greeting") String? greeting;
-        if (greeting != Null) {
-            console.print($"  greeting={greeting.quoted()}");
-        }
     }
 }
