@@ -27,7 +27,7 @@ disk before each call.
 | `xtc_format` | formats files with their `.editorconfig` settings, and writes those that change |
 | `xtc_docs` | notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
 | `xtc_check_snippet` | the errors and warnings of a piece of Ecstasy that no file holds, compiled apart (`project`) |
-| `xtc_build` | each module's build, into the server's build folder of each workspace folder |
+| `xtc_build` | each module's build, into the server's memory, and with `write` to `.xtc` files in each workspace folder's build folder |
 | `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
 | `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
 | `xtc_new_project` | a new project in a folder of the workspace, as the editors' New Project makes one (`project`) |
@@ -39,7 +39,7 @@ context, so the ones that most tasks need come without it. `xtc_status` says whi
 
 `xtc_status` to `xtc_inferred_types`, `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble` only
 read, and their annotations say so. `xtc_rename`, `xtc_fix` and `xtc_format` write your files,
-`xtc_new_project` writes a new folder, `xtc_build` writes the build output, and `xtc_test` and
+`xtc_new_project` writes a new folder, `xtc_build` writes the build output when asked to, and `xtc_test` and
 `xtc_run` run your code, so your agent may ask you before it calls them.
 
 The three edit tools write only inside the workspace's folders, and answer with a diff of what they

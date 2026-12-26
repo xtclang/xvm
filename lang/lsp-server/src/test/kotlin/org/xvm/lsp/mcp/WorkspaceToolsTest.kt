@@ -151,16 +151,18 @@ class WorkspaceToolsTest {
                     "$XTC_SEARCH finds declarations by name, and lists each by the name that `symbol` takes.",
             )
 
-            // a module builds alone, compiled again with rebuild, and else reused from the compile before; the workspace
-            // fails with Broken's errors, one line each
+            // a module builds alone, into memory, compiled again with rebuild, and else reused from the compile before,
+            // and written to a file with write; the workspace fails with Broken's errors, one line each
             assertThat(tools.text(XTC_BUILD, """{"module": "Good", "rebuild": true}"""))
-                .isEqualTo("The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc\n")
-            assertThat(tools.text(XTC_BUILD, """{"module": "Good"}"""))
+                .isEqualTo("The build succeeded: 1 module.\n  ✓ Good\n")
+            assertThat(directory.resolve("build/xtc/embedded")).doesNotExist()
+            assertThat(tools.text(XTC_BUILD, """{"module": "Good", "write": true}"""))
                 .isEqualTo(
                     "The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc, reused: an earlier compile had the same sources\n",
                 )
+            assertThat(directory.resolve("build/xtc/embedded/lib/Good.xtc")).isRegularFile()
             assertThat(tools.text(XTC_BUILD))
-                .startsWith("The build failed: 1 of 2 modules did not compile.\n  ✗ Broken\n  ✓ Good  ")
+                .startsWith("The build failed: 1 of 2 modules did not compile.\n  ✗ Broken\n  ✓ Good, reused: ")
                 .contains("\n2 errors:\n  Broken.x:3:17 error ", "\n  Broken.x:4:20 error ")
                 .endsWith("\n$XTC_DIAGNOSTICS lists the problems with their source lines.\n")
             assertThat(tools.text(XTC_BUILD, """{"folder": "."}""")).startsWith("The build failed: 1 of 2 modules did not compile.\n")
