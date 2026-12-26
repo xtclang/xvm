@@ -697,11 +697,7 @@ public class ModuleStructure
         fileClone.removeChild(fileClone.getModule());
         fileClone.merge(this, false, true);
 
-        ConstantPool    pool        = fileClone.getConstantPool();
         ModuleStructure moduleClone = fileClone.replaceModuleId(idModule);
-        moduleClone.registerConstants(pool);
-        moduleClone.registerChildrenConstants(pool);
-
         moduleClone.purgeVersionsExcept(version);
         return moduleClone;
     }
