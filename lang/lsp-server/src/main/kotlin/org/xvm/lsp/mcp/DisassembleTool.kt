@@ -2,6 +2,7 @@ package org.xvm.lsp.mcp
 
 import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkCompiledMethod
+import org.xvm.lsp.adapter.xdk.XdkModuleOrigin
 import org.xvm.lsp.model.Diagnostic
 
 /**
@@ -22,7 +23,7 @@ internal fun disassembleTool(workspace: McpWorkspace): McpTool =
         ToolResult.text(
             when (code) {
                 is XdkCompiledCode.Unavailable -> throw ToolError(code.reason)
-                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled(name, code.diagnostics))
+                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled(name, code.diagnostics, "code"))
                 is XdkCompiledCode.Methods -> methods(name, method, code)
             },
         )
@@ -37,13 +38,7 @@ private fun methods(
     if (code.methods.isEmpty()) {
         throw ToolError(if (method == null) "`$name` has no methods." else "`$name` has no method named `$method`.")
     }
-    val origin =
-        when (code.origin) {
-            XdkCompiledCode.Origin.SOURCES -> "compiled from its sources as they are now"
-            XdkCompiledCode.Origin.BUNDLED -> "the XDK library that the language server bundles"
-            XdkCompiledCode.Origin.DEPENDENCY -> "a binary module that the workspace depends on"
-        }
-    val header = "${counted(code.methods.size, "method")} of `$name`, $origin:\n"
+    val header = "${counted(code.methods.size, "method")} of `$name`, ${originText(code.origin)}:\n"
     val blocks =
         code.methods
             .asSequence()
@@ -68,14 +63,23 @@ private fun methods(
 private fun block(method: XdkCompiledMethod): String =
     method.code?.let { "\n${method.identity}\n$it\n" } ?: "\n${method.identity}: no code, as an abstract or native method has none\n"
 
-/** Why [name] has no code now: its first errors, for which xtc_diagnostics has the rest. */
-private fun notCompiled(
+/** Where a module that the server reads compiled comes from, as a tool's answer says it. */
+internal fun originText(origin: XdkModuleOrigin): String =
+    when (origin) {
+        XdkModuleOrigin.SOURCES -> "compiled from its sources as they are now"
+        XdkModuleOrigin.BUNDLED -> "the XDK library that the language server bundles"
+        XdkModuleOrigin.DEPENDENCY -> "a binary module that the workspace depends on"
+    }
+
+/** Why [name] has no [what] now, as it does not compile: its first errors, for which xtc_diagnostics has the rest. */
+internal fun notCompiled(
     name: String,
     diagnostics: List<Diagnostic>,
+    what: String,
 ): String {
     val errors = diagnostics.filter { it.severity == Diagnostic.Severity.ERROR }
     val shown = errors.take(ERROR_LINES).joinToString("") { "\n  ${it.message.lines().first()}" }
-    return "`$name` does not compile now, so it has no code: ${counted(errors.size, "error")}$shown\n$XTC_DIAGNOSTICS lists them all."
+    return "`$name` does not compile now, so it has no $what: ${counted(errors.size, "error")}$shown\n$XTC_DIAGNOSTICS lists them all."
 }
 
 /** The room kept for the notice of a cut answer. */

@@ -81,6 +81,7 @@ import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkTypeMembers
 import org.xvm.lsp.adapter.xdk.matchRank
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.Diagnostic
@@ -1695,6 +1696,15 @@ class XtcLanguageServer internal constructor(
         name: String,
         method: String?,
     ): CompletableFuture<XdkCompiledCode?>? = (adapter as? XdkAdapter)?.compiledCodeAsync(name, method)
+
+    /**
+     * The members of the type that [type] names in the module-colon form, at private access or at public
+     * ([XdkAdapter.typeMembersAsync]), from memory, with no build or file; null for an adapter that does not compile.
+     */
+    internal fun typeMembers(
+        type: String,
+        private: Boolean,
+    ): CompletableFuture<XdkTypeMembers?>? = (adapter as? XdkAdapter)?.typeMembersAsync(type, private)
 
     /**
      * The problems of [text], a whole module's source that no file holds, named [name] in their locations, compiled apart

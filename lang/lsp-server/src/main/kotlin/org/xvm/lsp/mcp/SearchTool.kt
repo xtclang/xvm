@@ -68,12 +68,15 @@ internal fun kindName(kind: SymbolKind): String =
         else -> kind.name.lowercase()
     }
 
+/** The kinds of the declarations of types: classes, interfaces, enums, consts and structs. */
+internal val TYPE_KINDS = setOf(SymbolKind.Class, SymbolKind.Interface, SymbolKind.Enum, SymbolKind.Constant, SymbolKind.Struct)
+
 /** The `kind` argument's values, by the kinds of declaration that each lists. */
 private val KINDS =
     linkedMapOf(
         "module" to setOf(SymbolKind.Module),
         "package" to setOf(SymbolKind.Package),
-        "type" to setOf(SymbolKind.Class, SymbolKind.Interface, SymbolKind.Enum, SymbolKind.Constant, SymbolKind.Struct),
+        "type" to TYPE_KINDS,
         "method" to setOf(SymbolKind.Method, SymbolKind.Constructor, SymbolKind.Function),
         "property" to setOf(SymbolKind.Property, SymbolKind.Field),
     )

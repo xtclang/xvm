@@ -28,6 +28,7 @@ internal fun workspaceTools(
         if (ToolGroup.EXPLORE in groups) {
             add(hierarchyTool(workspace, roots))
             add(implementationsTool(workspace, roots))
+            add(membersTool(workspace, roots))
             add(inferredTypesTool(workspace, roots))
         }
         add(renameTool(workspace, roots))
@@ -53,7 +54,7 @@ internal enum class ToolGroup(
     /** What the group's tools answer, as `xtc_status` names it. */
     val gist: String,
 ) {
-    EXPLORE("type and call hierarchies, implementations, and the types that the compiler infers"),
+    EXPLORE("type and call hierarchies, implementations, a type's members, and the types that the compiler infers"),
     PROJECT("snippet checks, new projects, and the compiled code of modules"),
     ;
 
@@ -82,8 +83,8 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         (
             if (ToolGroup.EXPLORE in groups) {
                 "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find " +
-                    "what implements a declaration with $XTC_IMPLEMENTATIONS, and the types that the compiler infers in " +
-                    "a file with $XTC_INFERRED_TYPES. "
+                    "what implements a declaration with $XTC_IMPLEMENTATIONS, a type's members, inherited ones too, with " +
+                    "$XTC_MEMBERS, and the types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
             } else {
                 ""
             }

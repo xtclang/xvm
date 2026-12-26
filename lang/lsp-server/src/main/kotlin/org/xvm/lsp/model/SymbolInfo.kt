@@ -57,7 +57,7 @@ data class SymbolInfo(
          * is neither. Unlike the compiler, this never shortens a class that every module imports (`Map`), and it dots the
          * members of a property or a method, where the compiler writes `#`.
          */
-        private fun qualified(
+        internal fun qualified(
             module: String?,
             path: List<String>,
         ): String? {
