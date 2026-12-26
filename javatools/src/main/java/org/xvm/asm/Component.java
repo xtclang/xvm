@@ -998,7 +998,7 @@ public abstract class Component
      * @param child    the child component
      * @param sibling  the sibling component to unlink
      */
-    protected void unlinkSibling(Map kids, Object id, Component child, Component sibling) {
+    protected <K, V extends Component> void unlinkSibling(Map<K, V> kids, K id, V child, V sibling) {
         verifyMutable();
 
         if (sibling == child && child.getNextSibling() == null) {
@@ -1014,18 +1014,21 @@ public abstract class Component
 
         if (sibling == child) {
             // the child to remove is in the head of the linked list
-            kids.put(id, child.getNextSibling());
+            @SuppressWarnings("unchecked") // the siblings that share an id are all of the class the map holds
+            V next = (V) child.getNextSibling();
+            kids.put(id, next);
         } else {
             // the child to remove is in the middle of the linked list;
             // put the linked list back first, then find and remove the child
             kids.put(id, sibling);
+            Component prev = sibling;
             do {
-                if (sibling.getNextSibling() == child) {
-                    sibling.setNextSibling(child.getNextSibling());
+                if (prev.getNextSibling() == child) {
+                    prev.setNextSibling(child.getNextSibling());
                     break;
                 }
-                sibling = sibling.getNextSibling();
-            } while (sibling != null);
+                prev = prev.getNextSibling();
+            } while (prev != null);
         }
 
         markModified();

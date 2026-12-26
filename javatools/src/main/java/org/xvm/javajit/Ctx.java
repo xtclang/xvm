@@ -213,7 +213,7 @@ public final class Ctx {
      * Resolve a dynamic injection using the container's injector.
      */
     public Object inject(TypeConstant resourceType, String resourceName, Object opts) {
-        Function supplier = container.injector.supplierOf(resourceType, resourceName);
+        Function<Object, ?> supplier = container.injector.supplierOf(resourceType, resourceName);
 
         return supplier == null ? null : supplier.apply(opts);
     }

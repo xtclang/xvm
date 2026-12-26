@@ -1938,10 +1938,10 @@ public class TypeInfoReal
 
             // the call to info.getTopmostMethodStructure(this) may change the content of
             // mapBySignature, so collect all the matching names first
-            Map.Entry<MethodConstant, MethodInfo>[] candidates = f_mapMethods.entrySet().stream()
+            List<Map.Entry<MethodConstant, MethodInfo>> candidates = f_mapMethods.entrySet().stream()
                     .filter(e -> e.getKey().getName().equals(sName) && e.getKey().isTopLevel() &&
                             (!e.getValue().isCapped() || e.getValue().getHead().isUnion()) && // TODO CP:
-                        kind.matches(e.getValue())).toArray(Map.Entry[]::new);
+                        kind.matches(e.getValue())).toList();
 
             for (Entry<MethodConstant, MethodInfo> entry : candidates) {
                 MethodConstant id   = entry.getKey();
@@ -2315,7 +2315,7 @@ public class TypeInfoReal
     /**
      * Sorts various keys of a map.
      */
-    private static final Comparator<Map.Entry> KeySorter = (e1, e2) -> {
+    private static final Comparator<Map.Entry<?, ?>> KeySorter = (e1, e2) -> {
         Object k1 = e1.getKey();
         Object k2 = e2.getKey();
         if (k1 == null || k2 == null) {

@@ -251,11 +251,10 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
      *
      * @return this array
      */
-    @SuppressWarnings("unchecked")
     public ArrayType add$p(Ctx ctx, long value) {
         if ($delegate != null) {
             $delegate.add$p(ctx, value);
-            return (ArrayType) this;
+            return self();
         }
 
         if (($sizeEtc >>> $MUT_SHIFT) != $MUTABLE) {
@@ -267,13 +266,13 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
         if (($storage == null || $storage.length == $cap2len(size)) && !$growInPlace(ctx, size + 1)) {
             // we just transitioned to the "huge model"
             $delegate.add$p(ctx, value);
-            return (ArrayType) this;
+            return self();
         }
 
         try {
             $setElement(ctx, size, value);
             $size(size + 1);
-            return (ArrayType) this;
+            return self();
         } catch (ArrayIndexOutOfBoundsException e) {
             throw $oob(ctx, size);
         }
@@ -333,7 +332,7 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
             return this;
         }
         try {
-            nLongBasedArray that = (nLongBasedArray) clone();
+            nLongBasedArray<?> that = (nLongBasedArray<?>) clone();
             if ($delegate != null) {
                 return that.$delegate.freeze$p(ctx, inPlace, inPlace$dflt);
             }
@@ -724,6 +723,15 @@ public abstract class nLongBasedArray<ArrayType extends nLongBasedArray<ArrayTyp
 
     @Override protected ArrayType $delegate() {
         return $delegate;
+    }
+
+    /**
+     * @return this array, as the array type its class declares
+     */
+    private ArrayType self() {
+        @SuppressWarnings("unchecked") // each subclass is declared as an nLongBasedArray of itself
+        ArrayType self = (ArrayType) this;
+        return self;
     }
 
     @Override protected Object $storage() {

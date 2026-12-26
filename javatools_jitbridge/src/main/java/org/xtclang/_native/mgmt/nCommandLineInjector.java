@@ -69,7 +69,7 @@ public class nCommandLineInjector {
      *         injection key and value, or return {@code null} if there is no injection value for
      *         the specified name.
      */
-    public Function<?, ?> getInjectable(Resource res) {
+    public Function<Object, ?> getInjectable(Resource res) {
         java.lang.String name = res.name();
 
         // check the custom injections first
