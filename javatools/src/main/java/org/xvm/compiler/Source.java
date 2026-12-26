@@ -25,7 +25,7 @@ import static org.xvm.util.Handy.readFileChars;
  * (line termination, location and Unicode escapes).
  */
 public class Source
-        implements Constants, Cloneable {
+        implements Constants {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -115,6 +115,19 @@ public class Source
         assert ach != null;
         m_ach = ach;
         m_cch = ach.length;
+    }
+
+    /**
+     * Construct a Source with the same source code as another one, positioned at the beginning.
+     *
+     * @param that  the Source to copy
+     */
+    private Source(Source that) {
+        this(that.m_ach);
+        m_fEscapesEncountered = that.m_fEscapesEncountered;
+        m_node                = that.m_node;
+        m_sFile               = that.m_sFile;
+        m_file                = that.m_file;
     }
 
     // ----- public API ----------------------------------------------------------------------------
@@ -519,17 +532,10 @@ public class Source
     }
 
     /**
-     * @return a clone of this Source, but with the position reset to the beginning of the source
-     *         code
+     * @return a copy of this Source, positioned at the beginning of the source code
      */
-    public Source clone() {
-        try {
-            Source that = (Source) super.clone();
-            that.reset();
-            return that;
-        } catch (CloneNotSupportedException e) {
-            throw new RuntimeException(e);
-        }
+    public Source copy() {
+        return new Source(this);
     }
 
     /**

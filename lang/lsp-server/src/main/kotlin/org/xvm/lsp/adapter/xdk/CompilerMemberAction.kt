@@ -103,7 +103,7 @@ internal fun compilerMemberActions(
         val lexicalErrors = ErrorList()
         val names =
             ExecutionTrace.api("Lexer.lex(member-imports)") {
-                Lexer(node.source.clone(), lexicalErrors).asSequence().map { it.valueText }.toSet()
+                Lexer(node.source.copy(), lexicalErrors).asSequence().map { it.valueText }.toSet()
             }
         if (lexicalErrors.hasSeriousErrors()) return@flatMap emptyList()
         val aliases =
