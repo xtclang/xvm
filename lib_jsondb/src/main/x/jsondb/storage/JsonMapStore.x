@@ -203,16 +203,14 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
     protected Map<Key, History> history = new HashMap();
 
     /**
-     * A record of how all persistent transactions are laid out on disk. It is computed in terms of
-     * range positions of Chars (not bytes).
+     * The UTF-8 byte range of each entry on disk, indexed by transaction, file name and key.
      */
     typedef Map<Key,    Range<Int>>  as EntryLayout;
     typedef Map<String, EntryLayout> as FileLayout; // very often - just a single key per file
     protected SkiplistMap<Int, FileLayout> storageLayout = new SkiplistMap();
 
     /**
-     * The append offset, measured in Chars, within the each data file, keyed by the Key's URI form
-     * (it is basically the length of the file in chars - 2).
+     * The byte offset just before the closing "\n]" of each data file, keyed by file name.
      */
     protected Map<String, Int> storageOffset = new HashMap();
 
@@ -766,7 +764,7 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
         Int                  lastCommitId    = NO_TX;
         Map<Int, Array<Key>> updatedKeysByTx = new HashMap<Int, Array<Key>>();
 
-        Map<String, StringBuffer> buffers = new HashMap();
+        Map<String, Byte[]> buffers = new HashMap();
         for (Int writeId : writeIds) {
             // because the same array of writeIds are sent to all of the potentially enlisted
             // ObjectStore instances, it is possible that this ObjectStore has no changes for this
@@ -787,24 +785,18 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
                         cleanup = !cleanupPending.empty;
                     }
 
-                    Int fileOffset = storageOffset.getOrDefault(fileName, 0);
-
-                    StringBuffer buf = buffers.computeIfAbsent(fileName, () -> new StringBuffer());
+                    Int    fileOffset = storageOffset.getOrDefault(fileName, 0);
+                    Byte[] buf        = buffers.computeIfAbsent(fileName, () -> new Byte[]);
 
                     // build the String that will be appended to the disk file; format is:
                     //     {"tx":14, "k":{...}, "v":{...}}
-                    Int startOffset = fileOffset + buf.size + 2;
-                    buf.append(",\n{\"tx\":")
-                       .append(prepareId)
-                       .add(',').add(' ')
-                       .append(jsonEntry)
-                       .add('}');
+                    String entry = $"\{\"tx\":{prepareId}, {jsonEntry}}";
 
                     // remember the transaction location
                     FileLayout  fileLayout  = storageLayout.computeIfAbsent(prepareId, () -> new HashMap());
                     EntryLayout entryLayout = fileLayout.computeIfAbsent(fileName, () -> new HashMap());
 
-                    entryLayout.put(key, startOffset ..< fileOffset + buf.size);
+                    entryLayout.put(key, appendEntry(buf, entry.utf8(), fileOffset));
                     updatedKeys.add(key);
                 }
 
@@ -816,37 +808,13 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
         }
 
         if (lastCommitId != NO_TX) {
-            for ((String fileName, StringBuffer buf) : buffers) {
+            for ((String fileName, Byte[] buf) : buffers) {
                 storageOffset.process(fileName, e -> {
                     e.value = (e.exists ? e.value : 0) + buf.size;
                 });
 
-                // the JSON for entries data is inside an array, so "close" the array
-                buf.add('\n').add(']');
-
                 File file = dataDir.fileFor(fileName);
-
-                // write the changes to disk
-                if (file.exists) {
-                    // TODO right now this assumes that no manual edits have occurred; must cache "last
-                    //      update timestamp" and rebuild file if someone else changed it
-                    Byte[] bytes = buf.toString().utf8();
-                    file.truncate(-2)
-                        .append(bytes);
-                    bytesUsed += bytes.size;
-                } else {
-                    // replace the opening "," with an array begin "["
-                    buf[0] = '[';
-
-                    immutable Byte[] bytes = buf.toString().utf8();
-                    file.contents = bytes;
-
-                    bytesUsed += bytes.size;
-                    filesUsed++;
-                }
-
-                // update the stats
-                lastModified = file.modified;
+                writeFile(file, finishFile(buf), append=file.exists);
             }
 
             // remember which is the "current" value
@@ -1157,12 +1125,12 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
             };
         }
 
-        (Iterator<File> files, Int totalFiles, Int totalBytes) = findFiles();
-        model = checkModelSize(totalFiles, totalBytes);
+        (Iterator<File> files, filesUsed, bytesUsed) = findFiles();
+        model = checkModelSize();
 
         for (File file : files) {
             String                  fileName   = file.name;
-            Byte[]                  bytes      = file.contents;
+            immutable Byte[]        bytes      = file.contents;
             String                  jsonStr    = bytes.unpackUtf8();
             Boolean                 rebuild    = False;
             Parser                  fileParser = new Parser(jsonStr.toReader());
@@ -1170,11 +1138,12 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
             Map<Key, Range<Int>>    entryLoc   = new HashMap();
             Map<Key, Int>           closestTx  = new HashMap();
             SkiplistMap<Int, Key[]> keysByTx   = new SkiplistMap();
-            Token[]                 tokens     = new Token[];
 
+            Int charPos = 0;
+            Int bytePos = 0;
             using (val arrayParser = fileParser.expectArray()) {
                 while (!arrayParser.eof) {
-                    Int startOffset = arrayParser.peek().start.offset;
+                    Int start = arrayParser.peek().start.offset;
 
                     using (val changeParser = arrayParser.expectObject()) {
                         changeParser.expectKey("tx");
@@ -1222,7 +1191,18 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
 
                         Token endToken = changeParser.peek();
                         assert endToken.id == ObjectExit;
-                        entryLoc.put(key, startOffset ..< endToken.end.offset);
+
+                        Int end = endToken.end.offset;
+                        if (bytes.size == jsonStr.size) {
+                            entryLoc.put(key, start ..< end);
+                        } else {
+                            // translate character positions in file order, including any skipped
+                            // entries, before grouping the surviving entries by transaction
+                            Int startByte = bytePos + jsonStr.calcUtf8Length(charPos ..< start);
+                            bytePos = startByte + jsonStr.calcUtf8Length(start ..< end);
+                            charPos = end;
+                            entryLoc.put(key, startByte ..< bytePos);
+                        }
                     }
                 }
             }
@@ -1230,32 +1210,26 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
             if (valueLoc.empty) {
                 // all the keys were removed; remove the storage
                 file.delete();
+                filesUsed--;
+                bytesUsed -= bytes.size;
                 continue;
             }
 
-            StringBuffer buf = new StringBuffer();
-            if (rebuild) {
-                buf.append("[");
-            }
-
+            Byte[] buf = new Byte[];
             for ((Int txId, Key[] keys) : keysByTx) {
                 for (Key key : keys) {
                     if (Range<Int> valueRange := valueLoc.get(key)) {
                         assert Range<Int> entryRange := entryLoc.get(key);
 
                         if (rebuild) {
-                            Int startOffset = buf.size + 1;
-
-                            buf.add('\n')
-                               .append(jsonStr.slice(entryRange))
-                               .add(',');
-
-                            entryRange = startOffset ..< buf.size-1;
-
-                            FileLayout  fileLayout  = storageLayout.computeIfAbsent(txId, () -> new HashMap());
-                            EntryLayout entryLayout = fileLayout.computeIfAbsent(fileName, () -> new HashMap());
-                            entryLayout.put(key, entryRange);
+                            entryRange = appendEntry(buf, bytes[entryRange]);
                         }
+
+                        FileLayout fileLayout =
+                                storageLayout.computeIfAbsent(txId, () -> new HashMap());
+                        EntryLayout entryLayout =
+                                fileLayout.computeIfAbsent(fileName, () -> new HashMap());
+                        entryLayout.put(key, entryRange);
 
                         if (model <= Small) {
                             String jsonValue = jsonStr.slice(valueRange);
@@ -1278,21 +1252,15 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
             sizeByTx.process(desired, incrementCount(valueLoc.size));
 
             if (rebuild) {
-                String           jsonNew  = buf.truncate(-1).add('\n').add(']').toString();
-                immutable Byte[] newBytes = jsonNew.utf8();
-
-                file.contents = newBytes;
-
-                totalBytes += newBytes.size - bytes.size;
-                storageOffset.put(fileName, jsonNew.size - 2);
-            } else {
-                // append position is before the closing "\n]"
-                storageOffset.put(fileName, jsonStr.size - 2);
+                bytes = finishFile(buf);
+                writeFile(file, bytes);
             }
+
+            // append position is before the closing "\n]"
+            storageOffset.put(fileName, bytes.size - CONTENT_END_SIZE);
         }
 
-        filesUsed  = totalFiles;
-        bytesUsed  = totalBytes;
+        model      = checkModelSize();
         lastCommit = desired;
     }
 
@@ -1349,8 +1317,7 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
         }
 
         for ((String fileName, StringBuffer buf) : recoveredContents) {
-            buf.truncate(-1).add('\n').add(']');
-            dataDir.fileFor(fileName).contents = buf.toString().utf8();
+            writeFile(dataDir.fileFor(fileName), buf.truncate(-1), append=False);
         }
 
         return True;
@@ -1445,40 +1412,48 @@ service JsonMapStore<Key extends immutable Const, Value extends immutable Const>
     }
 
     /**
+     * Append one UTF-8 encoded JSON object and return its byte range in the file.
+     */
+    private static Range<Int> appendEntry(Byte[] buf, Byte[] entry, Int fileOffset = 0) {
+        buf.addAll(fileOffset == 0 && buf.empty ? CONTENT_START : ENTRY_SEPARATOR);
+        Int start = fileOffset + buf.size;
+        buf.addAll(entry);
+        return start ..< start + entry.size;
+    }
+
+    /**
+     * Complete a JSON array for a new file or an append to an existing file.
+     */
+    private static immutable Byte[] finishFile(Byte[] buf) {
+        // the JSON for entries data is inside an array, so "close" the array
+        buf.addAll(CONTENT_END);
+        return buf.freeze(inPlace=True);
+    }
+
+    /**
      * Rebuild the content of the specified file.
      */
     private void rebuildFile(String fileName) {
-        StringBuffer buf  = new StringBuffer();
-        File         file = dataDir.fileFor(fileName);
-
+        File file = dataDir.fileFor(fileName);
         assert file.exists;
 
         Byte[] oldBytes = file.contents;
-        String jsonStr  = oldBytes.unpackUtf8();
-
+        Byte[] buf      = new Byte[];
         for ((Int txId, FileLayout fileLayout) : storageLayout) {
             if (EntryLayout entryLayout := fileLayout.get(fileName)) {
                 for ((Key key, Range<Int> entryRange) : entryLayout) {
-                    Int startPos = buf.size + 2;
-
-                    buf.add(',').add('\n')
-                       .append(jsonStr.slice(entryRange));
-
-                    entryLayout.put(key, startPos ..< buf.size);
+                    entryLayout.put(key, appendEntry(buf, oldBytes[entryRange]));
                 }
             }
         }
 
-        Int fileOffset = buf.size;
-        storageOffset.put(fileName, fileOffset);
+        storageOffset.put(fileName, buf.size);
 
-        buf[0] = '[';
-        buf.add('\n').add(']');
-
-        immutable Byte[] newBytes = buf.toString().utf8();
-        file.contents = newBytes;
-
-        bytesUsed   += newBytes.size - oldBytes.size;
-        lastModified = file.modified;
+        writeFile(file, finishFile(buf));
     }
+
+    // ----- constants -----------------------------------------------------------------------------
+
+    static Byte[] CONTENT_START   = "[\n".utf8();
+    static Byte[] ENTRY_SEPARATOR = ",\n".utf8();
 }
