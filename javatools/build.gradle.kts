@@ -285,14 +285,44 @@ val moduleInfoTest = tasks.register<Test>("moduleInfoTest") {
 }
 
 tasks.test {
-    exclude("**/ModuleInfoTest.class")
+    exclude("**/ModuleInfoTest.class", "**/GrammarCorpusTest.class")
     // XtcProjectCreatorIntegrationTest's projects take the plugin from the Maven local repository that publishLocal
     // filled; CI moves that repository with -Dmaven.repo.local, so the tests get the same
     providers.systemProperty("maven.repo.local").orNull?.let { systemProperty("maven.repo.local", it) }
+    // GrammarDocsTest and BnfCheckTest read doc/bnf.x, and GrammarDocsTest also the Javadoc of Parser.java, which a
+    // comment-only edit changes without changing a class file
+    inputs.files(File(compositeRoot, "doc/bnf.x"), "src/main/java/org/xvm/compiler/Parser.java")
+        .withPropertyName("grammarDocs")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+// GrammarCorpusTest checks that doc/bnf.x accepts every .x file of the repository that the parser accepts. It reads
+// all of them, so it runs on its own, with them as inputs, like ModuleInfoTest: ./gradlew :javatools:grammarCorpusTest
+val grammarCorpusTest = tasks.register<Test>("grammarCorpusTest") {
+    description = "Run GrammarCorpusTest, which checks doc/bnf.x against the .x files of the repository"
+    group = VERIFICATION_GROUP
+
+    val testSourceSet = sourceSets.test.get()
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath = testSourceSet.runtimeClasspath
+    useJUnitPlatform()
+    maxHeapSize = "2g"
+
+    include("**/GrammarCorpusTest.class")
+    val root = compositeRoot
+    inputs.file(File(root, "doc/bnf.x"))
+        .withPropertyName("grammar")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(providers.provider {
+        root.listFiles { dir -> dir.name.startsWith("lib_") }.orEmpty().map { File(it, "src") } +
+            listOf("manualTests", "tck", "javatools_bridge", "javatools_turtle").map { File(root, "$it/src") }
+    })
+        .withPropertyName("corpus")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 tasks.check {
-    dependsOn(moduleInfoTest)
+    dependsOn(moduleInfoTest, grammarCorpusTest)
 }
 
 val versionOutputTest = tasks.register<Test>("versionOutputTest") {
