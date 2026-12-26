@@ -21,6 +21,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.PrintStream
@@ -54,11 +55,12 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * of a line, never reaches the socket, so it cannot break the protocol's messages. Stdin closing, which is
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
- * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
- * debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
- * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
- * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
- * `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
+ * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, the `setup` of a run under the
+ * debugger, javatools' `DebugProtocol.Setup`, and for a run of the module's tests, `tests`, their injections by
+ * name), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`, and the commands to a run's
+ * debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`, `heapUsed`, `heapMax`,
+ * `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and `DebugProtocol`'s: `ready` (see
+ * [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
  */
 object RunWorker {
     /** How long a worker whose input has ended, as when its server dies, waits for its programs to end before it exits. */
@@ -107,7 +109,10 @@ object RunWorker {
         XdkLibraries.configure()
         channel.debug.send(RunWorkerIdentity.current().ready(ProcessHandle.current().pid()))
 
-        BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8)).useLines { lines ->
+        val commands = System.`in`
+        // tests read the process's own input, which is not theirs: they find it at its end
+        System.setIn(InputStream.nullInputStream())
+        BufferedReader(InputStreamReader(commands, Charsets.UTF_8)).useLines { lines ->
             for (line in lines) {
                 if (line.isBlank()) continue
                 val command = JsonParser.parseString(line).asJsonObject
@@ -169,6 +174,9 @@ object RunWorker {
             // registered before the run starts: commands are read in order, so input for this run
             // can only arrive after this
             val input = ConsoleInput().also { inputs[id] = it }
+            val tests = command["tests"]?.asJsonObject?.let(::injections)
+            // tests print to the process's own output, from their start on
+            if (tests != null) this.output = output
             val control =
                 try {
                     val repository = modules(command)
@@ -176,25 +184,31 @@ object RunWorker {
                         command["setup"]?.let(DebugProtocol::setup)?.let {
                             debugger(id, repository, it, output, command["onDemandMillis"]?.asLong)
                         }
-                    EmbeddingSupport.instance().runMethod(
-                        repository,
-                        command["module"].asString,
-                        null,
-                        EmbeddingSupport.EntryPoint(command.string("method") ?: "run", command.strings("args")),
-                        console,
-                        // the editors always show what is typed: the echo request is not passed on to them yet
-                        EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
-                        command.string("rootDir")?.let(::File),
-                        debugger,
-                        errors,
-                    )
+                    if (tests != null) {
+                        EmbeddingSupport.instance().runTests(repository, command["module"].asString, tests, debugger, errors)
+                    } else {
+                        EmbeddingSupport.instance().runMethod(
+                            repository,
+                            command["module"].asString,
+                            null,
+                            EmbeddingSupport.EntryPoint(command.string("method") ?: "run", command.strings("args")),
+                            console,
+                            // the editors always show what is typed: the echo request is not passed on to them yet
+                            EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
+                            command.string("rootDir")?.let(::File),
+                            debugger,
+                            errors,
+                        )
+                    }
                 } catch (failure: Exception) {
+                    this.output = null
                     inputs.remove(id)
                     debuggers.remove(id)
                     channel.exit(id, null, failure.toString())
                     return
                 }
             if (control == null) {
+                this.output = null
                 inputs.remove(id)
                 debuggers.remove(id)
                 channel.exit(id, null, errors.failure() ?: "The module could not be started")
@@ -218,11 +232,12 @@ object RunWorker {
                         inputs.remove(id)?.end()
                         debuggers.remove(id)
                         active.remove(id)
-                        // counted before the exit, so the next run, which may start right after it, is not
+                        // counted before the exit, so the next run, which may start right after it, is not; the runtime
+                        // that ran tests has ended
                         val kept =
                             Kept(
-                                poolThreads(),
-                                EmbeddingSupport.instance().registeredConsoles(),
+                                if (tests == null) poolThreads() else 0,
+                                if (tests == null) EmbeddingSupport.instance().registeredConsoles() else 0,
                                 active.size + inputs.size + debuggers.held(),
                             )
                         val stop = stopped.remove(id)
@@ -396,6 +411,9 @@ object RunWorker {
     private fun JsonObject.string(name: String): String? = get(name)?.takeUnless { it.isJsonNull }?.asString
 
     private fun JsonObject.strings(name: String): List<String> = getAsJsonArray(name)?.map { it.asString }.orEmpty()
+
+    /** The injections of a run of tests, each name's values. */
+    private fun injections(tests: JsonObject): Map<String, List<String>> = tests.keySet().associateWith { tests.strings(it) }
 }
 
 /**

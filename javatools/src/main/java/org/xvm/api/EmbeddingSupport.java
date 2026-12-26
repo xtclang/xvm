@@ -96,6 +96,7 @@ public class EmbeddingSupport {
     private ModuleCompiler   compiler;
     private String           cfgInjector;
     private Engine           engine;
+    private Control          tests;
 
     /**
      * Build a read-only repository over whichever of the given directories exist.
@@ -223,6 +224,9 @@ public class EmbeddingSupport {
     private Engine engine() {
         synchronized (LOCK) {
             if (engine == null) {
+                if (tests != null) {
+                    throw new IllegalStateException("Tests are running in this JVM");
+                }
                 engine = useJit() ? new JitEngine(cfgRepo) : new InterpreterEngine(cfgRepo);
             }
             return engine;
@@ -934,6 +938,64 @@ public class EmbeddingSupport {
             // this module failed to start, and handling one is not something to rely on
             errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
             return null;
+        }
+    }
+
+    /**
+     * Run the xunit tests of a module, as {@code xtc test} does: with xunit's engine as the main
+     * program, so that the tests have what they have on the command line. Nothing confines them, as
+     * {@link #runMethod} confines a module to its root directory.
+     *
+     * <p>The tests take a runtime of their own, and this JVM can have one at a time. They are refused
+     * once {@link #run} or {@link #runMethod} has started the one that runs modules, which lasts as
+     * long as the JVM, or while other tests run; and those are refused while the tests run.
+     *
+     * <p>They have the JVM's working directory, standard output and standard input. They cannot be
+     * stopped within the JVM: {@link Control#close} waits for their end, so a host that has to stop
+     * them runs them in a process of its own, and ends that.
+     *
+     * @param input       the ModuleRepository providing the module and any modules it needs, other
+     *                    than the configured repository's
+     * @param moduleName  the name of the tests' module; must be loadable from "input"
+     * @param injections  what the run injects by name, as the command line's {@code -I} gives it, and
+     *                    xunit's own settings, such as the selected tests, under TestRunner's names
+     * @param debugger    (optional) the debugger for this run, or null to run without one
+     * @param errs        an ErrorListener for the reason why the tests did not start
+     *
+     * @return a Control object for the run, whose result is 0 if every test passed, or null if it
+     *         could not be started, in which case the reason is reported to "errs"
+     */
+    public Control runTests(
+            ModuleRepository          input,
+            String                    moduleName,
+            Map<String, List<String>> injections,
+            Debugger                  debugger,
+            @NotNull ErrorListener    errs) {
+        requireNonNull(injections, "injections");
+        requireNonNull(errs, "errs");
+        verifyConfigured();
+
+        ModuleStructure module = input.loadModule(moduleName);
+        if (module == null) {
+            errs.error(ERR_NO_APP_MODULE, NOWHERE, moduleName, null);
+            return null;
+        }
+
+        synchronized (LOCK) {
+            try {
+                if (engine != null || tests != null) {
+                    throw new IllegalStateException("This JVM already runs other modules or tests");
+                }
+                tests = new EmbeddedTests(input, cfgRepo, module, injections, debugger, () -> {
+                    synchronized (LOCK) {
+                        tests = null;
+                    }
+                });
+                return tests;
+            } catch (RuntimeException | AssertionError e) {
+                errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start the tests of " + moduleName);
+                return null;
+            }
         }
     }
 

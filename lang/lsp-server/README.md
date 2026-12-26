@@ -132,8 +132,8 @@ this their *embedded* build mode. Other adapters refuse these requests.
 - A build compiles into memory. With `write`, which the editors' Build commands send, it also writes
   the modules to `build/xtc/embedded/` in the workspace folder that owns them: `lib/`,
   `dependencies/` and `manifest.json`.
-- A program's worker receives the compiled modules with the `run` command. A test run has them
-  written first, as `xtc test` reads them from there.
+- A program's or a test run's worker receives the compiled modules with the `run` command. Tests
+  have what `xtc test` gives them (`EmbeddingSupport.runTests`), in a worker that ends with them.
 - Programs never run inside the server. Each runs in an execution worker JVM of its own, up to four
   at a time.
 - Test runs use xunit and report each test as an `xtc/testEvent`.

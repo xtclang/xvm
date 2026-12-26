@@ -15,7 +15,7 @@ import java.nio.file.attribute.FileTime
  * `xtc test` as IntelliJ's command-line test runs give it, from the project's directory with the test module's
  * name: a test module in `src/test/x`, as `xtc init` and Gradle lay a project out, imports the project's module
  * in `src/main/x`; `xtc build` compiles it the same way. The launcher runs from this server's class path with the
- * bundled XDK, as [TestProcess] does.
+ * bundled XDK.
  */
 class CommandLineTestsTest {
     @TempDir lateinit var project: Path
@@ -25,7 +25,7 @@ class CommandLineTestsTest {
     fun `xtc test runs a project's test module from its name, with the project's module it imports`() {
         layOut()
 
-        val (exit, output) = xtc("test", "--deduce", "-I", TestProcess.REPORT, "appTest")
+        val (exit, output) = xtc("test", "--deduce", "-I", REPORT, "appTest")
 
         assertThat(exit).describedAs(output).isZero()
         assertThat(output).contains("(passed=1 failed=0 skipped=0 errors=0)")
@@ -37,7 +37,7 @@ class CommandLineTestsTest {
         val app = Files.writeString(project.resolve("src/main/x/app.x"), "module app {\n    static Int answer = 41;\n}\n")
         val built = Files.getLastModifiedTime(project.resolve("build/app.xtc")).toMillis()
         Files.setLastModifiedTime(app, FileTime.fromMillis(built + 60_000))
-        val (changed, again) = xtc("test", "--deduce", "-I", TestProcess.REPORT, "appTest")
+        val (changed, again) = xtc("test", "--deduce", "-I", REPORT, "appTest")
         assertThat(changed).describedAs(again).isNotZero()
         assertThat(again).contains("(passed=0 failed=1 skipped=0 errors=0)")
     }
@@ -53,7 +53,7 @@ class CommandLineTestsTest {
         assertThat(project.resolve("build/app.xtc")).exists()
         assertThat(project.resolve("build/appTest.xtc")).exists()
         // the tests run what xtc build compiled, without compiling
-        val (ran, tested) = xtc("test", "--deduce", "--no-recompile", "-I", TestProcess.REPORT, "appTest")
+        val (ran, tested) = xtc("test", "--deduce", "--no-recompile", "-I", REPORT, "appTest")
         assertThat(ran).describedAs(tested).isZero()
         assertThat(tested).contains("(passed=1 failed=0 skipped=0 errors=0)")
     }
@@ -87,5 +87,10 @@ class CommandLineTestsTest {
         val output = process.inputStream.bufferedReader().use { it.readText() }
         check(process.awaited()) { "xtc ${args.joinToString(" ")} did not end" }
         return process.exitValue() to output
+    }
+
+    private companion object {
+        /** The injection that has xunit report the execution as events. */
+        const val REPORT = "xvm.xunit.report=json"
     }
 }

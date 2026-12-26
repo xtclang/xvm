@@ -137,4 +137,11 @@ public interface ModuleRepository {
      * A constant empty array of <code>ModuleRepository</code>.
      */
     ModuleRepository[] NO_REPOS = new ModuleRepository[0];
+
+    /**
+     * @return true iff modules cannot be stored in this repository
+     */
+    default boolean isReadOnly() {
+        return false;
+    }
 }

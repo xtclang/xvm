@@ -1,5 +1,6 @@
 package org.xvm.lsp.run
 
+import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -11,6 +12,7 @@ import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.BufferedReader
 import java.io.Closeable
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -32,6 +34,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+/** The end of a run of tests that was stopped. */
+internal const val TESTS_STOPPED = "Stopped."
 
 /**
  * The language server's handle on its execution worker JVMs ([RunWorker]). Each running program has a worker
@@ -85,6 +90,11 @@ internal class RunWorkerProcess(
         val sourceDirs: Map<String, String> = emptyMap(),
         /** The JVM options of the worker that runs it, which [JvmOptions] has checked; none for the worker's own. */
         val jvmOptions: List<String> = emptyList(),
+        /**
+         * For a run of the module's tests, their injections by name, xunit's own among them; null for a program. Tests
+         * have a worker of their own, which starts in [rootDir] and ends with them, as `xtc test` does.
+         */
+        val tests: Map<String, List<String>>? = null,
     )
 
     /**
@@ -254,13 +264,21 @@ internal class RunWorkerProcess(
                 check(!closed) { "The execution worker is closed" }
                 // a worker that is being ended or retired, or holds too much, is never reused, nor one with other JVM options
                 val worker =
-                    workers.firstOrNull { it.idle() && it.worn == null && it.process.isAlive && it.options == request.jvmOptions }
+                    workers.firstOrNull {
+                        request.tests == null && it.idle() && it.worn == null && it.process.isAlive && it.options == request.jvmOptions
+                    }
                         ?: if (workers.count { it.run != null } >= limits.running) {
                             return@synchronized "${limits.running} programs are already running; stop one to run another"
                         } else {
-                            val launched = launch(request.jvmOptions) ?: return@synchronized "The execution worker could not be started"
-                            // an idle worker with other options serves none of these runs; the new one is kept idle after its run
-                            workers.filter { it !== launched && it.idle() && it.options != launched.options }.forEach(::retire)
+                            val directory = request.rootDir?.takeIf { request.tests != null }?.let(::File)
+                            val launched =
+                                launch(request.jvmOptions, directory) ?: return@synchronized "The execution worker could not be started"
+                            if (request.tests != null) {
+                                launched.worn = TESTED
+                            } else {
+                                // an idle worker with other options serves none of these runs; the new one is kept idle after its run
+                                workers.filter { it !== launched && it.idle() && it.options != launched.options }.forEach(::retire)
+                            }
                             launched
                         }
                 worker.timer?.cancel(false)
@@ -290,6 +308,7 @@ internal class RunWorkerProcess(
                         add("args", JsonArray().apply { request.args.forEach(::add) })
                         request.rootDir?.let { addProperty("rootDir", it) }
                         request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
+                        request.tests?.let { add("tests", Gson().toJsonTree(it)) }
                         limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
                     },
                 )
@@ -314,9 +333,14 @@ internal class RunWorkerProcess(
 
     /**
      * Stops the run; its listener still receives the final exit. A program that is still running after
-     * [Limits.stop] has its worker ended, which ends the run.
+     * [Limits.stop] has its worker ended, which ends the run; tests, which nothing in their worker can stop, have it
+     * ended at once.
      */
     fun stop(id: Long) {
+        hosts[id]?.takeIf { it.worn == TESTED }?.let {
+            it.end(TESTS_STOPPED)
+            return
+        }
         command("stop", id)
         val worker = hosts[id] ?: return
         after(limits.stop) {
@@ -364,8 +388,14 @@ internal class RunWorkerProcess(
         endRuns(listeners.keys.snapshot(), "The execution worker was shut down")
     }
 
-    /** Starts a worker JVM with the JVM options [options], or returns null when it cannot be started. Called under [lock]. */
-    private fun launch(options: List<String>): Worker? {
+    /**
+     * Starts a worker JVM with the JVM options [options], in [directory] when given, else in the server's, or returns null
+     * when it cannot be started. Called under [lock].
+     */
+    private fun launch(
+        options: List<String>,
+        directory: File?,
+    ): Worker? {
         val line = command(options)
         val token = UUID.randomUUID().toString()
         val server =
@@ -378,6 +408,7 @@ internal class RunWorkerProcess(
         val process =
             try {
                 ProcessBuilder(line)
+                    .directory(directory)
                     .apply {
                         environment()[RunWorker.PORT] = server.localPort.toString()
                         environment()[RunWorker.TOKEN] = token
@@ -824,6 +855,9 @@ internal class RunWorkerProcess(
     }
 
     private companion object {
+        /** Why a worker that ran tests serves no further run ([Worker.worn]). */
+        const val TESTED = "it ran tests"
+
         private val logger = LoggerFactory.getLogger(RunWorkerProcess::class.java)
 
         /** The command that starts a program. */
