@@ -364,7 +364,11 @@ public class Xvm {
         // pre-sort the modules so that all type systems will order their modules the same; this
         // makes comparison of type systems much simpler and more efficient
         shared = sorted(shared, LoaderByModuleId);
-        owned  = sorted(owned, StructureByModuleId);
+        if (owned.length > 1) {
+            // owned[0] is the main module, even if an imported module sorts before it
+            owned = owned.clone();
+            Arrays.sort(owned, 1, owned.length, StructureByModuleId);
+        }
 
         // given the requested shape of the TypeSystem, make sure no other thread is simultaneously
         // racing us to build the same TypeSystem; note: this method will deadlock if it recurses
