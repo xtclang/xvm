@@ -23,15 +23,16 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * An MCP server that offers [tools], as [info], with [instructions] for the model when they aren't empty, to clients of
- * both of MCP's eras, over a byte stream in MCP's stdio framing: one JSON-RPC message per line, in UTF-8.
+ * An MCP server that offers [tools] and [resources], as [info], with [instructions] for the model when they aren't empty,
+ * to clients of both of MCP's eras, over a byte stream in MCP's stdio framing: one JSON-RPC message per line, in UTF-8.
  *
  * - A request whose `_meta` names a modern revision ([MODERN_VERSIONS]) is served by itself, as the modern revision
- *   has every request do: `server/discover`, `tools/list` and `tools/call`. Its answer says that it is complete and
- *   which server gives it, and the answers to discover and list say how long a client may keep them.
+ *   has every request do: `server/discover`, the methods of the tools and resources, and `completion/complete`. Its
+ *   answer says that it is complete and which server gives it, and an answer that stays the same, as a list or a
+ *   resource's text does, says how long a client may keep it.
  * - `initialize` agrees on a legacy revision ([LEGACY_VERSIONS]) for the rest of the stream; after it, a request
- *   without a modern `_meta` is served as the legacy revision has it, with `ping` too, and `tools/list` and
- *   `tools/call` answer as they do for a modern request, without the modern marks.
+ *   without a modern `_meta` is served as the legacy revision has it, with `ping` too, and the other methods answer
+ *   as they do for a modern request, without the modern marks.
  * - A request that the server can't serve gets an error that says why, at once: a client that probes for the modern
  *   revision with `server/discover` waits for an answer, and a silent server would stall it. Nothing that a client
  *   sends ends the stream, an unknown method included.
@@ -48,6 +49,7 @@ internal class McpServer(
     val info: Implementation,
     val tools: List<McpTool>,
     val instructions: String = "",
+    val resources: McpResources = McpResources(),
 ) {
     private val byName: Map<String, McpTool> = tools.associateBy(McpTool::name)
 
@@ -133,6 +135,9 @@ internal class McpServer(
                 } else {
                     lines.send(errorResponse(id.takeIf(JsonElement::isIdentifier) ?: JsonNull.INSTANCE, error))
                 }
+            } catch (failure: Exception) {
+                logger.warn("the message failed: {}", line, failure)
+                if (id != null) lines.send(errorResponse(id, internalError(failure)))
             }
         }
 
@@ -191,8 +196,12 @@ internal class McpServer(
         ) {
             when (method) {
                 "server/discover" -> if (era is Era.Modern) answer(id, era, discovery(), cacheable = true) else throw notFound(method)
-                "tools/list" -> answer(id, era, toolList(params), cacheable = true)
+                "tools/list" -> answer(id, era, onePage(params, toolList()), cacheable = true)
                 "tools/call" -> call(id, params, meta, era)
+                "resources/list" -> answer(id, era, onePage(params, resources.list()), cacheable = true)
+                "resources/templates/list" -> answer(id, era, onePage(params, resources.templates()), cacheable = true)
+                "resources/read" -> answer(id, era, resources.read(params), cacheable = true)
+                "completion/complete" -> answer(id, era, resources.complete(params))
                 else -> throw notFound(method)
             }
         }
@@ -211,11 +220,18 @@ internal class McpServer(
                 if (instructions.isNotEmpty()) addProperty("instructions", instructions)
             }
 
-        private fun toolList(params: JsonObject): JsonObject {
+        private fun toolList(): JsonObject =
+            JsonObject().apply { add("tools", JsonArray().also { array -> tools.forEach { array.add(it.json()) } }) }
+
+        /** The answer [list], which is whole: a cursor in [params], for a later page, is none that the server gave. */
+        private fun onePage(
+            params: JsonObject,
+            list: JsonObject,
+        ): JsonObject {
             if (params["cursor"]?.isJsonNull == false) {
-                throw McpError(Codes.INVALID_PARAMS, "Invalid cursor: the server lists every tool on the first page")
+                throw McpError(Codes.INVALID_PARAMS, "Invalid cursor: the server lists everything on the first page")
             }
-            return JsonObject().apply { add("tools", JsonArray().also { array -> tools.forEach { array.add(it.json()) } }) }
+            return list
         }
 
         private fun call(
@@ -302,7 +318,7 @@ internal class McpServer(
                         { result -> response(id, era.complete(result.json(), info)) },
                         { failure ->
                             logger.warn("the call {} failed", id, failure)
-                            errorResponse(id, McpError(Codes.INTERNAL_ERROR, "Internal error: ${failure.message ?: failure}"))
+                            errorResponse(id, internalError(failure))
                         },
                     ),
                 )
@@ -349,10 +365,14 @@ private class Lines(
     fun failure(): IOException? = lock.withLock { failure }
 }
 
-/** What the server offers, in both eras: tools, whose list stays the same for the life of the process. */
-private fun capabilities(): JsonObject = JsonObject().apply { add("tools", JsonObject()) }
+/** What the server offers, in both eras, none of which changes for the life of the process. */
+private fun capabilities(): JsonObject =
+    JsonObject().apply { listOf("tools", "resources", "completions").forEach { add(it, JsonObject()) } }
 
 private fun notFound(method: String) = McpError(Codes.METHOD_NOT_FOUND, "Method not found: $method")
+
+/** The server's own [failure], as a request's answer gives it. */
+private fun internalError(failure: Throwable) = McpError(Codes.INTERNAL_ERROR, "Internal error: ${failure.message ?: failure}")
 
 /** Why a request is refused when it names no modern revision and no legacy client has opened the stream. */
 private const val NOT_OPENED =

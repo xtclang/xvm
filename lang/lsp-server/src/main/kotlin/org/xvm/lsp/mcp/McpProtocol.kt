@@ -9,8 +9,8 @@ import kotlin.time.Duration.Companion.hours
 /*
  * The Model Context Protocol's messages as the server speaks them, in both of its eras. A modern request (2026-07-28 and
  * later) names its revision and the client's capabilities in its `_meta` and stands alone; a legacy client (2025-11-25
- * and earlier) opens with an `initialize` handshake, which agrees on a revision for the rest of the stream. For a server
- * that offers tools alone, the eras differ only in the envelope of an answer, which [complete] gives, and in the three
+ * and earlier) opens with an `initialize` handshake, which agrees on a revision for the rest of the stream. For what
+ * the server offers, the eras differ only in the envelope of an answer, which [complete] gives, and in the three
  * methods of the handshake; the methods' results are the same in both.
  */
 
@@ -37,8 +37,8 @@ internal const val SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 internal const val PROGRESS_TOKEN = "progressToken"
 
 /**
- * How long a client may keep a result that the server marks as one to cache: the server's tools and capabilities are
- * the same for the life of its process.
+ * How long a client may keep a result that the server marks as one to cache: the server's capabilities, tools and
+ * resources are the same for the life of its process.
  */
 internal val CACHE_TTL = 1.hours
 

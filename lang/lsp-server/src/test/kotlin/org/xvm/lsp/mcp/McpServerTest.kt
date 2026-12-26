@@ -14,7 +14,8 @@ import kotlin.time.Duration
  * modern marks on its answer; a legacy client opens the stream with `initialize`, and its answers have the legacy shape,
  * while a modern request on the same stream is still served as modern. A request that the server can't serve gets an
  * error that says why, and the stream goes on. A cancelled call sends nothing more, and its tool sees the interrupt;
- * progress goes out in increasing order until the answer. The end of the input answers the calls read by then, and
+ * progress goes out in increasing order until the answer. The workspace's resources are listed, read and completed. The
+ * end of the input answers the calls read by then, and
  * cancels those that still run once their limit has passed.
  */
 class McpServerTest {
@@ -109,8 +110,8 @@ class McpServerTest {
 
             client.request(4, "ping")
             assertThat(client.next().error()["code"].asInt).isEqualTo(Codes.METHOD_NOT_FOUND)
-            client.request(5, "resources/list")
-            assertThat(client.next().error().codeAndMessage()).isEqualTo(Codes.METHOD_NOT_FOUND to "Method not found: resources/list")
+            client.request(5, "prompts/list")
+            assertThat(client.next().error().codeAndMessage()).isEqualTo(Codes.METHOD_NOT_FOUND to "Method not found: prompts/list")
             client.request(6, "tools/call", """"name": "nothing"""")
             assertThat(client.next().error().codeAndMessage()).isEqualTo(Codes.INVALID_PARAMS to "Unknown tool: nothing")
             client.request(7, "tools/call", """"name": "echo", "arguments": []""")
@@ -136,6 +137,100 @@ class McpServerTest {
             client.send("""{"jsonrpc": "2.0", "method": "notifications/unknown", "params": 3}""")
             client.request(12, "server/discover")
             assertThat(client.next()["id"].asInt).isEqualTo(12)
+        }
+    }
+
+    @Test
+    fun `the docs, the diagnostic codes and the XDK's sources are resources, which a client lists, reads and completes`() {
+        val broken = McpResource("xtc://broken", "broken", "d", "text/plain") { error("unreadable") }
+        client(McpServer(Implementation("xtc-test", "1"), emptyList(), resources = workspaceResources())).use { client ->
+            client.request(1, "resources/list")
+            val listed = client.next().result()
+            assertModern(listed, cacheable = true)
+            assertThat(listed["resources"].asJsonArray.map { it.asJsonObject["uri"].asString })
+                .contains("xtc://doc/notes", "xtc://doc/grammar", "xtc://doc/guide/testing")
+                .hasSize(13)
+
+            client.request(2, "resources/templates/list")
+            assertThat(
+                client
+                    .next()
+                    .result()["resourceTemplates"]
+                    .asJsonArray
+                    .map { it.asJsonObject["uriTemplate"].asString },
+            ).containsExactly("xtc://code/{code}", "xtc://xdk/{+path}")
+
+            fun read(uri: String): String {
+                client.request(uri, "resources/read", """"uri": "$uri"""")
+                val contents =
+                    client
+                        .next()
+                        .result()
+                        .also {
+                            assertModern(
+                                it,
+                                cacheable = true,
+                            )
+                        }["contents"]
+                        .asJsonArray
+                        .single()
+                        .asJsonObject
+                assertThat(contents["uri"].asString).isEqualTo(uri)
+                return contents["text"].asString
+            }
+            assertThat(read("xtc://doc/guide/testing")).startsWith("# Testing with xunit\n")
+            assertThat(read("xtc://code/LEXER-03")).startsWith("LEXER-03: Invalid character: ")
+            assertThat(read("xtc://xdk/ecstasy/collections/List.x")).contains("interface List<Element>")
+
+            // only what the server has is read: no path leads out of it
+            listOf("xtc://xdk/../../etc/passwd", "file:///etc/passwd", "xtc://code/NOPE-1").forEach { uri ->
+                client.request(uri, "resources/read", """"uri": "$uri"""")
+                val error = client.next().error()
+                assertThat(error.codeAndMessage()).isEqualTo(Codes.INVALID_PARAMS to "Resource not found")
+                assertThat(error["data"].asJsonObject["uri"].asString).isEqualTo(uri)
+            }
+
+            fun complete(value: String): JsonObject {
+                client.request(
+                    "complete $value",
+                    "completion/complete",
+                    """"ref": {"type": "ref/resource", "uri": "xtc://xdk/{+path}"}, "argument": {"name": "path", "value": "$value"}""",
+                )
+                return client
+                    .next()
+                    .result()
+                    .also { assertModern(it, cacheable = false) }["completion"]
+                    .asJsonObject
+            }
+            // a file's name finds it wherever it is, before the paths that only have it in the middle
+            val lists = complete("list")
+            assertThat(lists["values"].asJsonArray.first().asString).isEqualTo("ecstasy/collections/List.x")
+            assertThat(lists["hasMore"].asBoolean).isFalse()
+            val all = complete("")
+            assertThat(all["values"].asJsonArray).hasSize(100)
+            assertThat(all["total"].asInt).isGreaterThan(100)
+            assertThat(all["hasMore"].asBoolean).isTrue()
+            client.request(3, "completion/complete", """"ref": {"type": "ref/prompt", "name": "x"}""")
+            assertThat(client.next().error()["code"].asInt).isEqualTo(Codes.INVALID_PARAMS)
+
+            // a legacy client gets the same, without the modern marks
+            client.legacy(4, "initialize", """{"protocolVersion": "2025-11-25"}""")
+            assertThat(
+                client
+                    .next()
+                    .result()["capabilities"]
+                    .asJsonObject
+                    .keySet(),
+            ).contains("resources", "completions")
+            client.legacy(5, "resources/read", """{"uri": "xtc://doc/notes"}""")
+            assertThat(client.next().result().keySet()).containsExactly("contents")
+        }
+        // the server's own failure is an answer too, and the stream goes on
+        client(McpServer(Implementation("xtc-test", "1"), emptyList(), resources = McpResources(listOf(broken)))).use { client ->
+            client.request(1, "resources/read", """"uri": "xtc://broken"""")
+            assertThat(client.next().error().codeAndMessage()).isEqualTo(Codes.INTERNAL_ERROR to "Internal error: unreadable")
+            client.request(2, "resources/templates/list")
+            assertThat(client.next().result()["resourceTemplates"].asJsonArray).isEmpty()
         }
     }
 

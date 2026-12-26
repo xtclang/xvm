@@ -205,6 +205,10 @@ not a folder.
 Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
 Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
 
+It also offers resources: the docs of `xtc_docs` (`xtc://doc/<topic>`), the message of each
+diagnostic code (`xtc://code/{code}`) and the sources of the XDK's libraries (`xtc://xdk/{+path}`),
+with completion of codes and paths.
+
 ## Command line
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do
@@ -347,6 +351,7 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
   follows the tests and programs that `xtc_test` and `xtc_run` start. The edit tools write the
   server's edits themselves, inside the workspace's folders, and answer with a diff (`FileEdits`).
+  `WorkspaceResources.kt` lists what a host can read beside the tools.
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 
