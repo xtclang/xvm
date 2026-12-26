@@ -21,6 +21,7 @@ import org.xvm.asm.constants.UnionTypeConstant;
 import org.xvm.runtime.ObjectHandle.DeferredCallHandle;
 
 import org.xvm.runtime.template.xEnum;
+import org.xvm.runtime.template.xEnum.EnumHandle;
 import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xNullable;
 
@@ -73,7 +74,7 @@ public class MainContainer
                 TypeComposition clz    = typeRequired.ensureClass(frame);
                 xEnum           en     = (xEnum) clz.getTemplate();
                 String          sValue = listValue.getLast();
-                ObjectHandle    handle = en.getEnumByName(sValue);
+                EnumHandle      handle = en.getEnumByName(sValue);
                 if (handle == null) {
                     // a value was injected that does not match any of the enum values
                     String msg = "Injectable " + sName + "=\"" + sValue
@@ -82,7 +83,8 @@ public class MainContainer
                             + en.getNames();
                     return new DeferredCallHandle(xException.makeHandle(frame, msg));
                 }
-                return handle;
+                // an enum of the module's own may not have been initialized yet
+                return Utils.ensureInitializedEnum(frame, handle);
             }
             if (typeRequired.isA(typeDestringable)) {
                 // require Destringable, return the converted last String element
