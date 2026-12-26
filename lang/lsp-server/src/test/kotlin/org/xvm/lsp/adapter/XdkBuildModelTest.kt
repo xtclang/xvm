@@ -197,10 +197,19 @@ class XdkBuildModelTest {
                 "run" to
                     mapOf(
                         "jvmArgs" to listOf("-ea", "-Dxvm.origin=gradle"),
+                        "injections" to listOf("origin=run"),
                         // runXtc may name a qualified module by its first part, as the runner finds it
-                        "modules" to mapOf("App" to mapOf("methodName" to "greet", "moduleArgs" to listOf("hello world", "ü"))),
+                        "modules" to
+                            mapOf(
+                                "App" to
+                                    mapOf(
+                                        "methodName" to "greet",
+                                        "moduleArgs" to listOf("hello world", "ü"),
+                                        "injections" to listOf("name=App"),
+                                    ),
+                            ),
                     ),
-                "test" to mapOf("jvmArgs" to listOf("-Dxvm.origin=test")),
+                "test" to mapOf("jvmArgs" to listOf("-Dxvm.origin=test"), "injections" to listOf("origin=test")),
             )
         val inputs =
             model(
@@ -217,8 +226,27 @@ class XdkBuildModelTest {
         val test = listOf("-Dxvm.origin=test")
         assertThat(inputs.runs).containsExactlyInAnyOrderEntriesOf(
             mapOf(
-                "App.example.org" to XdkRunSettings(":app", "greet", listOf("hello world", "ü"), gradle, test),
-                "AppTest" to XdkRunSettings(":app", null, null, gradle, test),
+                // a module's own injections after those of every module; and xtcTest's
+                "App.example.org" to
+                    XdkRunSettings(
+                        ":app",
+                        "greet",
+                        listOf("hello world", "ü"),
+                        gradle,
+                        test,
+                        injections = listOf("origin=run", "name=App"),
+                        testInjections = listOf("origin=test"),
+                    ),
+                "AppTest" to
+                    XdkRunSettings(
+                        ":app",
+                        null,
+                        null,
+                        gradle,
+                        test,
+                        injections = listOf("origin=run"),
+                        testInjections = listOf("origin=test"),
+                    ),
                 "Other" to XdkRunSettings(":", null, null, listOf("-ea"), emptyList()),
             ),
         )
@@ -241,6 +269,8 @@ class XdkBuildModelTest {
             mapOf("run" to mapOf("modules" to good + mapOf("Bad" to mapOf("methodName" to "run", "moduleArgs" to "a,b")))) to none,
             mapOf("run" to mapOf("modules" to good + mapOf("" to mapOf("methodName" to "run")))) to none,
             mapOf("run" to mapOf("jvmArgs" to listOf("-ea")), "test" to mapOf("jvmArgs" to "-ea")) to none.copy(jvmArgs = listOf("-ea")),
+            mapOf("run" to mapOf("modules" to good + mapOf("Bad" to mapOf("methodName" to "run", "injections" to "a=b")))) to none,
+            mapOf("run" to mapOf("injections" to listOf(1)), "test" to mapOf("injections" to "a=b")) to none,
         ).forEach { (bad, expected) ->
             val inputs = model(entry("app", "main", listOf(root)).apply { addProperty("buildTreePath", "app") }.with(bad)).resolve()
             assertThat(inputs.modules.map { it.name }).describedAs(bad.toString()).containsExactly("Bad")

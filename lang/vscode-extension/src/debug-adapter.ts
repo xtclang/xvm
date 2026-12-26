@@ -42,6 +42,8 @@ export interface DebugTaskParams {
     buildMode?: string;
     /** The module's tests the task runs instead, with `testXtc`, all of them for an empty list. */
     tests?: TestSelection[];
+    /** What the module injects by name, each `name=value`, which the task gives it with `--inject`. */
+    injections?: string[];
 }
 
 /** A test, or a container of tests, as xunit's selector and its kind: `module`, `package`, `class` or `test`. */
@@ -56,10 +58,12 @@ export function gradleWrapper(platform = process.platform): string {
 }
 
 /**
- * `testXtc`'s options that run [tests] of [module], all of its tests for none, with xunit's `json` report, in the
- * module's Gradle project from [projects], the imported model's, by its path in the build tree.
+ * `testXtc`'s options that run [tests] of [module], all of its tests for none, with xunit's `json` report and the
+ * module's [injections], in the module's Gradle project from [projects], the imported model's, by its path in the
+ * build tree.
  */
-export function gradleTestArgs(module: string, tests: readonly TestSelection[], projects = gradleProjects()): string[] {
+export function gradleTestArgs(module: string, tests: readonly TestSelection[], projects = gradleProjects(),
+                               injections: readonly string[] = []): string[] {
     const options: Record<string, string> = { package: 'test-package', class: 'test-class', test: 'test-method' };
     return [
         '-q',
@@ -67,6 +71,7 @@ export function gradleTestArgs(module: string, tests: readonly TestSelection[], 
         `--module=${module}`,
         ...tests.flatMap(test => options[test.kind] ? [`--${options[test.kind]}=${test.selector}`] : []),
         `--test-report=${REPORT}`,
+        ...injections.map(injection => `--inject=${injection}`),
     ];
 }
 
@@ -117,6 +122,7 @@ export function gradleDebugCommand(params: DebugTaskParams, platform = process.p
             `--module=${params.module}`,
             ...(params.method ? [`--method=${params.method}`] : []),
             ...(params.args.length > 0 ? [`--args=${params.args.join(',')}`] : []),
+            ...(params.injections ?? []).map(injection => `--inject=${injection}`),
             `-PxtcDebug=${params.debug}`,
         ],
     };
@@ -171,7 +177,7 @@ async function runDebugTask(params: DebugTaskParams, token: vscode.CancellationT
  */
 function runDebugTestTask(params: DebugTaskParams, tests: readonly TestSelection[], adapter: LanguageServerDebugAdapter,
                           folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number | undefined> {
-    const args = [...gradleTestArgs(params.module, tests), '--mode=ATTACHED', `-PxtcDebug=${params.debug}`];
+    const args = [...gradleTestArgs(params.module, tests, gradleProjects(), params.injections), '--mode=ATTACHED', `-PxtcDebug=${params.debug}`];
     return runTestProcess(gradleWrapper(), args, gradleRoot(folder), (line, error) => {
         const event = error ? undefined : parseTestEvent(line);
         if (event) {

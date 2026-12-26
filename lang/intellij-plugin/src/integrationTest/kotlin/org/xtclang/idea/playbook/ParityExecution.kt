@@ -1374,8 +1374,8 @@ internal fun ParityScenarios.commandLineDebugCases() {
 
 /**
  * X351, registered after X350 in catalog order: an embedded run in a project whose Gradle model is imported takes the
- * method, arguments and JVM options of the module's xtcRun from the model, says so in its output and leaves out a Java
- * debugger's agent; the run configuration's own arguments win.
+ * method, arguments, JVM options and injections of the module's xtcRun from the model, says so in its output and leaves
+ * out a Java debugger's agent; the run configuration's own arguments win, and its Injections come after Gradle's.
  */
 internal fun ParityScenarios.gradleRunCases() {
     case("X351") { data ->
@@ -1403,16 +1403,22 @@ internal fun ParityScenarios.gradleRunCases() {
             embedded { execution, _ ->
                 fun run(
                     arguments: String,
+                    injections: String,
                     message: String,
-                ): String = execution.runToExit(project, module, uri(file), arguments, message, 0)
+                ): String = execution.runToExit(project, module, uri(file), arguments, message, 0, injections)
 
-                // no method or arguments of its own: Gradle's, its JVM options but the debugger's agent, as it says
-                val taken = run("", "the embedded run with Gradle's settings finishes")
-                listOf("fromGradle", "leftOut", "output").forEach { check(data.string(it) in taken) { taken } }
-                // its own arguments win, with Gradle's method
-                val own = run(data.strings("args").joinToString(","), "the embedded run with its own arguments finishes")
-                listOf("ownFromGradle", "ownOutput").forEach { check(data.string(it) in own) { own } }
-                check(data.string("output") !in own) { own }
+                // no method, arguments or injections of its own: Gradle's, its JVM options but the debugger's agent, as it says
+                val taken = run("", "", "the embedded run with Gradle's settings finishes")
+                listOf("fromGradle", "leftOut", "output", "injected").forEach { check(data.string(it) in taken) { taken } }
+                // its own arguments win, with Gradle's method, and its own injection, after Gradle's, is the String's last value
+                val own =
+                    run(
+                        data.strings("args").joinToString(","),
+                        data.strings("injections").joinToString(" "),
+                        "the embedded run with its own arguments finishes",
+                    )
+                listOf("ownFromGradle", "ownOutput", "ownInjected").forEach { check(data.string(it) in own) { own } }
+                listOf("output", "injected").forEach { check(data.string(it) !in own) { own } }
             }
         } finally {
             Files.deleteIfExists(report)
@@ -2300,8 +2306,8 @@ private fun checkBuilt(built: JsonObject) =
     check(!built["errors"].asBoolean && !built["aborted"].asBoolean) { "Embedded build failed: ${built.string("text")}" }
 
 /**
- * Runs [module] from [uri] with [arguments] and waits for its exit, as [message] says; checks its exit code when
- * [expected] is given, and returns its output.
+ * Runs [module] from [uri] with [arguments] and [injections], as the configuration's fields have them, and waits for its
+ * exit, as [message] says; checks its exit code when [expected] is given, and returns its output.
  */
 private fun EmbeddedExecutionProbe.runToExit(
     project: Project,
@@ -2310,8 +2316,9 @@ private fun EmbeddedExecutionProbe.runToExit(
     arguments: String,
     message: String,
     expected: Int? = null,
+    injections: String = "",
 ): String {
-    run(project, module, uri, arguments)
+    runWithInjections(project, module, uri, arguments, injections)
     awaitUi(message, HANG_LIMIT) { exitCode(module) != Int.MIN_VALUE }
     val output = output(module)
     expected?.let { check(exitCode(module) == it) { "Exit code ${exitCode(module)}: $output" } }
@@ -2751,6 +2758,15 @@ interface EmbeddedExecutionProbe {
         module: String,
         uri: String,
         arguments: String,
+    )
+
+    /** [run] with the configuration's Injections field, [injections], as its settings editor shows them. */
+    fun runWithInjections(
+        project: Project,
+        module: String,
+        uri: String,
+        arguments: String,
+        injections: String,
     )
 
     fun expect(

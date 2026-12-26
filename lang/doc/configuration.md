@@ -168,7 +168,7 @@ The server asks for these only when the client declares `workspace.configuration
 | Section | Field | Type, default | What it does |
 |---------|-------|---------------|--------------|
 | `xtc.compiler` | `sourceModules` | null or array, `null` | The source graph: `null` discovers modules, `[]` none, an array lists `{name, uri, dependencies, resourceRoots}`. Relative URIs need exactly one workspace folder. |
-| | `buildModels` | array, absent | The Gradle source sets of the imported model, used while `sourceModules` is `null`. Each carries the `xtcRun` and `xtcTest` JVM options and run arguments that embedded runs take. |
+| | `buildModels` | array, absent | The Gradle source sets of the imported model, used while `sourceModules` is `null`. Each carries the `xtcRun` and `xtcTest` JVM options, run arguments and injections that embedded runs take. |
 | | `libraries.modulePath` | null or path array, `null` | Binary libraries; `null` takes the build model's. |
 | | `libraries.sourceAttachments` | array, `[]` | `[{module, roots}]`: read-only sources for binary modules. |
 | | `exclude` | string array, `[]` | Globs of what discovery leaves out, relative to each workspace folder, as VS Code's `files.exclude` writes them: `**/generated`, `vendor/**`. See [What discovery leaves out](#what-discovery-leaves-out). |
@@ -293,6 +293,7 @@ VS Code declares them in `package.json`; IntelliJ's run configurations send the 
 | `module`, `moduleUri` | launch | | The module to run, by name or by source; `moduleUri` wins. |
 | `method` | launch | Gradle's `xtcRun` method, else `run` | The method to invoke. |
 | `args` | launch | Gradle's `xtcRun` arguments, else none | Program arguments, as an array or a comma-separated string. |
+| `injections` | launch | none | `["name=value"]`: what the module injects by name, after Gradle's `xtcRun`'s, or `xtcTest`'s for tests; names under `xvm.xunit.` are refused. |
 | `workingDirectory`, else `cwd` | launch | The build's workspace folder | The working directory. |
 | `tests` | launch | absent | `[{selector, kind}]`: run tests instead; `kind` is `module`, `package`, `class` or `test`. |
 | `stopOnEntry` | both | `false` | Stop at the program's first line. |

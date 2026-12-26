@@ -354,6 +354,13 @@
                         },
                         "description": "Arguments passed to the entry method exactly as given"
                     },
+                    "injections": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "What the module injects by name, each name=value, as xtc run -I takes them, after those that the Gradle project's xtcRun gives it"
+                    },
                     "moduleUri": {
                         "type": "string",
                         "description": "A source file of the module, identifying it for embedded runs"
@@ -814,6 +821,13 @@
                             "args": {
                                 "type": "string",
                                 "description": "Comma-separated arguments passed to the module. Without any, none, or in embedded mode those that the Gradle project's xtcRun runs the module with, once the Gradle model is imported"
+                            },
+                            "injections": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string"
+                                },
+                                "description": "What the module injects by name, each name=value, as xtc run -I takes them, after those that the Gradle project's xtcRun, or xtcTest for tests, gives it. A String gets the last value of its name, a List<String> every value; names under xvm.xunit. are xunit's own, and refused"
                             },
                             "cwd": {
                                 "type": "string",

@@ -49,14 +49,16 @@ class Executions implements vscode.Disposable {
 
     /** Runs [module] from a task, as one saved in tasks.json runs it, and waits until its terminal shows what [until] expects. */
     task(module: string, uri: vscode.Uri, message: string,
-         { args, until = finished }: { args?: string[]; until?: (update: ExecutionUpdate) => boolean } = {}): Promise<ExecutionUpdate> {
-        const task = createXtcRunTask({ type: 'xtc', moduleName: module, moduleUri: uri.toString(), args, mode: 'embedded' }, getClient);
+         { args, injections, until = finished }: { args?: string[]; injections?: string[]; until?: (update: ExecutionUpdate) => boolean } = {}):
+        Promise<ExecutionUpdate> {
+        const task = createXtcRunTask({ type: 'xtc', moduleName: module, moduleUri: uri.toString(), args, injections, mode: 'embedded' },
+            getClient);
         return this.start('run', module, () => vscode.tasks.executeTask(task), until, message);
     }
 
     /** Runs [module] from a task, checks that it exits with [exitCode], and returns what its terminal shows. */
-    async exits(module: string, uri: vscode.Uri, exitCode: number, message: string, args?: string[]): Promise<string> {
-        const run = await this.task(module, uri, message, { args });
+    async exits(module: string, uri: vscode.Uri, exitCode: number, message: string, args?: string[], injections?: string[]): Promise<string> {
+        const run = await this.task(module, uri, message, { args, injections });
         assert.strictEqual(run.exitCode, exitCode, run.text);
         return run.text;
     }
@@ -1788,8 +1790,8 @@ export function runEntryCases(): void {
 
 /**
  * X351, registered after X350 in catalog order: an embedded run in a folder whose Gradle model is imported takes the
- * method, arguments and JVM options of the module's xtcRun from the model, says so in its output and leaves out a Java
- * debugger's agent; the run's own arguments win.
+ * method, arguments, JVM options and injections of the module's xtcRun from the model, says so in its output and leaves
+ * out a Java debugger's agent; the run's own arguments win, and its own injections come after Gradle's.
  */
 export function gradleRunCases(): void {
     playbook('X351', (workspace, data) => withGradleModel(async report => {
@@ -1802,13 +1804,14 @@ export function gradleRunCases(): void {
         await eventually(async () => gradleProjects()[data.module], project => project === data.project, 'The model\'s Gradle projects');
         await noErrors(document.uri);
         await embedded(async executions => {
-            // no method or arguments of its own: Gradle's, its JVM options but the debugger's agent, as it says
+            // no method, arguments or injections of its own: Gradle's, its JVM options but the debugger's agent, as it says
             const taken = await executions.exits(data.module, document.uri, 0, 'The embedded run with Gradle\'s settings finishes');
-            for (const expected of [data.fromGradle, data.leftOut, data.output]) assert.ok(taken.includes(expected), taken);
-            // its own arguments win, with Gradle's method
-            const own = await executions.exits(data.module, document.uri, 0, 'The embedded run with its own arguments finishes', data.args);
-            for (const expected of [data.ownFromGradle, data.ownOutput]) assert.ok(own.includes(expected), own);
-            assert.ok(!own.includes(data.output), own);
+            for (const expected of [data.fromGradle, data.leftOut, data.output, data.injected]) assert.ok(taken.includes(expected), taken);
+            // its own arguments win, with Gradle's method, and its own injection, after Gradle's, is the String's last value
+            const own = await executions.exits(data.module, document.uri, 0, 'The embedded run with its own arguments finishes', data.args,
+                data.injections);
+            for (const expected of [data.ownFromGradle, data.ownOutput, data.ownInjected]) assert.ok(own.includes(expected), own);
+            for (const unexpected of [data.output, data.injected]) assert.ok(!own.includes(unexpected), own);
         });
     }));
 }

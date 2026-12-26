@@ -13,6 +13,11 @@ export interface XtcTaskDefinition extends vscode.TaskDefinition {
     /** Comma-separated arguments; prefer [args], which is passed exactly as given. */
     moduleArguments?: string;
     args?: string[];
+    /**
+     * What the module injects by name, each `name=value`, as `xtc run -I` takes them, after those the Gradle project's
+     * `xtcRun` gives it.
+     */
+    injections?: string[];
     /** A source URI identifying the module for embedded runs; the module name is used otherwise. */
     moduleUri?: string;
     mode?: BuildMode;
@@ -164,6 +169,7 @@ export function createXtcRunTask(definition: XtcTaskDefinition, client: ClientAc
             label: definition.moduleName,
             method: definition.methodName,
             args: moduleArguments(definition),
+            injections: definition.injections,
             folder: runFolder(definition.moduleUri, scope),
         });
     }
@@ -207,15 +213,24 @@ export function gradleRunCommand(definition: XtcTaskDefinition, projects = gradl
             ...(definition.moduleName ? [`--module=${definition.moduleName}`] : []),
             ...(definition.methodName ? [`--method=${definition.methodName}`] : []),
             ...(passed.length > 0 ? [`--args=${passed.join(',')}`] : []),
+            ...(definition.injections ?? []).map(injection => `--inject=${injection}`),
         ],
     };
 }
 
-/** The xtc command and its arguments that run the definition's module, with the module's arguments as they are. */
+/**
+ * The xtc command and its arguments that run the definition's module, with its injections as `-I` options and the
+ * module's arguments as they are.
+ */
 export function directRunCommand(definition: XtcTaskDefinition): { command: string; args: string[] } {
     return {
         command: 'xtc',
-        args: ['run', ...(definition.moduleName ? [definition.moduleName] : []), ...moduleArguments(definition)],
+        args: [
+            'run',
+            ...(definition.injections ?? []).flatMap(injection => ['-I', injection]),
+            ...(definition.moduleName ? [definition.moduleName] : []),
+            ...moduleArguments(definition),
+        ],
     };
 }
 

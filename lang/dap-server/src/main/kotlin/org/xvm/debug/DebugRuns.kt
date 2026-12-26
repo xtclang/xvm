@@ -9,8 +9,9 @@ import kotlin.time.Duration
 /**
  * What a debug session launches: the module to build and run, as the language server's `xtc/run` takes it.
  * [module] is a module name or a source URI of the module; [moduleName] still finds the module when that URI no
- * longer names one. [args] are passed to the entry method as given. With [tests], xunit runs the module's tests that
- * they select instead, all of them for an empty list, and the entry method and its arguments are not used.
+ * longer names one. [args] are passed to the entry method as given, and [injections], each `name=value`, are the
+ * module's, as `xtc/run` takes them. With [tests], xunit runs the module's tests that they select instead, all of them
+ * for an empty list, and the entry method and its arguments are not used.
  */
 data class LaunchTarget(
     val module: String,
@@ -19,6 +20,7 @@ data class LaunchTarget(
     val args: List<String> = emptyList(),
     val workingDirectory: String? = null,
     val tests: List<TestSelector>? = null,
+    val injections: List<String> = emptyList(),
 )
 
 /**

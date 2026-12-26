@@ -395,6 +395,8 @@ export interface RunTarget {
     label: string;
     method?: string;
     args?: string[];
+    /** What the module injects by name, each `name=value`, after those the Gradle project's `xtcRun` gives it. */
+    injections?: string[];
     workingDirectory?: string;
     /** The folder that owns the module, if known. */
     folder?: vscode.WorkspaceFolder;
@@ -496,6 +498,7 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
                 moduleName: this.target.moduleName,
                 method: this.target.method,
                 args: this.target.args ?? [],
+                injections: this.target.injections,
                 workingDirectory: this.target.workingDirectory,
                 runId: this.runId,
             });

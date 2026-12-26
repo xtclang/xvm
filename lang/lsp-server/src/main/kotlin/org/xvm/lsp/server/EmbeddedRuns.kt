@@ -206,6 +206,7 @@ internal class EmbeddedRuns(
         params.tests?.map(TestSelector::kind)?.firstOrNull { it != XdkTest.MODULE && it !in SELECTIONS }?.let { kind ->
             return CompletableFuture.failedFuture(IllegalArgumentException("A test's kind is module, package, class or test, not $kind"))
         }
+        refused(params.injections.orEmpty())?.let { return CompletableFuture.failedFuture(it) }
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         // a run of tests reads no input, as `xtc test`'s ended at once: a test that reads the console reads its end, which
@@ -321,6 +322,8 @@ internal class EmbeddedRuns(
         val client =
             client() as? XtcClientProtocol
                 ?: return CompletableFuture.failedFuture(UnsupportedOperationException(noTasks(kind)))
+        // the task's Gradle run or xtc command would take them, or, for xunit's, let them select other tests
+        refused(target.injections)?.let { return CompletableFuture.failedFuture(it) }
         // a module that neither the source graph nor the workspace has, such as a file compiled alone outside it, has its
         // directory from the source file that the launch names it by, since its binary no longer records one
         val moduleDir = XdkSources.file(target.module)?.parentFile?.path
@@ -338,6 +341,7 @@ internal class EmbeddedRuns(
                     debug,
                     kind.buildMode,
                     target.tests,
+                    target.injections,
                 ),
             )
         val run = TaskRun(kind, task, server)
@@ -462,7 +466,9 @@ internal class EmbeddedRuns(
         placed?.let { placements[runId] = RunPlacements(events) }
         val gradle = runSettings()[module]
         val root = File(params.workingDirectory ?: result.workingDirectory)
-        val program = params.tests?.let { tests(module, it, root, gradle, events) } ?: program(params, module, gradle, events)
+        val program =
+            params.tests?.let { tests(module, it, params.injections.orEmpty(), root, gradle, events) }
+                ?: program(params, module, gradle, events)
         val heard = program.events
         logger.info(
             "{} starting: run={} build={} artifact={} debug={}{}",
@@ -540,8 +546,9 @@ internal class EmbeddedRuns(
 
     /**
      * The program [module], as a run runs it: from the run's own method with its own arguments, where it gives them, else
-     * those of the module's Gradle project's xtcRun, [gradle], whose JVM options the run's worker has, as the run's
-     * output, [events], says, which leaves out what is the default anyway.
+     * those of the module's Gradle project's xtcRun, [gradle], whose JVM options the run's worker has, and whose
+     * injections come before the run's own, as the run's output, [events], says, which leaves out what is the default
+     * anyway.
      */
     private fun program(
         params: RunParams,
@@ -550,6 +557,7 @@ internal class EmbeddedRuns(
         events: ProgramEvents,
     ): WorkerProgram {
         val options = JvmOptions.of(gradle?.jvmArgs.orEmpty())
+        val injections = Injections.of(gradle?.injections.orEmpty())
         gradle?.let { settings ->
             val taken =
                 fromGradle(
@@ -558,6 +566,7 @@ internal class EmbeddedRuns(
                     settings.args.takeIf { params.args.isNullOrEmpty() && !it.isNullOrEmpty() },
                     options,
                     settings.problems,
+                    injections,
                 )
             if (taken.isNotEmpty()) events.output(taken)
         }
@@ -568,30 +577,34 @@ internal class EmbeddedRuns(
             options,
             events,
             "run",
+            injected(injections.accepted + params.injections.orEmpty()),
         )
     }
 
     /**
      * The tests of [module] that [tests] select, all of them when it is empty, as xunit's engine runs them, as `xtc test`
-     * does: with the JVM options of the module's Gradle project's xtcTest, [gradle], as the run's output, [events], says, and
-     * the injections that select the tests and have xunit print each event ([TestEvent]) and keep its own files, the
-     * module it generates to run them, in the embedded build's [XdkBuildOutput.xunit] under [root], the run's root
-     * directory, which xunit names them relative to.
+     * does: with the JVM options and injections of the module's Gradle project's xtcTest, [gradle], as the run's output,
+     * [events], says, then the run's [own] injections, and the injections that select the tests and have xunit print
+     * each event ([TestEvent]) and keep its own files, the module it generates to run them, in the embedded build's
+     * [XdkBuildOutput.xunit] under [root], the run's root directory, which xunit names them relative to.
      */
     private fun tests(
         module: String,
         tests: List<TestSelector>,
+        own: List<String>,
         root: File,
         gradle: XdkRunSettings?,
         events: ProgramEvents,
     ): WorkerProgram {
         val options = JvmOptions.of(gradle?.testJvmArgs.orEmpty())
+        val given = Injections.of(gradle?.testInjections.orEmpty())
         gradle
-            ?.let { fromGradle(it.source("xtcTest"), null, null, options, it.testProblems) }
+            ?.let { fromGradle(it.source("xtcTest"), null, null, options, it.testProblems, given) }
             ?.takeIf { it.isNotEmpty() }
             ?.let(events::output)
         val injections =
             buildMap {
+                putAll(injected(given.accepted + own))
                 put(TestRunner.XUNIT_MODULE_ARG, listOf(module))
                 put(TestEvent.REPORT_INJECTION, listOf(TestEvent.REPORT))
                 put(TestRunner.XUNIT_TEST_OUTPUT_DIR, listOf(XdkBuildOutput(root).xunit.relativeTo(root).path))
@@ -1032,6 +1045,35 @@ internal class EmbeddedRuns(
                 XdkTest.TEST to TestRunner.XUNIT_TEST_METHODS_ARG,
             )
 
+        /**
+         * Where the names of xunit's own injections start, which a test run sets from its selections, so that neither a
+         * run nor its Gradle project may give one, as `runXtc` and `testXtc` refuse them.
+         */
+        private const val XUNIT_INJECTIONS = "xvm.xunit."
+
+        /** Why [injection] is no injection that a run may give, `name=value` with a name that is not xunit's own; null if it is one. */
+        fun refusal(injection: String): String? {
+            val name = injection.substringBefore('=', "")
+            return when {
+                name.isBlank() -> "an injection is name=value"
+                name.startsWith(XUNIT_INJECTIONS) -> "its name, under $XUNIT_INJECTIONS, is xunit's own"
+                else -> null
+            }
+        }
+
+        /** Why a run refuses the first of a run's own [injections] that it refuses ([refusal]); null if it refuses none. */
+        private fun refused(injections: List<String>): IllegalArgumentException? =
+            injections.firstNotNullOfOrNull { injection ->
+                refusal(injection)?.let { IllegalArgumentException("The injection '$injection' is refused: $it") }
+            }
+
+        /**
+         * [injections], each `name=value`, by name, as `xtc run -I` gives them: each value at its name's first `=`, so
+         * that a value may hold one, in their order.
+         */
+        private fun injected(injections: List<String>): Map<String, List<String>> =
+            injections.groupBy({ it.substringBefore('=') }, { it.substringAfter('=') })
+
         /** The end of a program that [task] ran under the debugger, once the task was stopped. */
         fun stoppedWith(task: DebugTask) = "Stopped, with its ${task.task}."
 
@@ -1047,8 +1089,9 @@ internal class EmbeddedRuns(
         /**
          * What a run takes from its Gradle project's [source], its `xtcRun` or `xtcTest`, as its output says ahead of the
          * program's: the [method] and the [args] that it takes from there, where it does, and the JVM options of
-         * [options] that it runs with; then the options that it leaves out, each with why, those that hold a relative
-         * path, and the [problems], what the model's export could not read. Empty when there is none of these.
+         * [options] and the [injections] that it runs with; then the options and injections that it leaves out, each
+         * with why, the options that hold a relative path, and the [problems], what the model's export could not read.
+         * Empty when there is none of these.
          */
         fun fromGradle(
             source: String,
@@ -1056,6 +1099,7 @@ internal class EmbeddedRuns(
             args: List<String>?,
             options: JvmOptions,
             problems: List<String>,
+            injections: Injections = Injections.NONE,
         ): String =
             buildString {
                 val named = source.replaceFirstChar(Char::uppercase)
@@ -1064,11 +1108,17 @@ internal class EmbeddedRuns(
                         method?.let { "method $it" },
                         args?.let { "arguments $it" },
                         options.accepted.takeIf { it.isNotEmpty() }?.let { "JVM options $it" },
+                        injections.accepted.takeIf { it.isNotEmpty() }?.let { "injections $it" },
                     )
                 if (taken.isNotEmpty()) append("From $source: ${taken.joinToString(", ")}.\n")
                 if (options.refused.isNotEmpty()) {
                     append("Left out of $source JVM options: ")
                     append(options.refused.joinToString("; ") { "${it.option} (${it.why})" })
+                    append(".\n")
+                }
+                if (injections.refused.isNotEmpty()) {
+                    append("Left out of $source injections: ")
+                    append(injections.refused.joinToString("; ") { "${it.injection} (${it.why})" })
                     append(".\n")
                 }
                 if (options.relative.isNotEmpty()) {
@@ -1083,6 +1133,33 @@ internal class EmbeddedRuns(
         /** Why a breakpoint on a line changed since the program was built is not installed. */
         const val CHANGED_SINCE_BUILD =
             "This line changed after the program was built, so the running program has no code for it. Debug again to stop here."
+    }
+}
+
+/**
+ * The injections that a run takes from its Gradle project, [accepted], each `name=value`, and those it leaves out, with
+ * why ([EmbeddedRuns.refusal]), [refused], as `runXtc` and `testXtc` refuse them.
+ */
+internal data class Injections(
+    val accepted: List<String>,
+    val refused: List<Refused>,
+) {
+    /** An [injection] left out, and [why]. */
+    data class Refused(
+        val injection: String,
+        val why: String,
+    )
+
+    companion object {
+        val NONE = Injections(emptyList(), emptyList())
+
+        fun of(injections: List<String>): Injections {
+            val checked = injections.map { it to EmbeddedRuns.refusal(it) }
+            return Injections(
+                checked.filter { (_, why) -> why == null }.map { (injection, _) -> injection },
+                checked.mapNotNull { (injection, why) -> why?.let { Refused(injection, it) } },
+            )
+        }
     }
 }
 

@@ -127,7 +127,8 @@ internal class XdkBuildModel private constructor(
 
     /**
      * A project's run settings, as its `xtcRun` and `xtcTest` have them: the method and arguments that `xtcRun` runs each
-     * module it names with, by the module's name, the JVM options of each, and what of each the export could not read.
+     * module it names with, by the module's name, the JVM options of each, what of each the export could not read, and
+     * the injections of every module of each.
      */
     data class Runs(
         val modules: Map<String, Run>,
@@ -135,12 +136,18 @@ internal class XdkBuildModel private constructor(
         val testJvmArgs: List<String>,
         val problems: List<String> = emptyList(),
         val testProblems: List<String> = emptyList(),
+        val injections: List<String> = emptyList(),
+        val testInjections: List<String> = emptyList(),
     )
 
-    /** The [method] and [args] that a project's `xtcRun` runs one of the modules it names with. */
+    /**
+     * The [method] and [args] that a project's `xtcRun` runs one of the modules it names with, and the module's own
+     * [injections], which come after those of every module.
+     */
     data class Run(
         val method: String,
         val args: List<String>,
+        val injections: List<String> = emptyList(),
     )
 
     /** Source modules and binary dependencies assembled from an accepted Gradle build model. */
@@ -280,7 +287,17 @@ internal class XdkBuildModel private constructor(
         runs: Runs,
     ): XdkRunSettings {
         val run = runs.modules[module] ?: runs.modules[module.substringBefore('.')]
-        return XdkRunSettings(owner.buildTreePath, run?.method, run?.args, runs.jvmArgs, runs.testJvmArgs, runs.problems, runs.testProblems)
+        return XdkRunSettings(
+            owner.buildTreePath,
+            run?.method,
+            run?.args,
+            runs.jvmArgs,
+            runs.testJvmArgs,
+            runs.problems,
+            runs.testProblems,
+            injections = runs.injections + run?.injections.orEmpty(),
+            testInjections = runs.testInjections,
+        )
     }
 
     companion object {
@@ -368,10 +385,11 @@ internal class XdkBuildModel private constructor(
         private val logger = LoggerFactory.getLogger(XdkBuildModel::class.java)
 
         /**
-         * A source set's project's run settings, its `run` and `test`: `run` has the JVM options of the project's `xtcRun`,
-         * by module name the method and arguments it runs each module it names with, and what the export could not read;
-         * `test` has `xtcTest`'s JVM options and what of them it could not read. Null where the source set has neither,
-         * as from an older plugin. They are read leniently: a malformed section, module or field of them is left out, which
+         * A source set's project's run settings, its `run` and `test`: `run` has the JVM options and injections of the
+         * project's `xtcRun`, by module name the method, arguments and own injections it runs each module it names with,
+         * and what the export could not read; `test` has `xtcTest`'s JVM options and injections and what of them it could
+         * not read. Null where the source set has neither, as from an older plugin, whose model has no injections, which
+         * read as none. They are read leniently: a malformed section, module or field of them is left out, which
          * [notes] says, and never makes the model refused, as the model's sources and paths do not depend on them; [notes]
          * also has what the export could not read.
          */
@@ -398,16 +416,19 @@ internal class XdkBuildModel private constructor(
                         val module = value.takeIf { name.isNotBlank() && it.isJsonObject }?.asJsonObject
                         val method = module?.get("methodName")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
                         val args = module?.let { strings(it["moduleArgs"]) }
-                        if (method.isNullOrBlank() || args == null) {
+                        val injections = module?.let { strings(it["injections"]) }
+                        if (method.isNullOrBlank() || args == null || injections == null) {
                             null.also { warn("run module '$name'") }
                         } else {
-                            name to Run(method, args)
+                            name to Run(method, args, injections)
                         }
                     }.toMap(),
                 run?.let { strings(it["jvmArgs"]) ?: emptyList<String>().also { warn("run jvmArgs") } }.orEmpty(),
                 test?.let { strings(it["jvmArgs"]) ?: emptyList<String>().also { warn("test jvmArgs") } }.orEmpty(),
                 run?.let { strings(it["problems"]) ?: emptyList<String>().also { warn("run problems") } }.orEmpty(),
                 test?.let { strings(it["problems"]) ?: emptyList<String>().also { warn("test problems") } }.orEmpty(),
+                run?.let { strings(it["injections"]) ?: emptyList<String>().also { warn("run injections") } }.orEmpty(),
+                test?.let { strings(it["injections"]) ?: emptyList<String>().also { warn("test injections") } }.orEmpty(),
             ).also { runs ->
                 (runs.problems + runs.testProblems).forEach { notes.add("build model: the export of $project could not read $it") }
             }

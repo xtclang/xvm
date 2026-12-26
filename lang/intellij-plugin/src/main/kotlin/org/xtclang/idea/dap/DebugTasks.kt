@@ -116,7 +116,7 @@ internal object DebugTasks {
     ): GeneralCommandLine {
         val tests = params.tests ?: return runCommandLine(params, projects)
         return if (params.buildMode == COMMAND_LINE) {
-            XtcRunConfiguration.xtcTestCommandLine(params.module, tests, params.debug)
+            XtcRunConfiguration.xtcTestCommandLine(params.module, tests, params.debug, params.injections)
         } else {
             GeneralCommandLine(XtcRunConfiguration.gradleWrapper()).apply {
                 addParameters(
@@ -125,7 +125,7 @@ internal object DebugTasks {
                     "--mode=ATTACHED",
                     "--module=${params.module}",
                 )
-                addParameters(XtcRunConfiguration.gradleTestOptions(tests))
+                addParameters(XtcRunConfiguration.gradleTestOptions(tests, params.injections))
                 addParameter("-PxtcDebug=${params.debug}")
             }
         }
@@ -137,7 +137,7 @@ internal object DebugTasks {
         projects: Map<String, String>,
     ): GeneralCommandLine =
         if (params.buildMode == COMMAND_LINE) {
-            XtcRunConfiguration.xtcCommandLine(params.module, params.method, params.args, params.debug)
+            XtcRunConfiguration.xtcCommandLine(params.module, params.method, params.args, params.debug, params.injections)
         } else {
             GeneralCommandLine(XtcRunConfiguration.gradleWrapper()).apply {
                 addParameters(
@@ -148,6 +148,7 @@ internal object DebugTasks {
                 )
                 params.method?.let { addParameter("--method=$it") }
                 params.args.takeIf { it.isNotEmpty() }?.let { addParameter("--args=${it.joinToString(",")}") }
+                addParameters(XtcRunConfiguration.injectOptions(params.injections))
                 addParameter("-PxtcDebug=${params.debug}")
             }
         }

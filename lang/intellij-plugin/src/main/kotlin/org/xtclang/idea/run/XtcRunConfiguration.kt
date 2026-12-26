@@ -23,6 +23,7 @@ import com.intellij.ui.dsl.builder.bindItem
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.execution.ParametersListUtil
 import com.redhat.devtools.lsp4ij.dap.DebugAdapterManager
 import com.redhat.devtools.lsp4ij.dap.configurations.DAPRunConfigurationBase
 import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition
@@ -64,6 +65,7 @@ class XtcRunConfiguration(
     var moduleUri: String = "" // A source of the module; identifies it for embedded runs
     var methodName: String = "" // Empty means use default "run"
     var moduleArguments: String = "" // Comma-separated arguments passed to the module
+    var injections: List<String> = emptyList() // What the module injects by name, each name=value, as xtc run -I takes them
     var runWith: XtcRunMode = XtcRunMode.PROJECT
     var quietMode: Boolean = true // Use -q flag for less verbose Gradle output
     var stopOnEntry: Boolean = false // Under Debug, the program stops at its first line
@@ -162,7 +164,7 @@ class XtcRunConfiguration(
     override fun getDebugAdapterServer(): DebugAdapterServerDefinition? =
         DebugAdapterManager.getInstance().getDebugAdapterServerById(XtcDebugAdapterFactory.SERVER_ID)
 
-    internal fun embeddedRequest() = embeddedRequest(moduleName, moduleUri, methodName, moduleArguments, tests)
+    internal fun embeddedRequest() = embeddedRequest(moduleName, moduleUri, methodName, moduleArguments, tests, injections)
 
     /**
      * What reruns [tests], by the module each is of, after a run of every test module's tests, as Rerun Failed Tests
@@ -172,7 +174,7 @@ class XtcRunConfiguration(
      */
     internal fun rerun(tests: Map<String, List<TestSelector>>): ((ExecutionEnvironment) -> RunProfileState)? =
         if (effectiveRunMode() == XtcRunMode.GRADLE) {
-            gradleRerunTasks(gradleProjects(), tests)?.let { tasks ->
+            gradleRerunTasks(gradleProjects(), tests, injections)?.let { tasks ->
                 { environment -> TestCommandLineState(this, environment, gradleTestCommandLine(tasks)) }
             }
         } else {
@@ -188,6 +190,7 @@ class XtcRunConfiguration(
             moduleName.takeIf { it.isNotBlank() }?.let { addParameter("--module=$it") }
             methodName.takeIf { it.isNotBlank() }?.let { addParameter("--method=$it") }
             moduleArguments.takeIf { it.isNotBlank() }?.let { addParameter("--args=$it") }
+            addParameters(injectOptions(injections))
             workDirectory = project.basePath?.let { Path(it).toFile() }
             logger.info("Running Gradle: $commandLineString")
         }
@@ -200,12 +203,12 @@ class XtcRunConfiguration(
         gradleTestCommandLine(
             if (allTestModules) {
                 // a task's options are its own, so each project's testXtc has them
-                XtcBuildSettings.gradleTasks(gradleProjects(), "testXtc").flatMap { listOf(it) + gradleTestOptions(tests) }
+                XtcBuildSettings.gradleTasks(gradleProjects(), "testXtc").flatMap { listOf(it) + gradleTestOptions(tests, injections) }
             } else {
                 buildList {
                     add(XtcBuildSettings.gradleTask(gradleProjects(), moduleName.ifBlank { null }, "testXtc"))
                     moduleName.takeIf { it.isNotBlank() }?.let { add("--module=$it") }
-                    addAll(gradleTestOptions(tests))
+                    addAll(gradleTestOptions(tests, injections))
                 }
             },
         )
@@ -221,13 +224,20 @@ class XtcRunConfiguration(
         }
 
     private fun createXtcTestCommandLine(tests: List<TestSelector>) =
-        xtcTestCommandLine(moduleName, tests).apply {
+        xtcTestCommandLine(moduleName, tests, injections = injections).apply {
             workDirectory = project.basePath?.let { Path(it).toFile() }
             logger.info("Running Ecstasy tests: $commandLineString")
         }
 
     private fun createXtcCommandLine() =
-        xtcCommandLine(moduleName, methodName.ifBlank { null }, moduleArguments.split(",").filter { it.isNotBlank() }).apply {
+        xtcCommandLine(
+            moduleName,
+            methodName.ifBlank {
+                null
+            },
+            moduleArguments.split(",").filter { it.isNotBlank() },
+            injections = injections,
+        ).apply {
             workDirectory = project.basePath?.let { Path(it).toFile() }
             logger.info("Running Ecstasy: $commandLineString")
         }
@@ -238,6 +248,12 @@ class XtcRunConfiguration(
         moduleUri = element.getAttributeValue("moduleUri").orEmpty()
         methodName = element.getAttributeValue("methodName").orEmpty()
         moduleArguments = element.getAttributeValue("moduleArguments").orEmpty()
+        injections =
+            element
+                .getChild(INJECTIONS)
+                ?.getChildren(INJECTION)
+                ?.mapNotNull { it.getAttributeValue(VALUE) }
+                .orEmpty()
         runWith = runMode(element.getAttributeValue("runWith"), element.getAttributeValue("useGradle"))
         quietMode = element.getAttributeValue("quietMode")?.toBoolean() ?: true
         stopOnEntry = element.getAttributeValue("stopOnEntry")?.toBoolean() ?: false
@@ -264,6 +280,10 @@ class XtcRunConfiguration(
         element.setAttribute(EvaluationLimits.EVALUATION, evaluationTimeLimit.toString())
         element.setAttribute(EvaluationLimits.LAZY_VALUE, lazyValueTimeLimit.toString())
         element.setAttribute("allTestModules", allTestModules.toString())
+        element.removeChild(INJECTIONS)
+        injections.takeIf { it.isNotEmpty() }?.let { given ->
+            element.addContent(Element(INJECTIONS).apply { given.forEach { addContent(Element(INJECTION).setAttribute(VALUE, it)) } })
+        }
         element.removeChild(TESTS)
         tests?.let { chosen ->
             element.addContent(
@@ -280,6 +300,23 @@ class XtcRunConfiguration(
         private const val TEST = "test"
         private const val SELECTOR = "selector"
         private const val KIND = "kind"
+
+        /** How a configuration saves its injections: an `injections` element with an `injection` for each, its value. */
+        private const val INJECTIONS = "injections"
+        private const val INJECTION = "injection"
+        private const val VALUE = "value"
+
+        /**
+         * Injections as the settings editor shows them: separated by spaces, each quoted where it holds one, as
+         * IntelliJ shows program arguments, such as `greeting=hi "name=Ada Lovelace"`.
+         */
+        fun injectionsText(injections: List<String>): String = ParametersListUtil.join(injections)
+
+        /** The injections that [text], as [injectionsText] writes it, names. */
+        fun injectionsOf(text: String): List<String> = ParametersListUtil.parse(text)
+
+        /** The Gradle task options that give a run's [injections], `runXtc`'s or `testXtc`'s. */
+        fun injectOptions(injections: List<String>): List<String> = injections.map { "--inject=$it" }
 
         /**
          * Tests as the settings editor shows them: `kind:selector`, comma-separated, such as `class:Inner,
@@ -321,8 +358,10 @@ class XtcRunConfiguration(
             method: String?,
             args: List<String>,
             debug: String? = null,
+            injections: List<String> = emptyList(),
         ) = GeneralCommandLine("xtc", "run", "--deduce").apply {
             method?.let { addParameters("--method", it) }
+            injections.forEach { addParameters("-I", it) }
             debug?.let { addParameters("--debug", it) }
             module.takeIf { it.isNotBlank() }?.let(::addParameter)
             addParameters(args)
@@ -337,6 +376,7 @@ class XtcRunConfiguration(
         fun gradleRerunTasks(
             projects: Map<String, String>,
             tests: Map<String, List<TestSelector>>,
+            injections: List<String> = emptyList(),
         ): List<String>? {
             if (tests.isEmpty() || !projects.keys.containsAll(tests.keys)) return null
             return tests.entries
@@ -348,28 +388,33 @@ class XtcRunConfiguration(
                     buildList {
                         add(XtcBuildSettings.gradleTask(projects, modules.first().key, "testXtc"))
                         modules.singleOrNull()?.let { add("--module=${it.key}") }
-                        addAll(gradleTestOptions(modules.flatMap { it.value }.distinct()))
+                        addAll(gradleTestOptions(modules.flatMap { it.value }.distinct(), injections))
                     }
                 }
         }
 
-        /** `testXtc`'s options that run [tests], all of the module's for none, with xunit's `json` report. */
-        fun gradleTestOptions(tests: List<TestSelector>): List<String> =
+        /** `testXtc`'s options that run [tests], all of the module's for none, with xunit's `json` report and [injections]. */
+        fun gradleTestOptions(
+            tests: List<TestSelector>,
+            injections: List<String> = emptyList(),
+        ): List<String> =
             tests.mapNotNull { test -> selection(test.kind, "--test-package=", "--test-class=", "--test-method=")?.plus(test.selector) } +
-                "--test-report=${TestEvent.REPORT}"
+                "--test-report=${TestEvent.REPORT}" + injectOptions(injections)
 
         /**
          * `xtc test`'s command line, as a command-line test run's: [module]'s [tests], all of them for none, which
          * `xtc test` finds by its name as `xtc run` does, or in the project's `src/test/x`, where it compiles with the
-         * project's modules it imports, with xunit's `json` report and the `--debug` options [debug].
+         * project's modules it imports, with xunit's `json` report, the module's [injections] and the `--debug` options [debug].
          */
         fun xtcTestCommandLine(
             module: String,
             tests: List<TestSelector>,
             debug: String? = null,
+            injections: List<String> = emptyList(),
         ) = GeneralCommandLine("xtc", "test", "--deduce").apply {
             tests.forEach { test -> selection(test.kind, "-p", "-c", "-t")?.let { addParameters(it, test.selector) } }
             addParameters("-I", "${TestEvent.REPORT_INJECTION}=${TestEvent.REPORT}")
+            injections.forEach { addParameters("-I", it) }
             debug?.let { addParameters("--debug", it) }
             module.takeIf { it.isNotBlank() }?.let(::addParameter)
         }
@@ -411,12 +456,14 @@ class XtcRunConfiguration(
             methodName: String,
             moduleArguments: String,
             tests: List<TestSelector>? = null,
+            injections: List<String> = emptyList(),
         ) = RunParams(
             module = moduleUri.ifBlank { moduleName },
             method = methodName.ifBlank { null },
             args = moduleArguments.split(",").map(String::trim).filter(String::isNotEmpty),
             moduleName = moduleName.ifBlank { null }.takeIf { moduleUri.isNotBlank() },
             tests = tests,
+            injections = injections.takeIf { it.isNotEmpty() },
         )
     }
 }
@@ -453,6 +500,7 @@ class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
     private var moduleUri = ""
     private var methodName = ""
     private var moduleArguments = ""
+    private var injections = ""
     private var runWith = XtcRunMode.PROJECT
     private var quietMode = true
     private var stopOnEntry = false
@@ -486,6 +534,14 @@ class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
                     .comment(
                         "Comma-separated arguments passed to the module; empty for none, or for xtcRun's in an embedded run where the " +
                             "Gradle model is imported",
+                    )
+            }
+            row("Injections:") {
+                expandableTextField()
+                    .bindText(::injections)
+                    .comment(
+                        "What the module injects by name, as name=value, separated by spaces, as xtc run -I takes them; after " +
+                            "those that the Gradle project's xtcRun, or xtcTest for tests, gives it",
                     )
             }
             row("Tests:") {
@@ -527,6 +583,7 @@ class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
         config.moduleUri = moduleUri
         config.methodName = methodName
         config.moduleArguments = moduleArguments
+        config.injections = XtcRunConfiguration.injectionsOf(injections)
         config.runWith = runWith
         config.quietMode = quietMode
         config.stopOnEntry = stopOnEntry
@@ -541,6 +598,7 @@ class XtcRunSettingsEditor : SettingsEditor<XtcRunConfiguration>() {
         moduleUri = config.moduleUri
         methodName = config.methodName
         moduleArguments = config.moduleArguments
+        injections = XtcRunConfiguration.injectionsText(config.injections)
         runWith = config.runWith
         quietMode = config.quietMode
         stopOnEntry = config.stopOnEntry

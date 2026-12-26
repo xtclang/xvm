@@ -1600,6 +1600,12 @@ class XtcDebugServer(
             args = arguments,
             workingDirectory = ((args["workingDirectory"] ?: args["cwd"]) as? String)?.takeIf { it.isNotBlank() },
             tests = tests(args["tests"]),
+            injections =
+                when (val given = args["injections"]) {
+                    null -> emptyList()
+                    is List<*> -> given.map { it.toString() }
+                    else -> throw IllegalArgumentException("Launch injections must be an array of name=value")
+                },
         )
     }
 

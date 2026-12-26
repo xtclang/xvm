@@ -104,6 +104,50 @@ class DebugTasksTest {
     }
 
     @Test
+    fun `a launch's injections reach its task, Gradle's runs as --inject and xtc's as -I, before the debug option`() {
+        val injections = listOf("greeting=hi", "name=Ada Lovelace")
+        val debug = "connect:127.0.0.1:5005,suspend,token=t"
+        val run =
+            DebugTaskParams(sessionId = "s", module = "App", method = null, args = emptyList(), debug = debug, injections = injections)
+        assertThat(DebugTasks.commandLine(run).parametersList.list).containsExactly(
+            "-q",
+            "runXtc",
+            "--mode=ATTACHED",
+            "--module=App",
+            "--inject=greeting=hi",
+            "--inject=name=Ada Lovelace",
+            "-PxtcDebug=$debug",
+        )
+        assertThat(DebugTasks.commandLine(run.copy(buildMode = DebugTasks.COMMAND_LINE)).parametersList.list)
+            .containsExactly("run", "--deduce", "-I", "greeting=hi", "-I", "name=Ada Lovelace", "--debug", debug, "App")
+
+        val tests = run.copy(tests = emptyList())
+        assertThat(DebugTasks.commandLine(tests).parametersList.list).containsExactly(
+            "-q",
+            "testXtc",
+            "--mode=ATTACHED",
+            "--module=App",
+            "--test-report=json",
+            "--inject=greeting=hi",
+            "--inject=name=Ada Lovelace",
+            "-PxtcDebug=$debug",
+        )
+        assertThat(DebugTasks.commandLine(tests.copy(buildMode = DebugTasks.COMMAND_LINE)).parametersList.list).containsExactly(
+            "test",
+            "--deduce",
+            "-I",
+            "xvm.xunit.report=json",
+            "-I",
+            "greeting=hi",
+            "-I",
+            "name=Ada Lovelace",
+            "--debug",
+            debug,
+            "App",
+        )
+    }
+
+    @Test
     fun `a launch with tests runs testXtc, or xtc test, for them, with the json report and the debug option`() {
         val tests = listOf(TestSelector("Inner", ServerTest.CLASS), TestSelector("Inner.works", ServerTest.TEST))
         val params =

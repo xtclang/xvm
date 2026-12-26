@@ -107,11 +107,21 @@ Run icon in the gutter of that line. Click either to run it. Other ways:
 
 - **IntelliJ:** **Run Context Configuration** (<kbd>Ctrl+Shift+F10</kbd>; <kbd>Ctrl+Shift+R</kbd> on macOS) in the editor, or
   an **Ecstasy Application** run configuration (**Run | Edit Configurations | + | Ecstasy Application**)
-  run with <kbd>Shift+F10</kbd>. The configuration names the module, its method and arguments, and what it runs
-  with: the project default, embedded, Gradle or `xtc` command line.
+  run with <kbd>Shift+F10</kbd>. The configuration names the module, its method and arguments, its injections, and
+  what it runs with: the project default, embedded, Gradle or `xtc` command line.
 - **VS Code:** the editor's Run button, <kbd>Ctrl+Shift+F10</kbd> (<kbd>Ctrl+Shift+R</kbd> on macOS), **Ecstasy: Run Module**,
-  or an `xtc` task in `.vscode/tasks.json` with arguments (see
+  or an `xtc` task in `.vscode/tasks.json` with arguments and injections (see
   [Tasks](../../vscode-extension/README.md#tasks)).
+
+### Injections
+
+A module can inject a value by name, as `@Inject("greeting") String greeting`, which a run gives as `name=value`, as
+`xtc run -I greeting=hi` does: IntelliJ's run configuration has an **Injections** field, `greeting=hi "name=Ada
+Lovelace"`, separated by spaces; a VS Code task or launch configuration has `"injections": ["greeting=hi"]`. Gradle runs
+pass them to `runXtc` and `testXtc` as `--inject=greeting=hi`, and the Gradle build's own come first: its `xtcRun` and
+`xtcTest` have `inject("greeting", "hi")`, for every module and in a `module { ... }`. A `String` gets the last value of
+its name, a `List<String>` every value. Names under `xvm.xunit.` are xunit's own, which select the tests, and are
+refused.
 
 <table><tr><td width="50%">
 
@@ -150,8 +160,9 @@ task; IntelliJ's Gradle window also lists the plugin's tasks.
 Where the project's Gradle model is imported (IntelliJ's **Refresh Gradle Model** on the **Ecstasy |
 Compiler** page, VS Code's **Ecstasy: Refresh Gradle Compiler Model**), embedded runs and debug
 sessions take the module's run settings from its Gradle project's `xtcRun`: the method and arguments
-of its `module { ... }`, where the run configuration leaves them empty, and its `jvmArgs`. Tests take
-`xtcTest`'s `jvmArgs`. The run's output says which settings it took, before the program's own output.
+of its `module { ... }`, where the run configuration leaves them empty, its `jvmArgs`, and its injections, before the
+run configuration's. Tests take `xtcTest`'s `jvmArgs` and injections. The run's output says which settings it took,
+before the program's own output.
 
 Settings made only on a task, as in `tasks.runXtc { ... }`, are not seen, nor are the build's
 compile settings and its other run settings, such as `xtcRun`'s module path. A build on another XDK

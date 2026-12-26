@@ -374,6 +374,7 @@ Custom run tasks can be added to `.vscode/tasks.json`:
     "methodName": "run",        // optional
     "args": ["a b", "ü"],       // optional, passed exactly as given (embedded runs)
     "moduleArguments": "a,b",   // optional, comma-separated; used when "args" is absent
+    "injections": ["greeting=hi"], // optional: what the module injects by name, as xtc run -I takes them
     "moduleUri": "file:///…/MyApp.x", // optional: a source of the module, for embedded runs
     "mode": "embedded",         // optional: "embedded" or "gradle"; defaults to xtc.build.mode
     "useGradle": true,          // legacy: true runs ./gradlew runXtc, false runs xtc run

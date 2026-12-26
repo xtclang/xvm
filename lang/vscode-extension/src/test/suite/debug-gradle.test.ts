@@ -2,7 +2,7 @@ import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 import { gradleDebugCommand, gradleTestArgs, XtcDebugConfigurationProvider } from '../../debug-adapter';
 import { gradleTask, gradleTasks } from '../../gradle-projects';
-import { gradleRunCommand } from '../../task-provider';
+import { directRunCommand, gradleRunCommand } from '../../task-provider';
 
 suite('Gradle-mode debugging', () => {
     test('the debug task runs the module in a JVM of its own, with the debug properties', () => {
@@ -33,6 +33,20 @@ suite('Gradle-mode debugging', () => {
         ], {}), ['-q', 'testXtc', '--module=MathyTest', '--test-package=tests', '--test-class=Inner', '--test-method=Inner.works',
             '--test-report=json']);
         assert.deepStrictEqual(gradleTestArgs('MathyTest', [], {}), ['-q', 'testXtc', '--module=MathyTest', '--test-report=json']);
+    });
+
+    test('a run\'s and a debug task\'s injections reach Gradle as --inject and xtc run as -I', () => {
+        const injections = ['greeting=hi', 'name=Ada Lovelace'];
+        const inject = ['--inject=greeting=hi', '--inject=name=Ada Lovelace'];
+        const params = { sessionId: 's', module: 'App', args: [], debug: 'connect:127.0.0.1:1', injections };
+        assert.deepStrictEqual(gradleDebugCommand(params, 'darwin', {}).args,
+            ['-q', 'runXtc', '--mode=ATTACHED', '--module=App', ...inject, '-PxtcDebug=connect:127.0.0.1:1']);
+        assert.deepStrictEqual(gradleTestArgs('MathyTest', [], {}, injections),
+            ['-q', 'testXtc', '--module=MathyTest', '--test-report=json', ...inject]);
+        const definition = { type: 'xtc', moduleName: 'App', args: ['one'], injections };
+        assert.deepStrictEqual(gradleRunCommand(definition, {}).args, ['-q', 'runXtc', '--module=App', '--args=one', ...inject]);
+        assert.deepStrictEqual(directRunCommand(definition),
+            { command: 'xtc', args: ['run', '-I', 'greeting=hi', '-I', 'name=Ada Lovelace', 'App', 'one'] });
     });
 
     test('a module\'s task is its Gradle project\'s, as the imported model names it, which reaches a composite\'s included build', () => {

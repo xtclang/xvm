@@ -835,6 +835,61 @@ class EmbeddedExecutionTest {
     }
 
     @Test
+    fun `a run gives the module Gradle's xtcRun's injections before its own, and refuses one that is not name=value or is xunit's`() {
+        CompilerTestSupport.configure()
+        val injected = source("Injected.x", INJECTED.trimIndent())
+        val client = RunClient()
+        val injections = listOf("greeting=from gradle", "names=a", "xvm.xunit.testModule=Other")
+        val settings = XdkRunSettings(":app", null, null, emptyList(), emptyList(), injections = injections)
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Injected", injected)))
+            EmbeddedRuns(
+                adapter,
+                { client },
+                RunWorkerProcess(limits = LIVELOCK_LIMITS),
+                runSettings = { mapOf("Injected" to settings) },
+            ).use { runs ->
+                fun run(params: RunParams): String {
+                    client.output.setLength(0)
+                    assertThat(runs.run(params).awaited().runId).isEqualTo(params.runId)
+                    val exit = client.exits.awaited()!!
+                    assertThat(exit.error).describedAs(client.output.toString()).isNull()
+                    assertThat(exit.exitCode).isZero()
+                    return client.output.toString()
+                }
+
+                // Gradle's, but the one whose name is xunit's own, as runXtc refuses it
+                val gradle = run(RunParams(module = "Injected", runId = "gradle"))
+                assertThat(gradle.lines()).startsWith(
+                    "From Gradle project :app's xtcRun: injections [greeting=from gradle, names=a].",
+                    "Left out of Gradle project :app's xtcRun injections: xvm.xunit.testModule=Other " +
+                        "(its name, under xvm.xunit., is xunit's own).",
+                    "greeting=from gradle names=[a]",
+                )
+
+                // the run's own come after them: a String takes the last value, a List<String> every one, and a value may hold an =
+                val own = run(RunParams(module = "Injected", runId = "own", injections = listOf("greeting=a=b", "names=b")))
+                assertThat(own).contains("greeting=a=b names=[a, b]")
+
+                // a run's own that is not name=value, or whose name is xunit's, is refused before it builds
+                mapOf("no value" to "an injection is name=value", "xvm.xunit.outputDir=x" to "xunit's own").forEach { (injection, why) ->
+                    assertThatThrownBy {
+                        runs
+                            .run(
+                                RunParams(module = "Injected", runId = injection, injections = listOf(injection)),
+                            ).awaited()
+                    }.hasRootCauseInstanceOf(IllegalArgumentException::class.java)
+                        .hasRootCauseMessage("The injection '$injection' is refused: ${EmbeddedRuns.refusal(injection)}")
+                        .rootCause()
+                        .hasMessageContaining(why)
+                }
+                assertThat(runs.tracked()).isZero()
+            }
+        }
+    }
+
+    @Test
     fun `a run says which of Gradle's settings it takes, not its defaults, which options hold a relative path and what was not read`() {
         CompilerTestSupport.configure()
         val bare = source("Bare.x", "module Bare { void run() { @Inject Console console; console.print(\"bare\"); } }")
@@ -2778,6 +2833,19 @@ class EmbeddedExecutionTest {
                 void report(String method, String[] args) {
                     @Inject Console console;
                     console.print($"{method} {args.size}:{args[0]}");
+                }
+            }
+            """
+
+        /** Prints the String and List<String> that a run injects by name. */
+        const val INJECTED =
+            """
+            module Injected {
+                void run() {
+                    @Inject Console console;
+                    @Inject("greeting") String? greeting;
+                    @Inject("names") List<String>? names;
+                    console.print($"greeting={greeting} names={names}");
                 }
             }
             """

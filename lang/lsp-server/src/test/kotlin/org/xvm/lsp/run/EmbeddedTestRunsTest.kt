@@ -181,26 +181,48 @@ class EmbeddedTestRunsTest {
 
     @Test
     @Slow
-    fun `a run of a module's tests has the JVM options of Gradle's xtcTest, not xtcRun's, as its output says`() {
+    fun `a run of a module's tests has the JVM options and injections of Gradle's xtcTest, not xtcRun's, as its output says`() {
         val tested = source("GradleTested.x", GRADLE_TESTED)
         val client = RunClient()
         val settings =
-            XdkRunSettings(":app", null, null, listOf("-Dxvm.gradle.origin=run"), listOf("-Dxvm.gradle.origin=test", "-cp", "lib.jar"))
+            XdkRunSettings(
+                ":app",
+                null,
+                null,
+                listOf("-Dxvm.gradle.origin=run"),
+                listOf("-Dxvm.gradle.origin=test", "-cp", "lib.jar"),
+                injections = listOf("greeting=run"),
+                testInjections = listOf("greeting=test", "names=gradle"),
+            )
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("GradleTested", tested)))
             val gradle = mapOf("GradleTested" to settings)
             EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = LIVELOCK_LIMITS), runSettings = { gradle }).use { runs ->
-                runs.run(RunParams(module = "GradleTested", moduleName = "GradleTested", runId = "gradle", tests = emptyList())).awaited()
+                // the run's own injections come after xtcTest's
+                val own = listOf("names=own")
+                runs
+                    .run(
+                        RunParams(
+                            module = "GradleTested",
+                            moduleName = "GradleTested",
+                            runId = "gradle",
+                            tests = emptyList(),
+                            injections = own,
+                        ),
+                    ).awaited()
                 val exit = client.exits.awaited()!!
 
                 assertThat(client.output.toString()).contains(
-                    "From Gradle project :app's xtcTest: JVM options [-Dxvm.gradle.origin=test].",
+                    "From Gradle project :app's xtcTest: JVM options [-Dxvm.gradle.origin=test], injections [greeting=test, names=gradle].",
                     "Left out of Gradle project :app's xtcTest JVM options: -cp lib.jar " +
                         "(the run's JVM has the language server's class path).",
                 )
                 val finished = client.events("gradle").filter { it.event == TestEvent.FINISHED }.associateBy { it.id }
                 assertThat(finished.getValue("GradleTested:void origin()").status)
+                    .describedAs(client.output.toString())
+                    .isEqualTo("passed")
+                assertThat(finished.getValue("GradleTested:void injected()").status)
                     .describedAs(client.output.toString())
                     .isEqualTo("passed")
                 assertThat(exit.error).isNull()
@@ -513,6 +535,15 @@ class EmbeddedTestRunsTest {
                 void origin() {
                     @Inject Map<String, String> properties;
                     assert properties.getOrDefault("gradle.origin", "none") == "test";
+                }
+
+                @Test
+                void injected() {
+                    @Inject("greeting") String? greeting;
+                    @Inject("names") List<String>? names;
+                    assert greeting == "test";
+                    assert names != Null;
+                    assert names == ["gradle", "own"];
                 }
             }
             """.trimIndent() + "\n"

@@ -119,7 +119,16 @@ internal class DebugSessions(
             logger.info("debug session launches a run: session={} run={}", session, runId)
             return runs
                 .launch(
-                    RunParams(target.module, target.method, target.args, target.workingDirectory, runId, target.moduleName, target.tests),
+                    RunParams(
+                        target.module,
+                        target.method,
+                        target.args,
+                        target.workingDirectory,
+                        runId,
+                        target.moduleName,
+                        target.tests,
+                        target.injections,
+                    ),
                     events,
                     ready,
                 ).thenApply { LaunchResult(it.runId, it.build.summary().joinToString("\n")) }

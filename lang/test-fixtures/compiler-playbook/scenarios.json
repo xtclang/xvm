@@ -10850,14 +10850,14 @@
       }
     },
     "X351": {
-      "title": "an embedded run in a project whose Gradle model is imported takes the method, arguments and JVM options of the module's xtcRun from the model, says so in its output and leaves out a Java debugger's agent; the run's own arguments win",
+      "title": "an embedded run in a project whose Gradle model is imported takes the method, arguments, JVM options and injections of the module's xtcRun from the model, says so in its output and leaves out a Java debugger's agent; the run's own arguments win, and its own injections come after Gradle's",
       "manual": [
         "That the worker's JVM has the options is the language server's tests' (EmbeddedExecutionTest, XdkProjectServerTest), which read the worker's command line: a program that the runner runs sees no system property. The model's run settings from a real Gradle build are the XTC plugin's TestKit test's (XtcLspModelTest) and its export of manualTests'."
       ],
       "values": {
         "file": "GradleRuns.x",
         "module": "GradleRuns",
-        "source": "module GradleRuns {\n    void run(String[] args) {\n        report(\"run\", args);\n    }\n\n    void greet(String[] args) {\n        report(\"greet\", args);\n    }\n\n    void report(String method, String[] args) {\n        @Inject Console console;\n        console.print($\"{method} {args.size}:{args[0]}\");\n    }\n}\n",
+        "source": "module GradleRuns {\n    void run(String[] args) {\n        report(\"run\", args);\n    }\n\n    void greet(String[] args) {\n        report(\"greet\", args);\n    }\n\n    void report(String method, String[] args) {\n        @Inject Console console;\n        console.print($\"{method} {args.size}:{args[0]}\");\n        @Inject(\"greeting\") String? greeting;\n        console.print($\"greeted {greeting}\");\n    }\n}\n",
         "model": {
           "schemaVersion": 1,
           "sourceSets": [
@@ -10887,6 +10887,9 @@
                   "-Dxtc.gradle.origin=playbook",
                   "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005"
                 ],
+                "injections": [
+                  "greeting=from gradle"
+                ],
                 "modules": {
                   "GradleRuns": {
                     "methodName": "greet",
@@ -10903,14 +10906,19 @@
           ]
         },
         "project": ":app",
-        "fromGradle": "From Gradle project :app's xtcRun: method greet, arguments [hello world], JVM options [-Dxtc.gradle.origin=playbook].",
+        "fromGradle": "From Gradle project :app's xtcRun: method greet, arguments [hello world], JVM options [-Dxtc.gradle.origin=playbook], injections [greeting=from gradle].",
         "leftOut": "Left out of Gradle project :app's xtcRun JVM options: -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005 (a Java debugger's agent would hold the run's JVM; Debug debugs the program).",
         "output": "greet 1:hello world",
+        "injected": "greeted from gradle",
         "args": [
           "own"
         ],
-        "ownFromGradle": "From Gradle project :app's xtcRun: method greet, JVM options [-Dxtc.gradle.origin=playbook].",
-        "ownOutput": "greet 1:own"
+        "injections": [
+          "greeting=own"
+        ],
+        "ownFromGradle": "From Gradle project :app's xtcRun: method greet, JVM options [-Dxtc.gradle.origin=playbook], injections [greeting=from gradle].",
+        "ownOutput": "greet 1:own",
+        "ownInjected": "greeted own"
       },
       "intellij": {
         "coverage": "full",

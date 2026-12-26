@@ -148,6 +148,18 @@ class EmbeddedExecutionTest {
     }
 
     @Test
+    fun `a configuration's injections show separated by spaces, quoted where they hold one, and go with the run request`() {
+        val injections = listOf("greeting=hi", "name=Ada Lovelace", "url=a=b")
+        val text = XtcRunConfiguration.injectionsText(injections)
+        assertThat(text).isEqualTo("greeting=hi \"name=Ada Lovelace\" url=a=b")
+        assertThat(XtcRunConfiguration.injectionsOf(text)).isEqualTo(injections)
+        assertThat(XtcRunConfiguration.injectionsOf("  ")).isEmpty()
+
+        assertThat(XtcRunConfiguration.embeddedRequest("App", "", "", "", null, injections).injections).isEqualTo(injections)
+        assertThat(XtcRunConfiguration.embeddedRequest("App", "", "", "").injections).isNull()
+    }
+
+    @Test
     fun `sessions receive their own run's events until it exits or the server stops`() {
         val sessions = EmbeddedRunSessions()
         val first = Recorder()

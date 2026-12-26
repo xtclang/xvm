@@ -9,7 +9,10 @@ package org.xvm.lsp.protocol
  * `run` and none otherwise; it runs with `xtcRun`'s JVM options. With [tests], xunit runs the module's tests that they
  * select instead, all of them for an empty list, as `xtc test` does, and the server reports their execution as
  * `xtc/testEvent` notifications ([TestEventParams]), which are not in the output; the entry method and its arguments
- * are not used, and the tests run with the JVM options of the project's `xtcTest`.
+ * are not used, and the tests run with the JVM options of the project's `xtcTest`. [injections], each `name=value`, as
+ * `xtc run -I` and `xtc test -I` take them, come after those that the project's `xtcRun`, or `xtcTest` for tests, gives
+ * the module: a `String` that the module injects by the name gets the last value, a `List<String>` every value. Names
+ * under `xvm.xunit.` are xunit's own, and refused, as one that is not `name=value` is.
  */
 data class RunParams(
     val module: String? = null,
@@ -19,6 +22,7 @@ data class RunParams(
     val runId: String? = null,
     val moduleName: String? = null,
     val tests: List<TestSelector>? = null,
+    val injections: List<String>? = null,
 )
 
 /** `xtc/run` result: the build outcome, and the run's ID when the build succeeded and the run started. */

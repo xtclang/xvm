@@ -66,14 +66,14 @@ internal class AllTestModulesState(
     ): ProcessHandler =
         if (mode == XtcRunMode.COMMAND_LINE) {
             OSProcessHandler(
-                XtcRunConfiguration.xtcTestCommandLine(module.module, selected).apply {
+                XtcRunConfiguration.xtcTestCommandLine(module.module, selected, injections = configuration.injections).apply {
                     workDirectory = project.basePath?.let { Path(it).toFile() }
                 },
             )
         } else {
             EmbeddedExecution.runHandler(
                 project,
-                XtcRunConfiguration.embeddedRequest(module.module, module.uri, "", "", selected),
+                XtcRunConfiguration.embeddedRequest(module.module, module.uri, "", "", selected, configuration.injections),
                 module.module,
             )
         }

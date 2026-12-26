@@ -63,6 +63,7 @@ type DebugSessionResponse sessionId: String
 type DebugTaskParams args: List<String>
 type DebugTaskParams buildMode: String
 type DebugTaskParams debug: String
+type DebugTaskParams injections: List<String>
 type DebugTaskParams method: String
 type DebugTaskParams module: String
 type DebugTaskParams sessionId: String
@@ -103,6 +104,7 @@ type RunLens module: String
 type RunOutputParams runId: String
 type RunOutputParams text: String
 type RunParams args: List<String>
+type RunParams injections: List<String>
 type RunParams method: String
 type RunParams module: String
 type RunParams moduleName: String

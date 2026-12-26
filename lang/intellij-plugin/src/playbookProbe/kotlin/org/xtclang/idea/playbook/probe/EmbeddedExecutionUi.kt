@@ -33,6 +33,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.Key
 import com.intellij.task.ProjectTaskManager
+import com.intellij.util.execution.ParametersListUtil
 import com.intellij.xdebugger.XDebuggerManager
 import org.jetbrains.concurrency.Promise
 import org.xtclang.idea.PluginPaths
@@ -267,6 +268,16 @@ object EmbeddedExecutionUi {
         module: String,
         uri: String,
         arguments: String,
+    ) = runWithInjections(project, module, uri, arguments, "")
+
+    /** [run] with the configuration's Injections field, [injections], as its settings editor shows them. */
+    @JvmStatic
+    fun runWithInjections(
+        project: Project,
+        module: String,
+        uri: String,
+        arguments: String,
+        injections: String,
     ) {
         watch(project)
         runs.remove(module)
@@ -278,6 +289,8 @@ object EmbeddedExecutionUi {
                 moduleName = module
                 moduleUri = uri
                 moduleArguments = arguments
+                // as the settings editor reads its Injections field
+                this.injections = ParametersListUtil.parse(injections)
                 runWith = XtcRunMode.PROJECT
             }
             runManager.setTemporaryConfiguration(settings)

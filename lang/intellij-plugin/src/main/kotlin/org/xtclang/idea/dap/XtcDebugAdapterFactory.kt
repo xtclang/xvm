@@ -105,6 +105,7 @@ class XtcDebugAdapterDescriptor(
             configuration.moduleUri.takeIf { it.isNotBlank() }?.let { parameters["moduleUri"] = it }
             configuration.methodName.takeIf { it.isNotBlank() }?.let { parameters["method"] = it }
             parameters["args"] = configuration.embeddedRequest().args.orEmpty()
+            configuration.injections.takeIf { it.isNotEmpty() }?.let { parameters["injections"] = it }
             if (configuration.stopOnEntry) parameters["stopOnEntry"] = true
             if (configuration.evaluationRunsProgram) parameters["evaluationRunsProgram"] = true
             parameters.putAll(EvaluationLimits.parameters(configuration.evaluationTimeLimit, configuration.lazyValueTimeLimit))
