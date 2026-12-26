@@ -826,8 +826,11 @@ points to 6.3.
   - Done 2026-12-26: `lang/claude-plugin`, which is also a marketplace of itself, so that
     `claude plugin marketplace add` takes it from a checkout. The plugin's version names the release
     whose jar it downloads
-- [ ] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
+- [x] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
   MCP work in `XdkAdapter`'s scheduling; editor work keeps precedence in the attached mode
+  - [x] A tool's work is marked as an agent's (`AgentWork`) on every thread that it goes on. Its queries
+    of the graph replace none of the editor's, nor another agent's, and yield to the editor's work; its
+    pulls of the workspace's diagnostics are no report that the editor has
   - Moved here on 2026-12-25: under `--mcp` the tools are the server's only client, so a priority
     orders nothing until a second client shares the lane, which A2.11 and A3.5 bring
   - Touches: #1074 (parallel.md P3.2 is the real fix), PR #910. New: N7
@@ -857,6 +860,12 @@ points to 6.3.
   needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP; the other hosts are untried
 - [ ] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
+  - [x] The tools on an editor's server: `xtc/agentTool` calls one, over the connection that the editor
+    has. They answer for the editor's text, saved or not; an edit is written to disk, for the editor to
+    read again, and is refused for a file with unsaved changes; a program that a tool runs or debugs
+    reports to the tool
+  - [ ] A way in for an agent that the editor does not host: HTTP on the editor's server (`McpHttp`),
+    which the editor's client turns on, and VS Code's `McpHttpServerDefinition`
 - [ ] **A3.6 A registry listing** (OCI or MCPB, `server.json`) — S/M, needs: A2.10
 - [ ] **A3.7 Follow the 2027-03-30 revision**: the tool-result shape, HTTP over stdio, progressive
   discovery, Tasks in core — M when it lands

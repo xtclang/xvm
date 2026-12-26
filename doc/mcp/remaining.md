@@ -206,6 +206,13 @@ an item, add the commit that closes it.
 - [ ] A2.5: Claude Code 2.1.358 read `xtc://code/COMPILER-01` with its own tool for resources, and the
   Inspector reads one in each era. Not tried: an `@` mention, and whether a host completes a
   template's variable.
+- [ ] A2.1: a build that a tool starts does not yield to the editor's work, as a query does: the editor's
+  next compile waits for it, as for a build of its own.
+- [ ] A3.5: a tool waits up to 5 s for the editor to read again an open file that changed on disk. If the
+  user has unsaved changes in it, the editor never does, and the tool then answers for the user's text;
+  only `xtc_status` says so.
+- [ ] A3.5: the editor's client settles what some answers have: the kinds of code actions, whether an
+  outline is a tree. Checked with what VS Code and LSP4IJ declare, not with a client that can do less.
 - [ ] A2.10: the plugin's version, in `lang/claude-plugin/.claude-plugin/plugin.json`, names the release
   whose jar it downloads: 0.5.2, which is not out, and must be the first release with MCP. Until then
   it needs `ECSTASY_SERVER_JAR`. Raise it after each release; a plugin left behind runs the older jar.

@@ -22,14 +22,15 @@ internal fun inferredTypesTool(
         val detail = arguments.detail()
         val file = roots.resolve(path)
         if (!file.isFile || file.extension != "x") throw ToolError("`$path` is no Ecstasy (.x) file.")
-        val lines = sourceLines(file.toURI().toString())
+        val server = workspace.ready(call)
+        val uri = server.uri(file)
+        val lines = server.sourceLines(uri)
         val first = arguments.integer("line", 1, 1..maxOf(1, lines.size))
         val last = arguments.integer("endLine", maxOf(first, lines.size), first..maxOf(first, lines.size))
-        val server = workspace.ready(call)
         val hints =
             server.textDocumentService
                 .inlayHint(
-                    InlayHintParams(TextDocumentIdentifier(file.toURI().toString()), Range(Position(first - 1, 0), Position(last, 0))),
+                    InlayHintParams(TextDocumentIdentifier(uri), Range(Position(first - 1, 0), Position(last, 0))),
                 ).answer()
                 .orEmpty()
                 .filter { it.kind == InlayHintKind.Type && it.position.line in first - 1..<last }

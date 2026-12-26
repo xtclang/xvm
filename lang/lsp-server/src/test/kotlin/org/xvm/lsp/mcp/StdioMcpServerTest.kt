@@ -49,7 +49,7 @@ class StdioMcpServerTest {
         CompilerTestSupport.configure()
         val good = Files.writeString(directory.resolve("Good.x"), "module Good {}\n")
         Files.writeString(directory.resolve("Broken.x"), broken("Broken"))
-        McpWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(directory.toFile())) { XdkAdapter() }.use { workspace ->
             assertThat(errors(workspace.firstDiagnostics.awaited("the workspace's first diagnostics"))).containsExactly("Broken.x")
 
             fun pulled(server: CompletableFuture<XtcLanguageServer>): Set<String> =

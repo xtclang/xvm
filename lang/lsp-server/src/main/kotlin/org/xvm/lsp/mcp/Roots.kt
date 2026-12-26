@@ -12,8 +12,11 @@ import java.io.IOException
  * absolute or relative to a folder. One that would be read as another folder's file is shown absolute.
  */
 internal class Roots(
-    val folders: List<File>,
+    /** The folders as they are now, as an editor's can change. */
+    private val current: () -> List<File>,
 ) {
+    val folders: List<File> get() = current()
+
     /** The file of [uri] as the tools show it: relative to the innermost folder that holds it, else absolute, else [uri]. */
     fun shown(uri: String): String = XdkSources.file(uri)?.let(::shown) ?: uri
 

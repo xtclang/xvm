@@ -60,10 +60,12 @@ import org.xvm.lsp.adapter.RenameOvertaken
 import org.xvm.lsp.adapter.hookedAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.RenameProposal
+import org.xvm.lsp.util.AgentWork
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -1028,6 +1030,34 @@ class XdkReleaseServerTest {
             assertThat(other).describedAs("the references that a question of other text took the place of").isCancelled()
             session.release.countDown()
             assertThat(again.awaited()).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `an agent's graph query and the editor's of the same document both answer, the editor's first`() {
+        val root = SOURCES.getValue("Node0").lines()
+        val line = root.indexOfFirst { "class Box" in it }
+        val column = root[line].indexOf("Box")
+
+        fun Session.references(declaration: Boolean) = adapter.findReferencesAsync(uri("Node0"), line, column, declaration)
+        waiting(
+            "the agent's references",
+            ask = { session -> AgentWork.within { session.references(true) } },
+            queued = "project-REFERENCES",
+        ) { session, agents ->
+            // another question of the same document, which would take the place of the editor's own, as one more of the
+            // agent's would
+            val editors = session.references(false)
+            val again = AgentWork.within { session.references(false) }
+            val order = ConcurrentLinkedQueue<String>()
+            val answered = listOf(agents.thenRun { order += "agent" }, editors.thenRun { order += "editor" })
+            assertThat(listOf(agents, editors, again)).noneMatch { it.isDone }
+            session.release.countDown()
+            assertThat(again.awaited()).isNotEmpty()
+            assertThat(editors.awaited()).isNotEmpty()
+            assertThat(agents.awaited() as List<*>).isNotEmpty()
+            answered.forEach { it.awaited() }
+            assertThat(order).containsExactly("editor", "agent")
         }
     }
 

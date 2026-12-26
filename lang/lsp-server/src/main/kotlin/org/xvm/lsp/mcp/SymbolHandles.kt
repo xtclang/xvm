@@ -3,7 +3,7 @@ package org.xvm.lsp.mcp
 import org.xvm.lsp.adapter.xdk.Found
 import org.xvm.lsp.server.QualifiedSymbol
 import org.xvm.lsp.server.XtcLanguageServer
-import java.io.IOException
+import java.io.File
 
 /** The arguments of a tool that takes a declaration by its handle ([declarations]). */
 internal abstract class SymbolArguments(

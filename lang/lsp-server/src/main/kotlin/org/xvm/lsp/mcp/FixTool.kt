@@ -25,13 +25,14 @@ internal fun fixTool(
         val path = arguments.text("path")
         val file = roots.resolve(path)
         if (!file.isFile) throw ToolError("`$path` is a folder; give a file.")
-        val selection = selection(arguments, roots.read(file).lines())
+        val server = workspace.ready(call)
+        val uri = server.uri(file)
+        val selection = selection(arguments, server.sourceText(uri).orEmpty().lines())
         val title = arguments.string("title")
         val detail = arguments.detail()
         val place = "${roots.shown(file)}:${selection.shown}"
-        val server = workspace.ready(call)
         val context = CodeActionContext(emptyList()).apply { triggerKind = CodeActionTriggerKind.Invoked }
-        val params = CodeActionParams(TextDocumentIdentifier(file.toURI().toString()), selection.range, context)
+        val params = CodeActionParams(TextDocumentIdentifier(uri), selection.range, context)
 
         fun actions() =
             server.textDocumentService
@@ -46,8 +47,10 @@ internal fun fixTool(
             val action =
                 actions.firstOrNull { it.title == title }
                     ?: throw ToolError("No action at $place is titled `$title`.\n" + listing(place, actions))
-            val edit = action.edit ?: throw ToolError("`$title` has no edit for $XTC_FIX to write.")
-            val edits = FileEdits.of(edit, roots, "Call $XTC_FIX again.")
+            // an editor's client may have the server leave the edit to a request of its own
+            val resolved = if (action.edit == null) server.textDocumentService.resolveCodeAction(action).answer() else action
+            val edit = resolved.edit ?: throw ToolError("`$title` has no edit for $XTC_FIX to write.")
+            val edits = workspace.edits(edit, roots, "Call $XTC_FIX again.")
             if (edits.isEmpty) return@editing ToolResult.text("Applying `$title` at $place changes nothing.")
             workspace.write(edits, roots)
             // a safe delete of what modules outside the workspace may use says so, as a command that an editor shows

@@ -28,7 +28,7 @@ internal fun runTool(
         val text = arguments.get("input")?.let { arguments.string("input") ?: throw ToolError("`input` is text, not $it") }
         val input = Input(text, arguments.flag("end"))
         val runs = workspace.client.runs
-        val running = Running(workspace.ready(call), runs, call, roots, wait)
+        val running = Running(workspace.ready(call), workspace.client, call, roots, wait)
         val answer =
             when (val id = arguments.get("runId")?.let { arguments.text("runId") }) {
                 null -> {
@@ -55,16 +55,18 @@ private data class Input(
 }
 
 /**
- * One call's run of a program, or its action on one that runs, by the [server], whose reports go to [runs]; it waits up
- * to [wait] for the program's end.
+ * One call's run of a program, or its action on one that runs, by the [server], which reports to [client]; it waits up to
+ * [wait] for the program's end.
  */
 private class Running(
     val server: XtcLanguageServer,
-    val runs: Runs,
+    val client: RecordingClient,
     val call: ToolCall,
     val roots: Roots,
     val wait: Duration,
 ) {
+    private val runs = client.runs
+
     /** Builds and starts [module], with its [method] and [args], sends it [input], and says how it went within [wait]. */
     fun start(
         module: String,
@@ -77,7 +79,7 @@ private class Running(
         try {
             call.progress(1.0, message = "Building `$module` and starting it")
             val params = RunParams(module = module, method = method, args = args.ifEmpty { null }, runId = run.id, moduleName = module)
-            val response = server.run(params).answer()
+            val response = server.run(params, client).answer()
             if (response.runId == null) {
                 runs.forget(run)
                 return "`$module` did not run: its build failed.\n" + buildReport(response.build, roots)

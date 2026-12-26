@@ -22,7 +22,7 @@ internal fun implementationsTool(
         val detail = arguments.detail()
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
-        val position = namePosition(sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
+        val position = namePosition(server.sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
         val found =
             server.textDocumentService
                 .implementation(ImplementationParams(TextDocumentIdentifier(declaration.location.uri), position))
@@ -31,7 +31,7 @@ internal fun implementationsTool(
         val implementations =
             (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
                 .filterNot { it.uri == declaration.location.uri && it.range.start == position }
-        ToolResult.text(locationListing(declaration, implementations, "implementation", "of", limit, detail, roots))
+        ToolResult.text(server.locationListing(declaration, implementations, "implementation", "of", limit, detail, roots))
     }
 
 private const val DEFAULT_LIMIT = 100

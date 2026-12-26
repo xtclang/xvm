@@ -29,7 +29,7 @@ internal fun renameTool(
                 ?: throw ToolError("$named is not in the workspace folders; $XTC_RENAME renames only the workspace's declarations.")
         workspace.editing {
             val text = roots.read(file)
-            val position = namePosition(text.lines(), declaration.location.range.start, declaration.name)
+            val position = namePosition(server.sourceLines(uri), declaration.location.range.start, declaration.name)
             call.progress(0.0, message = "The compiler proves the rename")
             val proved =
                 workspace.withOpen(server, uri, text) {
@@ -40,7 +40,7 @@ internal fun renameTool(
             if (proposal.graph != null) {
                 throw ToolError("Renaming $named changes the source modules that the editor's settings name, which $XTC_RENAME can't.")
             }
-            val edits = FileEdits.of(proposal.edit, roots, "Call $XTC_RENAME again.", proposal.textHashes)
+            val edits = workspace.edits(proposal.edit, roots, "Call $XTC_RENAME again.", proposal.textHashes)
             if (edits.isEmpty) return@editing ToolResult.text("Renaming $named to `$newName` changes nothing.")
             workspace.write(edits, roots)
             val notes =

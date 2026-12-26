@@ -18,7 +18,7 @@ internal fun workspaceTools(
     info: Implementation,
     groups: Set<ToolGroup> = emptySet(),
 ): List<McpTool> {
-    val roots = Roots(workspace.folders)
+    val roots = Roots(workspace::folders)
     return buildList {
         add(statusTool(workspace, roots, info, groups))
         add(diagnosticsTool(workspace, roots))
@@ -171,7 +171,7 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
     val current = current()
     if (!server.isDone) call.progress(0.0, message = "The language server starts")
     return try {
-        current.get()
+        current.get().also { awaitReload() }
     } catch (failure: ExecutionException) {
         if (!server.isCompletedExceptionally) throw failure
         val cause = failure.unwrapped()

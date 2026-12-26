@@ -110,4 +110,11 @@ interface XtcServerProtocol : LanguageServer {
     /** Ends a debug session, which stops the program it launched. */
     @JsonNotification("xtc/debugEnd")
     fun debugEnd(params: DebugSessionParams)
+
+    /**
+     * Calls a tool of the server's MCP mode for a coding agent that the client's IDE hosts, on this server and its
+     * workspace, as the editor has it. The tools' definitions are the ones that the MCP mode lists.
+     */
+    @JsonRequest("xtc/agentTool")
+    fun agentTool(params: AgentToolParams): CompletableFuture<AgentToolResult>
 }
