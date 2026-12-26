@@ -141,19 +141,21 @@ class LauncherArgumentsTest {
         project.getPluginManager().apply(XtcPlugin.class);
         final var run = project.getTasks().named("runXtc", XtcRunTask.class).get();
         final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        final var module = run.module(it -> it.getModuleName().set("Example"));
+        final var testModule = test.module(it -> it.getModuleName().set("ExampleTest"));
         final var builder = new ForkedCommandLineBuilder();
-        assertFalse(List.of(builder.buildRunnerArgs(run, "Example", List.of())).contains("--debug"));
+        assertFalse(List.of(builder.buildRunnerArgs(run, module)).contains("--debug"));
 
         run.getDebug().set("listen:127.0.0.1:5005");
-        final var withoutAgent = List.of(builder.buildRunnerArgs(run, "Example", List.of()));
+        final var withoutAgent = List.of(builder.buildRunnerArgs(run, module));
         assertEquals("listen:127.0.0.1:5005", withoutAgent.get(withoutAgent.indexOf("--debug") + 1));
 
         for (final XtcRunTask task : List.of(run, test)) {
             task.getDebug().set("connect:127.0.0.1:5005,suspend,token=t");
             task.getDebugAgent().set("/agent.jar");
         }
-        final var runArgs = List.of(builder.buildRunnerArgs(run, "Example", List.of()));
-        final var testArgs = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var runArgs = List.of(builder.buildRunnerArgs(run, module));
+        final var testArgs = List.of(builder.buildTestRunnerArgs(test, testModule));
         for (final var args : List.of(runArgs, testArgs)) {
             final int option = args.indexOf("--debug");
             assertTrue(option >= 0, args.toString());
@@ -168,15 +170,16 @@ class LauncherArgumentsTest {
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        final var testModule = test.module(it -> it.getModuleName().set("ExampleTest"));
         final var builder = new ForkedCommandLineBuilder();
-        final var plain = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var plain = List.of(builder.buildTestRunnerArgs(test, testModule));
         assertFalse(plain.contains("-c") || plain.contains("-t") || plain.contains("-p") || plain.contains("-I"), plain.toString());
 
         test.setTestPackageOption(List.of("tests"));
         test.setTestClassOption(List.of("Inner", "tests.MathTest"));
         test.setTestMethodOption(List.of("Inner.works"));
         test.setTestReportOption("json");
-        final var args = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var args = List.of(builder.buildTestRunnerArgs(test, testModule));
         final var selections = List.of("-p", "tests", "-c", "Inner", "-c", "tests.MathTest", "-t", "Inner.works");
         final int start = args.indexOf("-p");
         assertEquals(selections, args.subList(start, start + selections.size()), args.toString());

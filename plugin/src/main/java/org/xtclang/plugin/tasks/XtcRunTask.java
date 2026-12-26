@@ -226,19 +226,11 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     }
 
     /**
-     * The injections that {@code module} runs with ({@link #injectionsOf(List)} of its own).
+     * The injections that {@code module} runs with: the task's, its own and the command line's, in that order.
      */
     public List<String> injectionsOf(final XtcRunModule module) {
-        return injectionsOf(module.getInjections().get());
-    }
-
-    /**
-     * The injections that a module whose own are {@code own} runs with: the task's, {@code own} and the command line's,
-     * in that order.
-     */
-    public List<String> injectionsOf(final List<String> own) {
         final var all = new ArrayList<>(injections.get());
-        all.addAll(own);
+        all.addAll(module.getInjections().get());
         all.addAll(cliInjections.get());
         return List.copyOf(all);
     }
