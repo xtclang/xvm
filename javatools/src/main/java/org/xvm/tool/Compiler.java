@@ -30,6 +30,7 @@ import org.xvm.asm.Version;
 import org.xvm.asm.constants.ModuleConstant;
 import org.xvm.asm.constants.TypeConstant;
 
+import org.xvm.compiler.BuildRepository;
 import org.xvm.compiler.Token.Id;
 
 import org.xvm.tool.LauncherOptions.CompilerOptions;
@@ -446,17 +447,15 @@ public class Compiler extends Launcher<CompilerOptions> {
      * @param repoLib  the library repository being used for compilation
      */
     protected void injectNativeTurtle(ModuleRepository repoLib) {
-        ModuleRepository repoBuild    = extractBuildRepo(repoLib);
-        ModuleStructure  moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
+        BuildRepository repoBuild    = extractBuildRepo(repoLib);
+        ModuleStructure moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
         if (moduleTurtle != null) {
             try (var _ = ConstantPool.withPool(moduleTurtle.getConstantPool())) {
                 ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
                 TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
 
-                for (String sModule : repoBuild.getModuleNames()) {
-                    ModuleStructure module = repoBuild.loadModule(sModule);
-                    module.getConstantPool().setNakedRefType(typeNakedRef);
-                }
+                repoBuild.modules().forEach(module ->
+                        module.getConstantPool().setNakedRefType(typeNakedRef));
             }
         }
     }
