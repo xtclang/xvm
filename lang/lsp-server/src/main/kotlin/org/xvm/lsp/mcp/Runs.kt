@@ -48,7 +48,7 @@ internal class Runs {
 
 /**
  * A run of [module] that a tool started: its [output], its test events, and its [exit], which completes once it has
- * ended; and, for a run that outlives its call, how much of its output the calls have read, and when one last asked.
+ * ended; and, for a run that outlives its call, when a call last asked about it.
  */
 internal class Run(
     val id: String,
@@ -59,9 +59,6 @@ internal class Run(
     val exit = CompletableFuture<RunExitedParams>()
     override val running get() = !exit.isDone
     private val events = ConcurrentLinkedQueue<TestEvent>()
-
-    /** Where the output that no call has read starts. */
-    private var read = 0L
 
     @Volatile
     private var asked = TimeSource.Monotonic.markNow()
@@ -78,8 +75,7 @@ internal class Run(
         }
 
     /** The output that no call has read yet, which this one now has. */
-    @Synchronized
-    fun unread(): String = output.after(read).also { read = it.end }.text
+    fun unread(): String = output.unread()
 
     /** A call asks about the run. */
     fun ask() {
@@ -109,6 +105,9 @@ internal class Output {
     private val head = StringBuilder()
     private val tail = StringBuilder()
     private var total = 0L
+
+    /** Where the output that no call has read starts. */
+    private var read = 0L
 
     @Synchronized
     fun append(text: String) {
@@ -142,6 +141,10 @@ internal class Output {
             }
         return Slice(text, total)
     }
+
+    /** The output that no call has read yet, which this one now has. */
+    @Synchronized
+    fun unread(): String = after(read).also { read = it.end }.text
 
     /** Output from some character on, as [text], and the character after its last, [end]. */
     data class Slice(

@@ -148,20 +148,30 @@ private class Running(
         return "$how\n\n$printed"
     }
 
-    /** Stops [run] once no call has asked about it for [IDLE]; checks again when it is due, while the run is kept. */
-    private fun expire(run: Run) {
-        val due = IDLE - run.unasked()
-        when {
-            runs.find(run.id) !== run -> Unit
-
-            due.isPositive() ->
-                CompletableFuture.delayedExecutor(due.inWholeMilliseconds, MILLISECONDS).execute { expire(run) }
-
-            else -> {
-                if (!run.exit.isDone) server.stopRun(StopRunParams(run.id))
-                runs.forget(run)
-            }
+    private fun expire(run: Run) =
+        onceIdle(run::unasked, kept = { runs.find(run.id) === run }) {
+            if (!run.exit.isDone) server.stopRun(StopRunParams(run.id))
+            runs.forget(run)
         }
+}
+
+/**
+ * Does [stop] once no call has asked about a program for [IDLE], as [unasked] says how long none has, so that none
+ * outlives its client's interest; it looks again when that is due, while the program is [kept].
+ */
+internal fun onceIdle(
+    unasked: () -> Duration,
+    kept: () -> Boolean,
+    stop: () -> Unit,
+) {
+    val due = IDLE - unasked()
+    when {
+        !kept() -> Unit
+
+        due.isPositive() ->
+            CompletableFuture.delayedExecutor(due.inWholeMilliseconds, MILLISECONDS).execute { onceIdle(unasked, kept, stop) }
+
+        else -> stop()
     }
 }
 

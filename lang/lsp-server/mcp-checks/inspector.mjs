@@ -24,7 +24,7 @@ const inspector = join(dirname(fileURLToPath(import.meta.url)), "node_modules", 
 const cli = join(inspector, JSON.parse(readFileSync(join(inspector, "package.json"), "utf8")).bin.inspector);
 const workspace = join(folder, "workspace");
 // every tool group on, so that --strict reads every tool's schema
-const server = [java, `-Duser.home=${folder}`, "-Xmx1g", "-jar", jar, "--mcp", "--tools=explore,project", workspace];
+const server = [java, `-Duser.home=${folder}`, "-Xmx1g", "-jar", jar, "--mcp", "--tools=explore,project,debug", workspace];
 const SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 // a bound for a hung client or server only, never reached otherwise: each call answers in about a second
 const HUNG = 5 * 60 * 1000;

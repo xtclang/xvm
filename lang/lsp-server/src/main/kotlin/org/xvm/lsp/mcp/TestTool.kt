@@ -35,13 +35,10 @@ internal fun testTool(
         val wait = arguments.integer("wait", DEFAULT_WAIT, 1..MAX_WAIT).seconds
         val output = arguments.flag("output")
         val server = workspace.ready(call)
-        // the tests come from each module's latest analysis, which a workspace pull leaves current with the disk
-        server.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).answer()
-        val found = server.tests().answer()
         val chosen =
             when (module) {
-                null -> found.filter { it.tests.children.isNotEmpty() }.sortedBy { it.module }
-                else -> listOf(found.firstOrNull { it.module == module } ?: noTests(server, module))
+                null -> server.moduleTests().filter { it.tests.children.isNotEmpty() }.sortedBy { it.module }
+                else -> listOf(server.moduleTests(module))
             }
         if (chosen.isEmpty()) return@workspaceTool ToolResult.text("No module of the workspace has tests: $XUNIT_RUNS")
         val selectors = selected.map { selector(chosen.single(), it) }
@@ -49,17 +46,21 @@ internal fun testTool(
         ToolResult.text(chosen.joinToString("\n") { testing.run(it, selectors) })
     }
 
-/** The tool error for [module], which has no tests, or is no module of the workspace. */
-private fun noTests(
-    server: XtcLanguageServer,
-    module: String,
-): Nothing {
-    server.sourceModule(module)
-    throw ToolError("The module `$module` has no tests: $XUNIT_RUNS")
+/** Each module's tests, from its latest analysis, which a workspace pull leaves current with the disk. */
+private fun XtcLanguageServer.moduleTests(): List<ModuleTests> {
+    workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).answer()
+    return tests().answer()
 }
 
+/** The tests of [module]; a tool error when it has none, or is no module of the workspace. */
+internal fun XtcLanguageServer.moduleTests(module: String): ModuleTests =
+    moduleTests().firstOrNull { it.module == module } ?: run {
+        sourceModule(module)
+        throw ToolError("The module `$module` has no tests: $XUNIT_RUNS")
+    }
+
 /** The test, class or package of [tests] whose selector is [selector]; a tool error lists the selectors it has. */
-private fun selector(
+internal fun selector(
     tests: ModuleTests,
     selector: String,
 ): TestSelector {

@@ -168,6 +168,17 @@ an item, add the commit that closes it.
 - [ ] A2.3: `xtc_members` names, for an inherited member, the type of the body that the type uses (the
   nearest one up the chain), not every type that declares it, and leaves out the capped and validator
   methods and the members of a member, as a property's accessors are
+- [ ] A3.3: `xtc_debug` gives a program no console input, sets no variable, and has no breakpoint on a
+  change of a field, though the debug server has all three; it attaches to no program that something
+  else started. A program that reads input waits for it until it is stopped.
+- [ ] A3.3: a stop's stack ends at the outermost frame with source in the workspace, and counts the
+  frames beyond it, xunit's under a test, which `xtc_evaluate` still reads by number. A value shows
+  one level of its fields; the next takes another expression, as `cart.items[1]`.
+- [ ] A3.3: a failed test's exception is one that xunit catches, so `xtc_debug` stops there only when
+  `exceptions` names it. Stopping by default at an exception that leaves a test would need the debug
+  server to tell xunit's catch from the program's own.
+- [ ] A3.3: a debugged program that no call asks about for 10 minutes is stopped, by `xtc_run`'s timer,
+  which no test waits for. Debugged programs count among the four that the server runs at once.
 - [x] Master: a build compiles into memory and writes `.xtc` files only when asked, and a run takes the
   modules from memory: #1179, merged on 2026-12-26.
 - [ ] Master, in review since 2026-12-26: tests run through the embedding API in the run worker, with

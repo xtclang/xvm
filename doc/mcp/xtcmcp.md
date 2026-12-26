@@ -342,7 +342,8 @@ tools, as gopls' `go_` does.
   `xtc_members(type)` (A-6), `xtc_inferred_types(path, lines)` (inlay hints).
 - **project:** `xtc_check_snippet(source)` (`ModuleCompiler.compile(String, …)`),
   `xtc_new_project(kind, name)` (`XtcProjectCreator`), `xtc_disassemble(module)`.
-- **debug** (A3.3): a session handle over `DebugRuns`.
+- **debug** (A3.3): `xtc_debug(module, tests?, breakpoints?, exceptions?, wait?)`, then `debugId` with
+  `action`; `xtc_evaluate(debugId, expressions?, frame?, run?)`.
 
 **No value as tools** (codebase note 5.1): semantic tokens, folding, selection ranges, linked editing,
 document links, on-type formatting and inline completion. Completion and signature help add little
@@ -842,8 +843,16 @@ points to 6.3.
   a TTL; legacy `elicitation/create`; the 14 MRTR conformance scenarios
 - [ ] **A3.2 The Tasks extension** for build, test and run — M, needs: A1.5. `tasks/get`,
   `tasks/update` and `tasks/cancel`; a task result only when the request carries the extension
-- [ ] **A3.3 Debugging tools over `DebugRuns`** — L, needs: A1.5. Breakpoints, stack, variables and
+- [x] **A3.3 Debugging tools over `DebugRuns`** — L, needs: A1.5. Breakpoints, stack, variables and
   evaluate, behind a session handle; `--jit` programs cannot be debugged
+  - [x] `xtc_debug` starts a module or its tests with breakpoints (condition, hit count, log), methods
+    and exceptions, waits for the program to stop or end, and goes on by `debugId`: continue, over,
+    into, out, pause, wait, stop. A stop's answer has the source lines, the variables and the stack, so
+    that it takes no second call to see where the program is
+  - [x] `xtc_evaluate` reads expressions, or the frame's variables, in any frame of a stopped fiber,
+    and runs code only with `run`
+  - [x] In the language server: a debug session for a client in the same process (`DebugSessions.open`),
+    which calls the debug server's typed interface, with no DAP messages between
 - [ ] **A3.4 Legacy Streamable HTTP, or a decision to stay modern-only on HTTP** — M or a decision,
   needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP; the other hosts are untried
 - [ ] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server

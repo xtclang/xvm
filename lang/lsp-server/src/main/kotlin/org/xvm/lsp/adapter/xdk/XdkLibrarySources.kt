@@ -144,7 +144,7 @@ internal object XdkLibrarySources {
      */
     fun owns(uri: String): Boolean = source(uri) != null || (FOLDER_PREFIX in uri && XdkSources.file(uri)?.let(::otherFolder) != null)
 
-    /** The path of the bundled source, as `xunit/executor.x`, of which [file] is this process's read-only copy, or null for any other file. */
+    /** The source path, one of [paths], of which [file] is this process's read-only copy, or null for any other file. */
     fun pathOf(file: File): String? = file.toPath().let { path -> copies.entries.firstOrNull { it.value == path }?.key }
 
     /**
