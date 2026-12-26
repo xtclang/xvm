@@ -11,8 +11,13 @@ an item, add the commit that closes it.
   it would be the server's own LSP objects, as `xtc build --diagnostics json` (#1005) already gives
   them: diagnostics by URI, zero-based ranges, LSP severities. The spec says a tool that returns
   structured content should also return it serialized in a text block, which would double each
-  result. Decide once a client uses `structuredContent`; first find out what Claude Code, VS Code
-  and Cursor do with it.
+  result. Parked with A2.4 (2026-12-26): the hosts give their model one of the two, not both. Claude
+  Code, VS Code's Copilot and Codex give it only `structuredContent` when a result has it, and drop
+  the text (anthropics/claude-code#55677, microsoft/vscode#290063, both open); Cursor, Gemini CLI
+  and LangChain's adapter give it only the text. Structured content would replace, in the first
+  three, the text that a model is meant to read: 1-based places, the notices of cut lists, the next
+  tool to call. Take it up when those hosts give the model both, or as an opt-in for clients that
+  call the tools from code, which want the data and read no text.
 - [ ] **`xtc_status` right after start** says the server still starts, and it never waits. An agent's
   first call usually comes seconds after its host starts the server, by which time the server is
   ready (0.8 s on `manualTests`); the Inspector's comes at once. Decide whether it should wait a
@@ -163,11 +168,28 @@ an item, add the commit that closes it.
 - [ ] A2.3: `xtc_members` names, for an inherited member, the type of the body that the type uses (the
   nearest one up the chain), not every type that declares it, and leaves out the capped and validator
   methods and the members of a member, as a property's accessors are
-- [ ] Master: the embedded build's folder exists only as a hand-off between processes. Runs load the
-  modules from it in the run worker (`modulePath`), and tests start `xtc test` on it and on a copy of
-  the bundled XDK in a temporary folder. Sending the worker the module bytes that the server holds,
-  and running tests in the worker over the channel, would leave writing `.xtc` files to an explicit
-  export (#1165 names today's folders in one place)
+- [x] Master: a build compiles into memory and writes `.xtc` files only when asked, and a run takes the
+  modules from memory: `lagergren/modules-in-memory`, cherry-picked here on 2026-12-26 before its
+  review.
+- [ ] Master, parked on 2026-12-26: tests still start `xtc test` on the written modules and on a copy of
+  the bundled XDK in a temporary folder. It works, and no issue reports a problem with it. #1171,
+  #1175 and #1176 moved tests into the run worker and are closed: #1171 ran them as a task of the
+  `runner` module and widened what such a task gets, which let a program reach the host's file system
+  and console through an equivalent type. If it is taken up again:
+  - Start xunit's engine in the run worker as a main container, as `TestRunner` does:
+    `InterpreterConnector`, `loadModule(XUNIT_MODULE)`, `start(injections)`, `invoke0`, `join`. It gets
+    what `xtc test` gives, HTTP and `-I`'s rules included, with no change to `lib_runner`. A prototype
+    ran so with the tests and the whole XDK in memory; debugging, stop and console input are not tried.
+    The worker's standard input is its command channel, so a program's console needs its own.
+  - The native compiler (`xRTCompiler`) takes only the read-only `DirRepository` and `FileRepository`
+    from the container's repositories, so it does not see libraries in memory. `isReadOnly()` on
+    `ModuleRepository` instead of the class check is enough.
+  - Each program keeps a process of its own: the runtime's state is JVM-wide (#912), and a stop has to
+    be able to end it. xunit writes the host module it generates to disk in any case.
+  - Measure first whether anybody gains: no time was compared.
+- [ ] Master, parked with it: injections for the editors' runs, and `xtc_run`'s and `xtc_test`'s. Tests
+  need only `-I` on the `xtc test` command. An ordinary run is confined to its folder, which `xtc run`
+  is not, so its injections need a decision on which of the two it follows.
 - [ ] A1.8: the Inspector calls only tools that answer without the language server (the list,
   `xtc_docs`, a refused `xtc_search`); a build, a test run and a program over stdio are A1.7's jar
   session, whose client is ours. Each call starts its own server (nine in all).
