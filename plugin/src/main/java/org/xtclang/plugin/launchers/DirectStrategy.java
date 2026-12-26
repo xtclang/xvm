@@ -106,7 +106,7 @@ public class DirectStrategy implements ExecutionStrategy {
         );
     }
 
-    private static DirectTestRequest createTestRequest(final XtcTestTask task, final XtcRunModule runConfig) {
+    static DirectTestRequest createTestRequest(final XtcTestTask task, final XtcRunModule runConfig) {
         return new DirectTestRequest(
             task.getProjectDirectory().get().getAsFile(),
             task.getOutputDirectory().get().getAsFile(),

@@ -101,25 +101,37 @@ class LauncherArgumentsTest {
             it.getModuleName().set("Example");
             it.inject("greeting", "hi=there");
         });
+        run.inject("greeting", "task");
         run.setCliInjections(List.of("greeting=last"));
 
-        // the extension's, then the module's own, then the command line's, which a String that it injects takes last
-        final var expected = List.of("greeting=hello", "greeting=hi=there", "greeting=last");
+        // the extension's, then the task's, the module's own and the command line's, which a String that it injects takes
+        final var expected = List.of("greeting=hello", "greeting=task", "greeting=hi=there", "greeting=last");
         assertEquals(expected, DirectStrategy.createRunRequest(run, module).injections());
         final var forked = List.of(new ForkedCommandLineBuilder().buildRunnerArgs(run, module));
         assertEquals(expected, forked.stream().filter(it -> it.startsWith("greeting=")).toList());
         assertEquals("-I", forked.get(forked.indexOf("greeting=hello") - 1));
         assertTrue(forked.indexOf("greeting=last") < forked.indexOf("--no-recompile"), forked.toString());
         // the test task has its own extension's
-        final var tested = List.of(new ForkedCommandLineBuilder().buildTestRunnerArgs(test, "ExampleTest", List.of()));
-        assertEquals("origin=test", tested.get(tested.indexOf("-I") + 1));
+        final var testModule = test.module(it -> {
+            it.getModuleName().set("ExampleTest");
+            it.inject("db.url", "jdbc:h2:mem:");
+        });
+        final var forTests = List.of("origin=test", "db.url=jdbc:h2:mem:");
+        assertEquals(forTests, DirectStrategy.createTestRequest(test, testModule).injections());
+        final var tested = List.of(new ForkedCommandLineBuilder().buildTestRunnerArgs(test, testModule));
+        assertEquals(forTests, tested.stream().filter(forTests::contains).toList());
+        assertEquals("-I", tested.get(tested.indexOf("db.url=jdbc:h2:mem:") - 1));
 
         run.setCliInjections(List.of("xvm.xunit.discovery.test=adds"));
-        final var reserved = assertThrows(GradleException.class, () -> run.injectionsOf(module));
-        assertTrue(reserved.getMessage().contains("xunit's own"), reserved.getMessage());
+        final var reserved = assertThrows(GradleException.class, run::executeTask);
+        assertTrue(reserved.getMessage().contains("reserved for xunit"), reserved.getMessage());
+        // refused even where a test's failure is not the build's
+        test.getFailOnTestFailure().set(false);
         test.setCliInjections(List.of("no-value"));
-        final var malformed = assertThrows(GradleException.class, () -> test.injectionsOf(List.of()));
+        final var malformed = assertThrows(GradleException.class, test::executeTask);
         assertTrue(malformed.getMessage().contains("name=value"), malformed.getMessage());
+        assertThrows(GradleException.class, () -> run.inject("unset", null));
+        assertThrows(GradleException.class, () -> module.inject("a=b", "c"));
     }
 
     @Test

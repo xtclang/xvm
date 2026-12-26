@@ -304,7 +304,7 @@ task, those calls add, and `setModuleNames(...)`/`setModules(...)` replace.
 
 **Injections** are what a module injects by name, `@Inject("greeting") String greeting`, as `xtc run -I` and
 `xtc test -I` give them: `inject(name, value)` adds one, and `injections` holds them as `name=value`. A module runs
-with the extension's, then its own, then the task's `--inject` options:
+with the extension's, then those that the task adds, then its own, then the task's `--inject` options:
 
 ```bash
 ./gradlew runXtc --inject=greeting=hi --inject=greeting=hello
@@ -313,8 +313,9 @@ with the extension's, then its own, then the task's `--inject` options:
 
 The module gets them as `xtc run -I` gives them: a `String` that it injects by the name gets the last value, a
 `List<String>` every value, and an enum, such as `Boolean`, or another type made from text, such as `Int`, the last
-value converted. Names under `xvm.xunit.` are xunit's own, which the test task sets from its options, and are
-refused.
+value converted. A null value, such as an environment variable that is not set, is refused, and so are names that
+start with `xvm.xunit.`, which are reserved for xunit. Do not inject secrets: a forked run, the default, has its
+injections on its command line, which other processes can read.
 
 ### Test Configuration
 

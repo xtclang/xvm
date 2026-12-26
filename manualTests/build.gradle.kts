@@ -386,6 +386,8 @@ xtcTest {
 
     module {
         moduleName = "xunit_demo"
+        // its testTwo fails without it
+        inject("greeting", "Hello from the build")
     }
     /*
      * Test modules to run. Uses the same module { } DSL as xtcRun.

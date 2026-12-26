@@ -3,13 +3,13 @@
  *
  * This test can be executed from the manualTests directory using the following command
  *
- *  xtc test -L build/xtc/main/lib -o  build/xtc/main/lib src/main/x/xunit-demo.x
+ *  xtc test -I greeting=hi -L build/xtc/main/lib -o  build/xtc/main/lib src/main/x/xunit-demo.x
  *
  * Any XUnit test output will be in the manualTests/xunit directory. This can be changed using the
  * --xunit-out command line option, for example to put output into the manualTests/build/xunit
  * directory
  *
- *  xtc test -L build/xtc/main/lib -o build/xtc/main/lib --xunit-out build/xunit src/main/x/xunit-demo.x
+ *  xtc test -I greeting=hi -L build/xtc/main/lib -o build/xtc/main/lib --xunit-out build/xunit src/main/x/xunit-demo.x
  *
  */
 module xunit_demo {
@@ -112,8 +112,8 @@ module xunit_demo {
     void testTwo() {
         @Inject ExecutionContext context;
         console.print($"    >>>> In Module testTwo {context.testClass} {context.testMethod}");
-        // an injection that the test run gives, as xtc test's -I and testXtc's --inject do
-        @Inject("greeting") String? greeting;
+        // the test run has to give it: xtc test's -I, or the build's inject or testXtc's --inject
+        @Inject("greeting") String greeting;
         console.print($"    >>>> In Module testTwo greeting={greeting}");
     }
 

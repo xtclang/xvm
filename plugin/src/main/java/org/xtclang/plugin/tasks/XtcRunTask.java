@@ -5,7 +5,6 @@ import static org.gradle.api.logging.LogLevel.INFO;
 import static org.gradle.api.logging.LogLevel.LIFECYCLE;
 
 import static org.xtclang.plugin.XtcPluginConstants.XTC_RUNNER_CLASS_NAME;
-import static org.xtclang.plugin.XtcPluginConstants.XUNIT_INJECTION_PREFIX;
 import static org.xtclang.plugin.XtcPluginUtils.expandTimestampPlaceholder;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
@@ -20,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 import javax.inject.Inject;
 
@@ -50,6 +50,7 @@ import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.XtcRuntimeExtension;
 import org.xtclang.plugin.internal.DefaultXtcRunModule;
 import org.xtclang.plugin.internal.DefaultXtcRuntimeExtension;
+import org.xtclang.plugin.internal.Injections;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DetachedStrategy;
 import org.xtclang.plugin.launchers.DirectStrategy;
@@ -121,7 +122,8 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
         // An absent option differs from an explicit --args= override. List properties
         // otherwise default to an empty list, which would erase configured arguments.
         this.cliModuleArgs = objects.listProperty(String.class).convention(project.provider(() -> null));
-        this.injections = objects.listProperty(String.class).convention(ext.getInjections());
+        // the extension's, as the value, as jvmArgs has it: the task's inject(...) adds to them, and set(...) replaces them
+        this.injections = objects.listProperty(String.class).value(ext.getInjections());
         this.cliInjections = objects.listProperty(String.class).empty();
         this.jit = objects.property(Boolean.class).convention(ext.getJit());
         this.parallel = objects.property(Boolean.class).convention(ext.getParallel());
@@ -200,10 +202,11 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     }
 
     /**
-     * The injections of every module that the task runs, its extension's unless the task sets its own
+     * The injections of every module that the task runs: its extension's, and those that the task adds
      * ({@link XtcRuntimeExtension#getInjections}).
      */
     @Input
+    @Override
     public ListProperty<@NotNull String> getInjections() {
         return injections;
     }
@@ -231,25 +234,23 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
 
     /**
      * The injections that a module whose own are {@code own} runs with: the task's, {@code own} and the command line's,
-     * in that order; a failure for one that is not {@code name=value} with a name, or whose name is xunit's own.
+     * in that order.
      */
     public List<String> injectionsOf(final List<String> own) {
         final var all = new ArrayList<>(injections.get());
         all.addAll(own);
         all.addAll(cliInjections.get());
-        all.forEach(XtcRunTask::checkInjection);
         return List.copyOf(all);
     }
 
-    private static void checkInjection(final String injection) {
-        final int equals = injection.indexOf('=');
-        if (equals <= 0 || injection.substring(0, equals).isBlank()) {
-            throw new GradleException("[plugin] An injection is name=value, which '" + injection + "' is not.");
-        }
-        if (injection.startsWith(XUNIT_INJECTION_PREFIX)) {
-            throw new GradleException("[plugin] The injection '" + injection + "' has a name of xunit's own, under "
-                + XUNIT_INJECTION_PREFIX + ", which the test task sets from its options.");
-        }
+    /**
+     * Fails for an injection that is not {@code name=value} with a name, or whose name is reserved for xunit: one of the
+     * task's, of the command line's, or of any module configured for the task.
+     */
+    protected final void checkInjections() {
+        Stream.concat(Stream.of(injections, cliInjections), getModules().get().stream().map(XtcRunModule::getInjections))
+            .flatMap(it -> it.get().stream())
+            .forEach(Injections::check);
     }
 
     @SuppressWarnings("unused") // NOTE: Optional, so IntelliJ doesn't see it in use
@@ -382,6 +383,9 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
         if (getParallel().get()) {
             throw new UnsupportedOperationException("[plugin] Parallel module execution is not yet implemented. Please set 'parallel = false' in your xtcRun configuration or remove the parallel setting-");
         }
+
+        // before the first module runs
+        checkInjections();
 
         // Create module path from xtcModule dependencies, XDK contents and output of our source set.
         final var modulePath = resolveFullModulePath();
