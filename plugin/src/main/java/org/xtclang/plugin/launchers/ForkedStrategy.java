@@ -110,9 +110,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
         logger.info("[plugin] execute(XtcTestTask): {} (runConfig: {})", getDesc(), runConfig);
 
         try {
-            final var moduleName = runConfig.getModuleName().get();
-            final var moduleArgs = runConfig.getModuleArgs().get();
-            final var programArgs = new ForkedCommandLineBuilder().buildTestRunnerArgs(task, moduleName, moduleArgs);
+            final var programArgs = new ForkedCommandLineBuilder().buildTestRunnerArgs(task, runConfig);
             final var pb = buildProcess(task, programArgs);
             final StreamPlan streamPlan = configureIO(pb, task);
             final Process process = pb.start();

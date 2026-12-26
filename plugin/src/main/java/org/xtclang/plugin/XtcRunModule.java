@@ -35,6 +35,20 @@ public interface XtcRunModule extends Comparable<XtcRunModule> {
     @SuppressWarnings("unused")
     void setModuleArgs(Provider<? extends @NotNull Iterable<? extends String>> provider);
 
+    /**
+     * This module's injections, each {@code name=value}, as {@code xtc run -I} takes them, after those of the task's
+     * extension ({@link XtcRuntimeExtension#getInjections}).
+     */
+    @Input
+    ListProperty<@NotNull String> getInjections();
+
+    /**
+     * Adds the injection {@code name=value} to {@link #getInjections}.
+     */
+    default void inject(final String name, final String value) {
+        getInjections().add(name + '=' + value);
+    }
+
     boolean hasDefaultMethodName();
 
     boolean validate();

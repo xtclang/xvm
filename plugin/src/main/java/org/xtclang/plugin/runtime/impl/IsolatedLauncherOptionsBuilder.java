@@ -56,6 +56,7 @@ final class IsolatedLauncherOptionsBuilder {
             .noRecompile();
 
         request.modulePath().forEach(path -> builder.addModulePath(path.getAbsolutePath()));
+        request.injections().forEach(injection -> inject(builder, injection));
         return builder.build();
     }
 
@@ -76,6 +77,16 @@ final class IsolatedLauncherOptionsBuilder {
         if (request.testReport() != null) {
             builder.addInjection(XUNIT_REPORT_INJECTION, request.testReport());
         }
+        request.injections().forEach(injection -> inject(builder, injection));
         return builder.build();
+    }
+
+    /**
+     * Adds {@code injection}, {@code name=value} as the task has checked it, as {@code -I} does: split at its first
+     * {@code =}, so that a value may hold one.
+     */
+    private static void inject(final RunnerOptions.Builder builder, final String injection) {
+        final int equals = injection.indexOf('=');
+        builder.addInjection(injection.substring(0, equals), injection.substring(equals + 1));
     }
 }

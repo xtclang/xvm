@@ -173,10 +173,12 @@ class XtcLspModelTest {
             version = "1.0"
             xtcRun {
                 jvmArgs.set(listOf("-Dxvm.origin=extension", "%s"))
+                inject("origin", "extension")
                 module {
                     moduleName = "App"
                     methodName = "greet"
                     moduleArgs("hello world", "%s")
+                    inject("name", "Ada=Lovelace")
                 }
                 module {
                     moduleName = "App"
@@ -192,6 +194,7 @@ class XtcLspModelTest {
             }
             xtcTest {
                 jvmArgs.set(listOf("-Dxvm.origin=test"))
+                inject("origin", "test")
             }
             // a task's own configuration, which embedded runs do not see, must not even run for the export
             tasks.named("runXtc") { throw GradleException("runXtc was configured") }
@@ -207,7 +210,7 @@ class XtcLspModelTest {
         final var plain = entry(":plain", "main");
         final var defaults = jvmArgs(plain, "test");
         assertTrue(defaults.contains("-ea"), defaults.toString());
-        assertEquals(Map.of("jvmArgs", defaults, "modules", Map.of(), "problems", List.of()), plain.get("run"));
+        assertEquals(Map.of("injections", List.of(), "jvmArgs", defaults, "modules", Map.of(), "problems", List.of()), plain.get("run"));
 
         // the first of a module's runs is the one it has; a blank name is no module, and a blank method the default
         final var main = entry(":app", "main");
@@ -215,12 +218,15 @@ class XtcLspModelTest {
         // the JVM arguments that runXtc's JVM gets: the plugin's own options and -ea before the extension's jvmArgs
         assertEquals(XtcLauncherDefaults.allJvmArgs(true, List.of("-Dxvm.origin=extension", "-Xss4m")), run.get("jvmArgs"));
         assertEquals(Map.of(
-            "App", Map.of("methodName", "greet", "moduleArgs", List.of("hello world", "ü")),
-            "Blank", Map.of("methodName", "run", "moduleArgs", List.of()),
-            "Other", Map.of("methodName", "run", "moduleArgs", List.of())), run.get("modules"));
+            "App", Map.of("methodName", "greet", "moduleArgs", List.of("hello world", "ü"), "injections", List.of("name=Ada=Lovelace")),
+            "Blank", Map.of("methodName", "run", "moduleArgs", List.of(), "injections", List.of()),
+            "Other", Map.of("methodName", "run", "moduleArgs", List.of(), "injections", List.of())), run.get("modules"));
+        // the extension's injections, which every module gets before its own
+        assertEquals(List.of("origin=extension"), run.get("injections"));
         assertEquals(List.of("App", "Blank", "Other"), List.copyOf(((Map<?, ?>) run.get("modules")).keySet()));
         assertEquals(List.of(), run.get("problems"));
-        assertEquals(Map.of("jvmArgs", XtcLauncherDefaults.allJvmArgs(true, List.of("-Dxvm.origin=test")), "problems", List.of()),
+        assertEquals(Map.of("injections", List.of("origin=test"),
+                "jvmArgs", XtcLauncherDefaults.allJvmArgs(true, List.of("-Dxvm.origin=test")), "problems", List.of()),
             main.get("test"));
         // each source set of the project has the project's settings
         final var tests = entry(":app", "test");
@@ -262,7 +268,7 @@ class XtcLspModelTest {
         run("exportXtcLspModel");
         final var main = entry(":", "main");
         final var run = (Map<?, ?>) main.get("run");
-        assertEquals(Map.of("Other", Map.of("methodName", "run", "moduleArgs", List.of())), run.get("modules"));
+        assertEquals(Map.of("Other", Map.of("methodName", "run", "moduleArgs", List.of(), "injections", List.of())), run.get("modules"));
         final var problems = (List<?>) run.get("problems");
         assertEquals(2, problems.size(), problems.toString());
         assertEquals("module App's moduleArgs: it has no value", problems.getFirst());
@@ -274,7 +280,7 @@ class XtcLspModelTest {
         // once the build gives the value, the module has it
         run("exportXtcLspModel", "-Pgreeting=hi");
         final var given = (Map<?, ?>) entry(":", "main").get("run");
-        assertEquals(Map.of("methodName", "run", "moduleArgs", List.of("hi")), ((Map<?, ?>) given.get("modules")).get("App"));
+        assertEquals(Map.of("methodName", "run", "moduleArgs", List.of("hi"), "injections", List.of()), ((Map<?, ?>) given.get("modules")).get("App"));
         assertEquals(1, ((List<?>) given.get("problems")).size(), given.toString());
     }
 
@@ -587,7 +593,7 @@ class XtcLspModelTest {
         // an included build's project is named from the composite's root, where a bare task name reaches no included build
         assertEquals(":application", application.get("buildTreePath"));
         // and its run settings come through the workspace's model as the build's own model has them
-        assertEquals(Map.of("App", Map.of("methodName", "run", "moduleArgs", List.of("from-gradle"))),
+        assertEquals(Map.of("App", Map.of("methodName", "run", "moduleArgs", List.of("from-gradle"), "injections", List.of())),
             ((Map<?, ?>) application.get("run")).get("modules"));
         final var library = ((List<?>) model.get("sourceSets")).stream().map(value -> (Map<?, ?>) value)
             .filter(entry -> entry.get("projectId").equals(uri("library") + "#:"))

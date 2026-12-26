@@ -92,12 +92,12 @@ class DirectRuntimeProgramsTest {
     }
 
     private static DirectRunRequest runRequest(final String name) {
-        return new DirectRunRequest(new File("."), List.of(), false, false, false, name, "run", List.of());
+        return new DirectRunRequest(new File("."), List.of(), false, false, false, name, "run", List.of(), List.of());
     }
 
     private static DirectTestRequest testRequest(final String name) {
         return new DirectTestRequest(new File("."), new File("."), List.of(), false, false, false, name, "run",
-            List.of(), List.of(), List.of(), List.of(), null);
+            List.of(), List.of(), List.of(), List.of(), null, List.of());
     }
 
     private static Started start(final String name, final Callable<Integer> program) {

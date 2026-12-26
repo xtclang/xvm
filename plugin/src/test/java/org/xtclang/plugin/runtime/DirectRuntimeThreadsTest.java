@@ -61,7 +61,7 @@ class DirectRuntimeThreadsTest {
             assertEquals(0, service.executeCompile(runtime, new DirectCompileRequest(dir.toFile(), output, null,
                 modules, List.of(source), true, false, false, false, false, false, null, null), LOGGER));
             assertEquals(0, service.executeRun(runtime, new DirectRunRequest(dir.toFile(), modulePath, false, false,
-                false, "Threads", "run", List.of()), LOGGER));
+                false, "Threads", "run", List.of(), List.of()), LOGGER));
         } finally {
             thread.setContextClassLoader(previous);
         }

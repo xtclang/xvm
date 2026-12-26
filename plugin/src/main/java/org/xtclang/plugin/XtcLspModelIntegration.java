@@ -103,8 +103,11 @@ final class XtcLspModelIntegration {
             final var test = project.provider(() -> XtcLspRunSettings.of(testExtension, false));
             task.getRunModuleMethods().set(run.map(XtcLspRunSettings::methods));
             task.getRunModuleArgs().set(run.map(XtcLspRunSettings::arguments));
+            task.getRunModuleInjections().set(run.map(XtcLspRunSettings::moduleInjections));
+            task.getRunInjections().set(run.map(XtcLspRunSettings::injections));
             task.getRunJvmArgs().set(run.map(XtcLspRunSettings::jvmArgs));
             task.getRunProblems().set(run.map(XtcLspRunSettings::problems));
+            task.getTestInjections().set(test.map(XtcLspRunSettings::injections));
             task.getTestJvmArgs().set(test.map(XtcLspRunSettings::jvmArgs));
             task.getTestProblems().set(test.map(XtcLspRunSettings::problems));
             // The XDK that the project's compileXtc, runXtc and testXtc take, so that a language server can tell whether it

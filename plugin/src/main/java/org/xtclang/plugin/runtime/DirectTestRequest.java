@@ -16,7 +16,8 @@ public record DirectTestRequest(
         List<String> testPackages,
         List<String> testClasses,
         List<String> testMethods,
-        String testReport) {
+        String testReport,
+        List<String> injections) {
 
     public DirectTestRequest {
         modulePath = List.copyOf(modulePath);
@@ -24,5 +25,6 @@ public record DirectTestRequest(
         testPackages = List.copyOf(testPackages);
         testClasses = List.copyOf(testClasses);
         testMethods = List.copyOf(testMethods);
+        injections = List.copyOf(injections);
     }
 }

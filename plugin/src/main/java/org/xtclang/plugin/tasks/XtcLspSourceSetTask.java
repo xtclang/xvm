@@ -107,6 +107,19 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     public abstract MapProperty<String, List<String>> getRunModuleArgs();
 
     /**
+     * The injections of each module that the project's {@code xtcRun} names, its own, by the module's name, as the
+     * methods are; they come after {@link #getRunInjections}.
+     */
+    @Input
+    public abstract MapProperty<String, List<String>> getRunModuleInjections();
+
+    /**
+     * The injections of every module that the project's {@code xtcRun} runs, each {@code name=value}.
+     */
+    @Input
+    public abstract ListProperty<String> getRunInjections();
+
+    /**
      * The JVM options that the project's {@code xtcRun} runs its modules with.
      */
     @Input
@@ -124,6 +137,12 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
      */
     @Input
     public abstract ListProperty<String> getTestJvmArgs();
+
+    /**
+     * The injections of every test module that the project's {@code xtcTest} runs, each {@code name=value}.
+     */
+    @Input
+    public abstract ListProperty<String> getTestInjections();
 
     /**
      * What of the project's {@code xtcTest} could not be read, and is left out of the model,
@@ -211,19 +230,23 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
         model.put("modulePath", uris(getModulePath().getFiles().stream().toList()));
         // The project's run settings, which apply to the modules of each of its source sets alike.
         final var arguments = getRunModuleArgs().get();
+        final var moduleInjections = getRunModuleInjections().get();
         final var modules = new LinkedHashMap<String, Object>();
         getRunModuleMethods().get().forEach((name, method) -> {
             final var module = new LinkedHashMap<String, Object>();
             module.put("methodName", method);
             module.put("moduleArgs", arguments.getOrDefault(name, List.of()));
+            module.put("injections", moduleInjections.getOrDefault(name, List.of()));
             modules.put(name, module);
         });
         final var run = new LinkedHashMap<String, Object>();
+        run.put("injections", getRunInjections().get());
         run.put("jvmArgs", getRunJvmArgs().get());
         run.put("modules", modules);
         run.put("problems", getRunProblems().get());
         model.put("run", run);
         final var test = new LinkedHashMap<String, Object>();
+        test.put("injections", getTestInjections().get());
         test.put("jvmArgs", getTestJvmArgs().get());
         test.put("problems", getTestProblems().get());
         model.put("test", test);

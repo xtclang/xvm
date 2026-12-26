@@ -19,6 +19,7 @@ import org.xtclang.plugin.XtcRuntimeExtension;
 
 public abstract class DefaultXtcRuntimeExtension extends DefaultXtcLauncherTaskExtension implements XtcRuntimeExtension {
     private final ListProperty<@NotNull XtcRunModule> modules;
+    private final ListProperty<@NotNull String> injections;
     private final Property<@NotNull Boolean> parallel;
     private final Property<@NotNull Boolean> jit;
     private final Property<@NotNull String> debug;
@@ -29,6 +30,7 @@ public abstract class DefaultXtcRuntimeExtension extends DefaultXtcLauncherTaskE
     public DefaultXtcRuntimeExtension(final ObjectFactory objects, final ProviderFactory providers) {
         super(objects, providers);
         this.modules = objects.listProperty(XtcRunModule.class).value(List.of());
+        this.injections = objects.listProperty(String.class).empty();
         this.parallel = objects.property(Boolean.class).convention(false);
         this.jit = objects.property(Boolean.class).convention(false);
         this.debug = objects.property(String.class).convention(providers.gradleProperty(XtcPluginConstants.PROPERTY_DEBUG));
@@ -81,6 +83,11 @@ public abstract class DefaultXtcRuntimeExtension extends DefaultXtcLauncherTaskE
     @Override
     public ListProperty<@NotNull XtcRunModule> getModules() {
         return modules;
+    }
+
+    @Override
+    public ListProperty<@NotNull String> getInjections() {
+        return injections;
     }
 
     @Override

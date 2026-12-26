@@ -35,6 +35,12 @@ public final class XtcPluginConstants {
      */
     public static final String XUNIT_REPORT_INJECTION = "xvm.xunit.report";
 
+    /**
+     * Where the names of xunit's own injections start: the tested module, the selections, the report and the
+     * output directory, which the test task sets from its own options, so that a build's injections may not use them.
+     */
+    public static final String XUNIT_INJECTION_PREFIX = "xvm.xunit.";
+
     // XDK Distribution constants:
     public static final String XDK_CONFIG_NAME_INCOMING = "xdk";
     public static final String XDK_CONFIG_NAME_INCOMING_ZIP = "xdkDistribution";

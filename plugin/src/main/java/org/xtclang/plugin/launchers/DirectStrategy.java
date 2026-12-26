@@ -101,7 +101,8 @@ public class DirectStrategy implements ExecutionStrategy {
             task.getJit().get(),
             runConfig.getModuleName().get(),
             runConfig.getMethodName().getOrElse(DEFAULT_METHOD_NAME),
-            runConfig.getModuleArgs().get()
+            runConfig.getModuleArgs().get(),
+            task.injectionsOf(runConfig)
         );
     }
 
@@ -119,7 +120,8 @@ public class DirectStrategy implements ExecutionStrategy {
             task.getTestPackages().get(),
             task.getTestClasses().get(),
             task.getTestMethods().get(),
-            task.getTestReport().getOrNull()
+            task.getTestReport().getOrNull(),
+            task.injectionsOf(runConfig)
         );
     }
 }
