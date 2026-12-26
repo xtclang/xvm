@@ -1,0 +1,10 @@
+{
+    "name": "xtc-mcp-checks",
+    "private": true,
+    "description": "The MCP Inspector's CLI and MCP's conformance suite, pinned, which lsp-server's mcpInspectorTest and mcpConformanceTest run against the MCP server: inspector.mjs and conformance.mjs say what they check.",
+    "type": "module",
+    "devDependencies": {
+        "@modelcontextprotocol/conformance": "0.2.0",
+        "@modelcontextprotocol/inspector": "2.20.0"
+    }
+}

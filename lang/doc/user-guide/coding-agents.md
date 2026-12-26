@@ -116,6 +116,26 @@ project as the folder. Most agents take it as this entry under `mcpServers`, wit
 
 To check that the agent sees the server, ask it to call `xtc_status`.
 
+### Over HTTP
+
+An agent can also reach a server that you start yourself, which several agents can then share. Start
+it in a terminal, with a token of your own:
+
+```bash
+export XTC_MCP_TOKEN=$(openssl rand -hex 32)
+java -jar /path/to/lsp-server-all.jar --mcp --http=7420 /path/to/project
+```
+
+Then add its address to the agent. In Claude Code, with the same `XTC_MCP_TOKEN` set:
+
+```bash
+claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header "Authorization: Bearer $XTC_MCP_TOKEN"
+```
+
+Only programs on your machine can reach the server, and they need the token: the tools write files and
+run programs, so keep it to yourself. The agent must support the 2026-07-28 revision of MCP over HTTP.
+Claude Code 2.1.358 does. Ctrl+C stops the server.
+
 ## A program that keeps running
 
 `xtc_run` waits for a program to end, 30 seconds after its build by default. A program that runs

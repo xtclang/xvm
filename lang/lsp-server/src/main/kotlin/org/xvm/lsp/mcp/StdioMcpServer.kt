@@ -40,7 +40,9 @@ internal fun mcpMode(
     val protocol = FileOutputStream(FileDescriptor.out)
     System.setOut(System.err)
     return try {
-        val (options, paths) = args.partition { it.startsWith("--") }
+        val (http, others) = args.partition { it.startsWith(HTTP) }
+        val port = http.map { it.removePrefix(HTTP).toIntOrNull()?.takeIf(PORTS::contains) }
+        val (options, paths) = others.partition { it.startsWith("--") }
         val groups = options.map { option -> option.removePrefix(TOOLS).takeIf { option.startsWith(TOOLS) }?.let(ToolGroup::named) }
         val folders = paths.ifEmpty { listOf(".") }.map { File(it).canonicalFile }
         val missing = folders.filterNot(File::isDirectory)
@@ -142,22 +144,12 @@ private const val HTTP = "--http="
 
 private val PORTS = 0..65535
 
-/**
- * The JDK's HTTP server waits for a request for ever, and takes any number of connections, unless its properties say
- * otherwise, which it reads once. Any program on this machine can open them, token or not. The first is the seconds that a
- * request may take to arrive, not its answer: the JDK 25 documentation has it in milliseconds, but the server in seconds.
- */
-private val HTTP_LIMITS = mapOf("sun.net.httpserver.maxReqTime" to "10", "jdk.httpserver.maxConnections" to "100")
-
 /** The environment variable that gives the token of the requests over HTTP. */
-internal const val TOKEN = "XTC_MCP_TOKEN"
-
-/** What a token is made of, as a header carries it unchanged. */
-private val VISIBLE = Regex("[!-~]+")
+private const val TOKEN = "XTC_MCP_TOKEN"
 
 /** The bytes of a token that the server makes up. */
 private const val TOKEN_BYTES = 32
 
 private val USAGE =
-    "Usage: java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]\n" +
+    "Usage: java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]\n" +
         "Tool groups: ${ToolGroup.entries.joinToString { "${it.flag}, ${it.gist}" }}."

@@ -1,9 +1,0 @@
-{
-    "name": "xtc-mcp-inspector-check",
-    "private": true,
-    "description": "The MCP Inspector's CLI, pinned, which lsp-server's mcpInspectorTest runs against the packaged MCP server: check.mjs says what it checks.",
-    "type": "module",
-    "devDependencies": {
-        "@modelcontextprotocol/inspector": "2.20.0"
-    }
-}

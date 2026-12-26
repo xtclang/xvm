@@ -333,8 +333,8 @@ java -jar lsp-server-<version>-all.jar --version
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
-# an MCP server over stdio, whose tools ask the language server about the folders
-java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
+# an MCP server over stdio or HTTP, whose tools ask the language server about the folders
+java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
 ```
 
 `--version` prints, for example:
@@ -397,10 +397,14 @@ The `lang` build is off by default. From the repository root, every `:lang:*` ta
 
 # the packaged jar's MCP mode, through the pinned MCP Inspector CLI, in each protocol era
 ./gradlew :lang:lsp-server:mcpInspectorTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
+
+# the MCP server's protocol layer, through MCP's own conformance suite
+./gradlew :lang:lsp-server:mcpConformanceTest -PincludeBuildLang=true -PincludeBuildAttachLang=true
 ```
 
-`mcp-inspector/` pins the Inspector (`package.json`, `package-lock.json`), which the build installs
-on the catalog's Node. Its `check.mjs` says what the check calls.
+`mcp-checks/` pins the Inspector and the suite (`package.json`, `package-lock.json`), which the build
+installs on the catalog's Node. Its `inspector.mjs` and `conformance.mjs` say what they check, and
+`conformance-baseline.yml` lists the scenarios that the suite is expected to fail.
 
 `-Plsp.adapter=treesitter` or `mock` builds a jar with another default backend. The IntelliJ plugin
 ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server/lsp-server.jar`.
@@ -421,8 +425,8 @@ ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server
 
 `build.gradle.kts` also defines focused tasks, such as `graphQueryTest` and `dependencyHostTest`.
 
-CI runs the default tier, `compilerStdioTest` and `mcpInspectorTest` for changes that touch lang. The nightly build runs
-every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
+CI runs the default tier, `compilerStdioTest`, `mcpInspectorTest` and `mcpConformanceTest` for changes
+that touch lang. The nightly build runs every tier. To run the rest before merging, dispatch **Verify Commit** with **include-lang** and
 **lsp-heavy-tests** or **tree-sitter-tests**.
 
 ### Tree-sitter native library

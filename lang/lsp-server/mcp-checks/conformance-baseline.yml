@@ -1,0 +1,16 @@
+# The scenarios of the conformance suite that the MCP server's protocol layer fails, or gets a warning in, as conformance.mjs expects it to:
+# they need multi round-trip requests, by which a tool asks its client for input (A3.1 in doc/mcp/xtcmcp.md). The suite
+# fails when one of them passes, too: then its line goes.
+server:
+  - input-required-result-basic-elicitation
+  - input-required-result-basic-sampling
+  - input-required-result-basic-list-roots
+  - input-required-result-request-state
+  - input-required-result-multiple-input-requests
+  - input-required-result-multi-round
+  - input-required-result-missing-input-response
+  - input-required-result-non-tool-request
+  - input-required-result-result-type
+  - input-required-result-tampered-state
+  - input-required-result-capability-check
+  - input-required-result-ignore-extra-params
