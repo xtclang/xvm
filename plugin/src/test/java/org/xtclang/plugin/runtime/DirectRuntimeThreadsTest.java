@@ -47,7 +47,15 @@ class DirectRuntimeThreadsTest {
         final var javatools = resourceFiles("direct-runtime/javatools");
         final var modules = resourceFiles("direct-runtime/modules");
         final var output = Files.createDirectories(dir.resolve("build")).toFile();
-        final var source = Files.writeString(dir.resolve("Threads.x"), "module Threads { void run() {} }").toFile();
+        // it also fails unless its injection arrives whole
+        final var source = Files.writeString(dir.resolve("Threads.x"), """
+            module Threads {
+                void run() {
+                    @Inject String greeting;
+                    assert greeting == "hi=there";
+                }
+            }
+            """).toFile();
         final var runtime = new XtcLauncherRuntime("this build's javatools", javatools.getFirst(), javatools);
         final var modulePath = new ArrayList<>(modules);
         modulePath.add(output);
@@ -61,7 +69,7 @@ class DirectRuntimeThreadsTest {
             assertEquals(0, service.executeCompile(runtime, new DirectCompileRequest(dir.toFile(), output, null,
                 modules, List.of(source), true, false, false, false, false, false, null, null), LOGGER));
             assertEquals(0, service.executeRun(runtime, new DirectRunRequest(dir.toFile(), modulePath, false, false,
-                false, "Threads", "run", List.of()), LOGGER));
+                false, "Threads", "run", List.of(), List.of("greeting=hi=there")), LOGGER));
         } finally {
             thread.setContextClassLoader(previous);
         }

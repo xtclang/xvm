@@ -7,6 +7,8 @@ import org.gradle.api.tasks.Input;
 
 import org.jetbrains.annotations.NotNull;
 
+import org.xtclang.plugin.internal.Injections;
+
 public interface XtcRunModule extends Comparable<XtcRunModule> {
     @Input
     Property<@NotNull String> getModuleName();
@@ -34,6 +36,20 @@ public interface XtcRunModule extends Comparable<XtcRunModule> {
 
     @SuppressWarnings("unused")
     void setModuleArgs(Provider<? extends @NotNull Iterable<? extends String>> provider);
+
+    /**
+     * This module's injections, each {@code name=value}, as {@code xtc run -I} takes them, after those of the task's
+     * extension ({@link XtcRuntimeExtension#getInjections}).
+     */
+    @Input
+    ListProperty<@NotNull String> getInjections();
+
+    /**
+     * Adds the injection {@code name=value} to {@link #getInjections}; neither may be null.
+     */
+    default void inject(final String name, final String value) {
+        getInjections().add(Injections.of(name, value));
+    }
 
     boolean hasDefaultMethodName();
 

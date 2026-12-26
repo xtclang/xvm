@@ -174,6 +174,9 @@ public abstract class XtcTestTask extends XtcRunTask implements XtcTestExtension
     public void executeTask() {
         logger.info("[plugin] Running XTC test task: {}", getName());
 
+        // a mistake in the build, which failOnTestFailure = false does not allow, as it does a test's failure
+        checkInjections();
+
         // Run tests using parent's execution logic
         // The parent XtcRunTask already handles per-module exit codes and failures
         // xunit framework handles test result reporting

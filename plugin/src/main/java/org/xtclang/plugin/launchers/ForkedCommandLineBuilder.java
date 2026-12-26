@@ -59,16 +59,8 @@ public final class ForkedCommandLineBuilder {
         return args.toArray(String[]::new);
     }
 
-    public String[] buildRunnerArgs(final XtcRunTask task, final String moduleName, final List<String> moduleArgs) {
-        return buildRunnerArgs(task, moduleName, task.getMethodName().getOrElse(DEFAULT_METHOD_NAME), moduleArgs);
-    }
-
     public String[] buildRunnerArgs(final XtcRunTask task, final XtcRunModule module) {
-        return buildRunnerArgs(task, module.getModuleName().get(),
-            module.getMethodName().getOrElse(DEFAULT_METHOD_NAME), module.getModuleArgs().get());
-    }
-
-    private String[] buildRunnerArgs(final XtcRunTask task, final String moduleName, final String methodName, final List<String> moduleArgs) {
+        final String methodName = module.getMethodName().getOrElse(DEFAULT_METHOD_NAME);
         final List<String> args = new ArrayList<>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
@@ -82,14 +74,15 @@ public final class ForkedCommandLineBuilder {
             args.addAll(List.of("-L", modulePath.getAbsolutePath()));
         }
 
+        task.injectionsOf(module).forEach(injection -> args.addAll(List.of("-I", injection)));
         addDebugOption(args, task);
         args.add("--no-recompile");
-        args.add(moduleName);
-        args.addAll(moduleArgs);
+        args.add(module.getModuleName().get());
+        args.addAll(module.getModuleArgs().get());
         return args.toArray(String[]::new);
     }
 
-    public String[] buildTestRunnerArgs(final XtcTestTask task, final String moduleName, final List<String> moduleArgs) {
+    public String[] buildTestRunnerArgs(final XtcTestTask task, final XtcRunModule module) {
         final List<String> args = new ArrayList<>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
@@ -106,10 +99,11 @@ public final class ForkedCommandLineBuilder {
         if (task.getTestReport().isPresent()) {
             args.addAll(List.of("-I", XUNIT_REPORT_INJECTION + "=" + task.getTestReport().get()));
         }
+        task.injectionsOf(module).forEach(injection -> args.addAll(List.of("-I", injection)));
         addDebugOption(args, task);
         args.add("--no-recompile");
-        args.add(moduleName);
-        args.addAll(moduleArgs);
+        args.add(module.getModuleName().get());
+        args.addAll(module.getModuleArgs().get());
         return args.toArray(String[]::new);
     }
 

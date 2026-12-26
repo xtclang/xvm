@@ -154,7 +154,7 @@ of its `module { ... }`, where the run configuration leaves them empty, and its 
 `xtcTest`'s `jvmArgs`. The run's output says which settings it took, before the program's own output.
 
 Settings made only on a task, as in `tasks.runXtc { ... }`, are not seen, nor are the build's
-compile settings and its other run settings, such as `xtcRun`'s module path. A build on another XDK
+compile settings and its other run settings, such as `xtcRun`'s module path or injections. A build on another XDK
 than the bundled one builds and runs with Gradle instead (see
 [When builds and runs use Gradle whatever the mode](#when-builds-and-runs-use-gradle-whatever-the-mode)).
 After you change the build, refresh the model for the next run. Which JVM options a run leaves out, and how their

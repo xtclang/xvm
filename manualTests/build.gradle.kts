@@ -357,6 +357,11 @@ xtcRun {
         methodName = "run" // default
         moduleArgs("Hello", "World")
     }
+    module {
+        // asserts its injection, given as xtc run's -I gives it
+        moduleName = "TestInjections"
+        inject("greeting", "hello")
+    }
 }
 
 /**
@@ -384,6 +389,8 @@ xtcTest {
 
     module {
         moduleName = "xunit_demo"
+        // its testTwo asserts it
+        inject("greeting", "hello")
     }
     /*
      * Test modules to run. Uses the same module { } DSL as xtcRun.

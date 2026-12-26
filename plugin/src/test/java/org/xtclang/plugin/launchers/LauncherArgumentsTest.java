@@ -3,10 +3,12 @@ package org.xtclang.plugin.launchers;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
+import org.gradle.api.GradleException;
 import org.gradle.testfixtures.ProjectBuilder;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcPlugin;
+import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
@@ -86,25 +89,73 @@ class LauncherArgumentsTest {
     }
 
     @Test
+    void injectionsReachBothLaunchersInTheirOrderAndXunitsOwnNamesAreRefused() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        XtcProjectDelegate.resolveXtcRuntimeExtension(project).inject("greeting", "hello");
+        XtcProjectDelegate.resolveXtcTestExtension(project).inject("origin", "test");
+        final var run = project.getTasks().named("runXtc", XtcRunTask.class).get();
+        final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        final var module = run.module(it -> {
+            it.getModuleName().set("Example");
+            it.inject("greeting", "hi=there");
+        });
+        run.inject("greeting", "task");
+        run.setCliInjections(List.of("greeting=last"));
+
+        // the extension's, then the task's, the module's own and the command line's, which a String that it injects takes
+        final var expected = List.of("greeting=hello", "greeting=task", "greeting=hi=there", "greeting=last");
+        assertEquals(expected, DirectStrategy.createRunRequest(run, module).injections());
+        final var forked = List.of(new ForkedCommandLineBuilder().buildRunnerArgs(run, module));
+        assertEquals(expected, forked.stream().filter(it -> it.startsWith("greeting=")).toList());
+        assertEquals("-I", forked.get(forked.indexOf("greeting=hello") - 1));
+        assertTrue(forked.indexOf("greeting=last") < forked.indexOf("--no-recompile"), forked.toString());
+        // the test task has its own extension's
+        final var testModule = test.module(it -> {
+            it.getModuleName().set("ExampleTest");
+            it.inject("db.url", "jdbc:h2:mem:");
+        });
+        final var forTests = List.of("origin=test", "db.url=jdbc:h2:mem:");
+        assertEquals(forTests, DirectStrategy.createTestRequest(test, testModule).injections());
+        final var tested = List.of(new ForkedCommandLineBuilder().buildTestRunnerArgs(test, testModule));
+        assertEquals(forTests, tested.stream().filter(forTests::contains).toList());
+        assertEquals("-I", tested.get(tested.indexOf("db.url=jdbc:h2:mem:") - 1));
+
+        run.setCliInjections(List.of("xvm.xunit.discovery.test=adds"));
+        final var reserved = assertThrows(GradleException.class, run::executeTask);
+        assertTrue(reserved.getMessage().contains("reserved for xunit"), reserved.getMessage());
+        // refused even where a test's failure is not the build's
+        test.getFailOnTestFailure().set(false);
+        test.setCliInjections(List.of("no-value"));
+        final var malformed = assertThrows(GradleException.class, test::executeTask);
+        assertTrue(malformed.getMessage().contains("name=value"), malformed.getMessage());
+        assertThrows(GradleException.class, () -> run.inject("unset", null));
+        assertThrows(GradleException.class, () -> module.inject("a=b", "c"));
+    }
+
+    @Test
     void debugReachesForkedLaunchersBeforeTheModule() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var run = project.getTasks().named("runXtc", XtcRunTask.class).get();
         final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        final var module = run.module(it -> it.getModuleName().set("Example"));
+        final var testModule = test.module(it -> it.getModuleName().set("ExampleTest"));
         final var builder = new ForkedCommandLineBuilder();
-        assertFalse(List.of(builder.buildRunnerArgs(run, "Example", List.of())).contains("--debug"));
+        assertFalse(List.of(builder.buildRunnerArgs(run, module)).contains("--debug"));
 
         run.getDebug().set("listen:127.0.0.1:5005");
-        final var withoutAgent = List.of(builder.buildRunnerArgs(run, "Example", List.of()));
+        final var withoutAgent = List.of(builder.buildRunnerArgs(run, module));
         assertEquals("listen:127.0.0.1:5005", withoutAgent.get(withoutAgent.indexOf("--debug") + 1));
 
         for (final XtcRunTask task : List.of(run, test)) {
             task.getDebug().set("connect:127.0.0.1:5005,suspend,token=t");
             task.getDebugAgent().set("/agent.jar");
         }
-        final var runArgs = List.of(builder.buildRunnerArgs(run, "Example", List.of()));
-        final var testArgs = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var runArgs = List.of(builder.buildRunnerArgs(run, module));
+        final var testArgs = List.of(builder.buildTestRunnerArgs(test, testModule));
         for (final var args : List.of(runArgs, testArgs)) {
             final int option = args.indexOf("--debug");
             assertTrue(option >= 0, args.toString());
@@ -119,15 +170,16 @@ class LauncherArgumentsTest {
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        final var testModule = test.module(it -> it.getModuleName().set("ExampleTest"));
         final var builder = new ForkedCommandLineBuilder();
-        final var plain = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var plain = List.of(builder.buildTestRunnerArgs(test, testModule));
         assertFalse(plain.contains("-c") || plain.contains("-t") || plain.contains("-p") || plain.contains("-I"), plain.toString());
 
         test.setTestPackageOption(List.of("tests"));
         test.setTestClassOption(List.of("Inner", "tests.MathTest"));
         test.setTestMethodOption(List.of("Inner.works"));
         test.setTestReportOption("json");
-        final var args = List.of(builder.buildTestRunnerArgs(test, "ExampleTest", List.of()));
+        final var args = List.of(builder.buildTestRunnerArgs(test, testModule));
         final var selections = List.of("-p", "tests", "-c", "Inner", "-c", "tests.MathTest", "-t", "Inner.works");
         final int start = args.indexOf("-p");
         assertEquals(selections, args.subList(start, start + selections.size()), args.toString());

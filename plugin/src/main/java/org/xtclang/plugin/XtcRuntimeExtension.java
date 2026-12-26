@@ -8,6 +8,8 @@ import org.gradle.api.provider.Property;
 
 import org.jetbrains.annotations.NotNull;
 
+import org.xtclang.plugin.internal.Injections;
+
 /**
  * This is the "xtcRun" extension. It can be used to set up common runtime
  * behavior on a per-project level, similar to e.g. the "application" configuration
@@ -86,6 +88,26 @@ public interface XtcRuntimeExtension extends XtcLauncherTaskExtension {
     void setModuleNames(String... moduleNames);
 
     int size();
+
+    /**
+     * The injections of every module that the task runs, each {@code name=value}, as {@code xtc run -I} and
+     * {@code xtc test -I} take them: a {@code String} that a module injects by the name gets the last value, a
+     * {@code List<String>} every value, and an enum or another type made from text, such as {@code Int}, the last
+     * value converted. A module's own ({@link XtcRunModule#getInjections}) come after them, and the
+     * task's {@code --inject} options last. Names that start with {@code xvm.xunit.} are reserved for xunit, and are
+     * refused.
+     *
+     * @return the injections of every module that the task runs
+     */
+    ListProperty<@NotNull String> getInjections();
+
+    /**
+     * Adds the injection {@code name=value} to {@link #getInjections}, on a task to those of its extension; neither
+     * may be null.
+     */
+    default void inject(final String name, final String value) {
+        getInjections().add(Injections.of(name, value));
+    }
 
     /**
      * Whether to run multiple modules in parallel. When true and multiple modules are configured,

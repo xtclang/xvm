@@ -183,6 +183,7 @@ class XtcRunConfigurationTest {
         final var configured = run.module(module -> {
             module.getModuleName().set("Example");
             module.moduleArgs("original");
+            module.inject("greeting", "hello");
         });
         run.setCliMethodName("verify");
         run.setCliModuleArgs("one,two");
@@ -190,6 +191,7 @@ class XtcRunConfigurationTest {
         final var selected = run.resolveModulesToRunFromModulePath(List.of()).getFirst();
         assertEquals("verify", selected.getMethodName().get());
         assertEquals(List.of("one", "two"), selected.getModuleArgs().get());
+        assertEquals(List.of("greeting=hello"), selected.getInjections().get());
         assertEquals("run", configured.getMethodName().get());
         assertEquals(List.of("original"), configured.getModuleArgs().get());
     }
