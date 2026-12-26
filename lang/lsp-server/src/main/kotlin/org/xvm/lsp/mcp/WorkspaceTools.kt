@@ -39,6 +39,11 @@ internal fun workspaceTools(
         add(buildTool(workspace, roots))
         add(testTool(workspace, roots))
         add(runTool(workspace, roots))
+        if (ToolGroup.DEBUG in groups) {
+            val debugged = Debugged()
+            add(debugTool(workspace, roots, debugged))
+            add(evaluateTool(roots, debugged))
+        }
         if (ToolGroup.PROJECT in groups) {
             add(newProjectTool(workspace, roots))
             add(disassembleTool(workspace))
@@ -56,6 +61,7 @@ internal enum class ToolGroup(
 ) {
     EXPLORE("type and call hierarchies, implementations, a type's members, and the types that the compiler infers"),
     PROJECT("snippet checks, new projects, and the compiled code of modules"),
+    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops"),
     ;
 
     /** The group's name in `--tools`. */
@@ -105,6 +111,14 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         (
             if (ToolGroup.PROJECT in groups) {
                 "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
+            } else {
+                ""
+            }
+        ) +
+        (
+            if (ToolGroup.DEBUG in groups) {
+                "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions " +
+                    "and steps through it, and with $XTC_EVALUATE, which evaluates expressions where it stopped. "
             } else {
                 ""
             }

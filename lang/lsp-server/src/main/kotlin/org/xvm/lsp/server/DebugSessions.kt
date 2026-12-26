@@ -18,6 +18,7 @@ import org.xvm.debug.LaunchTarget
 import org.xvm.debug.ProgramEvents
 import org.xvm.debug.SourceBreakpoints
 import org.xvm.debug.StepKind
+import org.xvm.debug.XtcDebugClient
 import org.xvm.debug.XtcDebugServer
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.protocol.DebugMessageParams
@@ -36,6 +37,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.time.Duration
+
+/** A debug session of a client in this process ([DebugSessions.open]). Closing it stops the program that it launched. */
+internal interface DebugSession : AutoCloseable {
+    /** The answer of the session's debug server to [request], which it handles after those asked before. */
+    fun <T> ask(request: XtcDebugServer.() -> CompletableFuture<T>): CompletableFuture<T>
+
+    override fun close()
+}
 
 /**
  * Debug Adapter Protocol (DAP) sessions carried by the language server's own connection. A client starts one with
@@ -56,32 +65,47 @@ internal class DebugSessions(
 ) : Closeable {
     private val sessions = ConcurrentHashMap<String, Session>()
 
-    private inner class Session(
-        val id: String,
-    ) {
+    private open inner class Session : DebugSession {
+        val id = UUID.randomUUID().toString()
         val messages: ExecutorService =
             Executors.newSingleThreadExecutor { task -> Thread(task, "xtc-debug-$id").apply { isDaemon = true } }
         val server = XtcDebugServer(Launches(runs, id), messages, limits)
-        val endpoint =
-            DebugMessageEndpoint(server) { message ->
-                (client() as? XtcClientProtocol)?.debugMessage(DebugMessageParams(id, JsonParser.parseString(message).asJsonObject))
-            }
 
-        fun close() {
+        override fun <T> ask(request: XtcDebugServer.() -> CompletableFuture<T>): CompletableFuture<T> =
+            CompletableFuture.supplyAsync({ server.request() }, messages).thenCompose { it }
+
+        /** Stops the program that the session launched; the session is no longer among [sessions]. */
+        override fun close() {
+            if (sessions.remove(id) != null) logger.info("debug session {} ended", id)
             server.close()
             messages.shutdown()
         }
     }
 
-    fun start(): DebugSessionResponse {
-        val id = UUID.randomUUID().toString()
-        sessions[id] = Session(id)
-        logger.info("debug session {} started", id)
-        return DebugSessionResponse(id)
+    /** A session whose client is the language server's, with which it exchanges DAP messages. */
+    private inner class MessageSession : Session() {
+        val endpoint =
+            DebugMessageEndpoint(server) { message ->
+                (client() as? XtcClientProtocol)?.debugMessage(DebugMessageParams(id, JsonParser.parseString(message).asJsonObject))
+            }
+    }
+
+    fun start(): DebugSessionResponse = DebugSessionResponse(started(MessageSession()).id)
+
+    /**
+     * Starts a session for [client], one in this process: it asks the session's debug server itself, and hears its events
+     * as they are, with no DAP messages between them.
+     */
+    fun open(client: XtcDebugClient): DebugSession = started(Session()).also { it.server.connect(client) }
+
+    private fun <S : Session> started(session: S): S {
+        sessions[session.id] = session
+        logger.info("debug session {} started", session.id)
+        return session
     }
 
     fun receive(params: DebugMessageParams) {
-        val session = sessions[params.sessionId]
+        val session = sessions[params.sessionId] as? MessageSession
         if (session == null) {
             logger.warn("debug message for unknown session {}", params.sessionId)
             return
@@ -91,16 +115,10 @@ internal class DebugSessions(
     }
 
     fun end(params: DebugSessionParams) {
-        params.sessionId?.let(sessions::remove)?.let { session ->
-            logger.info("debug session {} ended", session.id)
-            session.close()
-        }
+        params.sessionId?.let(sessions::get)?.close()
     }
 
-    override fun close() {
-        sessions.values.snapshot().forEach(Session::close)
-        sessions.clear()
-    }
+    override fun close() = sessions.values.snapshot().forEach(Session::close)
 
     /** Sessions started and not yet ended, for tests. */
     internal fun tracked(): Int = sessions.size

@@ -30,17 +30,20 @@ disk before each call.
 | `xtc_build` | each module's build, into the server's memory, and with `write` to `.xtc` files in each workspace folder's build folder |
 | `xtc_test` | a module's xunit tests: the counts, and each failure with its message and place |
 | `xtc_run` | a module's run, with input; one that still runs goes on under a run ID |
+| `xtc_debug` | where a program, or a test, stops at a breakpoint or an exception: the source lines, the variables and the stack; and steps it on (`debug`) |
+| `xtc_evaluate` | the values of expressions in any frame of a program that `xtc_debug` stopped (`debug`) |
 | `xtc_new_project` | a new project in a folder of the workspace, as the editors' New Project makes one (`project`) |
 | `xtc_disassemble` | the compiled code of a module's methods, a workspace module's or a library's, with no build first (`project`) |
 
-The tools marked `explore` and `project` come when the server's command line names their group,
-as `--tools=explore,project`, before the folder: each tool's definition takes room in the model's
+The tools marked `explore`, `project` and `debug` come when the server's command line names their
+group, as `--tools=explore,debug`, before the folder: each tool's definition takes room in the model's
 context, so the ones that most tasks need come without it. `xtc_status` says which groups are off.
 
 `xtc_status` to `xtc_inferred_types`, `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble` only
 read, and their annotations say so. `xtc_rename`, `xtc_fix` and `xtc_format` write your files,
-`xtc_new_project` writes a new folder, `xtc_build` writes the build output when asked to, and `xtc_test` and
-`xtc_run` run your code, so your agent may ask you before it calls them.
+`xtc_new_project` writes a new folder, `xtc_build` writes the build output when asked to, and
+`xtc_test`, `xtc_run`, `xtc_debug` and `xtc_evaluate` run your code, so your agent may ask you before
+it calls them.
 
 The three edit tools write only inside the workspace's folders, and answer with a diff of what they
 wrote. Before a rename, the compiler checks it over every module of the workspace that can use the
@@ -142,6 +145,22 @@ Claude Code 2.1.358 does. Ctrl+C stops the server.
 longer, such as a server or one that waits for input, goes on under a run ID. The agent can then
 read its new output, send it input, or stop it. A run is forgotten once a call has said that it
 ended. One that no call asks about for 10 minutes is stopped.
+
+## Debugging
+
+With `--tools=debug`, the agent can find a bug by stopping the program instead of printing from it.
+`xtc_debug` starts a module, or some of its tests, and stops at breakpoints and exceptions. A
+breakpoint can have a condition or a hit count, or print a message in place of stopping. Each answer
+shows the source around the stop, the variables and the stack. The agent then steps, continues or
+pauses, and evaluates expressions in any frame with `xtc_evaluate`. An expression that calls a method
+runs your code, for two seconds at most, and only when the agent asks for that.
+
+Without other instructions, a program stops where it throws an exception that nothing catches. A
+failed test's exception is caught by xunit, so the agent names its class, or asks for all exceptions.
+A program that no call asks about for 10 minutes is stopped.
+
+Ask for it in your own words: *"Debug the test `averages` in `Shop`, and tell me what `total` and
+`count` are where it fails."*
 
 ## Troubleshooting
 

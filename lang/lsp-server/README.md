@@ -196,8 +196,8 @@ java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,..
 
 The folders are the workspace, or the working directory when none is given. `--tools` adds groups
 of tools to the others: `explore`, for type and call hierarchies, implementations and inferred
-types, and `project`, for snippet checks, new projects and modules' compiled code. One stream speaks both
-protocol eras: 2026-07-28, which a client starts with `server/discover`, and the 2025-11-25 handshake,
+types, `project`, for snippet checks, new projects and modules' compiled code, and `debug`, for the
+debugger. One stream speaks both protocol eras: 2026-07-28, which a client starts with `server/discover`, and the 2025-11-25 handshake,
 `initialize`. Stdout carries only MCP. The log goes to stderr and to the server log, whose path
 `xtc_status` gives. The server exits with 0 once its input ends, and with 2 for an argument that is
 not a folder.

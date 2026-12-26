@@ -293,7 +293,9 @@ class CommandLineJarTest {
         assertThat(help.code).isZero()
         assertThat(
             help.out,
-        ).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        ).startsWith(
+            "Usage:",
+        ).contains("--dap [<folder>...]", "--mcp [--http=<port>] [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
         assertThat(home.listDirectoryEntries()).isEmpty()

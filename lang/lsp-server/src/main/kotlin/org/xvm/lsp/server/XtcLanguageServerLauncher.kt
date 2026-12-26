@@ -256,10 +256,11 @@ private val USAGE =
     |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
-    |  java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
-    |      an MCP server, over standard input and output, whose tools ask the language server about the
-    |      folders (the working directory); --tools=explore adds the hierarchy, implementation and
-    |      inferred-type tools, --tools=project the snippet check, new project and disassembly tools
+    |  java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
+    |      an MCP server, over standard input and output, or over HTTP at 127.0.0.1:<port>, whose tools ask
+    |      the language server about the folders (the working directory); --tools=explore adds the
+    |      hierarchy, implementation and inferred-type tools, --tools=project the snippet check, new
+    |      project and disassembly tools, --tools=debug the debugger
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages
     |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...

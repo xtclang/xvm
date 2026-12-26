@@ -66,6 +66,7 @@ import org.eclipse.lsp4j.services.LanguageClientAware
 import org.eclipse.lsp4j.services.TextDocumentService
 import org.eclipse.lsp4j.services.WorkspaceService
 import org.slf4j.LoggerFactory
+import org.xvm.debug.XtcDebugClient
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeAction
@@ -1684,6 +1685,9 @@ class XtcLanguageServer internal constructor(
 
     /** Ends a debug session, which stops the program it launched. */
     override fun debugEnd(params: DebugSessionParams) = debugSessions.end(params)
+
+    /** Starts a debug session for [client], one in this process, which asks the session itself, with no DAP messages. */
+    internal fun debug(client: XtcDebugClient): DebugSession = debugSessions.open(client)
 
     /** Hosts opting into this extension own persistence and undo of explicit graph replacements. */
     override fun renameProposal(params: RenameParams): CompletableFuture<RenameProposal?> = textDocumentService.renameProposal(params)
