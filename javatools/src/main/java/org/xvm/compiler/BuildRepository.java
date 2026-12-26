@@ -40,17 +40,16 @@ public class BuildRepository
             return loadModule(sModule);
         }
 
-        for (Map.Entry<ModuleConstant, ModuleStructure> entry : modulesById.entrySet()) {
-            if (entry.getKey().getName().equals(sModule)) {
-                ModuleStructure module = entry.getValue();
-                if (fExact
-                        ? module.getVersion().equals(version)
-                        : module.getVersion().isSubstitutableFor(version)) {
-                    return module;
-                }
-            }
-        }
-        return null;
+        return modulesById.values().stream()
+                .filter(module -> module.getName().equals(sModule)
+                        && module.getVersion() instanceof Version ver
+                        && (fExact ? ver.equals(version) : ver.isSubstitutableFor(version)))
+                .findFirst()
+                // an import of a version links only to a module that has the version in its id
+                .map(module -> module.getIdentityConstant().getVersion() == null
+                        ? module.extractVersion(module.getVersion())
+                        : module)
+                .orElse(null);
     }
 
     @Override
