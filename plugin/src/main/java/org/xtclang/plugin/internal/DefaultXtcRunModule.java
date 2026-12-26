@@ -20,6 +20,7 @@ public class DefaultXtcRunModule implements XtcRunModule {
     protected final Property<@NotNull String> moduleName;
     protected final Property<@NotNull String> methodName;
     protected final ListProperty<@NotNull String> moduleArgs;
+    protected final ListProperty<@NotNull String> injections;
 
     private final ObjectFactory objects;
 
@@ -29,6 +30,7 @@ public class DefaultXtcRunModule implements XtcRunModule {
         this.moduleName = objects.property(String.class);
         this.methodName = objects.property(String.class).convention(DEFAULT_METHOD_NAME);
         this.moduleArgs = objects.listProperty(String.class).empty();
+        this.injections = objects.listProperty(String.class).empty();
     }
 
     @Override
@@ -77,6 +79,11 @@ public class DefaultXtcRunModule implements XtcRunModule {
     }
 
     @Override
+    public ListProperty<@NotNull String> getInjections() {
+        return injections;
+    }
+
+    @Override
     public boolean hasDefaultMethodName() {
         return getDefaultMethodName().equals(getMethodName().get());
     }
@@ -121,6 +128,7 @@ public class DefaultXtcRunModule implements XtcRunModule {
             + ": moduleName='" + (moduleName.isPresent() ? moduleName.get() : "NONE")
             + "', methodName='" + (methodName.isPresent() ? methodName.get() : "NONE")
             + "', moduleArgs='" + (mayResolveProviders ? getModuleArgs().get() : getModuleArgs())
+            + "', injections='" + (mayResolveProviders ? getInjections().get() : getInjections())
             + "']";
     }
 }

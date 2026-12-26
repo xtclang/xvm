@@ -112,6 +112,9 @@ module xunit_demo {
     void testTwo() {
         @Inject ExecutionContext context;
         console.print($"    >>>> In Module testTwo {context.testClass} {context.testMethod}");
+        // an injection that the test run gives, as xtc test's -I and testXtc's --inject do
+        @Inject("greeting") String? greeting;
+        console.print($"    >>>> In Module testTwo greeting={greeting}");
     }
 
     @Test

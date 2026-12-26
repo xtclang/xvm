@@ -356,6 +356,8 @@ xtcRun {
         moduleName = "EchoTest"
         methodName = "run" // default
         moduleArgs("Hello", "World")
+        // what the module injects by name, as xtc run's -I gives it; runXtc --inject=greeting=... gives the last value
+        inject("greeting", "Hello from the build")
     }
 }
 

@@ -281,7 +281,11 @@ xtcRun {
         moduleName = "myapp"
         methodName = "run"  // the default
         moduleArgs("arg1", "arg2")
+        inject("greeting", "hello")  // this module's own injection, after the extension's
     }
+
+    // Injections of every module, as `xtc run -I name=value`
+    inject("db.url", "jdbc:h2:mem:")
 
     // Custom module path (only if you need to override automatic resolution)
     modulePath.from(files("runtime/modules"))
@@ -297,6 +301,20 @@ xtcRun {
 A task that names its own modules (`moduleName`, `moduleNames`, `module { }`) runs those instead of its extension's
 (`xtcRun`'s, or `xtcTest`'s for a test task); a task that names none runs the extension's. Within the extension or a
 task, those calls add, and `setModuleNames(...)`/`setModules(...)` replace.
+
+**Injections** are what a module injects by name, `@Inject("greeting") String greeting`, as `xtc run -I` and
+`xtc test -I` give them: `inject(name, value)` adds one, and `injections` holds them as `name=value`. A module runs
+with the extension's, then its own, then the task's `--inject` options:
+
+```bash
+./gradlew runXtc --inject=greeting=hi --inject=greeting=hello
+./gradlew testXtc --inject=db.url=jdbc:h2:mem:
+```
+
+The module gets them as `xtc run -I` gives them: a `String` that it injects by the name gets the last value, a
+`List<String>` every value, and an enum, such as `Boolean`, or another type made from text, such as `Int`, the last
+value converted. Names under `xvm.xunit.` are xunit's own, which the test task sets from its options, and are
+refused.
 
 ### Test Configuration
 
@@ -332,7 +350,8 @@ module; each option can be given more than once, and xunit runs the tests that a
 ./gradlew testXtc --module=MyAppTest --test-report=json
 ```
 
-The editors' test runs in Gradle mode use these options.
+The editors' test runs in Gradle mode use these options. `--inject` and `xtcTest`'s `inject` give the tested
+code its injections, as for a run.
 
 **Skipping Tests**:
 

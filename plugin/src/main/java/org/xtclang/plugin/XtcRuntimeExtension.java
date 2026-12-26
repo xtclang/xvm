@@ -88,6 +88,25 @@ public interface XtcRuntimeExtension extends XtcLauncherTaskExtension {
     int size();
 
     /**
+     * The injections of every module that the task runs, each {@code name=value}, as {@code xtc run -I} and
+     * {@code xtc test -I} take them: a {@code String} that a module injects by the name gets the last value, a
+     * {@code List<String>} every value, and an enum or another type made from text, such as {@code Int}, the last
+     * value converted. A module's own ({@link XtcRunModule#getInjections}) come after them, and the
+     * task's {@code --inject} options last. Names under {@code xvm.xunit.} are xunit's own, which the test task sets
+     * from its selections, and are refused.
+     *
+     * @return the injections of every module that the task runs
+     */
+    ListProperty<@NotNull String> getInjections();
+
+    /**
+     * Adds the injection {@code name=value} to {@link #getInjections}.
+     */
+    default void inject(final String name, final String value) {
+        getInjections().add(name + '=' + value);
+    }
+
+    /**
      * Whether to run multiple modules in parallel. When true and multiple modules are configured,
      * they will be executed concurrently in separate processes. Defaults to false (sequential execution).
      *
