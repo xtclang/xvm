@@ -6,6 +6,7 @@ import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
 import org.xvm.debug.DebugSetup
 import org.xvm.debug.ProgramEvents
+import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.util.snapshot
 import org.xvm.runtime.debug.DebugProtocol
 import java.io.BufferedReader
@@ -17,9 +18,11 @@ import java.io.PrintStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
@@ -64,11 +67,12 @@ internal class RunWorkerProcess(
 ) : RunDebugClient(),
     Closeable {
     /**
-     * What to run: the directories holding the module and its dependencies, and its entry point; with a [debug] setup,
-     * the run is under the runtime debugger, with the setup's breakpoints installed before its first line.
+     * What to run: the module, compiled, with the modules it depends on, other than the bundled XDK's, which the worker
+     * has, and its entry point; with a [debug] setup, the run is under the runtime debugger, with the setup's
+     * breakpoints installed before its first line. The modules go to the worker as their bytes: no file holds them.
      */
     data class Request(
-        val modulePath: List<String>,
+        val modules: List<XdkDependency>,
         val module: String,
         val method: String,
         val args: List<String>,
@@ -177,25 +181,39 @@ internal class RunWorkerProcess(
         /** Whether its JVM's own output went to the run it hosts, as when the JVM says why it cannot start; each run's own. */
         @Volatile var printed = false
 
+        /** Completes once the commands sent so far are written, each after the one before. */
+        private var written: CompletableFuture<Void> = CompletableFuture.completedFuture(null)
+
         /** Sends [message], or holds it until the worker has reported the expected identity. */
-        fun send(message: JsonObject): Boolean {
-            held?.let {
-                it += message
-                return true
-            }
-            return write(message)
+        fun send(message: JsonObject) {
+            held?.let { it += message } ?: write(message)
         }
 
         /** The worker reported the expected identity: sends what was held, in order. */
-        fun release(): Boolean {
-            val commands = held ?: return true
+        fun release() {
+            val commands = held ?: return
             held = null
-            return commands.all(::write)
+            commands.forEach(::write)
         }
 
-        fun write(message: JsonObject): Boolean {
-            input.println(message.toString())
-            return !input.checkError()
+        /** Asks the worker to exit, with its input's end after the commands sent so far. */
+        fun shutdown() {
+            write(JsonObject().apply { addProperty("command", "shutdown") })
+            afterCommands(input::close)
+        }
+
+        private fun write(message: JsonObject) =
+            afterCommands {
+                input.println(message.toString())
+                if (input.checkError() && message["command"].asString == RUN) end("The execution worker could not be started")
+            }
+
+        /**
+         * Does [action] once the commands sent so far are written, apart from the [lock]: a `run` command carries its
+         * modules, and a worker that does not read it holds up neither other runs nor a stop.
+         */
+        private fun afterCommands(action: () -> Unit) {
+            written = written.thenRunAsync(action, writing)
         }
 
         /** Ends the process; its reader thread then reports [reason] to the run. */
@@ -259,22 +277,23 @@ internal class RunWorkerProcess(
                     request.method,
                     logged(request.jvmOptions),
                 )
+                val modules = JsonObject()
+                request.modules.forEach { modules.addProperty(it.module, BASE64.encodeToString(it.bytes())) }
                 // commands are held until the worker reports the expected identity, so they keep their order
-                val sent =
-                    worker.send(
-                        JsonObject().apply {
-                            addProperty("command", "run")
-                            addProperty("id", id)
-                            add("modulePath", JsonArray().apply { request.modulePath.forEach(::add) })
-                            addProperty("module", request.module)
-                            addProperty("method", request.method)
-                            add("args", JsonArray().apply { request.args.forEach(::add) })
-                            request.rootDir?.let { addProperty("rootDir", it) }
-                            request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
-                            limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
-                        },
-                    )
-                if (sent) null else "The execution worker could not be started".also { worker.end(it) }
+                worker.send(
+                    JsonObject().apply {
+                        addProperty("command", RUN)
+                        addProperty("id", id)
+                        add("modules", modules)
+                        addProperty("module", request.module)
+                        addProperty("method", request.method)
+                        add("args", JsonArray().apply { request.args.forEach(::add) })
+                        request.rootDir?.let { addProperty("rootDir", it) }
+                        request.debug?.let { add("setup", DebugProtocol.json(it.record(request.sourceDirs))) }
+                        limits.onDemand?.let { addProperty("onDemandMillis", it.inWholeMilliseconds) }
+                    },
+                )
+                null
             }
         if (refused != null) {
             logger.warn("run refused: {} reason={}", runFields(id, request.runId), refused)
@@ -329,7 +348,7 @@ internal class RunWorkerProcess(
     override fun deliver(
         id: Long,
         message: JsonObject,
-    ): Boolean = synchronized(lock) { hosts[id]?.takeIf { it.process.isAlive }?.send(message) == true }
+    ): Boolean = synchronized(lock) { hosts[id]?.takeIf { it.process.isAlive }?.send(message) != null }
 
     override fun close() {
         val stopping =
@@ -337,8 +356,7 @@ internal class RunWorkerProcess(
                 closed = true
                 workers.toList().onEach { worker ->
                     worker.ended = "The execution worker was shut down"
-                    worker.write(JsonObject().apply { addProperty("command", "shutdown") })
-                    worker.input.close()
+                    worker.shutdown()
                 }
             }
         stopping.forEach { if (!it.process.waitFor(5, TimeUnit.SECONDS)) it.process.destroyForcibly() }
@@ -701,7 +719,7 @@ internal class RunWorkerProcess(
     ) {
         if (identity == expected) {
             logger.info("execution worker ready: {} identity={}", worker, identity)
-            synchronized(lock) { if (!worker.release()) worker.end("The execution worker could not be started") }
+            synchronized(lock) { worker.release() }
         } else {
             val reported = identity?.toString() ?: "an earlier protocol"
             logger.error("execution worker runs {}, but the language server expects {}; ending it: {}", reported, expected, worker)
@@ -781,8 +799,7 @@ internal class RunWorkerProcess(
     /** Asks an idle worker to exit; its reader thread then removes it. Called under [lock]. */
     private fun retire(worker: Worker) {
         worker.ended = "The execution worker was shut down"
-        worker.write(JsonObject().apply { addProperty("command", "shutdown") })
-        worker.input.close()
+        worker.shutdown()
     }
 
     /** Runs [action] after [delay] on the timer thread; once the timers are shut down, nothing is scheduled. */
@@ -808,6 +825,15 @@ internal class RunWorkerProcess(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(RunWorkerProcess::class.java)
+
+        /** The command that starts a program. */
+        private const val RUN = "run"
+
+        /** Where a worker's commands are written ([Worker.written]): a thread of its own for each. */
+        private val writing = Executor { Thread.ofVirtual().name("xtc-run-worker-commands").start(it) }
+
+        /** How a run's modules travel to the worker, in the `run` command's `modules`. */
+        private val BASE64 = Base64.getEncoder()
 
         /** A run as the logs give it: the worker's run number, and the client's ID when it has one. */
         fun runFields(

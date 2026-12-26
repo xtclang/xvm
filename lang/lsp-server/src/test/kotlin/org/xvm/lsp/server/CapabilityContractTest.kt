@@ -28,7 +28,7 @@ class CapabilityContractTest {
         XtcLanguageServer(adapter).use { server ->
             val capabilities = server.initialize(editorInitializeParams()).join().capabilities
             assertThat(providers(capabilities)).containsExactly(provider(feature))
-            assertThat(capabilities.experimental).isEqualTo(mapOf("xtcProtocol" to 1))
+            assertThat(capabilities.experimental).isEqualTo(mapOf("xtcProtocol" to 2))
         }
     }
 
@@ -42,7 +42,7 @@ class CapabilityContractTest {
             val capabilities = server.initialize(editorInitializeParams()).join().capabilities
             assertThat(Gson().toJsonTree(capabilities).asJsonObject.keySet())
                 .containsExactlyInAnyOrder("textDocumentSync", "positionEncoding", "experimental")
-            assertThat(capabilities.experimental).isEqualTo(mapOf("xtcProtocol" to 1))
+            assertThat(capabilities.experimental).isEqualTo(mapOf("xtcProtocol" to 2))
         }
     }
 
@@ -60,7 +60,7 @@ class CapabilityContractTest {
                 )
             assertThat(capabilities.executeCommandProvider.commands).containsExactly(ClientPresentation.OUTSIDE_USES)
             assertThat(capabilities.experimental)
-                .isEqualTo(mapOf("xtcProtocol" to 1, "xtcRenameProposal" to 1, "xtcFileMoveProposal" to 1))
+                .isEqualTo(mapOf("xtcProtocol" to 2, "xtcRenameProposal" to 1, "xtcFileMoveProposal" to 1))
             assertThat(capabilities.workspace.workspaceFolders.supported).isTrue()
             assertThat(capabilities.workspace.fileOperations).hasAllNullFieldsOrProperties()
             assertThat(capabilities.notebookDocumentSync).isNull()

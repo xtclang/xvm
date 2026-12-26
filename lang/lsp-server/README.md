@@ -129,8 +129,11 @@ this their *embedded* build mode. Other adapters refuse these requests.
 
 - A build compiles the text the server holds, including unsaved buffers. It shares the compile
   queue with editor analysis and reuses a module whose inputs have not changed.
-- Output goes to `build/xtc/embedded/` in the workspace folder that owns the module: `lib/`,
+- A build compiles into memory. With `write`, which the editors' Build commands send, it also writes
+  the modules to `build/xtc/embedded/` in the workspace folder that owns them: `lib/`,
   `dependencies/` and `manifest.json`.
+- A program's worker receives the compiled modules with the `run` command. A test run has them
+  written first, as `xtc test` reads them from there.
 - Programs never run inside the server. Each runs in an execution worker JVM of its own, up to four
   at a time.
 - Test runs use xunit and report each test as an `xtc/testEvent`.
@@ -174,8 +177,9 @@ Stderr carries the startup banner and warnings. Stdout carries only the protocol
    send `workspace/didChangeWatchedFiles` with its URI and type. Without it, a pull still rereads
    known files, but may miss new and deleted ones.
 5. **Build, if you want the modules.** `xtc/build` with `{"folder": "<folder URI>"}` compiles the
-   folder's modules and their dependencies. It answers with each module's outcome and the
-   diagnostics by document, and writes `<folder>/build/xtc/embedded/`.
+   folder's modules and their dependencies in memory. It answers with each module's outcome and the
+   diagnostics by document. With `"write": true` it also writes the modules to
+   `<folder>/build/xtc/embedded/`, and names each one's file.
 
 Pulls need the compiler adapter and the declared capability. A pull that sends earlier result IDs
 waits until the diagnostics change, or until a timeout (30 seconds by default) passes. To connect
@@ -205,7 +209,7 @@ java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 ```text
 Ecstasy Language Server 0.5.1-SNAPSHOT
 xdkCommit 0123456789abcdef0123456789abcdef01234567
-xtcProtocol 1
+xtcProtocol 2
 ```
 
 ### Debugging over stdio

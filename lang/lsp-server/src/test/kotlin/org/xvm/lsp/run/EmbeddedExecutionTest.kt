@@ -8,6 +8,7 @@ import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.assertj.core.api.Assertions.entry
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
 import org.slf4j.LoggerFactory
@@ -28,8 +31,10 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
+import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.DebugSessionParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunInputParams
@@ -57,6 +62,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Embedded build to disk through the compiler queue, and runs in the execution worker JVM. The worker
@@ -273,7 +279,7 @@ class EmbeddedExecutionTest {
                 val exited = CompletableFuture<Pair<Long?, String?>>()
                 val id =
                     workers.start(
-                        RunWorkerProcess.Request(listOf(lib.path), module, "run", args, directory.toString()),
+                        RunWorkerProcess.Request(modulesIn(lib), module, "run", args, directory.toString()),
                         object : ProgramEvents {
                             override fun output(text: String) {
                                 output.append(text)
@@ -480,7 +486,7 @@ class EmbeddedExecutionTest {
         val started = CompletableFuture<Unit>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Forever", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Forever", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -509,7 +515,7 @@ class EmbeddedExecutionTest {
         val started = CompletableFuture<Unit>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Spawner", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Spawner", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -537,13 +543,51 @@ class EmbeddedExecutionTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS)
+    fun `a worker that stops reading its commands holds up neither another run nor its own stop`() {
+        val errors = ErrorList()
+        // more than a pipe holds, in lines that a source position has room for
+        val texts = (1..500).joinToString("\n") { "String text$it = \"${"x".repeat(1000)}$it\";" }
+        val source = "module Large {\n$texts\nvoid run() {}\n}"
+        val large = checkNotNull(EmbeddingSupport.instance().compile(source, null, errors)) { errors.errors }
+        val module = XdkDependency.fromBinary(ByteArrayOutputStream().also(large.fileStructure::writeTo).toByteArray())
+        RunWorkerProcess(limits = LIVELOCK_LIMITS.copy(stop = 1.seconds)).use { workers ->
+            assertThat(run("Exit", workers = workers).code).isEqualTo(42)
+            // the idle worker, which the next run takes
+            assertThat(ProcessBuilder("kill", "-STOP", "${workers.workerPids().single()}").start().waitFor()).isZero()
+            val exited = CompletableFuture<String?>()
+            val request = RunWorkerProcess.Request(listOf(module), "Large", "run", emptyList(), directory.toString())
+            val starting =
+                CompletableFuture.supplyAsync {
+                    workers.start(
+                        request,
+                        object : ProgramEvents {
+                            override fun output(text: String) = Unit
+
+                            override fun exited(
+                                code: Long?,
+                                error: String?,
+                            ) {
+                                exited.complete(error)
+                            }
+                        },
+                    )
+                }
+            val stuck = starting.awaited()!!
+            assertThat(run("Exit", workers = workers).code).isEqualTo(42)
+            workers.stop(stuck)
+            assertThat(exited.awaited()).contains("did not stop within")
+        }
+    }
+
+    @Test
     fun `two programs run at the same time, each in its own worker`() {
         val outputs = List(2) { StringBuffer() }
         val exits = List(2) { CompletableFuture<Long?>() }
         val ids =
             (0..1).map { index ->
                 worker.start(
-                    RunWorkerProcess.Request(listOf(lib.path), "Forever", "run", emptyList(), directory.toString()),
+                    RunWorkerProcess.Request(modulesIn(lib), "Forever", "run", emptyList(), directory.toString()),
                     object : ProgramEvents {
                         override fun output(text: String) {
                             outputs[index].append(text)
@@ -573,7 +617,7 @@ class EmbeddedExecutionTest {
         val exited = CompletableFuture<Pair<Long?, String?>>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Ask", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Ask", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -605,7 +649,7 @@ class EmbeddedExecutionTest {
         val exited = CompletableFuture<Long?>()
         val id =
             worker.start(
-                RunWorkerProcess.Request(listOf(lib.path), "Waiter", "run", emptyList(), directory.toString()),
+                RunWorkerProcess.Request(modulesIn(lib), "Waiter", "run", emptyList(), directory.toString()),
                 object : ProgramEvents {
                     override fun output(text: String) {
                         output.append(text)
@@ -703,11 +747,33 @@ class EmbeddedExecutionTest {
                 // again, rather than take what the canceled compile left
                 awaitUntil("the canceled build's job ends") { adapter.compilerQueueSnapshot()["runningSize"] == 0 }
                 assertThat(artifact).doesNotExist()
-                val built = adapter.buildAsync("Stuck", false).awaited()
+                val built = adapter.buildAsync("Stuck", false, write = true).awaited()
                 assertThat(built.succeeded).describedAs(built.diagnostics.toString()).isTrue()
                 assertThat(built.modules.single().reused).isFalse()
                 assertThat(built.modules.single().artifact).isEqualTo(artifact.path)
                 assertThat(client.output.toString()).doesNotContain("started")
+            }
+        }
+    }
+
+    @Test
+    fun `a build asked to write fails with the reason when it cannot, and one that is not asked to needs no output directory`() {
+        val module = source("Unwritten.x", "module Unwritten {}")
+        // a file where the output's directories go
+        Files.writeString(directory.resolve("build"), "")
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Unwritten", module)))
+            EmbeddedRuns(adapter, { RunClient() }, worker).let { runs ->
+                val built = runs.build(BuildParams(module = "Unwritten")).awaited()
+                assertThat(built.succeeded).isTrue()
+                assertThat(built.outputDirectory).isNull()
+
+                assertThatThrownBy { runs.build(BuildParams(module = "Unwritten", write = true)).awaited() }
+                    .rootCause()
+                    .isInstanceOf(ResponseErrorException::class.java)
+                    .hasMessageContaining("could not be written")
+                    .hasMessageContaining("Unwritten.xtc")
             }
         }
     }
@@ -2316,7 +2382,7 @@ class EmbeddedExecutionTest {
     }
 
     @Test
-    fun `an embedded build writes modules in dependency order into the workspace's embedded output`() {
+    fun `an embedded build compiles modules in dependency order into memory, and writes them only when asked`() {
         CompilerTestSupport.configure()
         val library = source("Library.x", "module Library { static Int value() = 7; }")
         val app = source("App.x", "module App { package lib import Library; Int run() = lib.value(); }")
@@ -2325,14 +2391,26 @@ class EmbeddedExecutionTest {
             adapter.replaceSourceModules(
                 listOf(XdkSourceModule("Library", library), XdkSourceModule("App", app, setOf("Library"))),
             )
-            val build = adapter.buildAsync("App", rebuild = false).awaited()
-
-            assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
-            assertThat(build.modules.map { it.name }).containsExactly("Library", "App")
+            // a library that the workspace has only compiled
+            adapter.replaceDependencies(modulesIn(lib).filter { it.module == "Greeter" })
             val output = XdkBuildOutput(directory.toFile())
+            val compiled = adapter.buildAsync("App", rebuild = false).awaited()
+
+            assertThat(compiled.succeeded).describedAs(compiled.diagnostics.toString()).isTrue()
+            assertThat(compiled.modules.map { it.name }).containsExactly("Library", "App")
+            assertThat(compiled.modules.map { it.artifact }).containsOnlyNulls()
+            assertThat(compiled.artifacts.map { it.module }).containsExactly("Library", "App", "Greeter")
+            assertThat(compiled.modulePath).isEmpty()
+            assertThat(output.root).doesNotExist()
+
+            // the modules that the build in memory compiled are written as they are, not compiled again
+            val written = adapter.buildAsync("App", rebuild = false, write = true).awaited()
+            assertThat(written.modules.map { it.reused }).containsOnly(true)
             assertThat(output.artifact("Library")).isFile()
             assertThat(output.artifact("App")).isFile()
-            assertThat(build.workingDirectory).isEqualTo(directory.toString())
+            assertThat(output.artifact("Greeter", output.dependencies)).isFile()
+            assertThat(written.modulePath).containsExactly(output.lib.path, output.dependencies.path)
+            assertThat(written.workingDirectory).isEqualTo(directory.toString())
         }
     }
 
@@ -2377,7 +2455,7 @@ class EmbeddedExecutionTest {
             val build = adapter.buildAsync("App", rebuild = false).awaited()
 
             assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
-            assertThat(run("App", modulePath = build.modulePath).code).isEqualTo(7)
+            assertThat(run("App", modules = build.artifacts).code).isEqualTo(7)
         }
     }
 
@@ -2421,7 +2499,7 @@ class EmbeddedExecutionTest {
             adapter.replaceSourceModules(
                 listOf(XdkSourceModule("Library", library), XdkSourceModule("App", app, setOf("Library"))),
             )
-            val build = adapter.buildAsync("App", rebuild = false).awaited()
+            val build = adapter.buildAsync("App", rebuild = false, write = true).awaited()
             val revisions = build.modules.associate { it.name to it.revision }
             val manifest =
                 JsonParser
@@ -2447,11 +2525,11 @@ class EmbeddedExecutionTest {
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("App", app)))
             val artifact = XdkBuildOutput(directory.toFile()).artifact("App")
-            assertThat(adapter.buildAsync("App", rebuild = false).awaited().succeeded).isTrue()
+            assertThat(adapter.buildAsync("App", rebuild = false, write = true).awaited().succeeded).isTrue()
             assertThat(artifact).isFile()
 
             adapter.compile(app, "module App { Int run() = \"text\"; }")
-            assertThat(adapter.buildAsync("App", rebuild = false).awaited().succeeded).isFalse()
+            assertThat(adapter.buildAsync("App", rebuild = false, write = true).awaited().succeeded).isFalse()
             assertThat(artifact).doesNotExist()
         }
     }
@@ -2691,14 +2769,14 @@ class EmbeddedExecutionTest {
         module: String,
         method: String = "run",
         args: List<String> = emptyList(),
-        modulePath: List<String> = listOf(lib.path),
+        modules: List<XdkDependency> = modulesIn(lib),
         workers: RunWorkerProcess = worker,
         event: () -> Unit = {},
     ): Outcome {
         val output = StringBuffer()
         val exited = CompletableFuture<Pair<Long?, String?>>()
         workers.start(
-            RunWorkerProcess.Request(modulePath, module, method, args, directory.toString()),
+            RunWorkerProcess.Request(modules, module, method, args, directory.toString()),
             object : ProgramEvents {
                 override fun output(text: String) {
                     event()

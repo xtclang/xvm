@@ -1595,7 +1595,7 @@ class XtcLanguageServer internal constructor(
         }
     }
 
-    /** Embedded build: compiles to the workspace's embedded output directory through the compiler queue. */
+    /** Embedded build: compiles into memory through the compiler queue, and writes the modules when asked to. */
     override fun build(params: BuildParams): CompletableFuture<BuildResponse> = embeddedRuns.build(params)
 
     /**

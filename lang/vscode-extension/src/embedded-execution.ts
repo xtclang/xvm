@@ -8,9 +8,9 @@ import { ConsoleLineEditor } from './console-input';
 import { isTestEvent, type TestEvent } from './test-events';
 
 /**
- * Embedded build and run: the language server's compiler builds into the workspace's embedded output
- * directory, and its execution worker runs the result. This is the counterpart of building and running
- * with Gradle, chosen per folder by `xtc.build.mode`.
+ * Embedded build and run: the language server compiles into memory, and its execution worker runs the result.
+ * The Build command also has it write the modules to the workspace's embedded output directory. This is the
+ * counterpart of building and running with Gradle, chosen per folder by `xtc.build.mode`.
  */
 
 export type BuildMode = 'embedded' | 'gradle';
@@ -376,7 +376,7 @@ class BuildTerminal extends ExecutionTerminal {
             // without a module, the folder's modules: a window's other folders may build only with Gradle
             const folder = this.module === undefined ? this.folder?.uri.toString() : undefined;
             const build = await client.sendRequest<BuildResponse>(
-                'xtc/build', { module: this.module, rebuild: this.rebuild, folder }, this.cancellation.token);
+                'xtc/build', { module: this.module, rebuild: this.rebuild, folder, write: true }, this.cancellation.token);
             this.line(describeBuild(build));
             this.line(build.succeeded ? 'Build succeeded.' : 'Build failed.');
             this.finish(build.succeeded ? 0 : 1);

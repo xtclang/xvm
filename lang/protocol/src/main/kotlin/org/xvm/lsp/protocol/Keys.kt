@@ -86,5 +86,5 @@ object XtcProtocol {
     const val CAPABILITY: String = "xtcProtocol"
 
     /** The version of the `xtc/` messages that this server speaks. */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
 }

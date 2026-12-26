@@ -622,15 +622,17 @@ class XdkAdapter
         /**
          * Compile [target] (a module name or root URI) and its source dependencies, or when [target] is null the
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
-         * one, into the embedded build directory of the owning workspace folder. Shares the compiler worker with
-         * editor analysis, so it never runs concurrently with another compilation. Refused when a module it builds
-         * is built against a replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
+         * one, into memory, where a run takes the modules from ([XdkBuildResult.artifacts]), and with [write] into the
+         * embedded build directory of the owning workspace folder too. Shares the compiler worker with editor analysis, so
+         * it never runs concurrently with another compilation. Refused when a module it builds is built against a
+         * replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
          */
         fun buildAsync(
             target: String?,
             rebuild: Boolean,
             fallback: String? = null,
             folder: String? = null,
+            write: Boolean = false,
         ): CompletableFuture<XdkBuildResult> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
@@ -665,12 +667,8 @@ class XdkAdapter
                                 .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
                                 .map { it.name }
                         }
-                // a request failure with the reason, which the editors show, and not an internal error, which lsp4j
-                // logs with its stack trace and answers with "Internal error." alone (#926)
                 graph.noEmbedded(asked ?: order.map { it.name })?.let { refused ->
-                    return CompletableFuture.failedFuture(
-                        ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, refused.refusal, null)),
-                    )
+                    return CompletableFuture.failedFuture(requestFailed(refused.refusal))
                 }
                 val output = within ?: buildFolder(module ?: order.firstOrNull())
                 val scope = module?.uri ?: output.toURI().toString()
@@ -693,6 +691,7 @@ class XdkAdapter
                                         problem,
                                         output,
                                         rebuild,
+                                        write,
                                         result,
                                     ).copy(id = task.id)
                                 logger.info(
@@ -735,6 +734,7 @@ class XdkAdapter
             problem: String?,
             folder: File,
             rebuild: Boolean,
+            write: Boolean,
             result: CompletableFuture<XdkBuildResult>,
         ): XdkBuildResult {
             if (problem != null) {
@@ -756,13 +756,14 @@ class XdkAdapter
                         .values
                         .toList(),
                 )
-            if (order.isEmpty()) return XdkBuild.write(emptyList(), binaries, folder)
+            val finish = if (write) ::written else XdkBuild::compiled
+            if (order.isEmpty()) return finish(emptyList(), binaries, folder)
             val cancelled = { closed || result.isCancelled }
             // a compile ends cancelled when its modules' files change on disk while it runs: an editor's compile runs
             // again on the change's file event, but nothing runs a build again, so it compiles again itself, from the
             // files as they are then, as when the editor saves a file just as the build for a run starts
             repeat(MAX_BUILD_ATTEMPTS) { attempt ->
-                val built = compileBuild(scope, order, snapshot, inputs, graph, binaries, folder, rebuild, cancelled)
+                val built = compileBuild(scope, order, snapshot, inputs, graph, binaries, folder, rebuild, finish, cancelled)
                 if (built != null || cancelled()) return built ?: XdkBuild.cancelled(folder)
                 logger.info(
                     "embedded build: scope={} inputs changed while compiling, attempt {} of {}",
@@ -787,6 +788,24 @@ class XdkAdapter
             )
         }
 
+        /** What the compile produced, written as [XdkBuild.write] does; the request fails when that cannot be written. */
+        private fun written(
+            modules: List<XdkBuildModule>,
+            binaries: XdkDependencies,
+            folder: File,
+        ): XdkBuildResult =
+            try {
+                XdkBuild.write(modules, binaries, folder)
+            } catch (failure: IOException) {
+                throw requestFailed("The compiled modules could not be written: ${failure.message}")
+            }
+
+        /**
+         * A request failure with the reason, which the editors show, and not an internal error, which lsp4j logs with its
+         * stack trace and answers with "Internal error." alone (#926).
+         */
+        private fun requestFailed(reason: String) = ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, reason, null))
+
         /**
          * One compile of a build's [order], as [build] describes; null when it ended cancelled, by [cancelled] or by a
          * change of its modules' files on disk while it compiled.
@@ -800,6 +819,7 @@ class XdkAdapter
             binaries: XdkDependencies,
             folder: File,
             rebuild: Boolean,
+            finish: (List<XdkBuildModule>, XdkDependencies, File) -> XdkBuildResult,
             cancelled: () -> Boolean,
         ): XdkBuildResult? {
             val compile = Request(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
@@ -823,7 +843,7 @@ class XdkAdapter
                             dependencies = analysis.inputs.modules.mapValues { (_, artifact) -> artifact.revision },
                         )
                     }
-                XdkBuild.write(modules, binaries, folder)
+                finish(modules, binaries, folder)
             } catch (_: CancellationException) {
                 null
             }

@@ -171,7 +171,10 @@ internal class EmbeddedRuns(
 
     /** A client's cancellation of the request, as when VS Code's build terminal closes, stops the build. */
     fun build(params: BuildParams): CompletableFuture<BuildResponse> =
-        compiler()?.buildAsync(params.module, params.rebuild == true, folder = params.folder)?.mapCancellable(::response) ?: unsupported()
+        compiler()
+            ?.buildAsync(params.module, params.rebuild == true, folder = params.folder, write = params.write == true)
+            ?.mapCancellable(::response)
+            ?: unsupported()
 
     fun run(params: RunParams): CompletableFuture<RunResponse> {
         val runId = params.runId ?: UUID.randomUUID().toString()
@@ -211,7 +214,8 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        val building = compiler.buildAsync(module, false, params.moduleName)
+        // a program runs from the modules in memory; a run of tests still starts `xtc test`, which reads them from disk
+        val building = compiler.buildAsync(module, false, params.moduleName, write = params.tests != null)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
         val stopped =
@@ -638,7 +642,7 @@ internal class EmbeddedRuns(
         val id =
             worker.start(
                 RunWorkerProcess.Request(
-                    result.modulePath,
+                    result.artifacts,
                     module,
                     method,
                     args,
