@@ -857,15 +857,20 @@ points to 6.3.
   - [x] In the language server: a debug session for a client in the same process (`DebugSessions.open`),
     which calls the debug server's typed interface, with no DAP messages between
 - [ ] **A3.4 Legacy Streamable HTTP, or a decision to stay modern-only on HTTP** — M or a decision,
-  needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP; the other hosts are untried
+  needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP. VS Code 1.151.1 would, but gets the tools from
+  the extension instead (A3.5). The other hosts are untried
 - [ ] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
   - [x] The tools on an editor's server: `xtc/agentTool` calls one, over the connection that the editor
     has. They answer for the editor's text, saved or not; an edit is written to disk, for the editor to
     read again, and is refused for a file with unsaved changes; a program that a tool runs or debugs
     reports to the tool
+  - [ ] VS Code: the extension registers the tools with VS Code (`vscode.lm.registerTool`) and passes the
+    calls to `xtc/agentTool`, as the IntelliJ plugin does in JetBrains' MCP server. Decided 2026-12-26,
+    in place of `McpHttpServerDefinition`: VS Code 1.151.1 speaks only 2025-11-25, our HTTP only
+    2026-07-28
   - [ ] A way in for an agent that the editor does not host: HTTP on the editor's server (`McpHttp`),
-    which the editor's client turns on, and VS Code's `McpHttpServerDefinition`
+    which the editor's client turns on
 - [ ] **A3.6 A registry listing** (OCI or MCPB, `server.json`) — S/M, needs: A2.10
 - [ ] **A3.7 Follow the 2027-03-30 revision**: the tool-result shape, HTTP over stdio, progressive
   discovery, Tasks in core — M when it lands
@@ -1011,8 +1016,8 @@ Still open:
    nor a minimum engine. Check at `^1.140.0` (A2.9).
 2. **Conformance:** is there a stdio server runner, and do the server scenarios need a fixture server
    with named test tools *(inferred)*? Read `SDK_INTEGRATION.md` (A2.8).
-3. **Client eras:** which revision do VS Code's Copilot harness, JetBrains AI Assistant and JetBrains'
-   MCP server speak?
+3. **Client eras:** which revision do JetBrains AI Assistant and JetBrains' MCP server speak? VS Code
+   1.151.1's client speaks 2025-11-25 only, by the revisions in its code (2026-12-26).
 4. **Claude Code's LSP client:** what it sends and answers (3.2); Phase 0.1 finds out.
 5. **JetBrains' generic tools:** do `get_file_problems` and `rename_refactoring` work for LSP4IJ-backed
    Ecstasy already?
