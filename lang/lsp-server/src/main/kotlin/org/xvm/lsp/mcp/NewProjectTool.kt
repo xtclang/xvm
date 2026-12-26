@@ -63,7 +63,7 @@ private val KINDS = listOf("application", "library", "service")
 
 private const val DESCRIPTION =
     "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as " +
-        "the editors' New Project does: a Gradle build with the XTC plugin, a module named after the folder, and a " +
+        "the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a " +
         "test. `kind` is application (the default, with a run method), library or service; `multiModule` makes an " +
         "application and a library it uses. The folder's name must be a module name: letters, digits and underscores. " +
         "It answers the files it wrote, and the modules that the language server now finds."

@@ -21,6 +21,11 @@ an item, add the commit that closes it.
   holds it, so two folders' `src/App.x` look alike, and a relative path given to a tool is read in
   the first folder that has it. Fine for one folder, which is the common case.
 - [ ] **The tool prefix** `xtc_` (the plan's D5).
+- [ ] **An `xtc_bundle` tool**, as `xtc bundle` merges compiled modules into one multi-module `.xtc`,
+  in the `project` group. Not made yet: bundling is packaging when something ships, not a step of
+  writing code; no Gradle task of the plugin bundles either, and a host with a shell runs
+  `xtc bundle` itself. Made, it would bundle the modules the server has compiled, from memory
+  (`FileStructure.merge`, as `xtc bundle`'s `Bundler` merges them), into a file the call names
 
 ## 2. Limits that finished steps left
 
