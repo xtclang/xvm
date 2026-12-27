@@ -1,5 +1,6 @@
 package org.xvm.runtime.template.numbers;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 
 import org.xvm.asm.ClassStructure;
@@ -433,6 +434,28 @@ public abstract class BaseDecFP
         return frame.assignValue(iReturn, makeHandle((double) lValue));
     }
 
+    /**
+     * Convert a signed or unsigned integer, preserving all digits until decimal rounding.
+     */
+    protected int convertInteger(Frame frame, long lValue, int iReturn, boolean fSigned) {
+        if (!fSigned && lValue < 0) {
+            BigDecimal dec = new BigDecimal(LongLong.toUnsignedBigInteger(lValue));
+            return convertInteger(frame, dec, iReturn);
+        }
+
+        // double represents every integer from -2^53 through 2^53 exactly
+        return lValue >= -(1L << 53) && lValue <= (1L << 53)
+                ? convertLong(frame, lValue, iReturn)
+                : convertInteger(frame, BigDecimal.valueOf(lValue), iReturn);
+    }
+
+    /**
+     * Round the exact integer value to the target decimal precision.
+     */
+    protected int convertInteger(Frame frame, BigDecimal dec, int iReturn) {
+        return frame.assignValue(iReturn, makeHandle(fromBigDecimal(dec)));
+    }
+
     protected int convertToIntN(Frame frame, Decimal dec, ObjectHandle hRound, int iReturn) {
         if (!dec.isFinite()) {
             return overflow(frame);
@@ -508,6 +531,11 @@ public abstract class BaseDecFP
      * @return a decimal value for the specified double
      */
     protected abstract Decimal fromDouble(double d);
+
+    /**
+     * @return the specified value rounded to this decimal type's precision
+     */
+    protected abstract Decimal fromBigDecimal(BigDecimal dec);
 
     // ----- handle --------------------------------------------------------------------------------
 
