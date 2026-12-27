@@ -359,11 +359,19 @@ public class xString
             return frame.assignValue(iReturn, xInt64.makeHandle(0));
         }
 
-        int[] anChars = hString.hasSurrogates() ? hString.getCodePoints() : null;
-        long  cb      = 0;
-        for (int i = range.ofFrom; i < range.ofEnd; ++i) {
-            int ch = anChars == null ? hString.f_sValue.charAt(i) : anChars[i];
-            cb += ch <= 0x7F ? 1 : ch <= 0x7FF ? 2 : ch <= 0xFFFF ? 3 : 4;
+        long cb = 0;
+        if (hString.hasSurrogates()) {
+            int[] ach = hString.getCodePoints();
+            for (int of = range.ofFrom, ofEnd = range.ofEnd; of < ofEnd; ++of) {
+                int ch = ach[of];
+                cb += ch <= 0x7F ? 1 : ch <= 0x7FF ? 2 : ch <= 0xFFFF ? 3 : 4;
+            }
+        } else {
+            String s = hString.f_sValue;
+            for (int of = range.ofFrom, ofEnd = range.ofEnd; of < ofEnd; ++of) {
+                int ch = s.charAt(of);
+                cb += ch <= 0x7F ? 1 : ch <= 0x7FF ? 2 : ch <= 0xFFFF ? 3 : 4;
+            }
         }
         return frame.assignValue(iReturn, xInt64.makeHandle(cb));
     }
