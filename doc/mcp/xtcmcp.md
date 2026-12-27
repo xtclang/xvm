@@ -368,7 +368,27 @@ divided by 4:
 - **What does not decide it.** Safety: `xtc_run`, `xtc_test` and `xtc_rename` are on, and already run code
   or write files. Room, in a host that loads a definition only when a search finds it, which not all do.
 
-Whether to change the default is still to be discussed: [`remaining.md`](remaining.md), section 1.
+**A trial, 2026-12-27.** Claude Code with Sonnet 5.6, its file tools and ours but no shell, and every
+definition in the context, on a workspace of three small modules; each task twice with each set:
+
+| | 13 tools | 20 | 22 |
+|---|---|---|---|
+| Right answers, of 10 | 9 | 10 | 10 |
+| Tool calls | 91 | 59 | 53 |
+| Tokens read, mostly from the cache | 888,000 | 667,000 | 646,000 |
+| Tokens written | 16,400 | 8,800 | 8,300 |
+| Calls that failed | 0 | 0 | 0 |
+
+- **Where the groups answer the question,** the types that `val` infers and whether a snippet compiles, 13
+  tools took 53 calls and the other sets 19 and 18. To find out, the agent wrote probes into the
+  workspace's own sources and took them out again, in three of the four runs. The fourth guessed one type, wrongly.
+- **Where they do not,** a failing test, a rename and what implements a method, all sets did as well. The
+  longer list cost more tokens read, about a quarter to a third, and no wrong choice of a tool.
+- **What it does not show.** Two of the five tasks were chosen because a group answers them, so the totals
+  say what the groups are worth when they are needed, not how often they are. No run called `xtc_debug`,
+  also not for the failing test, so nothing speaks for `debug`. One model, one host, a small workspace.
+
+Whether to change the default is still to be decided: [`remaining.md`](remaining.md), section 1.
 
 **No value as tools** (codebase note 5.1): semantic tokens, folding, selection ranges, linked editing,
 document links, on-type formatting and inline completion. Completion and signature help add little

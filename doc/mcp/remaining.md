@@ -131,14 +131,14 @@ complete before any of it is split into PRs against master.
   call the tools from code, which want the data and read no text.
 - [ ] **Which tools are on by default in the IDEs** (to discuss). Today 13 are on, and the nine of `explore`,
   `project` and `debug` are off until the user turns their group on, in both editors and in the stdio
-  server. That was decided on 2026-12-26 with no figures and no trial of an agent with all 22. The
+  server. That was decided on 2026-12-26 with no figures and no trial. The
   figures, and the case for and against turning all on, are in [the plan](xtcmcp.md), 4.3.
   - **Ways between.** On by group rather than all or nothing; all on in the IDEs, where the user has a page
     to turn them off, and 13 in the stdio server; or all on, and one group off in a host that needs it.
-  - **Suggested: turn on `explore` and `project`, and leave `debug` off**, after a trial that gives one
-    agent the same few tasks with 13, 20 and 22 tools and compares the answers, the wrong tool calls and
-    the tokens. `explore` answers what a text search cannot, for about 1,500 tokens; the two of `debug`
-    are the largest for their number, and most failures can be found from `xtc_test` and `xtc_run`.
+  - **Suggested: turn on `explore` and `project`, and leave `debug` off.** The trial of 2026-12-27 (the plan, 4.3)
+    speaks for the first two: without them the agent took almost three times the calls where they answer the
+    question, and wrote probes into the user's sources; with them it chose no wrong tool. Nothing in it speaks for
+    `debug`, whose two tools are the largest for their number: most failures can be found from `xtc_test` and `xtc_run`.
   - A change of the default also changes the user guide's *Turn on more tools* and the manual test plan.
 - [ ] **`xtc_status` right after start** says the server still starts, and it never waits. An agent's
   first call usually comes seconds after its host starts the server, by which time the server is
