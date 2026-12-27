@@ -44,6 +44,11 @@ on:
             runner:
                 type: string
                 default: hosted
+            # a failed case, and those it kept from running, run once more in a new editor (second-try.py), and only a
+            # case that fails twice fails the job. A manual run has no second try: it shows whether a case is flaky
+            second-try:
+                type: boolean
+                default: false
 
 jobs:
     playbook:
@@ -61,6 +66,7 @@ jobs:
         env:
             CASES: ${{ inputs.cases }}
             EDITOR: ${{ matrix.editor }}
+            SECOND_TRY: ${{ inputs.second-try || false }}
             # on GitHub's runners: one run, with the docker they have; playbook.sh gives the container 14g, which the
             # IntelliJ playbook needs, or what the runner has short of 1 GiB
             XTC_CONTAINER_COMMAND: docker
@@ -95,11 +101,21 @@ jobs:
               if: inputs.runner == 'hosted'
               run: |
                   mode=playbook
-                  if [ "$EDITOR" = vscode ]; then mode=vscode; fi
+                  reports=lang/intellij-plugin/build/reports/compiler-playbook
+                  if [ "$EDITOR" = vscode ]; then
+                      mode=vscode
+                      reports=lang/vscode-extension/build/reports/compiler-playbook
+                  fi
+                  run=()
+                  cases=$CASES
+                  if [ "$SECOND_TRY" = true ]; then
+                      run=(python3 .github/scripts/second-try.py playbook "$EDITOR-playbook" "$reports")
+                      cases='{cases}'
+                  fi
                   # the dependencies of the Gradle home restored above, which the container's Gradle reads before it
                   # downloads any: its own Gradle home starts empty on a GitHub runner
-                  XTC_CONTAINER_GRADLE_CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}/caches" \
-                      lang/intellij-plugin/container/playbook.sh "$mode" "$CASES"
+                  export XTC_CONTAINER_GRADLE_CACHE="${GRADLE_USER_HOME:-$HOME/.gradle}/caches"
+                  "${run[@]}" lang/intellij-plugin/container/playbook.sh "$mode" "$cases"
 
             # in-container.sh, as playbook.sh's container runs it: from this checkout at /src, into the runner's own
             # /work and /out, with the slot's Gradle home at /gradle. A fresh runner has no XDK yet, so the commit
@@ -112,13 +128,28 @@ jobs:
                   XTC_BRANCH: ${{ github.ref_name }}
               run: |
                   sudo ln -sfn "$GITHUB_WORKSPACE" /src
+                  reports=/out/runs
+                  args=(playbook)
                   if [ "$EDITOR" = vscode ]; then
-                      args=(gradle :lang:vscode-extension:testCompilerPlaybook)
-                      if [ "$CASES" != all ]; then args+=("-PcompilerPlaybookCases=$CASES"); fi
-                  else
-                      args=(playbook "$CASES")
+                      reports=/out/vscode-reports/compiler-playbook
+                      args=(vscode)
                   fi
-                  bash lang/intellij-plugin/container/in-container.sh "${args[@]}"
+                  run=()
+                  cases=$CASES
+                  if [ "$SECOND_TRY" = true ]; then
+                      run=(python3 .github/scripts/second-try.py playbook "$EDITOR-playbook" "$reports")
+                      cases='{cases}'
+                  fi
+                  "${run[@]}" bash lang/intellij-plugin/container/in-container.sh "${args[@]}" "$cases"
+
+            - name: Upload what the second try was for
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: second-try-${{ matrix.editor }}-playbook
+                  path: ${{ runner.temp }}/second-try
+                  if-no-files-found: ignore
+                  retention-days: 14
 
             - name: Upload the reports
               if: always() && inputs.runner == 'hosted'

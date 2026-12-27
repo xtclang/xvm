@@ -658,6 +658,13 @@ run after one that passed on the same head does nothing); manual (`workflow_disp
 - `publish`: after every check passed, starts `publish-snapshot.yml` for this run's IntelliJ plugin and VSIX, with
   `publish-xdk-snapshots=false`, so the Marketplaces' policies for `publish-snapshot.yml` cover it
 - `report`: a failed scheduled run opens the issue "The nightly build fails", or comments on it while it is open
+- `second-tries`: a scheduled run lists what passed only on the second try in the issue "Tests of the nightly that
+  passed only on the second try", for each to be fixed
+- **Second tries**: a test, a playbook case or a build that fails gets one second try from a fresh start
+  (`.github/scripts/second-try.py`), and only what fails twice fails the nightly, which is the one run of the day. A
+  Gradle job runs its command again, which reruns the failed test task in new JVMs. A playbook runs the failed case, and
+  those that the failure kept from running, in a new editor; more than three different failed cases fail it at once. The
+  first try's reports are uploaded as `second-try-<job>`
 - Every job restores the Actions cache read-only: only master's per-commit CI writes it
 
 **Manual Trigger Inputs**:
@@ -690,6 +697,9 @@ runners in the playbook container (`lang/intellij-plugin/container/playbook.sh`)
 - `editors`: `both`, `intellij` or `vscode` (default: both)
 - `cases`: Case ids, comma-separated (`X259,X324`), or `all` (default: all)
 - `runner`: `hosted` (GitHub's) or `self-hosted` (ours, waiting until one is online) (default: hosted)
+
+The nightly's call also sets `second-try`, as [nightly.yml](#nightlyyml-nightly) describes. A manual run has no second
+try, so it shows whether a case is flaky.
 
 **Artifacts**: `<editor>-playbook-reports` (14 days): the run directories, which the playbook's report tools read as
 they read a local run's, and the container's log, whether the cases pass or not

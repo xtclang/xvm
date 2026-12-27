@@ -6,6 +6,9 @@
 # IntelliJ plugin to the Marketplace's alpha channel, the VSIX to the snapshot release and the VS Code Marketplace as a
 # pre-release, and the language server's jar to its own snapshot release with either. A scheduled run publishes only an
 # editor whose package changed since the last nightly that published.
+# A test, a playbook case or a build that fails gets one second try from a fresh start (second-try.py), and only what
+# fails twice fails the nightly: it is the one run of the day, and among its more than 3,000 tests a rare flake is
+# common. What passed only on the second try is recorded in an issue of its own, to be fixed.
 # A failed scheduled run opens an issue, or comments on the one that is open.
 #
 #   gh workflow run nightly.yml                       # master, publishes nothing
@@ -200,9 +203,19 @@ jobs:
                   GRADLE_OPTIONS: ${{ steps.versions.outputs.gradle-options }}
               run: |
                   # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
-                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                  python3 .github/scripts/second-try.py gradle lsp-tests-part-${{ matrix.part }} \
+                      ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
                       -Plsp.adapter=compiler -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} \
                       -PlspTestProgress=true :lang:lsp-server:test
+
+            - name: Upload what the second try was for
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: second-try-lsp-tests-part-${{ matrix.part }}
+                  path: ${{ runner.temp }}/second-try
+                  if-no-files-found: ignore
+                  retention-days: 14
 
             - name: Summarize LSP test timings
               if: always()
@@ -311,12 +324,22 @@ jobs:
                   # would run them here too. The server's build time is the commit's, as in the vscode job, so that both
                   # build the same server jar, byte for byte (server-jar checks it).
                   # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
-                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                  python3 .github/scripts/second-try.py gradle intellij-plugin \
+                      ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
                       -PincludeBuildAttachIntellijPlugin=true -Plsp.adapter=compiler -PenablePublish=true \
                       -Pjetbrains.publish.suffix="$SUFFIX" -Plsp.buildSearchableOptions=true \
                       -PsourceDateEpoch="$(git log -1 --format=%ct HEAD)" \
                       :lang:check :lang:intellij-plugin:buildSearchableOptions :lang:intellij-plugin:buildPlugin \
                       :lang:intellij-plugin:verifyPlugin -x :lang:lsp-server:test
+
+            - name: Upload what the second try was for
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: second-try-intellij-plugin
+                  path: ${{ runner.temp }}/second-try
+                  if-no-files-found: ignore
+                  retention-days: 14
 
             - name: Upload Plugin Verifier reports
               if: always()
@@ -469,11 +492,21 @@ jobs:
                   # the server's build time is the commit's, as in the intellij job, so that both build the same server
                   # jar, byte for byte (server-jar checks it)
                   # shellcheck disable=SC2086 # GRADLE_OPTIONS is a list of options
-                  ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                  python3 .github/scripts/second-try.py gradle vscode-extension \
+                      ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true \
                       -Plsp.adapter=compiler -Pvscode.prerelease.patch="$(git rev-list --count HEAD)" \
                       -PsourceDateEpoch="$(git log -1 --format=%ct HEAD)" \
                       :lang:vscode-extension:testVscodeExtension :lang:vscode-extension:packageExtension \
                       :lang:vscode-extension:packagePreReleaseExtension
+
+            - name: Upload what the second try was for
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: second-try-vscode-extension
+                  path: ${{ runner.temp }}/second-try
+                  if-no-files-found: ignore
+                  retention-days: 14
 
             - name: Save the VS Code build that the extension's tests run
               if: github.ref == 'refs/heads/master' && steps.vscode-build.outcome == 'success' && steps.vscode-build.outputs.cache-hit != 'true'
@@ -585,6 +618,7 @@ jobs:
             editors: both
             cases: all
             runner: ${{ needs.plan.outputs.playbook-runner || 'hosted' }}
+            second-try: true
 
     publish:
         name: Publish the editors' snapshots
@@ -635,6 +669,51 @@ jobs:
                   else
                       ABOUT="nightly.yml opens this issue when a scheduled nightly fails, and comments on it at"
                       ABOUT="$ABOUT each later failure while it is open. Close it once the nightly passes again."
+                      gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label infrastructure \
+                          --body "$MESSAGE"$'\n\n'"$ABOUT"
+                  fi
+
+    # what passed only on the second try, in one issue, on which each later nightly with such a test comments
+    second-tries:
+        name: Record what passed only on the second try
+        needs: [plan, lsp-tests, intellij, vscode, playbooks]
+        if: "!cancelled() && github.event_name == 'schedule' && needs.plan.outputs.run == 'true'"
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        # a record that could not be written is no failed check
+        continue-on-error: true
+        permissions:
+            actions: read
+            issues: write
+        steps:
+            - name: Download what the second tries were for
+              uses: actions/download-artifact@v8
+              with:
+                  pattern: second-try-*
+                  path: second-try
+
+            - name: Open or update the flaky tests' issue
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  TITLE: Tests of the nightly that passed only on the second try
+              run: |
+                  # a job lists nothing when all passed at once, or when something failed twice
+                  FLAKY=$(find second-try -name '*.md' -exec cat {} + 2>/dev/null | sort) || true
+                  if [ -z "$FLAKY" ]; then
+                      echo "Nothing passed only on the second try"
+                      exit 0
+                  fi
+                  RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+                  MESSAGE="The nightly of $(date -u +%F) on ${GITHUB_SHA::10}: $RUN_URL"$'\n\n'"$FLAKY"
+                  NUMBER=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+                      --json number,title --jq "map(select(.title == \"$TITLE\")) | first | .number // empty")
+                  if [ -n "$NUMBER" ]; then
+                      gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body "$MESSAGE"
+                      echo "Commented on #$NUMBER"
+                  else
+                      ABOUT="nightly.yml opens this issue when a test failed and then passed, which it doesn't fail for,"
+                      ABOUT="$ABOUT and comments on it at each later one. Each is a flaky test to fix."
                       gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --label infrastructure \
                           --body "$MESSAGE"$'\n\n'"$ABOUT"
                   fi

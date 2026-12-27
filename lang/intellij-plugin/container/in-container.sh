@@ -2,6 +2,7 @@
 # Runs inside the xvm-playbook container; playbook.sh starts it.
 #   in-container.sh build                      sync /src into /work/xvm and run xdk:installDist and publishLocal
 #   in-container.sh playbook <ids>|all [args]  sync, then run the features playbook for <ids>, or all, on Xvfb
+#   in-container.sh vscode <ids>|all [args]    the same for VS Code's playbook
 #   in-container.sh gradle <args...>           sync, then run ./gradlew <args> on Xvfb
 # /src is the read-only exported checkout, /out receives the run reports, /work, /gradle and
 # /home/playbook/.m2 are volumes. The playbook and gradle modes first run xdk:installDist and publishLocal when the
@@ -20,6 +21,14 @@ fi
 
 mode="${1:?mode}"
 shift || true
+# VS Code's playbook is a Gradle invocation
+if [ "$mode" = vscode ]; then
+    cases="${1:?case ids, or all}"
+    shift
+    mode=gradle
+    [ "$cases" = all ] || set -- "-PcompilerPlaybookCases=$cases" "$@"
+    set -- :lang:vscode-extension:testCompilerPlaybook "$@"
+fi
 : "${XTC_XDK_FINGERPRINT:?playbook.sh passes in the fingerprint of the sources of the XDK}"
 
 mkdir -p /work/xvm /out
