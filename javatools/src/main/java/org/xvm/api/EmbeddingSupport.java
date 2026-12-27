@@ -236,6 +236,31 @@ public class EmbeddingSupport {
     }
 
     /**
+     * Create the connector of another runtime, for a run that cannot share the engine's.
+     *
+     * @param repository  the repository to load the runtime's modules and the program's from
+     * @param debugger    (optional) the runtime's debugger; see {@link #checkDebugger}
+     *
+     * @return the connector, which is not started
+     */
+    private Connector createConnector(ModuleRepository repository, Debugger debugger) {
+        return useJit()
+                ? JitEngine.createConnector(repository)
+                : InterpreterEngine.createConnector(repository, debugger == null ? Debugger.NONE : debugger);
+    }
+
+    /**
+     * Refuse a debugger that the engine cannot run a program under.
+     *
+     * @param debugger  (optional) the debugger to run a program under
+     */
+    private void checkDebugger(Debugger debugger) {
+        if (debugger != null && useJit()) {
+            throw new UnsupportedOperationException("Debugging requires the interpreter");
+        }
+    }
+
+    /**
      * Shut down this instance's runtime, if it has one, so that it can be collected; a later run
      * starts another. The singleton's runtime lasts as long as the JVM; this is for the tests,
      * which make instances of their own.
@@ -913,9 +938,7 @@ public class EmbeddingSupport {
             File                   rootDir,
             Debugger               debugger,
             @NotNull ErrorListener errs) {
-        if (debugger != null && useJit()) {
-            throw new UnsupportedOperationException("Debugging requires the interpreter");
-        }
+        checkDebugger(debugger);
         requireNonNull(entry, "entry");
         requireNonNull(consoleIn, "consoleIn");
         requireNonNull(errs, "errs");
@@ -983,6 +1006,7 @@ public class EmbeddingSupport {
             Map<String, List<String>> injections,
             Debugger                  debugger,
             @NotNull ErrorListener    errs) {
+        checkDebugger(debugger);
         requireNonNull(injections, "injections");
         requireNonNull(errs, "errs");
         verifyConfigured();
@@ -1003,9 +1027,7 @@ public class EmbeddingSupport {
                     throw new IllegalStateException("This JVM already runs other modules or tests");
                 }
                 ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo);
-                Connector        connector  = useJit()
-                        ? JitEngine.createConnector(repository)
-                        : InterpreterEngine.createConnector(repository, debugger == null ? Debugger.NONE : debugger);
+                Connector        connector  = createConnector(repository, debugger);
                 tests = EmbeddedTests.start(connector, module, injections, errs, () -> {
                     synchronized (LOCK) {
                         tests = null;
