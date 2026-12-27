@@ -97,6 +97,12 @@ module TestNumbers {
             Nibble tooBig = new Nibble(Array<Byte>:[0x10]);
             assert;
         } catch (OutOfBounds expected) {}
+
+        for (Int n : 0..0xFF) {
+            Byte b = n.toByte();
+            assert b.highNibble == Nibble.of(n >> 4);
+            assert b.lowNibble == Nibble.of(n & 0xF);
+        }
     }
 
     void testByte() {
