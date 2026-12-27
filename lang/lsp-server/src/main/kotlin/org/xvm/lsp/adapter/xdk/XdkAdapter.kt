@@ -3178,6 +3178,7 @@ class XdkAdapter
             val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri }
             return if (root == null) {
                 val asked = SymbolQuery(query)
+                awaitCompiles()
                 completed.values
                     .flatMap { it.documents.values }
                     .flatMap { document ->
@@ -3196,6 +3197,22 @@ class XdkAdapter
                 projectQuery(ProjectQueryKey(root, ProjectQueryKind.SYMBOLS), emptyList(), asks = query) {
                     it.symbols(query)
                 }.join()
+            }
+        }
+
+        /**
+         * Waits for the open files that compile, and for the compiles that replace those as it waits: a file that compiles
+         * again, as after a save, has no analysis until then. A compile that fails leaves out its own file's analysis, not
+         * the others'. An XDK source's read-only copy, whose compile yields to other work, is not waited for.
+         */
+        private fun awaitCompiles() {
+            while (true) {
+                val running =
+                    synchronized(lifecycle) {
+                        requests.values.filterNot { it.result.isDone || XdkLibrarySources.isCopy(it.scope) }.map { it.result }
+                    }
+                if (running.isEmpty()) return
+                CompletableFuture.allOf(*running.toTypedArray()).exceptionally { null }.join()
             }
         }
 
