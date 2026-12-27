@@ -80,14 +80,26 @@ complete before any of it is split into PRs against master.
     gets neither, and needs `.cursor/mcp.json` ([the plan](xtcmcp.md), 4.9).
   - `package.json` declares the tools, written by `updateAgentTools`; `check` fails when they differ.
 - [ ] **Test coverage of the tools.** The manual test plan has a section for them, *Coding agents*, with a row
-  for each tool (AG1–AG31) and what covers it without an agent. What is missing:
+  for each tool (AG1–AG32) and what covers it without an agent. What is missing:
   - Each editor's tour has a section, *Coding agents*: the settings, a rename by an agent, and in IntelliJ the
     question before code runs. VS Code's test mode answers its own question, so no step shows that one.
   - Copilot, Cursor and JetBrains AI Assistant have never called a tool. **Suggested: by hand, from the
     plan's rows, before the split into PRs**; they need signed-in accounts.
-- [ ] **A3.5, agents outside the editor**, such as Claude Code in a terminal. **Suggested: HTTP on the
-  editor's server only for these**, off until the user turns it on, with a token made for each start. It
-  spares them a second compiler, and they see what the editor has not saved.
+- [x] **A3.5, agents outside the editor**, such as Claude Code in a terminal: HTTP on VS Code's server
+  (`xtc/agentServer`), off until the user turns on `xtc.agents.http`. It spares them a second compiler, and they
+  see what the editor has not saved.
+  - IntelliJ needs nothing for it: JetBrains' MCP server takes agents from outside the IDE, and their calls go
+    through the plugin's question before code runs. A second way in would go round that question.
+  - Terminals get the address and the token in their environment, which Claude Code puts into `.mcp.json`'s
+    `${...}`, so no file holds the token, and the extension keeps it out of the client's trace.
+  - Each start of the server has a new token, so a restart cuts the agent off until it starts in a new terminal.
+    An agent goes on sending its token to the old address, where another user's program may listen by then, so a
+    token that outlived its server would give that program the tools.
+  - Only the user settings can turn it on (`"scope": "machine"`), so a folder that someone opens cannot.
+  - **To confirm: VS Code asks nothing before such an agent runs code**, as the agent's own host asks. For the
+    agents that VS Code hosts, it asks. A question of the extension's own would ask twice for most.
+  - Not covered: a terminal outside VS Code, which has no such environment, and agents that speak only the
+    2025-11-25 revision (A3.4).
 - [ ] **A3.4, the older revision over HTTP.** **Suggested: stay modern-only.** With VS Code on its own
   tools, no host that we have tried needs it. Take it up when one does.
 - [ ] **A2.6, prompts.** **Suggested: three, short**: write Ecstasy, fix the diagnostics, add a test, each

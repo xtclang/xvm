@@ -13,6 +13,7 @@ import {
     vsdiag
 } from 'vscode-languageclient/node';
 
+import { attachAgentServer, forgetAgentServer, withoutToken } from './agent-server';
 import { formattingSettings, nativeFormatOnSave, readServiceSettings } from './editor-settings';
 import { synchronizationOptions } from './service-settings';
 import { compilerBuildModels } from './compiler-paths';
@@ -140,6 +141,7 @@ export async function updateCompilerConfiguration(): Promise<void> {
 async function safeStop(): Promise<void> {
     const c = client;
     client = undefined;
+    forgetAgentServer();
     if (!c) {
         return;
     }
@@ -391,6 +393,8 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         if (newState === State.Running) {
             crashCount = 0;
             hasEverReachedRunning = true;
+            void attachAgentServer(connection, context.environmentVariableCollection)
+                .catch(error => outputChannel.warn(`Could not serve the Ecstasy tools over HTTP: ${error}`));
             const id = launch;
             void connection.sendRequest<{ adapter: string; logs: { directory: string; traceDirectory: string } }>('xtc/languageServiceStatus')
                 .then(status => {
@@ -403,6 +407,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         }
         
         if (newState === State.Stopped) {
+            forgetAgentServer();
             endAllRuns('The Ecstasy language server stopped, ending the run.');
             forgetReplacedLibraries();
             forgetGradleProjects();
@@ -464,7 +469,8 @@ const traceChannels = new WeakMap<vscode.LogOutputChannel, vscode.LogOutputChann
  * its trace channel is at the Trace level, and then as that level's lines, which a log at its default Info level
  * leaves out. So xtc.trace.server, the setting for it, traced nothing unless the log's level was set to Trace as well.
  * This channel is at the Trace level while xtc.trace.server traces, and writes its traces as lines at [log]'s level;
- * the setting's messages or verbose says how much the client traces, as its ID names the setting.
+ * the setting's messages or verbose says how much the client traces, as its ID names the setting. It leaves out the token
+ * of the tools' endpoint for agents, which one of the messages has.
  */
 export function traceChannel(log: vscode.LogOutputChannel): vscode.LogOutputChannel {
     const known = traceChannels.get(log);
@@ -480,7 +486,7 @@ export function traceChannel(log: vscode.LogOutputChannel): vscode.LogOutputChan
         name: log.name,
         get logLevel() { return level(); },
         onDidChangeLogLevel: changed.event,
-        trace: (message, ...args) => log.info(message, ...args),
+        trace: (message, ...args) => log.info(withoutToken(message), ...args),
         debug: (message, ...args) => log.debug(message, ...args),
         info: (message, ...args) => log.info(message, ...args),
         warn: (message, ...args) => log.warn(message, ...args),

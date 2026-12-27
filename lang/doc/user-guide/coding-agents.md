@@ -88,13 +88,40 @@ off.
 The tools work on the project's own language server, so they see what you have typed and not saved.
 Before a tool that writes files or runs code, the IDE saves the open files. Before a tool runs code, it
 asks you, until you turn that off on the **Coding Agents** page. The question is the Ecstasy plugin's own,
-so brave mode in **MCP Server** does not stop it.
+so brave mode in **MCP Server** does not stop it. All this is so for an agent outside the IDE too, such as
+Claude Code in a terminal, once it is connected to the IDE's MCP server.
 
 ## Visual Studio Code
 
 The Ecstasy extension gives the tools to the agents that VS Code hosts, such as Copilot's agent mode, with
 nothing to set up. They work on the editor's own language server, so they see what you have typed and not
 saved. Before a tool that writes files or runs code, VS Code asks you, and saves the open files.
+
+### An agent in VS Code's terminal
+
+An agent that VS Code does not host, such as Claude Code in its terminal, can use the same server, with no
+second compiler and with what you have not saved. Turn on `xtc.agents.http` in your user settings, and open a
+new terminal: it has the server's address as `XTC_MCP_URL` and its token as `XTC_MCP_TOKEN`. For Claude Code,
+put this in `.mcp.json` in the project. It holds neither the address nor the token, so you can commit it:
+
+```json
+{
+    "mcpServers": {
+        "ecstasy": {
+            "type": "http",
+            "url": "${XTC_MCP_URL}",
+            "headers": { "Authorization": "Bearer ${XTC_MCP_TOKEN}" }
+        }
+    }
+}
+```
+
+- VS Code does not ask before such an agent changes files or runs code: the agent asks in its own way.
+- Nothing saves your files for it. Its tools answer for what you have typed, and refuse to change a file with
+  unsaved changes.
+- Each window has an address and a token of its own, which last until its language server stops. After
+  **Restart Language Server** or **Reload Window**, open a new terminal, and start the agent there.
+- Claude Code with the Ecstasy plugin starts a server of its own. Use one of the two, or it gets each tool twice.
 
 ## Requirements
 
@@ -171,7 +198,7 @@ claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header "Auth
 
 Only programs on your machine can reach the server, and they need the token: the tools write files and
 run programs, so keep it to yourself. The agent must support the 2026-07-28 revision of MCP over HTTP.
-Claude Code 2.1.358 does. Ctrl+C stops the server.
+Claude Code 2.1.358 does, and VS Code 1.151.1 does not. Ctrl+C stops the server.
 
 ## A program that keeps running
 

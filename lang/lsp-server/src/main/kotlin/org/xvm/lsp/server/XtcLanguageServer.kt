@@ -94,6 +94,8 @@ import org.xvm.lsp.mcp.AgentTools
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.model.toLsp
+import org.xvm.lsp.protocol.AgentServerParams
+import org.xvm.lsp.protocol.AgentServerResult
 import org.xvm.lsp.protocol.AgentToolParams
 import org.xvm.lsp.protocol.AgentToolResult
 import org.xvm.lsp.protocol.BuildParams
@@ -1513,6 +1515,7 @@ class XtcLanguageServer internal constructor(
         indexing.cancel(false)
         discoveryRefresh.close()
         health.close()
+        agentTools.close()
         debugSessions.close()
         embeddedRuns.close()
         heapReports.close()
@@ -1704,6 +1707,10 @@ class XtcLanguageServer internal constructor(
     private val agentTools = AgentTools(this) { version }
 
     override fun agentTool(params: AgentToolParams): CompletableFuture<AgentToolResult> = agentTools.call(params)
+
+    /** Off the thread that reads the client's messages, as the tools first look at the workspace's files. */
+    override fun agentServer(params: AgentServerParams): CompletableFuture<AgentServerResult> =
+        CompletableFuture.supplyAsync({ agentTools.serve(params) }, Thread::startVirtualThread)
 
     /** The Run lenses of one document, for clients that mark the same lines elsewhere, such as IntelliJ's gutter. */
     override fun runLenses(params: TextDocumentIdentifier): CompletableFuture<List<RunLens>> =

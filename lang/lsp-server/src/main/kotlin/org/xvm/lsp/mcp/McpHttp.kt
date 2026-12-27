@@ -18,7 +18,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * [server] over MCP's Streamable HTTP, in its modern revision: one endpoint, [PATH], on this machine's loopback address
+ * A [server], which may be replaced between two requests, over MCP's Streamable HTTP, in its modern revision: one endpoint, [PATH], on this machine's loopback address
  * alone, to which a client posts each request. The answer is one JSON object, unless something goes out before it, a
  * call's progress or, each [keepAlive], a comment that finds out whether the client is still there; then it is a stream
  * of events, which the answer ends. A client that is gone has cancelled its call.
@@ -28,9 +28,9 @@ import kotlin.time.Duration.Companion.seconds
  * as DNS rebinding would have a browser send them.
  */
 internal class McpHttp(
-    private val server: McpServer,
+    @Volatile var server: McpServer,
     port: Int,
-    private val token: String?,
+    val token: String?,
     private val keepAlive: Duration = KEEP_ALIVE,
 ) : AutoCloseable {
     private val executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("xtc-mcp-http-", 0).factory())

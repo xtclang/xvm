@@ -363,24 +363,16 @@ class McpServerTest {
         fun McpHttp.request(
             name: String,
             token: String = "secret",
-        ) = HttpRequest
-            .newBuilder(uri)
-            .header("Authorization", "Bearer $token")
-            .header("MCP-Protocol-Version", "2026-07-28")
-            .header("Mcp-Method", "tools/call")
-            .header("Mcp-Name", name)
-            .POST(
-                HttpRequest.BodyPublishers.ofString(
-                    """{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "$name", """ +
-                        """"_meta": {$MODERN, "$PROGRESS_TOKEN": 1}, "arguments": {"text": "hi"}}}""",
-                ),
-            ).build()
+        ) = httpRequest(uri, token, "tools/call", name, """{"arguments": {"text": "hi"}}""", """{$MODERN, "$PROGRESS_TOKEN": 1}""")
 
         HttpClient.newHttpClient().use { client ->
             // no comment keeps these streams open, however long a call takes
             McpHttp(server(tools), port = 0, token = "secret", keepAlive = INFINITE).use { http ->
                 val refused = client.send(http.request("echo", token = "guess"), HttpResponse.BodyHandlers.ofString())
                 assertThat(refused.statusCode()).isEqualTo(401)
+                // a web page, whose browser says where it is from
+                val page = HttpRequest.newBuilder(http.request("echo")) { _, _ -> true }.header("Origin", "http://example.com").build()
+                assertThat(client.send(page, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403)
 
                 val echoed = client.send(http.request("echo"), HttpResponse.BodyHandlers.ofString())
                 assertThat(echoed.headers().firstValue("Content-Type")).hasValue("application/json")

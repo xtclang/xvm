@@ -1755,6 +1755,12 @@
                         },
                         "description": "Machine-local server log retention. Restart to apply. Caps apply separately to server and timing archives; current files are additional. Closed sessions are pruned on server start; active processes are protected. Archive cap must be at least the per-file cap."
                     },
+                    "xtc.agents.http": {
+                        "type": "boolean",
+                        "scope": "machine",
+                        "default": false,
+                        "markdownDescription": "Lets coding agents that VS Code does not host, such as Claude Code in its terminal, use the Ecstasy tools of this window's language server, which see what is typed and not saved. The server then also listens over HTTP, on this machine alone. Terminals opened from then on have its address and its token as `XTC_MCP_URL` and `XTC_MCP_TOKEN`. These agents can change files and run programs, and VS Code does not ask before they do: each agent asks in its own way."
+                    },
                     "xtc.agents.toolGroups": {
                         "type": "array",
                         "scope": "window",

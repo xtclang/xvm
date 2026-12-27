@@ -65,8 +65,10 @@ internal fun statusTool(
                 val off = ToolGroup.entries - groups
                 if (off.isNotEmpty()) {
                     appendLine(
-                        "Not on: the tools of ${off.joinToString { "${it.flag} (${it.gist})" }}, which " +
-                            "`--tools=${off.joinToString(",") { it.flag }}` turns on in the server's command line.",
+                        "Not on: the tools of ${off.joinToString { "${it.flag} (${it.gist})" }}. The user can turn them on " +
+                            "in the editor's settings, or with `--tools=${off.joinToString(
+                                ",",
+                            ) { it.flag }}` in the server's command line.",
                     )
                 }
                 append("Log: ${ServerLogs.directory.resolve("server.log")}")

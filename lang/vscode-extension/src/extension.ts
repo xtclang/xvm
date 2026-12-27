@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
+import { updateAgentServer } from './agent-server';
 import { registerAgentTools } from './agent-tools';
 import { createStatusBar, updateStatusBar } from './status-bar';
 import { startLanguageClient, restartLanguageClient, stopLanguageClient, updateCompilerConfiguration, updateEditorConfiguration, updateServerLogLevel, getClient, connectionSettingsChanged } from './lsp-client';
@@ -227,6 +228,9 @@ export function activate(context: vscode.ExtensionContext): void {
             if (event.affectsConfiguration('xtc.compiler.sourceModules') || event.affectsConfiguration('xtc.compiler.libraries')
                 || event.affectsConfiguration('xtc.compiler.exclude') || event.affectsConfiguration('files.exclude')) {
                 void updateCompilerConfiguration().catch(error => outputChannel.error(`Compiler configuration update failed: ${error}`));
+            }
+            if (event.affectsConfiguration('xtc.agents')) {
+                void updateAgentServer().catch(error => outputChannel.error(`Could not serve the Ecstasy tools over HTTP: ${error}`));
             }
             // at once, unlike the other xtc.server settings
             if (event.affectsConfiguration('xtc.server.logLevel')) {

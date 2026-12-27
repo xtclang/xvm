@@ -1,6 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-27. A1, A2.1 to A2.3, A2.5, A2.7 to A2.11, A3.3 and VS Code's part of A3.5 are done on the
+Status: 2026-12-27. A1, A2.1 to A2.3, A2.5, A2.7 to A2.11, A3.3 and A3.5 are done on the
 `lagergren/mcp` branch; A2.4 is parked. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
@@ -901,7 +901,7 @@ points to 6.3.
 - [ ] **A3.4 Legacy Streamable HTTP, or a decision to stay modern-only on HTTP** — M or a decision,
   needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP. VS Code 1.151.1 would, but gets the tools from
   the extension instead (A3.5). The other hosts are untried
-- [ ] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
+- [x] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
   - [x] The tools on an editor's server: `xtc/agentTool` calls one, over the connection that the editor
     has. They answer for the editor's text, saved or not; an edit is written to disk, for the editor to
@@ -912,8 +912,9 @@ points to 6.3.
     in place of `McpHttpServerDefinition`: VS Code 1.151.1 speaks only 2025-11-25, our HTTP only
     2026-07-28. It replaces A2.9's offer of the stdio server, as every agent that VS Code hosts gets an
     extension's tools
-  - [ ] A way in for an agent that the editor does not host: HTTP on the editor's server (`McpHttp`),
-    which the editor's client turns on
+  - [x] A way in for an agent that the editor does not host: HTTP on VS Code's server (`McpHttp`, `xtc/agentServer`),
+    which the user turns on with `xtc.agents.http`; terminals get its address and token in their environment. In
+    IntelliJ, JetBrains' MCP server is that way in
 - [ ] **A3.6 A registry listing** (OCI or MCPB, `server.json`) — S/M, needs: A2.10
 - [ ] **A3.7 Follow the 2027-03-30 revision**: the tool-result shape, HTTP over stdio, progressive
   discovery, Tasks in core — M when it lands

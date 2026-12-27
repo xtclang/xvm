@@ -111,6 +111,7 @@ incompatible change to an `xtc/` message; a new message or an optional new field
 | `xtc/tests` | request | Each module's xunit tests, as a tree |
 | `xtc/debugStart`, `xtc/debugEnd` | request, notification | Start and end a debug (DAP) session carried over the LSP connection |
 | `xtc/agentTool` | request | Call a tool of the [MCP mode](../doc/user-guide/coding-agents.md) on this server, for an agent that the IDE hosts |
+| `xtc/agentServer` | request | Serve those tools over HTTP on this machine, for agents that the IDE does not host, or stop |
 | `xtc/debugMessage` | both ways | One DAP message of such a session |
 | `xtc/runOutput`, `xtc/runExited` | to the client | A run's output and its single final outcome |
 | `xtc/testEvent` | to the client | xunit's events for a test run |

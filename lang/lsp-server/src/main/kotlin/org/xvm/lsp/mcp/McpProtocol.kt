@@ -4,6 +4,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /*
@@ -40,8 +41,8 @@ internal const val SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 internal const val PROGRESS_TOKEN = "progressToken"
 
 /**
- * How long a client may keep a result that the server marks as one to cache: the server's capabilities, tools and
- * resources are the same for the life of its process.
+ * How long a client may keep a result that the server marks as one to cache, unless the server says otherwise: a
+ * server of its own process has the same capabilities, tools and resources for the life of it.
  */
 internal val CACHE_TTL = 1.hours
 
@@ -100,21 +101,20 @@ internal sealed interface Era {
 
 /**
  * Fills in [result] as the answer to a request of this era. A modern answer says that it is complete and which server
- * gives it, and, where [cacheable], how long a client may keep it ([CACHE_TTL]) and that any client may; a legacy one
- * stays as it is.
+ * gives it, and, where a client may keep it, for how long ([ttl]) and that any client may; a legacy one stays as it is.
  */
 internal fun Era.complete(
     result: JsonObject,
     info: Implementation,
-    cacheable: Boolean = false,
+    ttl: Duration? = null,
 ): JsonObject =
     when (this) {
         Era.Modern ->
             result.apply {
                 addProperty("resultType", "complete")
                 add("_meta", (get("_meta") as? JsonObject ?: JsonObject()).apply { add(SERVER_INFO, info.json()) })
-                if (cacheable) {
-                    addProperty("ttlMs", CACHE_TTL.inWholeMilliseconds)
+                if (ttl != null) {
+                    addProperty("ttlMs", ttl.inWholeMilliseconds)
                     addProperty("cacheScope", "public")
                 }
             }

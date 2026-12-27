@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.protocol.AgentServerParams
 import org.xvm.lsp.protocol.AgentToolParams
 import org.xvm.lsp.protocol.AgentToolResult
 import org.xvm.lsp.protocol.RunExitedParams
@@ -38,6 +39,10 @@ import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.testing.awaited
+import java.net.ConnectException
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -156,10 +161,7 @@ class AgentToolsTest {
 
     @Test
     fun `a program that an agent runs reports to the tool, not to the editor, and an unknown tool is refused`() {
-        write(
-            "Hello.x",
-            "module Hello {\n    @Inject Console console;\n    void run() {\n        console.print(\"Hello, agent\");\n    }\n}\n",
-        )
+        write("Hello.x", HELLO)
         editor { editor ->
             assertThat(editor.text(XTC_RUN, """{"module": "Hello"}""")).contains("Hello, agent")
             assertThat(editor.runs).describedAs("the runs that the editor hears of").isEmpty()
@@ -170,6 +172,66 @@ class AgentToolsTest {
                 }
         }
     }
+
+    @Test
+    fun `an agent outside the editor gets the tools over HTTP while the editor has that on, with the groups it has on then`() {
+        write("Hello.x", HELLO)
+        editor { editor ->
+            fun serve(params: AgentServerParams) =
+                editor.server
+                    .agentServer(params)
+                    .awaited()
+                    .url
+            assertThat(serve(AgentServerParams(token = " "))).isNull()
+
+            val url = checkNotNull(serve(AgentServerParams(token = "secret")))
+            assertThat(tools(url)).contains(XTC_STATUS, XTC_RUN).doesNotContain(XTC_MEMBERS)
+            assertThat(serve(AgentServerParams(token = "secret", groups = listOf("explore")))).isEqualTo(url)
+            assertThat(tools(url)).contains(XTC_STATUS, XTC_MEMBERS)
+            assertThat(post(url, "tools/list").body()).describedAs("a list that no client keeps").contains(""""ttlMs":0""")
+            assertThat(post(url, "tools/list", token = "guess").statusCode()).isEqualTo(401)
+
+            // these agents too get the editor's text, which nothing saved
+            editor.open("Hello.x")
+            editor.type("Hello.x", HELLO.replace("Hello, agent", "Hello, unsaved"))
+            val run = post(url, "tools/call", name = XTC_RUN, params = """{"arguments": {"module": "Hello"}}""").body()
+            assertThat(run).contains("Hello, unsaved")
+
+            // another token is another endpoint, and the one before ends
+            val other = checkNotNull(serve(AgentServerParams(token = "other")))
+            assertThat(post(other, "tools/list").statusCode()).isEqualTo(401)
+            assertThat(post(other, "tools/list", token = "other").statusCode()).isEqualTo(200)
+
+            assertThat(serve(AgentServerParams())).isNull()
+            assertThatThrownBy { post(other, "tools/list", token = "other") }.isInstanceOf(ConnectException::class.java)
+            // the server's end ends it too, and none starts after that
+            val last = checkNotNull(serve(AgentServerParams(token = "secret")))
+            editor.server.close()
+            assertThatThrownBy { post(last, "tools/list") }.isInstanceOf(ConnectException::class.java)
+            assertThat(serve(AgentServerParams(token = "secret"))).isNull()
+        }
+    }
+
+    /** The names of the tools that the endpoint at [url] offers. */
+    private fun tools(url: String): List<String> =
+        JsonParser
+            .parseString(post(url, "tools/list").body())
+            .asJsonObject
+            .getAsJsonObject("result")
+            .getAsJsonArray("tools")
+            .map { it.asJsonObject["name"].asString }
+
+    /** The answer of the endpoint at [url] to a request for [method] ([httpRequest]). */
+    private fun post(
+        url: String,
+        method: String,
+        token: String = "secret",
+        name: String? = null,
+        params: String = "{}",
+    ): HttpResponse<String> =
+        HttpClient.newHttpClient().use { client ->
+            client.send(httpRequest(URI(url), token, method, name, params), HttpResponse.BodyHandlers.ofString())
+        }
 
     /** Calls [test] with an editor over [directory], whose server has looked at its files. */
     private fun editor(test: (Editor) -> Unit) {
@@ -244,6 +306,9 @@ class AgentToolsTest {
     }
 
     private companion object {
+        const val HELLO =
+            "module Hello {\n    @Inject Console console;\n    void run() {\n        console.print(\"Hello, agent\");\n    }\n}\n"
+
         const val GOOD = "module Good {\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n"
 
         /** What an editor's client says that it can do, as far as the tools' answers depend on it. */

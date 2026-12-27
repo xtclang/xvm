@@ -7,8 +7,8 @@ import org.xvm.lsp.protocol.BuiltModule
 import java.io.File
 
 /**
- * `xtc_build`: the language server's embedded build (`xtc/build`), of the files as they are on disk
- * ([McpWorkspace.ready]): every module, a workspace folder's, or one module and those it depends on, into the server's
+ * `xtc_build`: the language server's embedded build (`xtc/build`), of the files as they are on disk, or as an editor has
+ * them open ([McpWorkspace.ready]): every module, a workspace folder's, or one module and those it depends on, into the server's
  * memory, and with `write` to .xtc files too, as an editor's Build writes them. It says each module's outcome and the
  * build's errors and warnings, one line each, up to [PROBLEM_LINES]. A cancelled call cancels the build.
  */

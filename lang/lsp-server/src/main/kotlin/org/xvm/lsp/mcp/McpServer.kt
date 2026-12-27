@@ -31,7 +31,7 @@ import kotlin.time.toJavaDuration
  * - A request whose `_meta` names a modern revision ([MODERN_VERSIONS]) is served by itself, as the modern revision
  *   has every request do: `server/discover`, the methods of what the server offers, and `completion/complete`. Its
  *   answer says that it is complete and which server gives it, and an answer that stays the same, as a list or a
- *   resource's text does, says how long a client may keep it.
+ *   resource's text does, says how long a client may keep it ([ttl]).
  * - `initialize` agrees on a legacy revision ([LEGACY_VERSIONS]) for the rest of the stream; after it, a request
  *   without a modern `_meta` is served as the legacy revision has it, with `ping` too, and the other methods answer
  *   as they do for a modern request, without the modern marks.
@@ -52,6 +52,7 @@ internal class McpServer(
     val instructions: String = "",
     val resources: McpResources = McpResources(),
     val prompts: List<McpPrompt> = emptyList(),
+    private val ttl: Duration = CACHE_TTL,
 ) {
     private val byName: Map<String, McpTool> = tools.associateBy(McpTool::name)
 
@@ -257,7 +258,7 @@ internal class McpServer(
             era: Era,
             result: JsonObject,
             cacheable: Boolean = false,
-        ) = messages.send(response(id, era.complete(result, info, cacheable)))
+        ) = messages.send(response(id, era.complete(result, info, if (cacheable) ttl else null)))
 
         /** What the server offers, in both eras, none of which changes for the life of the process. */
         private fun capabilities(): JsonObject =

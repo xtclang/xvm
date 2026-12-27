@@ -131,6 +131,9 @@ async function main(): Promise<void> {
                 `--remote-debugging-port=${uiPort}`, '--remote-debugging-address=127.0.0.1'
             ],
             extensionTestsEnv: {
+                // a VS Code terminal that this runs from can have them, and the window's own terminals would inherit them
+                XTC_MCP_URL: undefined,
+                XTC_MCP_TOKEN: undefined,
                 // the user's settings, which a playbook case's cleanup, and the harness's test of it, puts back as it found them
                 XTC_TEST_USER_SETTINGS: path.join(profile, 'User', 'settings.json'),
                 // the window's CLI control, and the xtc-lsp that a playbook case runs from it, stay out of the user's home

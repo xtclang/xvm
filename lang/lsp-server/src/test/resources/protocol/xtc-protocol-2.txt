@@ -7,6 +7,7 @@ client notification xtc/testEvent(TestEventParams)
 client request xtc/debugTask(DebugTaskParams) -> DebugTaskResult
 server notification xtc/debugEnd(DebugSessionParams)
 server notification xtc/debugMessage(DebugMessageParams)
+server request xtc/agentServer(AgentServerParams) -> AgentServerResult
 server request xtc/agentTool(AgentToolParams) -> AgentToolResult
 server request xtc/build(BuildParams) -> BuildResponse
 server request xtc/busy() -> Map<String, Object>
@@ -25,6 +26,9 @@ server request xtc/runInput(RunInputParams) -> Boolean
 server request xtc/runLenses(org.eclipse.lsp4j.TextDocumentIdentifier) -> List<RunLens>
 server request xtc/stopRun(StopRunParams) -> Boolean
 server request xtc/tests() -> List<ModuleTests>
+type AgentServerParams groups: List<String>
+type AgentServerParams token: String
+type AgentServerResult url: String
 type AgentToolParams arguments: com.google.gson.JsonObject
 type AgentToolParams name: String
 type AgentToolResult isError: boolean

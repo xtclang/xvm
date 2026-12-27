@@ -41,9 +41,8 @@ internal fun workspaceTools(
         add(testTool(workspace, roots))
         add(runTool(workspace, roots))
         if (ToolGroup.DEBUG in groups) {
-            val debugged = Debugged()
-            add(debugTool(workspace, roots, debugged))
-            add(evaluateTool(roots, debugged))
+            add(debugTool(workspace, roots, workspace.debugged))
+            add(evaluateTool(roots, workspace.debugged))
         }
         if (ToolGroup.PROJECT in groups) {
             add(newProjectTool(workspace, roots))

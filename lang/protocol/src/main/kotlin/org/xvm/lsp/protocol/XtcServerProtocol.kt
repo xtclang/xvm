@@ -110,4 +110,12 @@ interface XtcServerProtocol : LanguageServer {
      */
     @JsonRequest("xtc/agentTool")
     fun agentTool(params: AgentToolParams): CompletableFuture<AgentToolResult>
+
+    /**
+     * Serves the tools over HTTP, on this machine alone, to coding agents that the client's IDE does not host, until the
+     * server ends or a request without a token stops it. A request with the token of the one before only changes the
+     * tool groups: the endpoint stays, and so do the calls that run.
+     */
+    @JsonRequest("xtc/agentServer")
+    fun agentServer(params: AgentServerParams): CompletableFuture<AgentServerResult>
 }
