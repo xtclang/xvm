@@ -136,9 +136,9 @@ public class ParserDeclarationNameTest {
         "module Names { String ".chars().forEach(_ -> source.next());
         long cursor = source.getPosition();
         source.reset();
-        assertThrows(CompilerException.class, () -> PartialParse.parse(Parser.forPartialAnalysis(source.clone(), cursor,
+        assertThrows(CompilerException.class, () -> PartialParse.parse(Parser.forPartialAnalysis(source.copy(), cursor,
                 new ErrorList(ErrorList.FIRST_ERROR))));
-        assertThrows(CompilerException.class, () -> PartialParse.parse(Parser.forPartialAnalysis(source.clone(), cursor,
+        assertThrows(CompilerException.class, () -> PartialParse.parse(Parser.forPartialAnalysis(source.copy(), cursor,
                 ErrorListener.cancellable(new ErrorList(), () -> true))));
         var errors = new ErrorList();
         var parser = Parser.forPartialAnalysis(source, cursor, errors);

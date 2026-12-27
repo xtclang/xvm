@@ -527,7 +527,7 @@ internal fun EmbeddingSupport.Compilation.missingMethodDestinations(
                     .distinctBy { it.fileName }
                     .flatMap { source ->
                         ExecutionTrace.api("Lexer.lex(missing-method-imports)") {
-                            Lexer(source.clone(), lexicalErrors).asSequence().map { it.valueText }.toList()
+                            Lexer(source.copy(), lexicalErrors).asSequence().map { it.valueText }.toList()
                         }
                     }.toSet()
             if (lexicalErrors.hasSeriousErrors()) return@use emptyMap()

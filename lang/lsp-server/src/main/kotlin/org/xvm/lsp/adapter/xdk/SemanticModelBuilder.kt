@@ -1770,7 +1770,7 @@ private class SemanticModelBuilder(
         name: String,
     ): SourceLocation? =
         source
-            ?.let { Lexer(it.clone().apply { setPosition(position) }, ErrorList()) }
+            ?.let { Lexer(it.copy().apply { setPosition(position) }, ErrorList()) }
             ?.asSequence()
             ?.filter { it.id != Token.Id.EOL_COMMENT && it.id != Token.Id.ENC_COMMENT }
             ?.take(2)

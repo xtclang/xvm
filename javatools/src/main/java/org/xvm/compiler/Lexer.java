@@ -44,6 +44,9 @@ public class Lexer
      * Construct an Ecstasy lexical analyzer.
      *
      * @param source  the source to parse
+     * @param errs    the listener to report errors to
+     *
+     * @throws CompilerException if the source is too large, which is reported to the listener
      */
     public Lexer(Source source, @NotNull ErrorListener errs) {
         if (source == null) {
@@ -53,6 +56,13 @@ public class Lexer
 
         m_source        = source;
         m_errorListener = errs;
+
+        long lLimit = source.findPositionLimit();
+        if (lLimit != -1) {
+            log(Severity.ERROR, SOURCE_TOO_LARGE, span(lLimit, lLimit),
+                    Source.MAX_OFFSET, Source.MAX_LINE + 1, Source.MAX_LINE_OFFSET);
+            throw new CompilerException("source is too large");
+        }
 
         eatWhitespace();
     }
@@ -2901,6 +2911,10 @@ public class Lexer
      * Unexpected character: {0}
      */
     public static final String UNEXPECTED_CHAR      = "LEXER-18";
+    /**
+     * The source is too large; ...
+     */
+    public static final String SOURCE_TOO_LARGE     = "LEXER-19";
 
     // ----- data members --------------------------------------------------------------------------
 

@@ -35,7 +35,7 @@ internal object XdkAst {
         ) {
             return null
         }
-        val source = node.source.clone()
+        val source = node.source.copy()
         source.position = body.startPosition
         if (!source.hasNext() || source.next() != '{') return null
         source.position = body.endPosition
