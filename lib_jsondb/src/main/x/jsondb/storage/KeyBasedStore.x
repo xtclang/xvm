@@ -200,7 +200,7 @@ mixin KeyBasedStore<Key extends Hashable>
             for (Token token : changeTokens) {
                 token.appendTo(buf);
             }
-            buf.add('}').add(',');
         }
+        buf.add('}').add(',');
     }
 }
