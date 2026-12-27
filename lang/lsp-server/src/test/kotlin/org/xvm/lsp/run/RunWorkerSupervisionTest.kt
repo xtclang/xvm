@@ -65,7 +65,11 @@ class RunWorkerSupervisionTest {
         module: String,
         run: Run = Run(),
         options: List<String> = emptyList(),
-    ): Pair<Long, Run> = start(RunWorkerProcess.Request(emptyList(), module, "run", emptyList(), null, jvmOptions = options), run) to run
+        tests: Map<String, List<String>>? = null,
+    ): Pair<Long, Run> {
+        val request = RunWorkerProcess.Request(emptyList(), module, "run", emptyList(), null, jvmOptions = options, tests = tests)
+        return start(request, run) to run
+    }
 
     /** Runs [body] while recording the worker process's log, debug included, which it is given, and returns what was logged. */
     private fun logged(body: (List<ILoggingEvent>) -> Unit): List<ILoggingEvent> {
@@ -310,6 +314,24 @@ class RunWorkerSupervisionTest {
             assertThat(error).contains("stopped unexpectedly")
             val (_, quick) = workers.run("Quick")
             assertThat(quick.exit()).isEqualTo(0L to null)
+        }
+    }
+
+    @Test
+    fun `a run of tests has a new worker, which ends with it, and the idle one serves the next program`() {
+        workers(LIVELOCK_LIMITS).use { workers ->
+            assertThat(workers.run("Quick").second.exit()).isEqualTo(0L to null)
+            val idle = workers.workerPids().single()
+            val (id, tests) = workers.run("Polite", tests = emptyMap())
+            awaitUntil { "running" in tests.output }
+            val tested = workers.workerPids().single { it != idle }
+
+            // which nothing in it can stop
+            workers.stop(id)
+            assertThat(tests.exit()).isEqualTo(null to TESTS_STOPPED)
+            awaitUntil { tested !in workers.workerPids() }
+            assertThat(workers.run("Quick").second.exit()).isEqualTo(0L to null)
+            assertThat(workers.workerPids()).containsExactly(idle)
         }
     }
 

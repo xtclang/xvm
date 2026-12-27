@@ -25,7 +25,18 @@ final class JitEngine
      * @param repository  the core repository to load the runtime's modules from
      */
     JitEngine(ModuleRepository repository) {
-        connector = JitControl.createConnector(repository);
+        connector = createConnector(repository);
+    }
+
+    /**
+     * Create the connector of a new JIT runtime, which has no debugger.
+     *
+     * @param repository  the repository to load the runtime's modules and the program's from
+     *
+     * @return the connector
+     */
+    static Connector createConnector(ModuleRepository repository) {
+        return JitControl.createConnector(repository);
     }
 
     @Override

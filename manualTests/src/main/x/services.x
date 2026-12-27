@@ -90,19 +90,24 @@ module TestServices {
             return -1;
         });
 
-        @Inject Timer timer;
-        timer.start();
-
-        Exception[] unguarded = new Exception[];
+        Exception[]     unguarded = new Exception[];
+        Int[]           sums      = new Int[];
+        @Future Boolean summed;
         using (new ecstasy.AsyncSection(unguarded.add)) {
-            Loop: for (TestService each : svcs) {
-                val i = Loop.count;
+            for (TestService each : svcs) {
                 each.spin^(10_000).passTo(n -> {
-                    console.print($"{tag()} spin {i} yielded {n}; took {timer.elapsed.milliseconds} ms");
+                    sums.add(n);
+                    if (sums.size == svcs.size) {
+                        &summed.complete(True);
+                    }
                 });
             }
         }
         assert unguarded.empty;
+
+        // the section waits for the calls, and this for what the last of them passes its result to
+        assert summed;
+        assert sums.all(n -> n == 50_005_000);
 
         // test timeout
         import ecstasy.Timeout;
@@ -120,22 +125,22 @@ module TestServices {
             assert r == 43;
         });
 
-        @Volatile Int responded = 0;
-        Int           count     = 5;
+        Int[] results = new Int[];
+        Int   count   = 5;
         for (Int i : 0 ..< count) {
-            console.print($"{tag()} calling service future-style: {i}");
-            @Future Int result = svc.simulateSlowIO(Duration.ofSeconds(i), log=True);
+            @Future Int result = svc.simulateSlowIO(Duration.ofSeconds(i));
             assert !&result.assigned;
             &result.whenComplete((n, e) -> {
-                console.print($"{tag()} result={(n ?: e ?: "???")}");
+                results.add(n ?: -1);
                 // when the last result comes back - shut down
-                if (++responded == count) {
+                if (results.size == count) {
                     svc.&done.set^(True);
                 }
             });
         }
 
         Boolean done = svc.waitForCompletion();
+        assert results.sorted() == [0, 1, 2, 3, 4];
         console.print($"{tag()} done={done}; shutting down");
 
         // without the left side an exception would be reported by the default handler
@@ -157,19 +162,13 @@ module TestServices {
             assert String user := UserId.hasValue(), user == expected;
         }
 
-        Int simulateSlowIO(Duration delay, Boolean log = False) {
+        Int simulateSlowIO(Duration delay) {
             @Inject Console console;
 
-            if (log) {
-                console.print($"{tag()} calculating for: {delay}");
-            }
             @Inject Timer timer;
             @Future Int   result;
             timer.start();
             timer.schedule(delay, () -> {
-                if (log) {
-                    console.print($"{tag()} setting result {delay.seconds}");
-                }
                 result=delay.seconds;
             });
 
@@ -221,14 +220,8 @@ module TestServices {
         Int rank();
     }
 
-    static Time now() {
-        @Inject Clock clock;
-        return clock.now;
-    }
-
     static String tag() {
-        static Time base = now();
-        return $"{(now() - base).seconds}:\t" + (this:service.serviceName == "TestService" ? "[svc ]" : "[main]");
+        return this:service.serviceName == "TestService" ? "[svc ]" : "[main]";
     }
 
     static SharedContext<String> UserId = new SharedContext("userId");

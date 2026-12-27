@@ -159,8 +159,8 @@ An Ecstasy Application configuration has:
   Expression waits out the whole limit for code that never ends.
 
 Embedded runs use a normal Run console with **Stop** and **Rerun**. Each run gets a fresh
-application container. Each running program has an execution worker JVM of its own, so up to four
-programs run at once; one idle worker is kept for the next run, and after a worker dies the next run
+application container. Each running program or test run has an execution worker JVM of its own, up to
+four at once; one idle worker is kept for the next run, and after a worker dies the next run
 gets a new one. Programs never run inside the language server. A failed build prints its
 diagnostics in the console, linked to the sources, and runs nothing. A program that reads console
 input reads the lines typed into its Run console, including lines typed while it still builds;

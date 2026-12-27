@@ -71,8 +71,7 @@ internal data class LogRetention(
  * PID and start time in its name say: the start time of a PID is computed by each JVM, which on Linux reads the
  * boot time once, so after a step of the clock two JVMs disagree about it, and a PID can be reused. The lock is
  * advisory on Linux and macOS, which is enough: every server takes and tests it the same way. A server holds the
- * folder of its library sources' read-only copies the same way, and shares the folder of its bundled libraries with
- * the other servers of its build, for the same cleanup, each by a lock file [beside] the folder.
+ * folder of its library sources' read-only copies the same way, for the same cleanup, by a lock file [beside] the folder.
  */
 internal object SessionLock {
     const val NAME = "server.lock"
@@ -141,32 +140,6 @@ internal object SessionLock {
                 if (noted) own.remove(owned)
                 channel.close()
                 Files.deleteIfExists(lock)
-                throw failure
-            }
-        } catch (_: IOException) {
-            null
-        }
-
-    /**
-     * Takes a shared lock on [lock] for the rest of this process, creating it, for a directory that servers use
-     * together; null when it cannot. [held] is true of the directory while any process holds it.
-     */
-    fun share(lock: Path): FileLock? =
-        try {
-            val channel = FileChannel.open(lock, CREATE, READ, WRITE, NOFOLLOW_LINKS)
-            // before the lock, as hold does
-            val owned = path(lock)
-            val noted = own.add(owned)
-            try {
-                channel.tryLock(0, Long.MAX_VALUE, true).also {
-                    if (it == null) {
-                        own.remove(owned)
-                        channel.close()
-                    }
-                }
-            } catch (failure: IOException) {
-                if (noted) own.remove(owned)
-                channel.close()
                 throw failure
             }
         } catch (_: IOException) {

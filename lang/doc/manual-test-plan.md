@@ -2633,7 +2633,7 @@ module Hello {
 A project whose Gradle build has another XDK than the bundled one builds and runs with Gradle, whatever the mode, once
 its Gradle model is imported, and the editors say which XDK: X366, in *A folder on another XDK* below.
 
-Known limits: up to four programs at a time per server, each in its own execution worker (a fifth run
+Known limits: up to four programs and test runs at a time per server, each in its own execution worker (a fifth run
 reports that four programs are already running); `readLine`'s `suppressEcho` is not honored, because the client echoes input; IntelliJ
 *Build Module* builds every Ecstasy module.
 

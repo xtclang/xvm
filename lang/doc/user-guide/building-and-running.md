@@ -142,7 +142,7 @@ the program; IntelliJ's **Rerun** runs it again.
 ### Embedded and Gradle runs
 
 In embedded mode, each run gets a fresh program, in an execution worker beside the language server.
-Up to four programs run at once. In Gradle mode, the same Run runs the Ecstasy Gradle plugin's `runXtc`
+Up to four programs and test runs go at once. In Gradle mode, the same Run runs the Ecstasy Gradle plugin's `runXtc`
 task; IntelliJ's Gradle window also lists the plugin's tasks.
 
 ## Gradle settings in embedded runs

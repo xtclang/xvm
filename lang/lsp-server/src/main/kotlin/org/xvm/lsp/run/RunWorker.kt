@@ -15,12 +15,14 @@ import org.xvm.runtime.SessionDebugger
 import org.xvm.runtime.debug.DebugChannel
 import org.xvm.runtime.debug.DebugCommands
 import org.xvm.runtime.debug.DebugProtocol
+import org.xvm.tool.TestRunner
 import org.xvm.util.Severity
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.io.PrintStream
@@ -31,6 +33,10 @@ import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
 import java.net.InetAddress
 import java.net.Socket
+import java.nio.channels.FileChannel
+import java.nio.channels.FileLock
+import java.nio.file.StandardOpenOption.CREATE
+import java.nio.file.StandardOpenOption.WRITE
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -54,11 +60,12 @@ import org.xvm.runtime.Runtime as XvmRuntime
  * of a line, never reaches the socket, so it cannot break the protocol's messages. Stdin closing, which is
  * also what happens when the language server exits or dies, stops any run and ends the worker.
  *
- * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, and the `setup` of a run under the
- * debugger, javatools' `DebugProtocol.Setup`), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`,
- * and the commands to a run's debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`,
- * `heapUsed`, `heapMax`, `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and
- * `DebugProtocol`'s: `ready` (see [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
+ * Commands: `run` (`id`, `modules`, `module`, `method`, `args`, `rootDir`, the `setup` of a run under the
+ * debugger, javatools' `DebugProtocol.Setup`, and for a run of the module's tests, `tests`, their injections by
+ * name), `input` (`id`, `text`), `endInput` (`id`), `stop` (`id`), `shutdown`, and the commands to a run's
+ * debugger, `DebugProtocol`'s. Events: `output` (`id`, `text`) and `usage` (`id`, `heapUsed`, `heapMax`,
+ * `threads`, `poolThreads`, `consoles`, `runs`, sent after the run's exit), and `DebugProtocol`'s: `ready` (see
+ * [RunWorkerIdentity]), `started`, `exit` and `log`, and those of a run's debugger.
  */
 object RunWorker {
     /** How long a worker whose input has ended, as when its server dies, waits for its programs to end before it exits. */
@@ -107,7 +114,10 @@ object RunWorker {
         XdkLibraries.configure()
         channel.debug.send(RunWorkerIdentity.current().ready(ProcessHandle.current().pid()))
 
-        BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8)).useLines { lines ->
+        val commands = System.`in`
+        // tests read the process's own input, where the commands come: they get an empty one instead
+        System.setIn(InputStream.nullInputStream())
+        BufferedReader(InputStreamReader(commands, Charsets.UTF_8)).useLines { lines ->
             for (line in lines) {
                 if (line.isBlank()) continue
                 val command = JsonParser.parseString(line).asJsonObject
@@ -128,8 +138,9 @@ object RunWorker {
     }
 
     /**
-     * One run at a time, each a fresh application container in the shared runtime; the server starts a
-     * worker for each program it runs, so a second run here is refused only if a client bypasses it.
+     * One run at a time: a program is a fresh application container in the runtime that programs share, and tests
+     * have a runtime of their own. The server starts a worker for each run beside another, so a second run here is
+     * refused only if a client bypasses it.
      */
     private class Runs(
         private val channel: RunWorkerChannel,
@@ -169,6 +180,9 @@ object RunWorker {
             // registered before the run starts: commands are read in order, so input for this run
             // can only arrive after this
             val input = ConsoleInput().also { inputs[id] = it }
+            val tests = command["tests"]?.asJsonObject?.let(::injections)
+            // tests print to the process's own output, from their start on
+            if (tests != null) this.output = output
             val control =
                 try {
                     val repository = modules(command)
@@ -176,25 +190,31 @@ object RunWorker {
                         command["setup"]?.let(DebugProtocol::setup)?.let {
                             debugger(id, repository, it, output, command["onDemandMillis"]?.asLong)
                         }
-                    EmbeddingSupport.instance().runMethod(
-                        repository,
-                        command["module"].asString,
-                        null,
-                        EmbeddingSupport.EntryPoint(command.string("method") ?: "run", command.strings("args")),
-                        console,
-                        // the editors always show what is typed: the echo request is not passed on to them yet
-                        EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
-                        command.string("rootDir")?.let(::File),
-                        debugger,
-                        errors,
-                    )
+                    if (tests != null) {
+                        EmbeddingSupport.instance().runTests(repository, command["module"].asString, withOwnFolder(tests), debugger, errors)
+                    } else {
+                        EmbeddingSupport.instance().runMethod(
+                            repository,
+                            command["module"].asString,
+                            null,
+                            EmbeddingSupport.EntryPoint(command.string("method") ?: "run", command.strings("args")),
+                            console,
+                            // the editors always show what is typed: the echo request is not passed on to them yet
+                            EmbeddingSupport.ConsoleInput.of(BufferedReader(input)),
+                            command.string("rootDir")?.let(::File),
+                            debugger,
+                            errors,
+                        )
+                    }
                 } catch (failure: Exception) {
+                    this.output = null
                     inputs.remove(id)
                     debuggers.remove(id)
                     channel.exit(id, null, failure.toString())
                     return
                 }
             if (control == null) {
+                this.output = null
                 inputs.remove(id)
                 debuggers.remove(id)
                 channel.exit(id, null, errors.failure() ?: "The module could not be started")
@@ -396,6 +416,31 @@ object RunWorker {
     private fun JsonObject.string(name: String): String? = get(name)?.takeUnless { it.isJsonNull }?.asString
 
     private fun JsonObject.strings(name: String): List<String> = getAsJsonArray(name)?.map { it.asString }.orEmpty()
+
+    /** The injections of a run of tests, each name's values. */
+    private fun injections(tests: JsonObject): Map<String, List<String>> = tests.keySet().associateWith { tests.strings(it) }
+
+    /** The lock on the folder of this worker's tests, which the system releases when the worker ends with them, however it ends. */
+    private var folderLock: FileLock? = null
+
+    /**
+     * The injections [tests], with a folder for xunit's files that no other run of tests is using: the one they name, or
+     * its first free sibling, `xunit-2` and so on, while the same tests run twice at once, as from two editors.
+     */
+    private fun withOwnFolder(tests: Map<String, List<String>>): Map<String, List<String>> {
+        val folder = tests[TestRunner.XUNIT_TEST_OUTPUT_DIR]?.singleOrNull() ?: return tests
+        val own = generateSequence(1) { it + 1 }.map { if (it == 1) folder else "$folder-$it" }.first(::lock)
+        return tests + (TestRunner.XUNIT_TEST_OUTPUT_DIR to listOf(own))
+    }
+
+    /** Whether no other run had [folder], which is this one's from here on, by a lock on a file beside it. */
+    private fun lock(folder: String): Boolean {
+        val file = File("$folder.lock").absoluteFile.apply { parentFile.mkdirs() }
+        val channel = FileChannel.open(file.toPath(), CREATE, WRITE)
+        folderLock = channel.tryLock()
+        if (folderLock == null) channel.close()
+        return folderLock != null
+    }
 }
 
 /**

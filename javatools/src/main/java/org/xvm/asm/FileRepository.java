@@ -51,6 +51,7 @@ public class FileRepository
     /**
      * @return true iff read-only
      */
+    @Override
     public boolean isReadOnly() {
         return readOnly;
     }

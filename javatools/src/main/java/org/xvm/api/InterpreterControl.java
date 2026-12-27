@@ -1,9 +1,6 @@
 package org.xvm.api;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.IOException;
 import java.io.PrintWriter;
 
 import java.time.Instant;
@@ -143,16 +140,8 @@ class InterpreterControl
 
     private static FileStructure prepareModule(InterpreterConnector connector, ModuleStructure module,
                                                ModuleRepository repository) {
-        FileStructure file;
-        try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            module.getFileStructure().writeTo(bytes);
-            ModuleStructure moduleCopy = new FileStructure(
-                    new ByteArrayInputStream(bytes.toByteArray()), true, false).getModule();
-            file = connector.getNativeContainer().createFileStructure(moduleCopy);
-        } catch (IOException e) {
-            throw new IllegalStateException("Unable to prepare module " + module.getName(), e);
-        }
+        FileStructure file = connector.getNativeContainer()
+                .createFileStructure(EmbeddingSupport.copyOf(module));
 
         ModuleConstant idMissing = file.linkModules(repository, true);
         if (idMissing != null) {

@@ -222,8 +222,8 @@ adapter cannot build.
 The Run lens appears only on modules that declare a `run` method the runner can call: exactly one
 method of that name, with at most one required parameter. Arguments reach the method as a
 `String[]` when it requires one, or when arguments are given and it accepts a parameter. Each run
-gets a fresh application container. Each running program has an execution worker JVM of its own, so
-up to four programs run at once; one idle worker is kept for the next run, and after a worker dies
+gets a fresh application container. Each running program or test run has an execution worker JVM of its
+own, up to four at once; one idle worker is kept for the next run, and after a worker dies
 the next run gets a new one. Programs never run inside the language server. Output streams into a
 dedicated terminal and ends with the program's exit code. A program that reads console input reads
 what you type into that terminal: Enter sends the line, Backspace edits it, `Ctrl+D` on an empty

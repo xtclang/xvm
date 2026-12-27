@@ -27,10 +27,23 @@ final class InterpreterEngine
      * @param repository  the core repository to load the runtime's modules from
      */
     InterpreterEngine(ModuleRepository repository) {
-        connector = new InterpreterConnector(repository);
-        connector.setDebugger(Debugger.NONE);
+        connector = createConnector(repository, Debugger.NONE);
         connector.loadModule("runner.xtclang.org");
         connector.start(null);
+    }
+
+    /**
+     * Create the connector of a new interpreter runtime, which is not started.
+     *
+     * @param repository  the repository to load the runtime's modules and the program's from
+     * @param debugger    the runtime's debugger
+     *
+     * @return the connector
+     */
+    static InterpreterConnector createConnector(ModuleRepository repository, Debugger debugger) {
+        var connector = new InterpreterConnector(repository);
+        connector.setDebugger(debugger);
+        return connector;
     }
 
     @Override

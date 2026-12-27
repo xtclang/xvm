@@ -10432,7 +10432,7 @@
     "X339": {
       "title": "the Test Explorer (IntelliJ: the gutter's test icons and its test console) lists a module's xunit tests under the module and its classes; Run runs them embedded and marks each passed or failed, a failure at the line its stack names; Debug of one test stops at a breakpoint in it, and Continue runs it to its end, which passes it",
       "manual": [
-        "The tests run embedded, with xunit in a process the language server starts (xtc test), whatever the folder's build mode; xunit reports each test as an event of its json report, which the server sends apart from the run's output and which marks it in the Test Explorer",
+        "The tests run embedded, with xunit in a process the language server starts, whatever the folder's build mode; xunit reports each test as an event of its json report, which the server sends apart from the run's output and which marks it in the Test Explorer",
         "Debug at the cursor, on the name of works(), runs that test alone under the debugger, which stops at the breakpoint in it",
         "IntelliJ shows Run and Debug icons on the lines of the module, its class and each test; Run of the module's icon runs them in IntelliJ's test console, and Debug of a test's icon shows the console in a Tests tab of the debug session"
       ],
