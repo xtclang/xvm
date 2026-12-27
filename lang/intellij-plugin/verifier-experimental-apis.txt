@@ -9,7 +9,7 @@
 com.redhat.devtools.lsp4ij.LanguageServerManager.getLanguageServers = a file's started servers with a feature, for formatting, Optimize Imports and rename; stable after LSP4IJ 0.31.1 (redhat-developer/lsp4ij#2753)
 com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory = the debugger, through LSP4IJ's DAP support; experimental until its DAP run configuration redesign settles (redhat-developer/lsp4ij#2750)
 
-# The IntelliJ Platform's, read from the @ApiStatus annotations of IntelliJ IDEA 2026.2 and 2026.3
+# The IntelliJ Platform's, read from the @ApiStatus annotations of the IntelliJ IDEA versions in the catalog
 com.intellij.analysis.problemsView.HighlightingDuplicateProblem = a build error in Project Errors once, not beside the same error from the highlighting; no stable API does it
 com.intellij.build.DefaultBuildDescriptor.withExecutionFilter = the Build window's link to the build settings page; every filter and action of DefaultBuildDescriptor is experimental
 com.intellij.lang.SuspendableImportOptimizer = Optimize Imports waits for the language server outside a read action; ImportOptimizer's processFile runs in one, where the wait holds back every write

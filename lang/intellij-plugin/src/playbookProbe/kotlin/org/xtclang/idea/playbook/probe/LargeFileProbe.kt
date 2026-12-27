@@ -191,9 +191,9 @@ object LargeFileProbe {
  *
  * The number depends on where the change falls in the tree, not on how many nodes the tree has. A tree built in
  * ascending order, as the daemon installs a file's highlighters, has its root at 0.2 to 0.4 of its nodes: a change
- * that invalidates the root and everything to its right costs little, and one that starts beyond the root costs
- * the square of what follows. It is read by reflection from 2026.2's `IntervalTreeImpl` before the change, and is null
- * where the platform's internals differ.
+ * that invalidates the root and everything to its right costs little, and one that starts beyond the root costs the
+ * square of what follows. It is read by reflection from the platform's `IntervalTreeImpl` before the change, and is
+ * null where the platform's internals differ.
  */
 internal object IntervalTreeShape {
     private val platform = DocumentImpl::class.java.classLoader

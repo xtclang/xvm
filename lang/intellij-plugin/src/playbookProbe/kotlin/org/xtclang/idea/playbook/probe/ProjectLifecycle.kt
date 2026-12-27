@@ -108,8 +108,8 @@ object ProjectLifecycle {
         }
 
     /**
-     * Closes the editors of the files at [paths] as a tab's close button does, under the write-intent lock, which IntelliJ
-     * 2026.3 requires of closing a file and which the driver's calls on the EDT do not take there.
+     * Closes the editors of the files at [paths] as a tab's close button does, under the write-intent lock, which some
+     * versions of IntelliJ require of closing a file and which the driver's calls on the EDT do not take.
      */
     @JvmStatic
     fun closeEditors(
@@ -125,7 +125,7 @@ object ProjectLifecycle {
 
     /**
      * Reverts the documents of the files at [paths] to their text on disk, as Reload from Disk does, under the
-     * write-intent lock, which IntelliJ 2026.3 requires of it as of closing a file.
+     * write-intent lock, which some versions of IntelliJ require of it as of closing a file.
      */
     @JvmStatic
     fun reloadFromDisk(paths: List<String>) {

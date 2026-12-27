@@ -13,8 +13,6 @@ complexity:
       - '**/test/**'
       - '**/integrationTest/**'
       - '**/playbookProbe/**'
-      - '**/starter262/**'
-      - '**/starter263/**'
       # lang's shared test fixture, test code in a main source set of its own project
       - '**/test-support/**'
   LongMethod:
@@ -70,8 +68,6 @@ style:
       - '**/test/**'
       - '**/integrationTest/**'
       - '**/playbookProbe/**'
-      - '**/starter262/**'
-      - '**/starter263/**'
       - '**/test-support/**'
       - '**/*.kts'
   MaxLineLength:

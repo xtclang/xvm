@@ -29,8 +29,8 @@ object PluginPaths {
      * [PluginAwareClassLoader] that carries the owning plugin's descriptor. This is the supported,
      * public way for a plugin to obtain its own descriptor (path, version, id). It deliberately
      * avoids `PluginManager.findEnabledPlugin(PluginId)` and
-     * `PluginManagerCore.getPlugin(PluginId)`, both of which are marked `@ApiStatus.Internal` as of
-     * 2026.2 and flagged by the Plugin Verifier.
+     * `PluginManagerCore.getPlugin(PluginId)`, both of which are marked `@ApiStatus.Internal` and
+     * flagged by the Plugin Verifier.
      */
     fun selfDescriptor(): PluginDescriptor? = (PluginPaths::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor
 

@@ -145,7 +145,7 @@ class TreeSitterAdapter : AbstractAdapter() {
     companion object {
         /**
          * Minimum Java version required for tree-sitter FFM API. Update when jtreesitter dependency
-         * changes its requirements. IntelliJ 2026.1+ ships with JBR 25 which satisfies this
+         * changes its requirements. IntelliJ ships with JBR 25 which satisfies this
          * minimum.
          */
         const val MIN_JAVA_VERSION: Int = 25

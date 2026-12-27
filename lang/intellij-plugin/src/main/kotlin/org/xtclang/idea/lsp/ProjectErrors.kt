@@ -22,10 +22,11 @@ import org.xvm.lsp.protocol.BuildResponse
  * report has errors, so a closed file's errors are listed once, without a Build and after one.
  *
  * IntelliJ fills Project Errors from its ProblemsCollector, and takes a build's errors to it only from a build view's
- * file messages, through its internal BuildViewProblemsService: 2026.2 from Gradle's and Maven's views, 2026.3 from
- * every view, BuildViewManager's included. The embedded build reports its errors to the Build window as messages that
- * go to their file and line, not as file messages ([XtcProjectTaskRunner][org.xtclang.idea.run.XtcProjectTaskRunner]),
- * so that on each version this provider is the only source of the build's errors there.
+ * file messages, through its internal BuildViewProblemsService: which views it takes them from, Gradle's and Maven's
+ * alone or BuildViewManager's too, differs between its versions. The embedded build reports its errors to the Build
+ * window as messages that go to their file and line, not as file messages
+ * ([XtcProjectTaskRunner][org.xtclang.idea.run.XtcProjectTaskRunner]), so that on every version this provider is the
+ * only source of the build's errors there.
  *
  * The build's errors are [HighlightingDuplicateProblem]s, which IntelliJ leaves out for a file whose highlighting has
  * problems in the collector, as it does a Gradle or Maven build's.

@@ -79,7 +79,7 @@ class ProjectErrorsTest {
         val events =
             buildList<BuildEvent> { EmbeddedBuild(project, false).report(BuildWindow({ _, event -> add(event) }, descriptor), build) }
 
-        // a message, not a file message, which IntelliJ 2026.3 would copy into Project Errors beside the provider's
+        // a message, not a file message, which IntelliJ can copy into Project Errors beside the provider's
         val message = events.filterIsInstance<MessageEvent>().single()
         assertThat(message).isNotInstanceOf(FileMessageEvent::class.java)
         assertThat(message.message).isEqualTo("Hand.x:19:5: Expected \";\"")

@@ -74,7 +74,8 @@ which writes `lang/intellij-plugin/build/distributions/intellij-plugin-<version>
 
 ## Prerequisites
 
-- IntelliJ IDEA 2026.2 or later (build 262+); development and acceptance tests target 2026.2.3
+- IntelliJ IDEA 2026.2 or later (build 262+); development and acceptance tests target `lang-intellij-ide` in
+  `gradle/libs.versions.toml`
 - The free feature set is sufficient; no Ultimate subscription is required
 - An XDK with `xtc` on the `PATH`, for the *xtc command line* run mode only; the New Project wizard
   and embedded builds, runs and tests use what the plugin bundles
@@ -557,15 +558,15 @@ stale sandbox state, or missing artifacts:
 
 ```
 [runIde] ─── Version Matrix (gradle/libs.versions.toml) ───
-[runIde]   IntelliJ IDEA: 2026.2.3 (sinceBuild=262)
+[runIde]   IntelliJ IDEA: <version> (sinceBuild=<build>)
 [runIde]   LSP4IJ:        0.31.1
 [runIde]   XTC plugin:    0.4.4-SNAPSHOT
 [runIde] ─── Sandbox ───
-[runIde]   Path:      .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3
+[runIde]   Path:      .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>
 [runIde]   Status:    reused (existing sandbox with IDE caches/indices)
 [runIde]   Plugins:   [intellij-plugin, lsp4ij]
-[runIde]   IDE log:   .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
-[runIde]              tail -f .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
+[runIde]   IDE log:   .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log_runIde/idea.log
+[runIde]              tail -f .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log_runIde/idea.log
 [runIde] ─── mavenLocal XTC Artifacts ───
 [runIde]   ~/.m2/repository/org/xtclang
 [runIde]   xdk: 0.4.4-SNAPSHOT
@@ -613,9 +614,9 @@ These appear with a `[lsp-server]` prefix whenever the LSP server is active.
 noisy (indexing, VFS, GC, etc.). To view them in a separate terminal:
 
 ```bash
-tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log
+tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log_runIde/idea.log
 # Or filter to Ecstasy-related entries:
-tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-2026.2.3/log_runIde/idea.log | grep -i "xtc\|lsp"
+tail -f lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>/log_runIde/idea.log | grep -i "xtc\|lsp"
 ```
 
 **LSP server file log** (always available, even outside `runIde`):
@@ -670,14 +671,14 @@ harness tests, which need no IDE:
 
 #### Driving a newer IntelliJ
 
-IDE Starter and its driver follow the IDE they drive: 262's cannot drive 2026.3. The playbook
-drives the IDE the plugin builds against, 2026.2.3, unless `-PintellijPlaybookIde=2026.3` says
-otherwise; then Starter, its driver, Kodein and the coroutines come from the
-`lang-intellij-next-*` versions in `gradle/libs.versions.toml`, and the plugin itself still
-builds against 2026.2.3. The few classes that touch an API that differs between the two lines
-have one copy per line, under `src/starter262` and `src/starter263`, and the build compiles
-the one that matches. The probes that run inside the IDE are compiled against the plugin's IDE,
-so that either line's driver calls the same probes.
+IDE Starter and its driver follow the IDE they drive, and cannot drive a newer one. The playbook
+drives the IDE the plugin builds against, `lang-intellij-ide` in `gradle/libs.versions.toml`,
+unless `-PintellijPlaybookIde=<version>` names the catalog's next one, `lang-intellij-next-ide`;
+then Starter, its driver, Kodein and the coroutines come from the `lang-intellij-next-*` versions,
+and the plugin itself still builds against `lang-intellij-ide`. The playbook implements the
+Starter interfaces that differ between versions as proxies that fit each of them, in
+`StarterAdapters.kt`. The probes that run inside the IDE are compiled against the plugin's IDE,
+so that either version's driver calls the same probes.
 
 #### A local or unreleased LSP4IJ
 
@@ -688,7 +689,7 @@ version that the catalog pins, `lang-intellij-lsp4ij`. To test an unpushed local
 ```bash
 ./gradlew :lang:intellij-plugin:testCompilerPlaybook \
   --tests '*CompilerPlaybookTest.compilerPlaybook' \
-  -Plsp4ijPlugin="$HOME/src/lsp4ij/build/idea-sandbox/IC-2024.2/plugins/lsp4ij" \
+  -Plsp4ijPlugin="$HOME/src/lsp4ij/build/idea-sandbox/<its IDE>/plugins/lsp4ij" \
   -PintellijPlaybookCases=X130,X138,X139,X146,X162,X181,X185,X259 \
   -Plsp.adapter=compiler -PincludeBuildLang=true -PincludeBuildAttachLang=true --no-build-cache
 ```
