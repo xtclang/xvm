@@ -52,6 +52,42 @@ class TxManagerLogTest {
     }
 
     @Test
+    @TestInjectables(Map:[TxManager.ConfigMaxLogSize="10"])
+    void shouldReplayCommitAfterLogRotation() {
+        TestSchema schema = getSchema();
+        schema.mapData.put("a1z", "one");
+        assert schema.txManager.getLogFileInfos().size == 2;
+
+        // simulate a crash after log rotation but before the map was written
+        Directory dir = schema.catalog.dir.dirFor("recovery");
+        using (val catalog = test_db.createCatalog(dir)) {
+            Directory sysDir = catalog.sysDir.ensure();
+            for (File file : schema.txManager.sysDir.files()) {
+                sysDir.fileFor(file.name).contents = file.contents;
+            }
+
+            catalog.recover();
+            assert catalog.txManager.lastCommitted == 1;
+            using (val conn = catalog.createConnection()) {
+                // both keys share az.json, so the first write must append to the recovered file
+                val map = conn.as(TestSchema).mapData;
+                map.put("a2z", "two");
+                assert map["a1z"] == "one";
+            }
+        }
+
+        using (val catalog = test_db.createCatalog(dir)) {
+            assert catalog.open();
+            using (val conn = catalog.createConnection()) {
+                val map = conn.as(TestSchema).mapData;
+                assert map.size == 2;
+                assert map["a1z"] == "one";
+                assert map["a2z"] == "two";
+            }
+        }
+    }
+
+    @Test
     // inject a very small max log file size to force logs to roll every transaction
     @TestInjectables(Map:[TxManager.ConfigMaxLogSize="10"])
     void shouldNotArchiveInUseTransactionLogs() {
