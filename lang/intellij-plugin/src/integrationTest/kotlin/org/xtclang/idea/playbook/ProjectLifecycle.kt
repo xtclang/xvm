@@ -159,7 +159,8 @@ internal fun Driver.projectLifecycle(shared: SharedScenarios) {
     check(first.server().getCurrentProcessId() == firstPid)
     check(probe.text(firstFile.toString()) == firstPendingText)
     hover(first, firstFile, "Int")
-    check(Files.readString(secondFile) == secondPendingText) { "Native project close must preserve edited source" }
+    // closing the project saves its edited source
+    awaitSaved(secondFile, secondPendingText)
     val reopened = openSecond()
     withContext(OnDispatcher.EDT) { probe.show(reopened, secondFile.toString()) }
     check(probe.text(secondFile.toString()) == secondPendingText) { "Reopening must restore source without replaying edits" }

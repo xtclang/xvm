@@ -1599,9 +1599,7 @@ class CompilerPlaybook(
                     service<ParityDocuments>()
                         .saveDocument(cast(restored.document, ParityDocument::class))
                 }
-                check(
-                    Files.readString(root.resolve(data.text("member"))) == data.text("memberSource"),
-                ) { "Saving the reverse rename must persist the restored member declaration" }
+                awaitSaved(root.resolve(data.text("member")), data.text("memberSource"))
                 check(
                     Files.readString(root.resolve(data.text("companion"))) ==
                         data.text("companionSource"),

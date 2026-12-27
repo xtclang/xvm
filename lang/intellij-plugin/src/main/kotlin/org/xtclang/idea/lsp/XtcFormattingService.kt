@@ -1,7 +1,10 @@
 package org.xtclang.idea.lsp
 
 import com.intellij.codeStyle.AbstractConvertLineSeparatorsAction
+import com.intellij.formatting.service.AsyncDocumentFormattingService
 import com.intellij.formatting.service.AsyncFormattingRequest
+import com.intellij.formatting.service.FormattingService
+import com.intellij.lang.LanguageFormattingRestriction
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
@@ -17,8 +20,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.redhat.devtools.lsp4ij.LSPIJUtils
 import com.redhat.devtools.lsp4ij.LanguageServerManager
-import com.redhat.devtools.lsp4ij.client.features.LSPFormattingFeature
-import com.redhat.devtools.lsp4ij.features.formatting.LSPFormattingAndRangeBothService
+import com.redhat.devtools.lsp4ij.LanguageServersRegistry
 import com.redhat.devtools.lsp4ij.features.formatting.LSPFormattingParams
 import com.redhat.devtools.lsp4ij.features.formatting.LSPFormattingSupport
 import org.eclipse.lsp4j.TextDocumentIdentifier
@@ -37,14 +39,25 @@ import java.util.concurrent.atomic.AtomicBoolean
  * when the document has changes. A file whose separator, as IntelliJ detected it, is the one asked for keeps its line
  * endings, mixed ones too, as that action does.
  */
-class XtcFormattingService : LSPFormattingAndRangeBothService() {
-    override fun canSupportFormatting(
-        feature: LSPFormattingFeature,
-        file: PsiFile,
-    ): Boolean =
+class XtcFormattingService : AsyncDocumentFormattingService() {
+    override fun getFeatures(): Set<FormattingService.Feature> = setOf(FormattingService.Feature.FORMAT_FRAGMENTS)
+
+    override fun getName(): String = "Ecstasy Formatting"
+
+    override fun getNotificationGroupId(): String = XtcFileOperations.NOTIFICATIONS
+
+    // TODO LSP4IJ: UP114 — LSP4IJ's formatting services refuse every file while IntelliJ indexes a project, in a canFormat
+    // that is final, and IntelliJ then takes its own formatter, which leaves an Ecstasy file as it is: a save in those
+    // moments stayed unformatted. The language server needs no index, so this extends IntelliJ's service, not LSP4IJ's.
+    override fun canFormat(file: PsiFile): Boolean =
         file.virtualFile?.extension == "x" &&
-            feature.clientFeatures.isServerDefinition(CompilerSettings.SERVER_ID) &&
-            super.canSupportFormatting(feature, file)
+            // not a file in memory, such as the debugger's expression editor has, which LSP4IJ gives no language server
+            LanguageServersRegistry.getInstance().isFileSupported(file) &&
+            // which IntelliJ asks for its own formatter alone, as for the code style settings' "Do not format" patterns
+            LanguageFormattingRestriction.EP_NAME.extensionList.all { it.isFormatterAllowed(file) } &&
+            XtcConnections.of(file.project).servers().any { server ->
+                server.clientFeatures.formattingFeature.let { it.isEnabled(file) && it.isRangeFormattingSupported(file) }
+            }
 
     override fun createFormattingTask(request: AsyncFormattingRequest): FormattingTask? {
         val input = request.ioFile ?: return null

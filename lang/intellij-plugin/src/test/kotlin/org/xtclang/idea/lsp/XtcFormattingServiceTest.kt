@@ -10,6 +10,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
 import com.intellij.psi.codeStyle.CodeStyleManager
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.runInEdtAndWait
 import org.assertj.core.api.Assertions.assertThat
 import org.eclipse.lsp4j.Position
@@ -95,6 +96,20 @@ class XtcFormattingServiceTest {
         assertThat(separator(file)).isEqualTo("\n")
         save(file)
         assertThat(saved(file)).isEqualTo("module Formatted {\n}\n")
+    }
+
+    @Test
+    fun `a format while IntelliJ indexes the project is the server's too`() {
+        server.formats = { listOf(TextEdit(Range(Position(0, 14), Position(0, 14)), " ")) }
+        val file = connected("Indexed.x", "module Indexed{\n}\n")
+        val indexing = DumbModeTestUtils.startEternalDumbModeTask(editor.fixture.project)
+        try {
+            reformat(file)
+        } finally {
+            DumbModeTestUtils.endEternalDumbModeTaskAndWaitForSmartMode(editor.fixture.project, indexing)
+        }
+        save(file)
+        assertThat(saved(file)).isEqualTo("module Indexed {\n}\n")
     }
 
     /** The file [name] in the test's directory on disk, with [text], open in an editor and connected to the server. */

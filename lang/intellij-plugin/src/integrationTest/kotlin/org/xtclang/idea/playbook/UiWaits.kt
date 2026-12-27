@@ -3,6 +3,8 @@ package org.xtclang.idea.playbook
 import com.intellij.driver.sdk.WaitForException
 import com.intellij.openapi.diagnostic.fileLogger
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -65,3 +67,18 @@ internal fun <T> awaitUiNotNull(
     timeout: Duration = HANG_LIMIT,
     getter: () -> T?,
 ): T = awaitUi(message, timeout, getter = getter, checker = { it != null })!!
+
+/**
+ * Waits until the file at [path] has [expected] on the disk, once IntelliJ has saved it: a save returns before the file is
+ * written, which a background thread does, so a read right after a save can still find the old text. Another text that
+ * stays there fails the case once nothing in progress could still change it, and the playbook goes on.
+ */
+internal fun awaitSaved(
+    path: Path,
+    expected: String,
+) {
+    val bytes = expected.toByteArray()
+    check(within(HANG_LIMIT, "$path is saved") { Files.readAllBytes(path).contentEquals(bytes) }) {
+        "The disk does not have the saved text of $path, but: ${Files.readString(path)}; ${Quiescence.stuck}"
+    }
+}

@@ -2,7 +2,6 @@ package org.xtclang.idea.playbook
 
 import com.google.gson.JsonObject
 import java.net.URI
-import java.nio.file.Files
 
 internal fun ParityScenarios.graphCases() {
     case("X59") { data ->
@@ -50,9 +49,7 @@ internal fun ParityScenarios.graphCases() {
             val expected = fixture(file).replace(data.pattern("replaceFrom"), data.string("replaceWith"))
             // LSP4IJ saves the closed consumers the rename changes, for the compiler; the open editor stays unsaved.
             val expectedDisk = if (file == document.file) fixture(file) else expected
-            check(Files.readString(directory.resolve(file)) == expectedDisk) {
-                "Rename must preserve the open buffer's disk text and persist closed consumers: $file"
-            }
+            awaitSaved(directory.resolve(file), expectedDisk)
             val changed = open(file)
             clean(changed)
             check(changed.text == expected)

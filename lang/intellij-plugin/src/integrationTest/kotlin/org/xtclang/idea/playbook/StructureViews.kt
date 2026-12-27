@@ -30,8 +30,10 @@ fun Driver.structure(
     include: List<String>,
     exclude: List<String> = emptyList(),
 ) {
-    val visible = withContext(OnDispatcher.EDT) { getToolWindow("Structure").isVisible() }
-    if (!visible) invokeAction("ActivateStructureToolWindow", component = editor.component)
+    // the window follows the focus, and keeps what it shows while it has the focus itself: opened with its action while the
+    //  Project view had the focus, it showed the JDK's classes and never the file; so the editor has the focus, and keeps it
+    focusEditor(editor)
+    withContext(OnDispatcher.EDT) { structureToolWindow().show() }
     // the window and its tree, looked for as the wait polls, not found with the driver's waitAndGetStructureTree: that
     //  gives the tree ten seconds to show and its first expansion five, without a retry, and X1's first expansion after
     //  the server's start outlasted those five on a loaded machine (a TimeoutException in JTreeTextFixture.expandAll);
@@ -73,18 +75,21 @@ fun Driver.structure(
 /**
  * Where the driver finds the Structure tool window: its decorator, by the name it has for accessibility, its title, or else
  * its stripe title, or else its ID, and " Tool Window" (InternalDecoratorImpl.AccessibleInternalDecorator). The driver's
- * own structureToolWindow() takes "Logical" and "Physical" too, which can be the Project window's: X1 once read the
- * Project view's tree, the JDK's classes, as the Structure view's (run-12107724608578254908).
+ * own structureToolWindow() takes "Logical" and "Physical" too, which can be the Project window's.
  */
 private fun Driver.structureWindow(): String {
-    val window = cast(getToolWindow("Structure"), TitledToolWindow::class)
+    val window = structureToolWindow()
     val name = withContext(OnDispatcher.EDT) { window.getTitle()?.ifEmpty { null } ?: window.getStripeTitle().ifEmpty { window.getId() } }
     return "//div[@class='InternalDecoratorImpl' and @accessiblename='$name Tool Window']"
 }
 
-/** A tool window, by the names its decorator takes. */
+private fun Driver.structureToolWindow(): ShownToolWindow = cast(getToolWindow("Structure"), ShownToolWindow::class)
+
+/** A tool window that can show without taking the focus, and the names its decorator takes. */
 @Remote("com.intellij.openapi.wm.ToolWindow")
-interface TitledToolWindow {
+interface ShownToolWindow {
+    fun show()
+
     fun getTitle(): String?
 
     fun getStripeTitle(): String

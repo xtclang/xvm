@@ -323,15 +323,7 @@ internal fun ParityScenarios.platformCases() {
                     invokeAction("SaveAll", component = document.editor.component)
                     awaitUi("server save edits", HANG_LIMIT) { document.text == data.string("formatted") }
                 }
-                check(
-                    Files.readString(
-                        Path.of(
-                            document.editor.editor
-                                .getVirtualFile()
-                                .getPath(),
-                        ),
-                    ) == data.string("formatted"),
-                )
+                awaitSaved(directory.resolve(document.file), data.string("formatted"))
             } finally {
                 with(driver) {
                     withContext(OnDispatcher.EDT) {
