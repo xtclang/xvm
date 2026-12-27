@@ -69,7 +69,9 @@ the server has read it, with no restart.
 
 Each test passes, fails, errs (it threw something other than a failed assertion) or is skipped, as
 a `@Disabled` one is. A failure shows its message at the line that failed, with its stack, and the
-tests' output is with the results.
+tests' output is with the results. The gutter icon beside each test turns green or red as soon as the
+test passes or fails, and that of a module or class once all of its tests passed, or one failed. A
+repeated test's turns once all of its repetitions have ended.
 
 <table><tr><td width="50%">
 
@@ -94,6 +96,7 @@ tests' output is with the results.
 ## Rerun and debug tests
 
 - **Rerun the failed tests**: IntelliJ's **Rerun Failed Tests**, VS Code's **Test: Rerun Failed Tests**.
+  In IntelliJ, a class or module that failed in what runs before or after its tests reruns whole.
   After Run 'All Ecstasy Tests', IntelliJ reruns each module's failed tests in that module; in Gradle
   mode, that needs the imported Gradle model, which names each module's project (**Refresh Gradle
   model** on the **Ecstasy | Compiler** page).

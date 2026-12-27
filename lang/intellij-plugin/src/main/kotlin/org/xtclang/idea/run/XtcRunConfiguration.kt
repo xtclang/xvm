@@ -353,9 +353,12 @@ class XtcRunConfiguration(
                 }
         }
 
-        /** `testXtc`'s options that run [tests], all of the module's for none, with xunit's `json` report. */
+        /** `testXtc`'s options that run [tests], every test for none or a whole module, with xunit's `json` report. */
         fun gradleTestOptions(tests: List<TestSelector>): List<String> =
-            tests.mapNotNull { test -> selection(test.kind, "--test-package=", "--test-class=", "--test-method=")?.plus(test.selector) } +
+            tests
+                .takeIf { all -> all.none { it.kind == ServerTest.MODULE } }
+                .orEmpty()
+                .mapNotNull { test -> selection(test.kind, "--test-package=", "--test-class=", "--test-method=")?.plus(test.selector) } +
                 "--test-report=${TestEvent.REPORT}"
 
         /**

@@ -10572,31 +10572,31 @@
       }
     },
     "X342": {
-      "title": "Stop of a test run partway, while one of its tests waits for what only an hour's timer would complete, ends the run as stopped: a test that ended before the stop keeps its pass, the tests still waiting or not yet run are not passed, and no program of the run is left running",
+      "title": "a test that has passed is shown as passed while the run's next test still runs, on its gutter icon too in IntelliJ; Stop then, while that test waits for what only an hour's timer would complete, ends the run as stopped: the passed test keeps its pass, the test that waits and the one not yet run are not passed, and no program of the run is left running",
       "manual": [
         "The tests run embedded, with xunit in a process the language server starts, as X339's do",
-        "VS Code: Run All, then the Test Explorer's Stop once waits() has started; IntelliJ: Run of the module's icon, then the test console's Stop",
-        "waits() waits for a future that a timer completes after an hour, so only Stop ends it, with no timing in the check; no program is left running when the server's languageServiceStatus counts no embedded run",
-        "waits() and lingers() both wait, and the stop comes once either has started, so the case holds whatever order xunit runs the module's tests in, which is not their order in the source"
+        "Whichever test runs first passes, and the next one waits, so the case holds whatever order xunit runs the module's tests in, which is not their order in the source",
+        "VS Code: Run All, then the Test Explorer's Stop once one test has passed and another has started; IntelliJ: Run of the module's icon, then the test console's Stop",
+        "The test waits for a future that a timer completes after an hour, so only Stop ends it, with no timing in the check; no program is left running when the server's languageServiceStatus counts no embedded run"
       ],
       "values": {
         "file": "Halted.x",
         "module": "Halted",
-        "source": "module Halted {\n    @Test\n    void adds() {\n        assert 1 + 1 == 2;\n    }\n\n    @Test\n    void waits() {\n        @Inject Timer timer;\n        @Future Boolean done;\n        timer.schedule(Duration:1h, () -> {done = True;});\n        assert done;\n    }\n\n    @Test\n    void lingers() {\n        @Inject Timer timer;\n        @Future Boolean done;\n        timer.schedule(Duration:1h, () -> {done = True;});\n        assert done;\n    }\n}\n",
+        "source": "module Halted {\n    static service Turns {\n        private Int taken = 0;\n\n        Int take() = ++taken;\n    }\n\n    void passesFirst() {\n        if (Turns.take() > 1) {\n            @Inject Timer timer;\n            @Future Boolean done;\n            timer.start();\n            timer.schedule(Duration:1h, () -> {done = True;});\n            assert done;\n        }\n    }\n\n    @Test\n    void one() = passesFirst();\n\n    @Test\n    void two() = passesFirst();\n\n    @Test\n    void three() = passesFirst();\n}\n",
         "items": [
           "Halted/",
-          "Halted/adds",
-          "Halted/waits",
-          "Halted/lingers"
+          "Halted/one",
+          "Halted/two",
+          "Halted/three"
         ],
-        "passed": "Halted/adds",
+        "tests": [
+          "Halted/one",
+          "Halted/two",
+          "Halted/three"
+        ],
         "ended": "The test run ended before this test did",
         "notRun": "This test did not run",
-        "runAll": "Tests of Halted",
-        "blocking": [
-          "Halted/waits",
-          "Halted/lingers"
-        ]
+        "runAll": "Tests of Halted"
       },
       "intellij": {
         "coverage": "full",
@@ -10687,7 +10687,7 @@
       }
     },
     "X346": {
-      "title": "Rerun Failed Tests, after a run with failures, runs only the tests that failed, which fail again, and not the one that passed",
+      "title": "Rerun Failed Tests, after a run with failures, runs only the tests that failed, which fail again, and not those that passed, in the module or in the class of one that failed",
       "manual": [
         "The tests run embedded, with xunit in a process the language server starts, as X339's do",
         "VS Code: Run All, then Test: Rerun Failed Tests; IntelliJ: Run of the module's icon, then the test console's Rerun Failed Tests, which IntelliJ offers on a run's console, not a debug session's"
@@ -10695,17 +10695,22 @@
       "values": {
         "file": "Rerun.x",
         "module": "Rerun",
-        "source": "module Rerun {\n    @Test\n    void adds() {\n        assert 1 + 1 == 2;\n    }\n\n    @Test\n    void fails() {\n        assert 1 + 1 == 3 as \"one and one are not three\";\n    }\n\n    @Test\n    void alsoFails() {\n        assert 2 + 2 == 5 as \"two and two are not five\";\n    }\n}\n",
+        "source": "module Rerun {\n    @Test\n    void adds() {\n        assert 1 + 1 == 2;\n    }\n\n    @Test\n    void fails() {\n        assert 1 + 1 == 3 as \"one and one are not three\";\n    }\n\n    class Sums {\n        @Test\n        void holds() {\n            assert 2 + 2 == 4;\n        }\n\n        @Test\n        void alsoFails() {\n            assert 2 + 2 == 5 as \"two and two are not five\";\n        }\n    }\n}\n",
         "items": [
           "Rerun/",
           "Rerun/adds",
           "Rerun/fails",
-          "Rerun/alsoFails"
+          "Rerun/Sums",
+          "Rerun/Sums.holds",
+          "Rerun/Sums.alsoFails"
         ],
-        "passed": "Rerun/adds",
+        "passed": [
+          "Rerun/adds",
+          "Rerun/Sums.holds"
+        ],
         "failed": [
           "Rerun/fails",
-          "Rerun/alsoFails"
+          "Rerun/Sums.alsoFails"
         ],
         "runAll": "Tests of Rerun"
       },

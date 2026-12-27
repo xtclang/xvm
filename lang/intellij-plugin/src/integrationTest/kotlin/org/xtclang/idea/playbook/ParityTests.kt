@@ -67,7 +67,8 @@ internal fun ParityScenarios.gradleTestCases() {
 
 /**
  * Runs the tests of [editor]'s gutter icon [icon] in IntelliJ's test console, once the case's test icons show, as [what]
- * says: the case's passed tests pass, and its failed one fails with its message. Answers the console's results.
+ * says: the case's passed tests pass, and its failed one fails with its message, and their icons, plain before, turn green
+ * and red. Answers the console's results.
  */
 private fun ParityWorkspace.runTests(
     console: TestConsole,
@@ -80,6 +81,7 @@ private fun ParityWorkspace.runTests(
     awaitUi("Test icons in the gutter", HANG_LIMIT) {
         with(driver) { withContext(OnDispatcher.EDT) { console.tests.icons(editor) } }.containsAll(data.strings("icons"))
     }
+    console.icons(editor, data.strings("items").associateWith { "plain" }, "no test has run")
 
     with(driver) { withContext(OnDispatcher.EDT) { console.tests.start(editor, icon, false) } }
     val ran =
@@ -95,6 +97,12 @@ private fun ParityWorkspace.runTests(
     }
     val failure = ran.result(console.location(data.string("failed")))
     check(failure.string("state") == "failed" && data.string("failure") in failure.string("message")) { "Failure: $failure" }
+    val module = data.strings("items").first()
+    console.icons(
+        editor,
+        data.strings("passed").associateWith { "green" } + mapOf(data.string("failed") to "red", module to "red"),
+        "the icons show what passed and what failed",
+    )
     return ran
 }
 
@@ -162,14 +170,15 @@ private fun ParityWorkspace.debugTest(
             )
         checkStoppedAt(stopped, data.int("breakpointLine"), file)
         console.tests.resume(name)
-        val ended =
-            awaitUi(
-                "Resume runs the test to its end, which passes it",
-                HANG_LIMIT,
-                errorMessage = { it.toString() },
-                getter = console::results,
-                checker = { it.finished(debugged) },
-            )
+        awaitUi(
+            "Resume runs the test to its end, which passes it",
+            HANG_LIMIT,
+            errorMessage = { it.toString() },
+            getter = console::results,
+            checker = { it.finished(debugged) },
+        )
+        console.runsEnded("the debugged run ends")
+        val ended = console.results()
         check(ended.result(debugged).string("state") == "passed") { "Debugged: $ended" }
         check(ended.keySet() == setOf(debugged)) { "Debug of the test runs it alone: $ended" }
     } finally {
@@ -187,6 +196,8 @@ internal interface TestRunProbe {
     fun results(): String
 
     fun icons(editor: Editor): List<String>
+
+    fun iconColors(editor: Editor): List<String>
 
     fun start(
         editor: Editor,

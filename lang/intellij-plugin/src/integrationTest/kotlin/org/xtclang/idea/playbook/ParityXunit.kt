@@ -168,29 +168,36 @@ internal fun ParityScenarios.xunitCases() {
     case("X342") { data ->
         val (document, console) = moduleConsole(data)
         console.run(document, data.string("runAll"))
-        // xunit runs the module's tests one at a time, in an order of its own: the stop comes as either waiting test starts
-        val blocking = data.strings("blocking")
-        awaitUi("a waiting test starts", HANG_LIMIT, errorMessage = { console.results().toString() }) {
-            blocking.any { console.result(it)?.string("state") == "running" }
+        val tests = data.strings("tests")
+
+        fun state(id: String) = console.result(id)?.string("state")
+
+        // xunit runs the module's tests one at a time, in an order of its own: whichever is first passes, and the next waits
+        awaitUi("a test passes and the next one waits", HANG_LIMIT, errorMessage = { console.results().toString() }) {
+            tests.any { state(it) == "passed" } && tests.any { state(it) == "running" }
         }
+        val passed = tests.single { state(it) == "passed" }
+        val waiting = tests.single { state(it) == "running" }
+        val other = (tests - passed - waiting).single()
+        val icons = mapOf(passed to "green", waiting to "plain", other to "plain", data.strings("items").first() to "plain")
+        console.icons(document.editor.editor, icons, "the passed test's icon is green while the next test runs")
+        check(state(waiting) == "running") { "the run goes on: ${console.results()}" }
+
         console.tests.stop(console.project, data.string("runAll"))
         awaitUi("the stopped run ends its tests", HANG_LIMIT, errorMessage = { console.results().toString() }) {
-            blocking.none { console.result(it)?.string("state") == "running" }
+            state(waiting) == "terminated"
         }
-        // the test that had started is terminated, the other did not run, and neither is passed
-        blocking.forEach { id ->
-            check(
-                console.result(id)?.string("state").let { it == null || it == "terminated" || it == "not run" },
-            ) { "$id: ${console.results()}" }
-        }
-        check(blocking.any { console.result(it)?.string("state") == "terminated" }) { "none terminated: ${console.results()}" }
-        // adds passed if it ran before the stop, and otherwise did not run
-        check(console.result(data.string("passed"))?.string("state").let { it == null || it == "passed" || it == "not run" }) {
-            "adds: ${console.results()}"
-        }
+        check(state(passed) == "passed" && state(other).let { it == null || it == "not run" }) { "$passed, $other: ${console.results()}" }
+        console.runsEnded("the stopped run ends")
         awaitUi("no program of the stopped run is left", HANG_LIMIT) {
             protocol.status()["embeddedRuns"]?.asInt == 0
         }
+        // run alone, the test that waited is its run's first and passes; its icon shows that after what the stop left
+        console.tests.reset(console.project)
+        console.run(document, "Test ${waiting.substringAfter('/')}")
+        val (alone) = console.ended(listOf(waiting), "the test that waited runs alone")
+        check(alone.string("state") == "passed") { "$waiting alone: ${alone.shown()}" }
+        console.icons(document.editor.editor, icons + (waiting to "green"), "the stopped run left the other icons as they were")
         closeEditor(document)
     }
 
@@ -204,6 +211,7 @@ internal fun ParityScenarios.xunitCases() {
         console.run(document, data.string("runIcon"))
         val (added) = console.ended(listOf(data.string("addedItem")), "the added test runs")
         check(added.string("state") == "passed") { "second: ${added.shown()}" }
+        console.runsEnded("the added test's run ends")
         check(console.results().keySet() == setOf(console.location(data.string("addedItem")))) { "It runs alone: ${console.results()}" }
         closeEditor(document)
     }
@@ -236,13 +244,19 @@ internal fun ParityScenarios.xunitCases() {
 
     case("X346") { data ->
         val (document, console) = moduleConsole(data)
+        val passed = data.strings("passed")
         val failed = data.strings("failed")
         console.run(document, data.string("runAll"))
-        val first = console.ended(listOf(data.string("passed")) + failed, "Run reports every test")
-        check(first.map { it.string("state") } == listOf("passed") + failed.map { "failed" }) { "The run: ${console.results()}" }
+        val first = console.ended(passed + failed, "Run reports every test")
+        check(first.map { it.string("state") } == passed.map { "passed" } + failed.map { "failed" }) { "The run: ${console.results()}" }
+        // the module and the class of a test that failed are red with it
+        val red = data.strings("items").filter { it !in passed }
+        console.icons(document.editor.editor, passed.associateWith { "green" } + red.associateWith { "red" }, "the run's icons")
+        console.runsEnded("the run ends")
         console.tests.reset(console.project)
         console.tests.rerunFailed(console.project, data.string("runAll"))
         val rerun = console.ended(failed, "Rerun Failed Tests reports the failed tests")
+        console.runsEnded("Rerun Failed Tests ends")
         check(rerun.all { it.string("state") == "failed" }) { "The rerun: ${console.results()}" }
         check(
             console.results().keySet() == failed.map(console::location).toSet(),
@@ -270,7 +284,7 @@ internal fun ParityScenarios.xunitCases() {
         configure(modules.map { SharedScenarios.SourceModule(it.string("module"), uri(it.string("file")), emptyList()) })
         documents.forEach(::clean)
         // Run 'All Ecstasy Tests' runs each module's tests in turn into one console, whose locations name each test's module
-        val console = TestConsole(this, allModules = true)
+        val console = TestConsole(this)
         val passed = data.strings("passed")
         val failed = data.string("failed")
         console.tests.reset(console.project)
@@ -300,6 +314,13 @@ internal fun ParityScenarios.xunitCases() {
         check(rerun.string("state") == "failed" && data.string("failure") in rerun.string("message")) { "The rerun: ${rerun.shown()}" }
         check(console.results().keySet() == setOf(console.location(failed))) {
             "The rerun runs only the failed test, of its module: ${console.results()}"
+        }
+        // each module's icons are of its own tests, though both have a three
+        modules.zip(documents).forEach { (module, document) ->
+            val own = "${module.string("module")}/"
+            val colors = (passed.associateWith { "green" } + (failed to "red")).filterKeys { it.startsWith(own) }
+            val all = if ("red" in colors.values) "red" else "green"
+            console.icons(document.editor.editor, colors + (own to all), "$own has the icons of its own tests")
         }
         gradleTests(data, modules, console)
         documents.forEach(::closeEditor)

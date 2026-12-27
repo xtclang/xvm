@@ -25,17 +25,21 @@ export function xunitCases(): void {
         await watchTests(async tests => {
             await tests.listing(data.items);
             const { running } = await tests.startRunAll();
-            // xunit runs the module's tests one at a time, in an order of its own: the stop comes as either waiting test starts
-            const blocking: string[] = data.blocking;
-            await eventually(async () => blocking.some(id => tests.started.includes(id)), started => started, 'A waiting test starts');
+            // xunit runs the module's tests one at a time, in an order of its own: whichever is first passes, and the next waits
+            const ids: string[] = data.tests;
+            const [first, waiting] = await eventually(
+                async () => ids.filter(id => tests.started.includes(id)).sort((a, b) => tests.started.indexOf(a) - tests.started.indexOf(b)),
+                started => started.length === 2, 'A second test starts');
+            assert.deepStrictEqual(tests.reports, [{ id: first, state: 'passed' }], 'The first test is passed while the second one runs');
             await vscode.commands.executeCommand('testing.cancelRun');
             await running;
-            const reports = await tests.results([data.passed, ...blocking], 'The stopped run reports every test');
-            // a test that had started and not ended is ended by the stop, one that had not started did not run
-            const notPassed = (id: string) => tests.started.includes(id) ? data.ended : data.notRun;
-            const [passed, ...waiting] = reports;
-            assert.ok(passed.state === 'passed' || (passed.state === 'errored' && passed.message?.includes(data.notRun)), JSON.stringify(passed));
-            waiting.forEach(report => assert.ok(report.state === 'errored' && report.message?.includes(notPassed(report.id)), JSON.stringify(report)));
+            // the test that had started is ended by the stop, the one that had not started did not run
+            const expected = (id: string) => id === first ? undefined : id === waiting ? data.ended : data.notRun;
+            for (const report of await tests.results(ids, 'The stopped run reports every test')) {
+                const message = expected(report.id);
+                assert.strictEqual(report.state, message ? 'errored' : 'passed', JSON.stringify(report));
+                assert.ok(!message || report.message?.includes(message), JSON.stringify(report));
+            }
             await eventually(embeddedRuns, count => count === 0, 'No program of the stopped run is left');
         });
     });
@@ -89,8 +93,9 @@ export function xunitCases(): void {
         await watchTests(async tests => {
             await tests.listing(data.items);
             await tests.runAll();
-            const first = await tests.results([data.passed, ...data.failed], 'Run All reports every test');
-            assert.deepStrictEqual(first.map(report => report.state), ['passed', ...data.failed.map(() => 'failed')], JSON.stringify(first));
+            const first = await tests.results([...data.passed, ...data.failed], 'Run All reports every test');
+            assert.deepStrictEqual(first.map(report => report.state), [...data.passed.map(() => 'passed'), ...data.failed.map(() => 'failed')],
+                JSON.stringify(first));
             tests.reports.length = 0;
             await vscode.commands.executeCommand('testing.reRunFailTests');
             const rerun = await tests.results(data.failed, 'The rerun reports the failed tests');

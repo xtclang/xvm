@@ -252,7 +252,8 @@ xunit reports each test as an event of its `json` report, which IntelliJ's test 
 its tree of the module's tests, passed, failed, errored or skipped, with the tests' output; a test's
 **Jump to Source** opens its declaration, and a failed test's the line of its failure: the first
 frame of its stack in the test's own file. The stack is the console's text. Under Debug the test
-console is a **Tests** tab of the debug session.
+console is a **Tests** tab of the debug session. As each test ends, its gutter icon turns green or red;
+IntelliJ keeps the latest results, so the icons have them after a restart too.
 
 **Run 'All Ecstasy Tests'**, in the Project window's context menu of the project's folder, `src`,
 `src/test` or `src/test/x`, runs every test module's tests into one test console: embedded and with
@@ -260,7 +261,7 @@ console is a **Tests** tab of the debug session.
 module that runs and starts no other. Each test's location names its module, `xunit://<module>/<selector>`,
 the module that its xunit event's ID starts with (`<module>:<package>.<class>.<method>`), so that **Jump to
 Source** goes to that module's test, and **Rerun Failed Tests** runs each module that has failed tests with
-only those: embedded and with `xtc test` each module in turn, and in Gradle mode one build of each module's
+only those, or with all of a class's, or its own, whose set-up or tear-down failed: embedded and with `xtc test` each module in turn, and in Gradle mode one build of each module's
 project's `testXtc`, such as `:a:testXtc --module=a --test-method=… :b:testXtc --module=b --test-method=…`.
 Only the imported Gradle model names a module's project, so without it Gradle mode has no **Rerun Failed
 Tests**. It has no Debug yet, as LSP4IJ's debug launch runs one configuration's one program.

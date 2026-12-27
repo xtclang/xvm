@@ -17,19 +17,39 @@ class RerunFailedTestsTest {
         val failed =
             failedTests(
                 listOf(
-                    "xunit://DeckTest.testDeckHas52Cards",
+                    "xunit://Cards/DeckTest.testDeckHas52Cards",
                     null,
                     "java:test://Other.test",
-                    "xunit://",
-                    "xunit://DeckTest.Inner.works",
-                    "xunit://DeckTest.testDeckHas52Cards",
+                    "xunit://Cards/DeckTest.Inner.works",
+                    "xunit://Cards/DeckTest.testDeckHas52Cards",
                 ),
             )
-        assertThat(failed).containsOnlyKeys("")
-        assertThat(failed[""]).containsExactly(
+        assertThat(failed).containsOnlyKeys("Cards")
+        assertThat(failed["Cards"]).containsExactly(
             TestSelector("DeckTest.testDeckHas52Cards", ServerTest.TEST),
             TestSelector("DeckTest.Inner.works", ServerTest.TEST),
         )
+    }
+
+    @Test
+    fun `a container that failed itself runs again whole, and none of its tests beside it, in Gradle mode too`() {
+        val failed =
+            failedTests(
+                listOf(
+                    "xunit://Whole/Inner.works",
+                    "xunit://Whole/",
+                    "xunit://Part/Inner",
+                    "xunit://Part/Inner.works",
+                    "xunit://Part/Innermost",
+                ),
+            ) {
+                if (it.selector == "Inner") ServerTest.CLASS else ServerTest.TEST
+            }
+        assertThat(failed["Whole"]).containsExactly(TestSelector("", ServerTest.MODULE))
+        assertThat(failed["Part"]).containsExactly(TestSelector("Inner", ServerTest.CLASS), TestSelector("Innermost", ServerTest.TEST))
+        // one testXtc of both modules' project then runs every test, as it takes one selection for all of its modules
+        assertThat(XtcRunConfiguration.gradleRerunTasks(mapOf("Whole" to ":", "Part" to ":"), failed))
+            .containsExactly(":testXtc", "--test-report=json")
     }
 
     @Test
@@ -40,7 +60,7 @@ class RerunFailedTestsTest {
                 "file:///project/src/test/x/DeckTest.x",
                 "",
                 "",
-                failedTests(listOf("xunit://DeckTest.testDeckHas52Cards"))[""],
+                failedTests(listOf("xunit://Cards/DeckTest.testDeckHas52Cards"))["Cards"],
             )
         assertThat(request.tests).containsExactly(TestSelector("DeckTest.testDeckHas52Cards", ServerTest.TEST))
     }
@@ -53,7 +73,6 @@ class RerunFailedTestsTest {
                     "xunit://SecondSuite/three",
                     "xunit://FirstSuite/Inner.four",
                     "xunit://SecondSuite/three",
-                    "xunit://FirstSuite/",
                     "xunit://SecondSuite/Inner.five",
                 ),
             )
@@ -66,14 +85,11 @@ class RerunFailedTestsTest {
     }
 
     @Test
-    fun `a test's location names its module only where the run gives one, and reads back as it was given`() {
-        val own = XtcTestLocation("", "Inner.works")
-        val other = XtcTestLocation("SecondSuite", "Inner.works")
+    fun `a test's location names its module, and reads back as it was given`() {
+        val test = XtcTestLocation("SecondSuite", "Inner.works")
 
-        assertThat(own.url).isEqualTo("xunit://Inner.works")
-        assertThat(other.url).isEqualTo("xunit://SecondSuite/Inner.works")
-        assertThat(listOf(own, other).map { XtcTestLocation.parse(it.url) }).containsExactly(own, other)
-        assertThat(XtcTestLocation.of("SecondSuite/Inner.works")).isEqualTo(other)
+        assertThat(test.url).isEqualTo("xunit://SecondSuite/Inner.works")
+        assertThat(XtcTestLocation.parse(test.url)).isEqualTo(test)
         assertThat(XtcTestLocation.of("SecondSuite/")).isEqualTo(XtcTestLocation("SecondSuite", ""))
         assertThat(XtcTestLocation.parse("java:test://Other.test")).isNull()
     }
