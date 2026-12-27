@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.ErrorList
+import org.xvm.asm.MethodStructure
 import org.xvm.compiler.CompilerException
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
@@ -10,6 +11,7 @@ import org.xvm.compiler.ast.MethodDeclarationStatement
 import org.xvm.compiler.ast.Parameter
 import org.xvm.compiler.ast.PropertyDeclarationStatement
 import org.xvm.compiler.ast.TypeCompositionStatement
+import org.xvm.compiler.ast.TypedefStatement
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.util.ExecutionTrace
 
@@ -61,6 +63,7 @@ internal fun libraryDeclarations(
                     is TypeCompositionStatement -> node.nameToken to node.documentation
                     is MethodDeclarationStatement -> node.nameToken to node.documentation
                     is PropertyDeclarationStatement -> node.nameToken to node.documentation
+                    is TypedefStatement -> node.nameToken to null
                     else -> null to null
                 }
             val module = node is TypeCompositionStatement && node.category.id == Token.Id.MODULE
@@ -110,6 +113,24 @@ internal fun libraryDeclarations(
 private fun kindOf(node: AstNode): SymbolInfo.SymbolKind =
     when (node) {
         is TypeCompositionStatement -> XdkSymbols.kindOf(node)
+
         is MethodDeclarationStatement -> SymbolInfo.SymbolKind.METHOD
+
+        // as a workspace's typedef is listed ([XdkSymbols])
+        is TypedefStatement -> SymbolInfo.SymbolKind.CLASS
+
         else -> SymbolInfo.SymbolKind.PROPERTY
     }
+
+/**
+ * Those of [candidates], the declarations at one path, that may be [method]'s: of overloads, the ones whose parameters have
+ * its parameters' names, as a method without a body has no source lines to tell it by; else all of them.
+ */
+internal fun overloads(
+    candidates: List<LibraryDeclaration>,
+    method: MethodStructure?,
+): List<LibraryDeclaration> {
+    if (method == null || candidates.size < 2) return candidates
+    val names = method.paramArray.map { it.name }
+    return candidates.filter { it.parameters.keys.toList() == names }.ifEmpty { candidates }
+}

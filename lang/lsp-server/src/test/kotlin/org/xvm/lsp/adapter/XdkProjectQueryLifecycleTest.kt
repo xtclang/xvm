@@ -14,6 +14,7 @@ import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.toDependency
 import org.xvm.testing.awaited
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -181,6 +182,26 @@ class XdkProjectQueryLifecycleTest {
                 }
             }
             assertThat(session.adapter.getCachedResult(session.libraryUri)?.diagnostics).isEmpty()
+        }
+    }
+
+    @Test
+    fun `closed disk changes overtake what is asked of the whole workspace, which is not answered with nothing`() {
+        val questions: List<(Session) -> CompletableFuture<*>> =
+            listOf(
+                { it.adapter.foundSymbolsAsync("pick") },
+                { it.adapter.foundUsesAsync(it.libraryUri, 0, LIBRARY.indexOf("pick")) },
+            )
+        for (ask in questions) {
+            Session().use { session ->
+                session.hold.set(true)
+                val query = ask(session)
+                assertThat(session.entered.awaited()).isTrue()
+                session.consumer.writeText("\n$CONSUMER")
+                session.release.countDown()
+                val failure = runCatching { query.awaited() }.exceptionOrNull()
+                assertThat(generateSequence(failure) { it.cause }.last()).isInstanceOf(CancellationException::class.java)
+            }
         }
     }
 

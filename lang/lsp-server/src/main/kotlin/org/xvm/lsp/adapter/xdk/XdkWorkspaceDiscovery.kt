@@ -306,6 +306,17 @@ internal object XdkWorkspaceDiscovery {
             return XdkLibraryReplacement.apply(modules, folders, replaceLibraries)
         }
 
+        /** The sources that none of the modules at [roots] has: neither a root, nor under the directory beside one. */
+        fun unowned(roots: Set<File>): List<File> {
+            val directories = roots.mapTo(hashSetOf()) { File(it.parentFile, it.nameWithoutExtension) }
+            return files.keys
+                .filter { file -> file !in roots && generateSequence(file) { it.parentFile }.none(directories::contains) }
+                .sorted()
+        }
+
+        /** Those of the modules at [roots] whose imports are not all known, as a header among their sources does not parse. */
+        fun incomplete(roots: Set<File>): Set<File> = headers(roots).filterValues { it.any(Header::incomplete) }.keys
+
         /**
          * The headers of each of the [roots]' sources, in the catalog's order: the root itself, and each file under the
          * directory beside it that has the root's name. A file counts once for each root it belongs to, so for each of
@@ -460,6 +471,25 @@ internal object XdkWorkspaceDiscovery {
         file: File,
         exclusions: Exclusions = Exclusions.NONE,
     ): Boolean = source(file, folders, exclusions) && folders.any { walked(it, file, folders, exclusions) }
+
+    /**
+     * Every file in the directories that a walk of the workspace [folders] enters, sources or not, without what
+     * [exclusions] leave out: the files whose changes a client's watcher reports for the workspace, as a client without a
+     * watcher finds them on disk. A symbolic link is left out, as a walk leaves it out of the sources.
+     */
+    fun files(
+        folders: List<File>,
+        exclusions: Exclusions = Exclusions.NONE,
+    ): List<File> =
+        folders
+            .filter(File::isDirectory)
+            .flatMap { folder ->
+                folder
+                    .walkTopDown()
+                    .onEnter { !skipped(it, folders, exclusions) }
+                    .filter { it.isFile && !Files.isSymbolicLink(it.toPath()) && !exclusions.excludes(it, folders) }
+                    .toList()
+            }.distinct()
 
     /** Whether [path] is in [folder], one of the workspace [folders], and a walk of it enters every directory above [path]. */
     private fun walked(

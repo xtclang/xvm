@@ -261,7 +261,10 @@ abstract class AbstractAdapter : Adapter {
     }
 
     /** No libraries, so none of their declarations. */
-    override fun findLibrarySymbols(query: String): List<SymbolInfo> = emptyList()
+    override fun findLibrarySymbols(
+        query: String,
+        all: Boolean,
+    ): List<SymbolInfo> = emptyList()
 
     // ========================================================================
     // Default implementations -- planned features

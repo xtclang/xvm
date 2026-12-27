@@ -828,13 +828,17 @@ interface Adapter : Closeable {
      * **Adapter implementations:**
      * - *Mock, TreeSitter:* none; AbstractAdapter's fallback.
      * - *Compiler:* the bundled libraries' types, methods and properties, but those of libraries the workspace's own
-     *   modules replace, and those of the dependencies' attached sources; at most a cap, and none for an empty or
-     *   one-letter query.
+     *   modules replace, and those of the dependencies' attached sources; at most a cap, unless [all] are asked for, and
+     *   none for an empty or one-letter query.
      *
      * @param query search query string
+     * @param all   whether to list every match, for a caller that filters them, rather than the closest up to a cap
      * @return the matching library declarations, the closest matches first
      */
-    fun findLibrarySymbols(query: String): List<SymbolInfo>
+    fun findLibrarySymbols(
+        query: String,
+        all: Boolean = false,
+    ): List<SymbolInfo>
 
     // ========================================================================
     // Planned features (not yet implemented)

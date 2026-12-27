@@ -162,6 +162,29 @@ class XdkFeatureResolveProtocolTest {
     }
 
     @Test
+    fun `symbols name each declaration, and an exact query finds it by its name and by its ends`() {
+        session(false) { server, uri ->
+            val read =
+                server
+                    .symbols("read")
+                    .awaited()
+                    .items
+                    .single { !it.library && it.name == "read" }
+            assertThat(read.qualifiedName).isEqualTo("Resolve:read")
+            assertThat(read.location.uri).isEqualTo(uri)
+            assertThat(server.symbols("Resolve:read", exact = true).awaited().items).containsExactly(read)
+            assertThat(server.symbols("rea", exact = true).awaited().items).isEmpty()
+            assertThat(
+                server
+                    .symbols("Map.getOrDefault", exact = true)
+                    .awaited()
+                    .items
+                    .map { it.qualifiedName to it.library },
+            ).containsExactly("ecstasy:maps.Map.getOrDefault" to true)
+        }
+    }
+
+    @Test
     fun `scoped reference preference changes immediately and never removes Run`() {
         val preference = AtomicReference<Any>(mapOf("references" to true))
         val requested = AtomicReference<ConfigurationParams>()

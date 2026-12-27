@@ -125,7 +125,7 @@ internal object XdkAttachedSources {
                                 source.second.text.contains(original.trim()),
                             ) { "Attached source does not match ${dependency.module}: ${owner?.sourcePath?.value}" }
                         }
-                        val candidates = source.third.filter { it.path == namespace }
+                        val candidates = overloads(source.third.filter { it.path == namespace }, method)
                         selectLibraryDeclaration(
                             candidates,
                             method?.takeIf { it.sourceText != null }?.sourceLineNumber,

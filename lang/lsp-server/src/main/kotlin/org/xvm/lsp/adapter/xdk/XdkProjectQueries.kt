@@ -321,7 +321,7 @@ internal class XdkProjectQueries(
                 .distinct()
                 .mapNotNull { name -> XdkSources.sourceUri(name)?.let { name to it } }
                 .toMap()
-        return XdkWorkspaceNavigation(views, revision, missing.isEmpty(), closed, dependencySources).also {
+        return XdkWorkspaceNavigation(views, revision, missing, closed, dependencySources).also {
             navigationIndex.publish(latest, builds, mapOf(revision to it))
         }
     }
@@ -422,6 +422,37 @@ internal class XdkProjectQueries(
         column: Int,
         includeDeclaration: Boolean,
     ): List<Location> = navigation()?.references(uri, line, column, includeDeclaration).orEmpty()
+
+    /** [symbols], with the modules whose declarations it can't know; cancelled when a change of the sources overtakes it. */
+    fun foundSymbols(query: String): Found<SymbolInfo> =
+        current().let { navigation ->
+            Found(
+                navigation.symbols(query),
+                project.modules.values
+                    .filter { it.uri in navigation.missing }
+                    .map { it.name },
+            )
+        }
+
+    /**
+     * The uses of the declaration whose name is at this position ([XdkWorkspaceNavigation.uses]), with the modules that may
+     * have more: those that did not compile, of the ones that can use it, as those at the roots [incomplete] may, whose
+     * imports are not all known. Cancelled when a change of the sources overtakes it.
+     */
+    fun foundUses(
+        uri: String,
+        line: Int,
+        column: Int,
+        incomplete: Set<File>,
+    ): Found<Location> {
+        val navigation = current()
+        // any module can use a library's declaration; a workspace's, its module and those that depend on it
+        val able = project.scope(uri)?.let(project::affected) ?: navigation.missing
+        val unasked = project.modules.values.filter { it.uri in navigation.missing && (it.uri in able || it.root in incomplete) }
+        return Found(navigation.uses(uri, line, column), unasked.map { it.name })
+    }
+
+    private fun current(): XdkWorkspaceNavigation = navigation() ?: throw CancellationException("The sources changed")
 
     fun referenceLenses(uri: String) = navigation()?.referenceLenses(uri).orEmpty()
 
