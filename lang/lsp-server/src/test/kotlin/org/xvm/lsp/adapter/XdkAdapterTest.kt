@@ -158,6 +158,19 @@ class XdkAdapterTest {
                 .`as`("Point is declared on the second line")
                 .isEqualTo(1)
             assertThat(point.children.map { it.name }).contains("distance")
+
+            // each with what an outline shows beside its name; a property's initializer is no declaration
+            val shown = (module.children + module.children.single { it.name == "Die" }.children).associate { it.name to it.typeSignature }
+            assertThat(shown)
+                .containsEntry("Point", null)
+                .containsEntry("helper", "void ()")
+                .containsEntry("die", "Die")
+                .containsEntry("mixed", "(Int | String)[]")
+                .containsEntry("spare", "(immutable Die)?")
+                .containsEntry("find", "conditional Int (String text, Int from = …)")
+                .containsEntry("range", "(Int low, Int high) (function (Int, Int) ((Int | String) + Die) measure)")
+                .containsEntry("construct", "(Int sides)")
+            assertThat(module.children.single { it.name == "die" }.children).isEmpty()
         }
     }
 
@@ -460,6 +473,14 @@ class XdkAdapterTest {
                     Int distance() { return x + y; }
                 }
                 void helper() {}
+                Die die = new Die(6);
+                (Int|String)[] mixed = [];
+                (immutable Die)? spare = Null;
+                conditional Int find(String text, Int from = 0) = False;
+                (Int low, Int high) range(function (Int, Int) (Int|String+Die) measure) = (0, 1);
+                class Die {
+                    construct(Int sides) {}
+                }
             }
             """.trimIndent()
 

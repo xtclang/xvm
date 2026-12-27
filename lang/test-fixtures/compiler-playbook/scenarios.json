@@ -225,6 +225,7 @@
           "read",
           "text"
         ],
+        "signature": "String (Object input)",
         "minimumFolds": 3,
         "anchor": "return value;",
         "offset": 7

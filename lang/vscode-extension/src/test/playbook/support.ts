@@ -157,6 +157,11 @@ export function symbolNames(symbols: vscode.DocumentSymbol[]): string[] {
     return symbols.flatMap(symbol => [symbol.name, ...symbolNames(symbol.children ?? [])]);
 }
 
+/** What the outline shows beside each name: a method's return type and parameters, a property's type. */
+export function symbolDetails(symbols: vscode.DocumentSymbol[]): string[] {
+    return symbols.flatMap(symbol => [symbol.detail, ...symbolDetails(symbol.children ?? [])]);
+}
+
 export async function symbols(document: vscode.TextDocument): Promise<vscode.DocumentSymbol[]> {
     // This also acts as an analysis barrier after sibling edits or explicit close/reopen.
     // The execute command caches results at an unchanged editor version, so ask the
