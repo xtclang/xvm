@@ -453,12 +453,7 @@ public abstract class BaseDecFP
      * Round the exact integer value to the target decimal precision.
      */
     protected int convertInteger(Frame frame, BigDecimal dec, int iReturn) {
-        return frame.assignValue(iReturn, makeHandle(switch (f_cBits) {
-            case 32  -> new Decimal32(dec);
-            case 64  -> new Decimal64(dec);
-            case 128 -> new Decimal128(dec);
-            default  -> throw new IllegalStateException();
-        }));
+        return frame.assignValue(iReturn, makeHandle(fromBigDecimal(dec)));
     }
 
     protected int convertToIntN(Frame frame, Decimal dec, ObjectHandle hRound, int iReturn) {
@@ -536,6 +531,11 @@ public abstract class BaseDecFP
      * @return a decimal value for the specified double
      */
     protected abstract Decimal fromDouble(double d);
+
+    /**
+     * @return the specified value rounded to this decimal type's precision
+     */
+    protected abstract Decimal fromBigDecimal(BigDecimal dec);
 
     // ----- handle --------------------------------------------------------------------------------
 

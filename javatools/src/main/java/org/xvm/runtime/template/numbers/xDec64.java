@@ -47,6 +47,11 @@ public class xDec64
     }
 
     @Override
+    protected Decimal64 fromBigDecimal(BigDecimal dec) {
+        return new Decimal64(dec);
+    }
+
+    @Override
     protected ObjectHandle makeHandle(byte[] abValue, int cBytes) {
         assert cBytes >= 8;
         if (cBytes > 8) {

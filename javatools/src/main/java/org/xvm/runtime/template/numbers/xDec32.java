@@ -47,6 +47,11 @@ public class xDec32
     }
 
     @Override
+    protected Decimal32 fromBigDecimal(BigDecimal dec) {
+        return new Decimal32(dec);
+    }
+
+    @Override
     protected ObjectHandle makeHandle(byte[] abValue, int cBytes) {
         assert cBytes >= 4;
         if (cBytes > 4) {
