@@ -40,16 +40,12 @@ public class JitConnector
 
     @Override
     public void loadModule(String appName) {
-        module = f_repository.loadModule(appName);
-        if (module == null) {
-            throw new IllegalStateException("Unable to load module \"" + appName + "\"");
-        }
-
-        Linker linker = xvm.createLinker().addModule(module);
+        Linker linker = xvm.createLinker().withMain(appName);
         ts = linker.link();
         if (ts == null) {
             throw new IllegalStateException(linker.errorList().getErrors().getFirst().getMessageText());
         }
+        module = ts.mainModule();
     }
 
     @Override
@@ -87,7 +83,7 @@ public class JitConnector
     }
 
     private void invoke0Impl(MethodStructure methodStructure, String... args) {
-        String typeName = ts.owned[0].module.getIdentityConstant().getType().getJitCCName(ts);
+        String typeName = module.getIdentityConstant().getType().getJitCCName(ts);
 
         TypeSystemLoader loader    = ts.loader;
         ConstantPool     pool      = ts.pool();

@@ -330,8 +330,6 @@ public class Linker {
     public Linker addModule(ModuleStructure module) {
         require("module", module);
         if (!isBad()) {
-            // TODO various checks? e.g. duplicate?
-            module.synthesizeChildren();
             modules.add(module);
         }
         return this;
@@ -368,22 +366,28 @@ public class Linker {
             return null;
         }
 
+        // TODO reject duplicate module identities and overlaps between owned and shared modules
         // TODO check for an existing type system with the same exact contents
         // TODO register new type system
 
+        // synthesize and link private copies; the repository may cache the originals
+        FileStructure mainFile = new FileStructure(modules.getFirst(), true);
+        for (int i = 1; i < modules.size(); i++) {
+            mainFile.merge(modules.get(i), true, false);
+        }
+
         // replace the fingerprints for shared modules (including ecstasy) before linking
-        FileStructure mainFile = modules.getFirst().getFileStructure();
         for (ModuleLoader loader : sharedLoaders) {
             ModuleStructure shared = loader.module;
             ModuleStructure stub   = mainFile.getModule(shared.getIdentityConstant());
-            if (stub != null && stub != shared) {
+            if (stub != null && stub.isFingerprint()) {
                 mainFile.removeChild(stub);
                 mainFile.addChild(shared);
             }
         }
         mainFile.getConstantPool().setNakedRefType(xvm.ecstasyPool.getNakedRefType());
 
-        // resolve imported classes and methods before the JIT inspects their constants
+        // resolve imported classes and methods
         ModuleConstant missing = mainFile.linkModules(repo, true);
         if (missing != null) {
             log(Severity.ERROR, LNK_MODULE_LOAD, missing.getName());
@@ -392,16 +396,14 @@ public class Linker {
 
         // each linked dependency needs a loader unless it already has a shared one
         Map<ModuleConstant, ModuleStructure> owned = new LinkedHashMap<>();
-        for (ModuleStructure module : modules) {
+        for (ModuleStructure module : mainFile.children()) {
             owned.put(module.getIdentityConstant(), module);
-        }
-        for (ModuleConstant id : mainFile.moduleIds()) {
-            owned.put(id, mainFile.getModule(id));
         }
         for (ModuleLoader loader : sharedLoaders) {
             owned.remove(loader.module.getIdentityConstant());
         }
-        return xvm.ensureTypeSystem(sharedLoaders.toArray(ModuleLoader[]::new),
+        return xvm.ensureTypeSystem(
+                sharedLoaders.toArray(ModuleLoader[]::new),
                 owned.values().toArray(ModuleStructure[]::new));
     }
 
