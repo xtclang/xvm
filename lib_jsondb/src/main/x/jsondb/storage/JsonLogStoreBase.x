@@ -1,6 +1,7 @@
 import model.DboInfo;
 
 import json.Mapping;
+import json.ObjectOutputStream;
 
 /**
  * The abstract base for LogStore implementations.
@@ -96,33 +97,49 @@ service JsonLogStoreBase<Element extends immutable Const>
         assert model != Empty;
 
         // scan the directory for log files
-        File[] logFiles   = support.findLogs();
-        Int    logCount   = logFiles.size;
-        Int    rolledSize = logFiles.map(f -> f.size).reduce(new aggregate.Sum<Int>());
+        rolledFiles = support.findLogs();
+        filesUsed   = rolledFiles.size;
 
         File file = dataFile;
         if (file.exists) {
-            Byte[] bytes   = file.contents;
-            String jsonStr = bytes.unpackUtf8();
+            rolledFiles = rolledFiles.delete(filesUsed-1);
 
-            // the most common corruption is caused by the process termination between "truncate"
-            // and "append" call (see JsonNtxLogStore.append), in which case the terminating "\n]"
-            // sequence is missing
-            if (!jsonStr.endsWith("\n]")) {
-                file.append("\n]".utf8());
+            // a shutdown between truncate and append can leave the array without its closing "\n]"
+            if (!file.contents.unpackUtf8().endsWith(CONTENT_END_TEXT)) {
+                file.append(CONTENT_END);
             }
-            this.rolledSize  = rolledSize - file.size;
-            this.rolledFiles = logFiles.delete(logCount-1);
-        } else {
-            this.rolledSize  = rolledSize;
-            this.rolledFiles = logFiles;
         }
+
+        rolledSize = rolledFiles.map(f -> f.size).reduce(new aggregate.Sum<Int>());
+        bytesUsed  = rolledSize + file.size;
     }
 
     @Override
     void unload() {}
 
     // ----- internal ------------------------------------------------------------------------------
+
+    protected void appendNoTx(Element element) {
+        checkWrite();
+
+        StringBuffer buf = new StringBuffer(64);
+
+        buf.append(",\n{\"t\":\"")
+           .append(clock.now.toString(True))
+           .append("\", \"e\":");
+
+        ObjectOutputStream stream = new ObjectOutputStream(jsonSchema, buf);
+        elementMapping.write(stream.createElementOutput(), element);
+        stream.close();
+
+        buf.add('}');
+        File file = dataFile;
+        writeFile(file, buf, append=file.size > CONTENT_END_SIZE);
+
+        if (file.size > maxFileSize) {
+            rotateLog();
+        }
+    }
 
     protected void rotateLog() {
         Time   now         = clock.now;
@@ -160,5 +177,8 @@ service JsonLogStoreBase<Element extends immutable Const>
 
         rolledSize  += rotatedFile.size;
         rolledFiles += rotatedFile; // the newest goes to the tail
+
+        filesUsed = rolledFiles.size;
+        bytesUsed = rolledSize;
     }
 }

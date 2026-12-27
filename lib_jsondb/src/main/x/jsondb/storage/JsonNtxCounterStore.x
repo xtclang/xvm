@@ -38,7 +38,7 @@ service JsonNtxCounterStore(Catalog catalog, DboInfo info)
     void store(Int txId, Int value) {
         checkWrite();
         current = value;
-        dataFile.contents = value.toString().utf8();
+        writeFile(dataFile, value.toString().utf8());
     }
 
     /**
@@ -80,7 +80,7 @@ service JsonNtxCounterStore(Catalog catalog, DboInfo info)
         }
 
         if (corrupted && fix) {
-            dataFile.contents = assumeValue.toString().utf8();
+            writeFile(dataFile, assumeValue.toString().utf8());
             corrupted = False;
         }
 
