@@ -454,8 +454,12 @@ class SemanticModel
             column: Int,
         ): List<SourceLocation> {
             val symbol = symbolAt(line, column) ?: return emptyList()
-            return locations(facts.implementations[symbol.id].orEmpty())
+            return implementationLocations(listOf(symbol.id))
         }
+
+        /** What implements any of the declarations [ids]. */
+        fun implementationLocations(ids: List<SymbolId>): List<SourceLocation> =
+            locations(ids.flatMap { facts.implementations[it].orEmpty() })
 
         private fun locations(ids: List<SymbolId>): List<SourceLocation> =
             ids

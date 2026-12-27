@@ -4,11 +4,16 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.model.Location
+import org.xvm.lsp.model.SymbolInfo.SymbolKind
+import java.net.URI
+import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Checks implementations, subtype relationships and call hierarchy across unopened consumers. Closed-file
- * changes must expire old hierarchy handles even without timely watcher delivery.
+ * Checks implementations, subtype relationships and call hierarchy across unopened consumers, and the implementations
+ * and subtypes of a library's declarations. Closed-file changes must expire old hierarchy handles even without timely
+ * watcher delivery.
  */
 class XdkWorkspaceNavigationTest {
     @TempDir lateinit var directory: Path
@@ -88,6 +93,88 @@ class XdkWorkspaceNavigationTest {
                 adapter.prepareTypeHierarchy(library, 0, libraryText.indexOf("Base")).single()
             assertThat(fresh.data).isNotEqualTo(item.data)
             assertThat(adapter.getSubtypes(fresh)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a library's type and method lead to what the workspace has of them, also a type that no source names`() {
+        val text =
+            """
+            module App {
+                const Rank(Int n);
+
+                service Ticker implements Closeable {
+                    @Override void close(Exception? cause = Null) {}
+                }
+            }
+            """.trimIndent()
+        val app = directory.source("App", text)
+        // a module that has nothing to do with the other
+        val bankText =
+            """
+            module Bank {
+                import ecstasy.mgmt.ResourceProvider;
+
+                service Vault implements ResourceProvider {
+                    @Override Supplier getResource(Type type, String name) = "";
+                    @Override void close(Exception? cause = Null) {}
+                }
+
+                service Safe extends Vault {}
+            }
+            """.trimIndent()
+        val bank = directory.source("Bank", bankText)
+        val lines = mapOf(app to text.lines(), bank to bankText.lines())
+
+        fun names(locations: List<Location>) = locations.map { lines.getValue(it.uri)[it.startLine].trim().substringBefore("(") }
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+
+            fun declared(name: String): Location = adapter.findLibrarySymbols(name).first { it.qualifiedName.endsWith(name) }.location
+
+            fun implementations(at: Location) = names(adapter.findImplementation(at.uri, at.startLine, at.startColumn))
+
+            fun type(at: Location) = adapter.prepareTypeHierarchy(at.uri, at.startLine, at.startColumn).single()
+
+            // as an editor names it, which opens the source as the server's content and not as a file
+            fun shown(at: Location) = at.copy(uri = checkNotNull(adapter.readOnlyDocument(at.uri)).uri)
+            val closeable = declared("ecstasy:Closeable")
+            val all =
+                listOf(
+                    "service Ticker implements Closeable {",
+                    "service Vault implements ResourceProvider {",
+                    "service Safe extends Vault {}",
+                )
+            assertThat(implementations(closeable)).isEqualTo(all)
+            assertThat(implementations(shown(closeable))).isEqualTo(all)
+            assertThat(implementations(declared("Closeable.close"))).isEqualTo(List(2) { "@Override void close" })
+            // from a name that refers to it, in a library's source too
+            val provider = declared("mgmt.ResourceProvider")
+            val extended = Files.readAllLines(Path.of(URI(provider.uri)))[provider.startLine + 1]
+            assertThat(
+                names(adapter.findImplementation(provider.uri, provider.startLine + 1, extended.indexOf("Closeable"))),
+            ).isEqualTo(all)
+            // no source of the workspace names what makes a const hashable, or the module, which is a const too
+            assertThat(implementations(declared("collections.Hashable"))).containsExactly("module App {", "const Rank", "module Bank {")
+
+            // a hierarchy's step is a direct one
+            for (at in listOf(closeable, shown(closeable))) {
+                val item = type(at)
+                assertThat(item.name to item.kind).isEqualTo("Closeable" to SymbolKind.INTERFACE)
+                assertThat(adapter.getSubtypes(item).map { it.name to it.uri }).containsExactly("Ticker" to app)
+                // the editor hands back the item with its own name of the document
+                val again = item.copy(uri = shown(closeable).uri)
+                assertThat(adapter.getSubtypes(again).map { it.name to it.uri }).containsExactly("Ticker" to app)
+            }
+            val vault = adapter.getSubtypes(type(provider)).single()
+            assertThat(vault.name).isEqualTo("Vault")
+            assertThat(adapter.getSubtypes(vault).map { it.name to it.uri }).containsExactly("Safe" to bank)
+
+            // content that the server does not know, as of a library it had before, is not a workspace's source at that place
+            val unknown = shown(closeable).uri + "x"
+            val name = vault.selectionRange.start
+            assertThat(adapter.findImplementation(unknown, name.line, name.column)).isEmpty()
+            assertThat(adapter.prepareTypeHierarchy(unknown, name.line, name.column)).isEmpty()
         }
     }
 }

@@ -22,6 +22,8 @@ internal class XdkWorkspaceNavigation(
     private val closed: Set<String>,
     private val dependencySources: Map<String, String>,
 ) {
+    // the views share their facts, of the whole graph
+    private val model = views.values.firstOrNull()
     private val hierarchy = XdkHierarchy(views)
     private val calls = XdkCalls(views)
     private val sourceUris =
@@ -234,6 +236,35 @@ internal class XdkWorkspaceNavigation(
         column: Int,
     ): List<Location> = locations(views[sourceUri(uri)]?.implementationLocationsAt(line, column).orEmpty())
 
+    /** What implements [declaration], the place of a name that a library's source declares, in the workspace's modules. */
+    fun libraryImplementations(declaration: Location): List<Location> =
+        locations(model?.implementationLocations(librarySymbols(declaration).map { it.id }).orEmpty())
+
+    /** The type that a library's source declares at [declaration], as an item whose subtypes [librarySubtypes] gives. */
+    fun libraryTypes(declaration: Location): List<TypeHierarchyItem> =
+        librarySymbols(declaration).filter { it.kind == SemanticModel.SymbolKind.TYPE }.take(1).mapNotNull { symbol ->
+            hierarchy.libraryItem(symbol, declaration.uri)
+        }
+
+    /** The workspace's types that extend or implement the type that a library's source declares at [declaration]. */
+    fun librarySubtypes(declaration: Location): List<TypeHierarchyItem> =
+        hierarchy.subtypes(librarySymbols(declaration).map { it.id }).map { it.copy(data = revision) }
+
+    /**
+     * The graph's symbols of what a library's source declares under the name at [declaration]'s start: normally one, as the
+     * graph joins its modules' symbols of a declaration, and none when no module names, extends or implements it.
+     */
+    private fun librarySymbols(declaration: Location): List<SemanticModel.Symbol> {
+        val at = SemanticModel.Position(declaration.startLine, declaration.startColumn)
+        val file = XdkSources.file(declaration.uri) ?: return emptyList()
+        return model
+            ?.symbols
+            .orEmpty()
+            .filter { symbol ->
+                symbol.declaration?.contains(at) == true && symbol.declarationSource?.let(::librarySource)?.let(XdkSources::file) == file
+            }
+    }
+
     fun prepareTypes(
         uri: String,
         line: Int,
@@ -286,13 +317,15 @@ internal class XdkWorkspaceNavigation(
                     }
             }
 
+    /** The URI of the library source [name], a dependency's or a bundled library's, or null for any other. */
+    private fun librarySource(name: String): String? = dependencySources[name] ?: XdkLibrarySources.sourceUri(name)
+
     private fun locations(locations: List<SemanticModel.SourceLocation>): List<Location> =
         locations
             .mapNotNull { target ->
                 (
                     views.entries.firstOrNull { it.value.sourceName == target.sourceName }?.key
-                        ?: dependencySources[target.sourceName]
-                        ?: XdkLibrarySources.sourceUri(target.sourceName)
+                        ?: target.sourceName?.let(::librarySource)
                 )?.let { uri ->
                     val range =
                         Range(

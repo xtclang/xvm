@@ -23,6 +23,8 @@ import org.xvm.testing.awaited
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.createDirectory
+import kotlin.io.path.writeText
 
 /**
  * Go to Symbol in Workspace finds the libraries' declarations after the workspace's own: the bundled libraries' and the
@@ -65,7 +67,7 @@ class XdkLibrarySymbolsTest {
     @Test
     fun `an attached dependency's declaration is found, in its read-only snapshot, before the bundled libraries'`() {
         CompilerTestSupport.configure()
-        val text = "module Shelving { static Int toShelf(Int n) = n; }"
+        val text = "module Shelving { static Int toShelf(Int n) = n; interface Shelf { Int load(); } }"
         val sources = Files.createDirectories(directory.resolve("sources"))
         Files.writeString(sources.resolve("Shelving.x"), text)
         val errors = ErrorList()
@@ -74,6 +76,10 @@ class XdkLibrarySymbolsTest {
         val attached = XdkDependency.fromBinary(compiled.toDependency().bytes()).withSources(listOf(sources.toFile()))
         XdkAdapter().use { adapter ->
             adapter.replaceDependencies(listOf(attached))
+            val app = directory.resolve("workspace").createDirectory().resolve("App.x")
+            val oak = "module App { package shelving import Shelving; class Oak implements shelving.Shelf { @Override Int load() = 1; } }"
+            app.writeText(oak)
+            adapter.initializeWorkspace(listOf("${app.parent}"))
             val found = adapter.findLibrarySymbols("toShelf")
             assertThat(found.map { it.name to it.kind }).containsExactly("toShelf" to SymbolKind.METHOD)
             val uri = found.single().location.uri
@@ -82,6 +88,21 @@ class XdkLibrarySymbolsTest {
             assertThat(found.single().containerName).isEqualTo("Shelving")
             assertThat(adapter.findLibrarySymbols("Shelving.toShelf").map { it.qualifiedName }).containsExactly("Shelving:toShelf")
             assertThat(adapter.readOnlyDocument(uri)?.text).isEqualTo(text)
+            // and what the workspace has of it is found from there, wherever in its name it is asked
+            val shelf = text.indexOf("Shelf {")
+            val load = text.indexOf("load")
+            for (asked in listOf(uri, checkNotNull(adapter.readOnlyDocument(uri)).uri)) {
+                for ((at, name) in listOf(shelf to "Oak", shelf + 2 to "Oak", load to "load", load + 2 to "load")) {
+                    val found = adapter.findImplementation(asked, 0, at).single()
+                    assertThat(Path.of(URI(found.uri)).toRealPath()).isEqualTo(app.toRealPath())
+                    assertThat(oak.substring(found.startColumn, found.endColumn)).isEqualTo(name)
+                }
+                for (at in listOf(shelf, shelf + 2)) {
+                    val type = adapter.prepareTypeHierarchy(asked, 0, at).single().copy(uri = asked)
+                    assertThat(type.selectionRange).isEqualTo(Range(Position(0, shelf), Position(0, shelf + "Shelf".length)))
+                    assertThat(adapter.getSubtypes(type).map { it.name }).containsExactly("Oak")
+                }
+            }
             // the attached library's first, as the workspace's dependency, then the bundled libraries'
             assertThat(adapter.findLibrarySymbols("to").first().name).isEqualTo("toShelf")
         }

@@ -102,12 +102,13 @@ export function navigationCases(): void {
 /**
  * X350, registered after X349 in catalog order: in a bundled library's source, which Go to Definition opened, Go to
  * Definition on a call goes to the method another source of the library declares, which only the library's whole
- * compile resolves.
+ * compile resolves. On a library's interface, Go to Implementation and the type hierarchy find the workspace's class,
+ * which the library's own compile does not have.
  */
 export function libraryNavigationCases(): void {
     playbook('X350', async (workspace, data) => {
-        const document = await workspace.open(data.file, data.source);
-        await noErrors(document.uri);
+        // a module of the workspace, as what implements a library's interface is asked of its modules
+        const document = await workspace.module(data.file, data.source, data.module);
         // as a user opens it: Go to Definition on a library type opens the library's source, read-only, at its declaration
         const library = await revealDefinition(document, position(document, data.libraryType), data.librarySource);
         assert.strictEqual(library.document.uri.scheme, 'ecstasy-library', 'Bundled source uses the read-only content provider');
@@ -131,6 +132,23 @@ export function libraryNavigationCases(): void {
         // hover, which also needs the whole compile: the copy on its own describes only its own declarations
         const shown = await hover(library.document, call);
         assert.ok(shown.includes(data.hover), `Hover of ${data.target}: ${shown}`);
+
+        // what of the workspace implements a library's interface, asked in the library's source of it and of its method
+        const declaring = (await revealDefinition(document, position(document, data.interface), data.interfaceSource)).document;
+        assert.strictEqual(declaring.uri.scheme, 'ecstasy-library', 'The interface is in the read-only library source');
+        const declaration = position(declaring, data.interfaceDeclaration, 'interface '.length);
+        const method = position(declaring, data.interfaceMethod, 'void '.length);
+        for (const [at, name] of [[declaration, data.implementation], [method, data.implementationMethod]] as const) {
+            const implementations = await targets(declaring, 'Implementation', at);
+            assert.deepStrictEqual(await targetNames(implementations), [name], `Implementations in ${declaring.uri}`);
+            assert.strictEqual(implementations[0].uri.toString(), document.uri.toString());
+        }
+        const items = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>('vscode.prepareTypeHierarchy', declaring.uri, declaration);
+        assert.deepStrictEqual(items.map(item => item.name), [data.interface]);
+        const subtypes = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>('vscode.provideSubtypes', items[0]);
+        assert.deepStrictEqual(subtypes.filter(item => item.uri.toString() === document.uri.toString()).map(item => item.name), [data.implementation]);
+        assert.ok(subtypes.some(item => item.name === data.librarySubtype && item.uri.scheme === 'ecstasy-library'),
+            `The library's own subtypes: ${subtypes.map(item => `${item.name} ${item.uri}`)}`);
     });
 }
 

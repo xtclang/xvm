@@ -3,6 +3,7 @@ package org.xvm.lsp.adapter
 import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.protocol.ServerOptions
@@ -109,11 +110,18 @@ class XdkLibraryDocumentsTest {
     }
 
     @Test
-    fun `a library source's copy is compiled with its whole library, and every name in it goes to its declaration`() {
+    fun `a library source's copy is compiled with its whole library, and every name in it goes to its declaration`(
+        @TempDir workspace: Path,
+    ) {
+        Files.writeString(
+            workspace.resolve("App.x"),
+            "module App { class Shout implements Closeable { @Override void close(Exception? cause = Null) {} } }",
+        )
         val string = copy("ecstasy/text/String.x")
         val text = Files.readString(Path.of(URI(string)))
         val lines = text.lines()
         XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf("$workspace"))
             // the library's module file is the scope of each of its sources
             assertThat(adapter.analysisScope(string)).endsWith("/ecstasy.x")
             assertThat(adapter.analysisScope(copy("ecstasy/mgmt/Container.x"))).isEqualTo(adapter.analysisScope(string))
@@ -126,6 +134,27 @@ class XdkLibraryDocumentsTest {
                 .isEqualTo("ecstasy/text/String.x" to "size")
             val row = lines.indexOfFirst { it.contains("buffer.add(transform(ch));") }
             assertThat(adapter.getHoverInfo(string, row, lines[row].indexOf("add"))).contains("add")
+
+            // each name of a copy: as an editor opens the file, as the server names it, and of the content that an editor
+            // shows; an editor hands back the item with its own
+            fun names(uri: String) =
+                Path.of(URI(uri)).let { listOf("${it.toUri()}", "${it.toFile().toURI()}", checkNotNull(adapter.readOnlyDocument(uri)).uri) }
+            val declared = lines.indexOf("const String")
+            for (uri in names(string)) {
+                val type = adapter.prepareTypeHierarchy(uri, declared, "const ".length).single().copy(uri = uri)
+                assertThat(adapter.getSupertypes(type).map { it.name }).describedAs(uri).contains("Stringable", "Destringable")
+            }
+            // the library's own subtypes, then the workspace's
+            val closeable = adapter.findLibrarySymbols("Closeable").first().location
+            for (uri in names(closeable.uri)) {
+                val type = adapter.prepareTypeHierarchy(uri, closeable.startLine, closeable.startColumn).single().copy(uri = uri)
+                assertThat(adapter.getSubtypes(type).map { it.name })
+                    .describedAs(uri)
+                    .containsOnlyOnce("Reader", "ResourceProvider", "Shout")
+                    .endsWith("Shout")
+                val implementation = adapter.findImplementation(uri, closeable.startLine, closeable.startColumn).single()
+                assertThat(implementation.uri).describedAs(uri).endsWith("/App.x")
+            }
         }
         // with the setting off, each copy is compiled on its own
         compilingAlone().use { adapter -> assertThat(adapter.analysisScope(string)).endsWith("/ecstasy/text/String.x") }

@@ -2115,13 +2115,24 @@ class XdkAdapter
             val hierarchy = XdkHierarchy(semanticViews)
             val calls = XdkCalls(semanticViews)
 
+            fun document(uri: String): Analysis? = documentUri(uri)?.let(documents::get)
+
             // a copy's ecstasy-library content is the copy's document
-            fun document(uri: String): Analysis? =
-                documents[uri]
+            private fun documentUri(uri: String): String? =
+                uri.takeIf { it in documents }
                     ?: XdkLibrarySources.fileOf(uri)?.let { file ->
-                        documents[file.toURI().toString()]
-                            ?: documents.entries.firstOrNull { XdkSources.file(it.key) == file }?.value
+                        file.toURI().toString().takeIf { it in documents }
+                            ?: documents.keys.firstOrNull { XdkSources.file(it) == file }
                     }
+
+            fun types(
+                uri: String,
+                line: Int,
+                column: Int,
+            ): List<TypeHierarchyItem> = documentUri(uri)?.let { hierarchy.prepare(it, line, column) }.orEmpty()
+
+            /** [item] as [hierarchy] gave it: a client may hand it back with its own name of the document. */
+            fun own(item: TypeHierarchyItem): TypeHierarchyItem = item.copy(uri = documentUri(item.uri) ?: item.uri)
 
             fun sourceUri(name: String?): String? =
                 documents.entries.firstOrNull { it.value.semantics?.sourceName == name }?.key
@@ -3949,6 +3960,37 @@ class XdkAdapter
                     }
             }
 
+        /**
+         * What the workspace's modules have of the declaration that the name at this position of the library document [uri]
+         * names, as [find] gives it for the place where the library's source declares it; none for any other document. The
+         * library is no module of the graph, so the graph is asked as a whole.
+         */
+        private fun <T> ofLibrary(
+            uri: String,
+            line: Int,
+            column: Int,
+            find: XdkWorkspaceNavigation.(Location) -> List<T>,
+        ): List<T> {
+            if (!isLibraryDocument(uri)) return emptyList()
+            val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } ?: return emptyList()
+            // an attached source is not compiled: there only a declaration's own name answers, not one that refers to it
+            val declaration = findDefinition(uri, line, column) ?: Location(uri, line, column, line, column)
+            return workspaceNavigation(root)?.find(declaration.copy(uri = librarySource(declaration.uri))).orEmpty()
+        }
+
+        /**
+         * The URI of the file whose text the library document [uri] is, by which the compiler's answers name it: an editor
+         * may show it as ecstasy-library content. Any other [uri] is its own.
+         */
+        private fun librarySource(uri: String): String =
+            synchronized(lifecycle) { dependencies.modules.values.firstNotNullOfOrNull { it.snapshot(uri) } }
+                ?: XdkLibrarySources
+                    .fileOf(uri)
+                    ?.takeIf { XdkLibrarySources.isCopy(uri) }
+                    ?.toURI()
+                    ?.toString()
+                ?: uri
+
         private fun workspaceNavigation(uri: String): XdkWorkspaceNavigation? =
             projectQuery<XdkWorkspaceNavigation?>(
                 ProjectQueryKey(uri, ProjectQueryKind.NAVIGATION),
@@ -3966,7 +4008,10 @@ class XdkAdapter
             if (hasProject(uri)) {
                 workspaceNavigation(uri)?.prepareTypes(uri, line, column).orEmpty()
             } else {
-                module(uri)?.hierarchy?.prepare(uri, line, column).orEmpty()
+                module(uri)
+                    ?.types(uri, line, column)
+                    .orEmpty()
+                    .ifEmpty { ofLibrary(uri, line, column, XdkWorkspaceNavigation::libraryTypes) }
             }
 
         override fun findTypeDefinition(
@@ -4001,14 +4046,14 @@ class XdkAdapter
             if (hasProject(uri)) {
                 return workspaceNavigation(uri)?.implementations(uri, line, column).orEmpty()
             }
-            val module = module(uri) ?: return emptyList()
-            return module.locations(
+            val module = module(uri)
+            val own =
                 module
-                    .document(uri)
+                    ?.document(uri)
                     ?.semantics
                     ?.implementationLocationsAt(line, column)
-                    .orEmpty(),
-            )
+                    .orEmpty()
+            return module?.locations(own).orEmpty() + ofLibrary(uri, line, column, XdkWorkspaceNavigation::libraryImplementations)
         }
 
         private fun ModuleAnalysis.locations(locations: List<SemanticModel.SourceLocation>): List<Location> =
@@ -4022,14 +4067,16 @@ class XdkAdapter
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.parents(item).orEmpty()
             } else {
-                module(item.uri)?.hierarchy?.supertypes(item).orEmpty()
+                module(item.uri)?.let { it.hierarchy.supertypes(it.own(item)) }.orEmpty()
             }
 
         override fun getSubtypes(item: TypeHierarchyItem): List<TypeHierarchyItem> =
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.children(item).orEmpty()
             } else {
-                module(item.uri)?.hierarchy?.subtypes(item).orEmpty()
+                val name = item.selectionRange.start
+                module(item.uri)?.let { it.hierarchy.subtypes(it.own(item)) }.orEmpty() +
+                    ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::librarySubtypes)
             }
 
         override fun prepareCallHierarchy(

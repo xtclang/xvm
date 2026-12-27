@@ -527,6 +527,13 @@ private class SemanticModelBuilder(
             .forEach { implementation ->
                 symbol(implementation, implementation.name, kind(implementation))
             }
+        // Nor need a source name all that it implements: every const is Hashable, which few sources say. A library's
+        // source asks what implements such a type.
+        val sources = nodes.mapNotNullTo(hashSetOf()) { it.source?.fileName }
+        implementations
+            .filterValues { targets -> targets.any { constants[it]?.let(symbols::get)?.declarationSource in sources } }
+            .keys
+            .forEach { symbol(it, it.name, kind(it)) }
         val declarations =
             if (!library && compilation.succeeded() && errors != null) {
                 compilerDeclarationTargets(nodes, errors)
