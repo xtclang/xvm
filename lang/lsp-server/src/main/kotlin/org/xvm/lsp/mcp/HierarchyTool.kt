@@ -18,7 +18,8 @@ import org.xvm.lsp.adapter.xdk.XdkSources
  * `xtc_hierarchy`: a type's supertypes or subtypes, or a method's callers or callees, as the language server's type and
  * call hierarchies give them from the name of the declaration that a handle names ([declarations]): a tree, `depth`
  * levels deep, each node with its name, kind and `path:line`; a call's node also has the lines of its calls. A node
- * already on its own path, as a recursive call is, is marked and not followed.
+ * already on its own path, as a recursive call is, is marked and not followed. Of a library's type it has the subtypes in
+ * the workspace: the library's own are known only while an editor has its source open.
  */
 internal fun hierarchyTool(
     workspace: McpWorkspace,
@@ -36,21 +37,20 @@ internal fun hierarchyTool(
             val document = TextDocumentIdentifier(declaration.location.uri)
             val position = declaration.location.range.start
             val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-            val library = XdkSources.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
+            val library = declaration.library
+            if (library && direction != Direction.SUBTYPES) throw ToolError("$named is a library's. $LIBRARY")
             val docs = server.textDocumentService
             val nodes =
                 if (direction.types) {
                     val items = docs.prepareTypeHierarchy(TypeHierarchyPrepareParams(document, position)).answer().orEmpty()
-                    if (items.isEmpty()) throw ToolError(if (library) "$named is a library's. $WORKSPACE" else "$named is no type. $CALLS")
-                    val next = { item: TypeHierarchyItem -> direction.types(docs, item) }
+                    if (items.isEmpty() && declaration.kind !in TYPE_KINDS) throw ToolError("$named is no type. $CALLS")
+                    val next = { item: TypeHierarchyItem ->
+                        direction.types(docs, item).filter { !library || XdkSources.file(it.uri)?.let(roots::holds) == true }
+                    }
                     tree(items.flatMap(next), depth, next, { it.shown(roots) }, { it.key() }, items.map { it.key() }.toSet())
                 } else {
                     val items = docs.prepareCallHierarchy(CallHierarchyPrepareParams(document, position)).answer().orEmpty()
-                    if (items.isEmpty()) {
-                        throw ToolError(
-                            if (library) "$named is a library's. $WORKSPACE" else "$named is no method or function. $TYPES",
-                        )
-                    }
+                    if (items.isEmpty()) throw ToolError("$named is no method or function. $TYPES")
                     tree(
                         items.flatMap { direction.calls(docs, it) },
                         depth,
@@ -60,7 +60,7 @@ internal fun hierarchyTool(
                         items.map { it.key() }.toSet(),
                     )
                 }
-            val levels = if (depth == 1) "" else ", $depth levels deep"
+            val levels = (if (library) " in the workspace" else "") + if (depth == 1) "" else ", $depth levels deep"
             // the walk asks the server as it goes, so that it stops where the answer is full
             val lines = nodes.take(NODE_LIMIT + 1).toList()
             val notSearched = server.notSearched(found.unasked, roots)
@@ -197,15 +197,16 @@ private const val NOTICE_ROOM = 100
 
 private const val CALLS = "A type has `supertypes` and `subtypes`; a method or function has `callers` and `callees`."
 private const val TYPES = "A method or function has `callers` and `callees`; a type has `supertypes` and `subtypes`."
-private const val WORKSPACE =
-    "The language server follows the hierarchies of the workspace's declarations only."
+private const val LIBRARY =
+    "Of a library's declarations, only a type's `subtypes` in the workspace are followed; $XTC_REFERENCES lists what uses one."
 
 private const val DESCRIPTION =
     "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, " +
-        "or a method's or function's `callers` or `callees`. It answers a tree, `depth` levels deep (1 by default, at " +
-        "most 5): each node with its name, kind and path:line (1-based), a type's by its qualified name, which the " +
-        "other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as $XTC_SEARCH lists " +
-        "it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one."
+        "or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It " +
+        "answers a tree, `depth` levels deep (1 by default, at most 5): each node with its name, kind and path:line " +
+        "(1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its " +
+        "calls. `symbol` is a qualified name as $XTC_SEARCH lists it, or any end of it after a dot or the colon; " +
+        "overloads share a name, and `at`, a path:line, picks one."
 
 private val SCHEMA =
     """

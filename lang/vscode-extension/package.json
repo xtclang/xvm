@@ -927,8 +927,8 @@
             {
                 "name": "xtc_hierarchy",
                 "displayName": "Ecstasy hierarchy",
-                "userDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`.",
-                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`. It answers a tree, `depth` levels deep (1 by default, at most 5): each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
+                "userDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace.",
+                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It answers a tree, `depth` levels deep (1 by default, at most 5): each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
                 "toolReferenceName": "xtc_hierarchy",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -976,8 +976,8 @@
             {
                 "name": "xtc_implementations",
                 "displayName": "Ecstasy implementations",
-                "userDescription": "Lists what implements the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line.",
-                "modelDescription": "Lists what implements the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one. `limit` bounds how many it lists (100 by default). `detail` concise gives a file's on one line.",
+                "userDescription": "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line.",
+                "modelDescription": "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one. `limit` bounds how many it lists (100 by default). `detail` concise gives a file's on one line.",
                 "toolReferenceName": "xtc_implementations",
                 "canBeReferencedInPrompt": true,
                 "tags": [

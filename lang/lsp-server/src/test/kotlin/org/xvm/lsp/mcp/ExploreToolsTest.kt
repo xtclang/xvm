@@ -45,7 +45,18 @@ class ExploreToolsTest {
                 )
             assertThat(tools.error(XTC_HIERARCHY, """{"symbol": "HashMap", "direction": "supertypes"}"""))
                 .startsWith("`ecstasy:maps.HashMap` (")
-                .endsWith(") is a library's. The language server follows the hierarchies of the workspace's declarations only.")
+                .endsWith(
+                    ") is a library's. Of a library's declarations, only a type's `subtypes` in the workspace are followed; " +
+                        "$XTC_REFERENCES lists what uses one.",
+                )
+            // a library's type, in the workspace; and one that nothing there extends or names
+            assertThat(tools.text(XTC_HIERARCHY, """{"symbol": "ecstasy:Closeable", "direction": "subtypes"}"""))
+                .startsWith("Subtypes of `ecstasy:Closeable` (")
+                .endsWith(") in the workspace:\n  Shapes:Album  class  Shapes.x:24\n")
+            assertThat(tools.text(XTC_HIERARCHY, """{"symbol": "ecstasy:maps.HashMap", "direction": "subtypes"}"""))
+                .endsWith(") has no subtypes in the workspace.")
+            assertThat(tools.error(XTC_HIERARCHY, """{"symbol": "ecstasy:Closeable.close", "direction": "subtypes"}"""))
+                .contains(") is no type. ")
             assertThat(tools.error(XTC_HIERARCHY, """{"symbol": "Shapes:Shape"}""")).isEqualTo("`direction` is missing")
             assertThat(tools.error(XTC_HIERARCHY, """{"symbol": "Shapes:Shape", "direction": "up"}"""))
                 .isEqualTo("`direction` is one of `supertypes`, `subtypes`, `callers`, `callees`, not \"up\"")
@@ -64,6 +75,9 @@ class ExploreToolsTest {
                 .isEqualTo("1 implementation of `Shapes:Shape` (Shapes.x:2) in 1 file.\n  Shapes.x  6:11\n")
             assertThat(tools.text(XTC_IMPLEMENTATIONS, """{"symbol": "Shapes:twice"}"""))
                 .isEqualTo("No implementations of `Shapes:twice` (Shapes.x:16).")
+            assertThat(tools.text(XTC_IMPLEMENTATIONS, """{"symbol": "ecstasy:Closeable.close"}"""))
+                .startsWith("1 implementation of `ecstasy:Closeable.close` (")
+                .endsWith(") in 1 file.\n\nShapes.x\n  26:14  void close(Exception? cause = Null) {}\n")
 
             assertThat(tools.text(XTC_INFERRED_TYPES, """{"path": "Shapes.x"}"""))
                 .isEqualTo("1 inferred type in `Shapes.x`.\n  12:19  square: Square    val square = new Square(3);\n")
@@ -76,9 +90,9 @@ class ExploreToolsTest {
                 )
             assertThat(
                 tools.error(XTC_INFERRED_TYPES, """{"path": "Shapes.x", "line": 99}"""),
-            ).isEqualTo("`line` is an integer from 1 to 23, not 99")
+            ).isEqualTo("`line` is an integer from 1 to 28, not 99")
             assertThat(tools.error(XTC_INFERRED_TYPES, """{"path": "Shapes.x", "line": 5, "endLine": 4}"""))
-                .isEqualTo("`endLine` is an integer from 5 to 23, not 4")
+                .isEqualTo("`endLine` is an integer from 5 to 28, not 4")
             assertThat(tools.error(XTC_INFERRED_TYPES, """{"path": "."}""")).isEqualTo("`.` is no Ecstasy (.x) file.")
         }
     }
@@ -164,6 +178,11 @@ class ExploreToolsTest {
 
                 class Tally {
                     void add(ecstasy.maps.HasherMap<String, Int> counts, Int | String label, Int times = 1) {}
+                }
+
+                class Album implements Closeable {
+                    @Override
+                    void close(Exception? cause = Null) {}
                 }
             }
             """.trimIndent() + "\n"

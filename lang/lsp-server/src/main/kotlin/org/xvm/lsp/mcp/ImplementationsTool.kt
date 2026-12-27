@@ -40,7 +40,7 @@ private const val DEFAULT_LIMIT = 100
 private const val MAX_LIMIT = 1000
 
 private const val DESCRIPTION =
-    "Lists what implements the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: the " +
+    "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the " +
         "methods that implement or override a method, and the types that implement an interface or extend a class, " +
         "each with its line:column (1-based) and its source line. `symbol` is a qualified name as $XTC_SEARCH lists " +
         "it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one. " +

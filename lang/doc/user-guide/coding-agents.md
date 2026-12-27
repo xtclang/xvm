@@ -18,8 +18,8 @@ disk before each call.
 | `xtc_describe` | one declaration, by the name that `xtc_search` gives |
 | `xtc_references` | a declaration's uses in the workspace |
 | `xtc_outline` | what a file, a folder or a module declares, with its signatures |
-| `xtc_hierarchy` | a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
-| `xtc_implementations` | what implements an interface or a method, or extends a class (`explore`) |
+| `xtc_hierarchy` | a type's supertypes or subtypes, or a method's callers or callees, as a tree; of a library's type, its subtypes in the workspace (`explore`) |
+| `xtc_implementations` | what implements an interface or a method, or extends a class, a library's too (`explore`) |
 | `xtc_members` | a type's members, the inherited ones too, each with its signature and the type it comes from (`explore`) |
 | `xtc_inferred_types` | the types the compiler infers for a file's `val` and `var` declarations (`explore`) |
 | `xtc_rename` | renames a declaration and its uses, as the editors' Rename does, and writes the files |

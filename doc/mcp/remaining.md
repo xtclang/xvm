@@ -259,11 +259,9 @@ complete before any of it is split into PRs against master.
   VS Code's own API, `vscode.lm.invokeTool`, as an agent's host does. That VS Code keeps a tool whose group is off
   from its agents (the `when` clause) is seen only there: its API lists every tool that is declared, and the
   extension itself refuses a call to one that is off
-- [ ] A2.3: hierarchies and implementations are the workspace's declarations': a library type's
-  subtypes in the workspace, or what in it implements a library interface, are not found from the
-  library's declaration (the language server's hierarchies start in the workspace's compile). Done in PR
-  #1219, off master; once it is merged, `xtc_hierarchy` and `xtc_implementations` need
-  their refusal of a library's declaration removed
+- [ ] A2.3: `xtc_hierarchy` refuses the callers and callees of a library's method, and the supertypes of a library's type;
+  `xtc_references` lists what in the workspace uses either. The language server's call hierarchy would first have to
+  answer in a library's source, #1220, and then with the workspace's callers
 - [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
   `detail`); a type's have their handles
 - [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take
