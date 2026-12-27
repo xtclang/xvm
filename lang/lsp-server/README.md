@@ -397,8 +397,8 @@ These come from LSP4IJ and the IntelliJ Platform, not from the server.
   extras exit at once ([lsp4ij#888](https://github.com/redhat-developer/lsp4ij/issues/888)).
 - **"Show Logs" in error popups:** LSP4IJ's link opens `idea.log`, not the server log, and may not
   respond. Use the **Language Servers** tool window or tail `server.log` instead.
-- **Ultimate plugin warnings:** since 2025.3, `intellijIdea()` downloads IntelliJ Ultimate, whose
-  bundled plugins fail to load in the sandbox. The build disables them (`configureDisabledPlugins`).
+- **Ultimate plugin warnings:** `intellijIdea()` downloads IntelliJ Ultimate, whose bundled
+  plugins fail to load in the sandbox. The build disables them (`configureDisabledPlugins`).
 - **EDT warnings:** IntelliJ reports plugin work on the event dispatch thread. Look in `idea.log` for
   `SlowOperations` and move that work to a background thread.
 - **CDS warning in plugin tests:** harmless; the test tasks pass `-Xlog:cds=off` to hide it.

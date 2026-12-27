@@ -1,4 +1,4 @@
-# The bundled plugins of IntelliJ IDEA 2026.2 that neither the playbook nor the tour uses, by their ids: the driven
+# The bundled plugins of IntelliJ IDEA that neither the playbook nor the tour uses, by their ids: the driven
 # IDE does not load them (its config's disabled_plugins.txt), for its memory and start-up. Java, Gradle, Groovy,
 # Kotlin, TextMate, the terminal, Git, Markdown and the IDE Starter's performance plugin stay, with what they need.
 AngularJS

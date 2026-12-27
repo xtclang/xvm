@@ -13,7 +13,7 @@ import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 
 /**
- * The native installations that Starter has unpacked before, for [CachedIdeInstaller], which reuses a matching one
+ * The native installations that Starter has unpacked before, for [cachedIdeInstaller], which reuses a matching one
  * before it asks Starter to download an installer archive.
  */
 internal object CachedIdes {

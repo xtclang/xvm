@@ -91,7 +91,7 @@ internal fun ParityScenarios.moduleCases() {
             }
         }
         // the Build window hands each of its events to IntelliJ's listeners before the Build ends, so a copy that
-        // IntelliJ makes of a Build's error, as 2026.3 does of a build view's file message, is in Project Errors now, and
+        // IntelliJ makes of a Build's error, as it can of a build view's file message, is in Project Errors now, and
         // stays until the next Build: only LSP4IJ's and the provider's are listed
         val built = problems.projectErrorSources(ide, path)
         check(

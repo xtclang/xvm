@@ -165,7 +165,7 @@ class PluginManifestTest {
     @ValueSource(strings = ["com.intellij.gradle", "com.intellij.problemsView", "org.editorconfig.editorconfigjetbrains"])
     @DisplayName(
         "depends optionally on IntelliJ's Gradle plugin, which only some IDEs have, its Problems view plugin, whose " +
-            "classes Project Errors needs from 2026.3, and its EditorConfig plugin, which a user can disable",
+            "classes Project Errors needs, and its EditorConfig plugin, which a user can disable",
     )
     fun optionalDependency(id: String) {
         val elements = pluginXml.getElementsByTagName("depends")

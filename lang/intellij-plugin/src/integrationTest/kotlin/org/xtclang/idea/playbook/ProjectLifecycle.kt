@@ -218,8 +218,8 @@ internal fun Driver.closeBeside(root: Path): Boolean {
 }
 
 /**
- * Closes the editors of [files] as their tabs' close buttons do, through [ProjectLifecycle.closeEditors]: IntelliJ 2026.3
- * closes a file only under the write-intent lock, which the driver's calls on the EDT do not take there.
+ * Closes the editors of [files] as their tabs' close buttons do, through [ProjectLifecycle.closeEditors]: some
+ * versions of IntelliJ close a file only under the write-intent lock, which the driver's calls on the EDT do not take.
  */
 internal fun Driver.closeEditors(files: List<VirtualFile>) {
     val paths = files.map { it.getPath() }.distinct()

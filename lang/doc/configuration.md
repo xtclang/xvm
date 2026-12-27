@@ -464,7 +464,7 @@ fat jar, for the process tests) and `xtc.logs.directory` (`build/reports/server-
 | Gradle property | System property | Default | What it does |
 |-----------------|-----------------|---------|--------------|
 | `intellijPlaybookCases` | `xtc.playbook.cases` | All cases | Comma-separated case IDs. |
-| `intellijPlaybookIde` | `xtc.playbook.ideVersion` | The IDE the plugin builds against | The IntelliJ to drive, such as `2026.3`. |
+| `intellijPlaybookIde` | `xtc.playbook.ideVersion` | The IDE the plugin builds against | The IntelliJ to drive: this, or `lang-intellij-next-ide` in the version catalog. |
 | `intellijPlaybookHang` | `xtc.playbook.hang` | Ten minutes | Seconds before a case counts as hung. |
 | `intellijLargeFileProbe` | `xtc.playbook.largeFileProbe` | `false` | Run the large-file editing probe. |
 | `intellijTour` | `xtc.tour` | `false` | Run the tour. |

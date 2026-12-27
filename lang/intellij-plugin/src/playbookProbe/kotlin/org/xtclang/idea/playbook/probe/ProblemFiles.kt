@@ -15,9 +15,8 @@ import java.nio.file.Path
 /**
  * Loaded only in the disposable test IDE; never included in the distributed Ecstasy plugin. IntelliJ's problem files, which
  * the Project view and the editor tabs mark red, the errors LSP4IJ holds for a closed document, and what the Problems
- * window's File and Project Errors tabs list. The Problems window's classes are the same in IntelliJ 2026.2 and 2026.3,
- * where they moved into a plugin of their own, so these read it on both, which the driver's helpers of Starter 262 and
- * 263 do not.
+ * window's File and Project Errors tabs list. The Problems window's classes are the same where IntelliJ has them
+ * in a plugin of their own, so these read it on every version, which the driver's own helpers do not.
  */
 object ProblemFiles {
     /** Whether the Problems window is visible. Called on the EDT. */
@@ -39,7 +38,7 @@ object ProblemFiles {
     ): List<String>? {
         val file = LocalFileSystem.getInstance().findFileByPath(path) ?: return null
         val panel = ProblemsViewToolWindowUtils.getTabById(project, HighlightingPanel.ID) as? HighlightingPanel ?: return null
-        // the tab's root for its file is a ProblemsCollector of that file's problems, on 2026.2 and 2026.3 alike
+        // the tab's root for its file is a ProblemsCollector of that file's problems
         val root = panel.currentRoot?.takeIf { it.file == file } as? ProblemsCollector ?: return null
         return root
             .getFileProblems(file)

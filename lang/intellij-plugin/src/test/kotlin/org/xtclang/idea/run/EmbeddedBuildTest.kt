@@ -112,7 +112,7 @@ class EmbeddedBuildTest {
             "finish failed: failed",
         )
         val message = events.map { it.second }.filterIsInstance<MessageEvent>().first()
-        // a message, not a file message, which IntelliJ 2026.3 would copy into Project Errors beside the provider's
+        // a message, not a file message, which IntelliJ can copy into Project Errors beside the provider's
         assertThat(message).isNotInstanceOf(FileMessageEvent::class.java)
         assertThat(message.description).endsWith("Hand.x:19:5\nExpected \";\"\nbefore } [COMPILER-12]")
         assertThat(message.parentId).isSameAs((events.first().second as StartBuildEvent).buildDescriptor.id)

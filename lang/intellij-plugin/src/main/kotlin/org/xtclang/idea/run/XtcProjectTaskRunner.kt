@@ -163,7 +163,7 @@ internal class EmbeddedBuild(
     /**
      * Reports [build]'s diagnostics to the Build window, each a message that goes to its file's line and column, and its
      * errors to Project Errors through [ProjectErrors] alone. A file message would group them by file in the Build
-     * window, but IntelliJ 2026.3 copies a build view's file messages into Project Errors (BuildViewProblemsService),
+     * window, but IntelliJ can copy a build view's file messages into Project Errors (BuildViewProblemsService),
      * where they would show beside the provider's and stay after a fix until the next Build; so each message names its
      * file and line in its title instead.
      */

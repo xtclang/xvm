@@ -45,7 +45,7 @@ plugins {
 val xdkVersion: String = project.version.toString()
 val releaseChannel: String = xdkProperties.stringValue("xdk.intellij.release.channel", "alpha")
 
-// Derive sinceBuild from IDE version: "2026.1" -> "261" (last 2 digits of year + major version)
+// Derive sinceBuild from IDE version: the last 2 digits of the year, then the major version
 val intellijIdeVersion: String =
     libs.versions.lang.intellij.ide
         .get()
@@ -255,9 +255,8 @@ val ideVersion =
         .get()
 
 // The IDE that the playbook and the tour drive: the one the plugin compiles against, or with
-// -PintellijPlaybookIde=2026.3 the catalog's next one, lang-intellij-next-ide. The plugin is built for ideVersion
-// either way, as a user's copy is. IDE Starter and its driver follow the IDE they drive, so the driver code that differs
-// between their versions is in src/starter<line>/kotlin, such as src/starter262/kotlin.
+// -PintellijPlaybookIde the catalog's next one, lang-intellij-next-ide. The plugin is built for ideVersion either way,
+// as a user's copy is. IDE Starter and its driver follow the IDE they drive; the playbook's code fits both versions.
 val nextIdeVersion =
     libs.versions.lang.intellij.next.ide
         .get()
@@ -463,15 +462,6 @@ val playbookProbeSourceSet =
 // The playbook's driver, which runs in the test JVM on IDE Starter, and the probes it starts in the test IDE.
 val integrationTestSourceSet =
     sourceSets.create("integrationTest") {
-        val starterLine =
-            if (playbookOnNextIde) {
-                libs.versions.lang.intellij.next.starter
-                    .get()
-                    .substringBefore('.')
-            } else {
-                intellijSinceBuild
-            }
-        kotlin.srcDir("src/starter$starterLine/kotlin")
         compileClasspath += sourceSets.main.get().output + playbookProbeSourceSet.output
         compileClasspath += sourceSets.main.get().compileClasspath
         runtimeClasspath += sourceSets.main.get().output + playbookProbeSourceSet.output
@@ -510,7 +500,7 @@ dependencies {
     )
     // The standalone Starter JVM has no IDE classloader to supply Kotlin's standard library.
     add(integrationTestSourceSet.runtimeOnlyConfigurationName, kotlin("stdlib"))
-    // Starter 262 reports run metadata through this API even for local, non-TeamCity runs.
+    // Starter reports run metadata through this API even for local, non-TeamCity runs.
     add(integrationTestSourceSet.runtimeOnlyConfigurationName, libs.lang.intellij.service.messages)
     // Driver-side protocol assertions use named error codes outside the IDE/plugin classloader.
     add(integrationTestSourceSet.runtimeOnlyConfigurationName, libs.lang.lsp4j.jsonrpc)
@@ -569,7 +559,7 @@ dependencies {
 
 // JDK toolchain (and Kotlin's auto-inherited toolchain) is configured by the
 // org.xtclang.build.xdk.properties convention plugin applied above. IntelliJ
-// 2026.1+ ships JBR 25, which matches the project's minimum JDK floor; the
+// ships JBR 25, which matches the project's minimum JDK floor; the
 // binary verifier (verifyPlugin) catches any future since-build/JBR mismatch.
 
 // Locally, IDEs are extracted by a Gradle artifact transform into the Gradle user home: one
@@ -1367,7 +1357,8 @@ intellijPlatformTesting.testIdeUi.register("testCompilerPlaybook") {
 // ours that implements one a compatibility bridge for each default method it does not override, which the Plugin
 // Verifier reports as our use of them, deprecated ones included (EditorTabTitleProvider.getEditorTabTooltipText). No
 // Java code implements this plugin's own interfaces, so nothing needs their DefaultImpls either.
-// The plugin runs on the IDE's Kotlin stdlib, which is 2.4 in 2026.2, its since-build: it may call no newer stdlib API.
+// The plugin runs on the Kotlin stdlib of the user's IDE, the oldest of which is its since-build's: it may call no newer
+// stdlib API than that one's.
 tasks.withType<KotlinCompile>().configureEach {
     compilerOptions.jvmDefault.set(JvmDefaultMode.NO_COMPATIBILITY)
     compilerOptions.apiVersion.set(KotlinVersion.KOTLIN_2_4)

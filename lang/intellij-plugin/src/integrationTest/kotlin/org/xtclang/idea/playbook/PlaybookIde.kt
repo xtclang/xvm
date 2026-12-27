@@ -62,7 +62,7 @@ internal class PlaybookIde(
             DI {
                 extend(previousDi)
                 bindSingleton<GlobalPaths>(overrides = true) { object : GlobalPaths(reports) {} }
-                bindSingleton<CIServer>(overrides = true) { FailureCollector(ideFailures) }
+                bindSingleton<CIServer>(overrides = true) { failureCollector(ideFailures) }
             }
         try {
             val testCase = TestCase(IdeInfo.IdeaUltimate, LocalProjectInfo(workspace)).withVersion(ideVersion)
@@ -72,7 +72,7 @@ internal class PlaybookIde(
                     testCase.copy(
                         ideInfo =
                             testCase.ideInfo.copy(
-                                getInstaller = { CachedIdeInstaller(testCase.ideInfo.getInstaller(it)) },
+                                getInstaller = { cachedIdeInstaller(testCase.ideInfo.getInstaller(it)) },
                             ),
                     ),
                 )

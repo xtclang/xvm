@@ -213,7 +213,7 @@ copy_runs() {
                 cp /out/screen.mp4 /out/screen.start "$staged/"
             fi
             local ide="$reports/out/ide-tests/tests"
-            # Starter 262 keeps the IDE's log in the run's folder, Starter 263 in a folder of the test below it
+            # Starter keeps the IDE's log in the run's folder or, in some versions, in a folder of the test below it
             for folder in "$ide"/*/"XtcCompilerPlaybook-$name"; do
                 [ -d "$folder" ] || continue
                 find "$folder" -maxdepth 3 -type d -name log -print0 | while IFS= read -r -d '' logs; do

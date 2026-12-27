@@ -998,8 +998,8 @@ object DebugSessionUi {
     private const val RESET_ATTEMPTS = 3
 
     /**
-     * The project's current debug session as the debugger's actions and the Frames view see it, a frontend proxy since
-     * 2025.3, whose frames are its own; its methods are newer than the platform this probe compiles against.
+     * The project's current debug session as the debugger's actions and the Frames view see it, a frontend
+     * proxy, whose frames are its own; its methods are newer than the platform this probe compiles against.
      */
     private fun sessionProxy(project: Project): Any =
         checkNotNull(XDebugManagerProxy.getInstance().getCurrentSessionProxy(project)) { "No current debug session" }
