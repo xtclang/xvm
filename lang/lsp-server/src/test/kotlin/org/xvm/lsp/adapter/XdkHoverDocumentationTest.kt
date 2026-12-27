@@ -85,6 +85,17 @@ class XdkHoverDocumentationTest {
                 .contains("roll", "The total of a throw of the dice.")
             assertThat(adapter.getHoverInfo(uri, 0, CONSUMER.indexOf("SIDES") + 2))
                 .contains("SIDES", "The number of sides of each die.")
+
+            // and in the attached source itself, which is not compiled: at its snapshot, however the client writes its URI,
+            // and at the document an editor shows
+            val (snapshot, document) = library.documents.entries.single()
+            for (at in listOf(snapshot, snapshot.replace("file:/", "file:///"), document.uri)) {
+                for ((declared, comment) in listOf("Int roll(" to "The total of", "Pair<Int, Int> both(" to "Both dice of a throw.")) {
+                    val line = LIBRARY.lines().indexOfFirst { declared in it }
+                    val name = LIBRARY.lines()[line].indexOf(declared) + declared.length - 2
+                    assertThat(adapter.getHoverInfo(at, line, name)).contains(declared, comment)
+                }
+            }
         }
     }
 
@@ -146,6 +157,13 @@ class XdkHoverDocumentationTest {
                      * The total of a throw of the dice.
                      */
                     static Int roll() = 7;
+
+                    /**
+                     * Both dice of a throw.
+                     */
+                    static Pair<Int, Int> both() = new Pair(3, 4);
+
+                    static const Pair<First, Second>(First first, Second second);
                 }
             }
             """.trimIndent()

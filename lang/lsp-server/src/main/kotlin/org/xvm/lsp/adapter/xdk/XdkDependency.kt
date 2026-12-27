@@ -82,6 +82,17 @@ class XdkDependency
                 .filter { (symbol, containers) -> asked.matches(symbol.name) { listOf(module) + containers } }
                 .map { it.first }
 
+        /**
+         * The snapshot of [documents] that [uri] is, or whose document it is; null for any other URI. A client may write a
+         * snapshot's `file:` URI in its own way, as [XdkAttachedSources.snapshotUri] has it.
+         */
+        internal fun snapshot(uri: String): String? =
+            if (uri.startsWith("${XdkLibrarySources.SCHEME}:")) {
+                documents.entries.find { it.value.uri == uri }?.key
+            } else {
+                XdkAttachedSources.snapshotUri(uri).takeIf { it in documents }
+            }
+
         internal fun withSources(roots: List<File>): XdkDependency {
             val index = XdkAttachedSources.read(this, roots)
             return XdkDependency(
@@ -323,6 +334,36 @@ internal class XdkDependencies(
                 }
             }
         return Open(repository, declarations, modules.mapValues { it.value.revision }, modules)
+    }
+
+    /**
+     * What hover shows of the declaration whose name is at this position of [uri], an attached source's snapshot or its
+     * document: from the library's binary, linked to the modules that it imports, and the source's doc comment. Null
+     * when there is not exactly one, or when a module that the library imports is missing. Only on the compiler worker.
+     */
+    fun hover(
+        uri: String,
+        line: Int,
+        column: Int,
+    ): String? {
+        val dependency = modules.values.find { it.snapshot(uri) != null } ?: return null
+        val source = dependency.snapshot(uri)
+        val at = SemanticModel.Position(line, column)
+        val named =
+            dependency.declarations
+                .filterValues { it.sourceName == source && at in it.range }
+                .keys
+                .ifEmpty { return null }
+        val library = XdkLibraries.linked(open().repository, dependency.module) ?: return null
+        return ConstantPool.withPool(library.constantPool).use {
+            named
+                .mapNotNull { index ->
+                    (library.constantPool.getConstant(index) as? IdentityConstant)
+                        ?.component
+                        ?.let { XdkLibrarySources.hover(it, dependency.documentation[index]) }
+                }.distinct()
+                .singleOrNull()
+        }
     }
 
     /**

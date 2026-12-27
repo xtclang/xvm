@@ -404,7 +404,7 @@ present and read-only. Apply persists the draft; Reset/Cancel discards pending c
 applied libraries** rereads saved paths without a restart. The source-module tab also offers
 **Order resource directories…** with native path selection and automatic-resource inheritance.
 
-Attachments supply navigation-only snapshots; they do not add compiler source modules. IntelliJ
+Attachments supply read-only snapshots, for navigation and hover; they do not add compiler source modules. IntelliJ
 opens protected fallback files until LSP4IJ supports our virtual library editor. Use matching
 sources; available debug text is checked but is not a complete binary/source equivalence proof.
 Project settings survive server restart; invalid replacements retain accepted compiler inputs.

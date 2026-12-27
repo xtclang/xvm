@@ -3,6 +3,8 @@ package org.xvm.lsp.adapter.xdk
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.BuildInfo
 import org.xvm.asm.FileStructure
+import org.xvm.asm.LinkedRepository
+import org.xvm.asm.ModuleRepository
 import org.xvm.asm.ModuleStructure
 import org.xvm.compiler.BuildRepository
 import org.xvm.lsp.util.ExecutionTrace
@@ -141,6 +143,18 @@ internal object XdkLibraries {
         module(name)?.also { module ->
             val missing = module.fileStructure.linkModules(bundle.repository, false)
             check(missing == null) { "Bundled XDK is missing ${missing?.name}, which $name imports" }
+        }
+
+    /**
+     * The module [name] of [libraries], linked as [linkedModule] links a bundled one, to modules of [libraries] and to
+     * bundled ones; null when a module that it imports is in neither.
+     */
+    internal fun linked(
+        libraries: ModuleRepository,
+        name: String,
+    ): ModuleStructure? =
+        libraries.loadModule(name)?.takeIf {
+            it.fileStructure.linkModules(LinkedRepository(libraries, bundle.repository), false) == null
         }
 
     /**

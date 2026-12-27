@@ -557,7 +557,7 @@ class XdkAdapter
                     null
                 } else {
                     XdkLibrarySources.document(uri) ?: dependencies.modules.values.firstNotNullOfOrNull { dependency ->
-                        dependency.documents[uri] ?: dependency.documents.values.find { it.uri == uri }
+                        dependency.snapshot(uri)?.let(dependency.documents::get)
                     }
                 }
             }
@@ -565,7 +565,7 @@ class XdkAdapter
         /** Whether [uri] is a library's document: its source's read-only copy, or a document of a library dependency. */
         internal fun isLibraryDocument(uri: String): Boolean =
             uri.startsWith("${XdkLibrarySources.SCHEME}:") ||
-                XdkLibrarySources.owns(uri) || synchronized(lifecycle) { dependencies.modules.values.any { uri in it.documents } }
+                XdkLibrarySources.owns(uri) || synchronized(lifecycle) { dependencies.modules.values.any { it.snapshot(uri) != null } }
 
         /**
          * Whether [uri] is a library document that is not compiled. A library source's read-only copy is compiled, which
@@ -2920,7 +2920,10 @@ class XdkAdapter
             val hover = model?.let { XdkPresentation.hover(it, line, column) }
             // a library source's compile on its own may resolve nothing; its library's binary declares what is there
             if (hover == null && isLibraryDocument(uri)) {
-                return libraryQuery("library-hover", uri) { XdkLibrarySources.hover(uri, line, column) }.join()
+                val attached = synchronized(lifecycle) { dependencies }
+                return libraryQuery("library-hover", uri) {
+                    XdkLibrarySources.hover(uri, line, column) ?: attached.hover(uri, line, column)
+                }.join()
             }
             if (hover == null && model?.status != SemanticModel.Status.COMPLETE) {
                 val partial = analyzeAtAsync(uri, Position(line, column + 1)).join()
