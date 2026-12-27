@@ -81,7 +81,8 @@ complete before any of it is split into PRs against master.
   - `package.json` declares the tools, written by `updateAgentTools`; `check` fails when they differ.
 - [ ] **Test coverage of the tools.** The manual test plan has a section for them, *Coding agents*, with a row
   for each tool (AG1–AG31) and what covers it without an agent. What is missing:
-  - No tour shows an agent. **Suggested: one short section in each editor's tour.**
+  - Each editor's tour has a section, *Coding agents*: the settings, a rename by an agent, and in IntelliJ the
+    question before code runs. VS Code's test mode answers its own question, so no step shows that one.
   - Copilot, Cursor and JetBrains AI Assistant have never called a tool. **Suggested: by hand, from the
     plan's rows, before the split into PRs**; they need signed-in accounts.
 - [ ] **A3.5, agents outside the editor**, such as Claude Code in a terminal. **Suggested: HTTP on the
@@ -281,10 +282,13 @@ complete before any of it is split into PRs against master.
   **Suggested: agents get at most two of the four, and the editor lists an agent's programs with a Stop.**
 - [x] Master: a build compiles into memory and writes `.xtc` files only when asked, and a run takes the
   modules from memory: #1179, merged on 2026-12-26.
-- [ ] Master, in review since 2026-12-26: tests run through the embedding API in the run worker, with
-  the modules and the XDK in memory, not as an `xtc test` process (#1180), and each of two test runs
-  at once has its own xunit folder (#1191, for #1190). Rebase this branch once they are merged:
-  `xtc_test` goes through the server's `xtc/run` in either case, so only its tests may need a change.
+- [x] Master: tests run through the embedding API in the run worker, with the modules and the XDK in memory, not
+  as an `xtc test` process, and each of two test runs at once has its own xunit folder: #1180, merged on
+  2026-12-26. This branch is on it since 2026-12-27; `xtc_test` and its tests needed no change.
+- [ ] A3.5: without any source module, configured or found, the server renames only what a file keeps to itself, so
+  `xtc_rename` refuses a public method there. It says so among the reasons, not which of them it was.
+- [ ] A2.11: JetBrains' MCP server ends the session of an agent that does not open its event stream within 15
+  seconds, and answers the agent's next call 404. An agent has to start a new session then, as MCP asks.
 - [ ] Master, not started: injections for the editors' runs, and `xtc_run`'s and `xtc_test`'s. Tests
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the

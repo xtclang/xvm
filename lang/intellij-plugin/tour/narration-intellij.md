@@ -510,7 +510,7 @@ so the results read the same either way.
 
 ## Settings and the server
 
-The last section looks at the plugin's settings, and at the language server itself. Every page of the plugin is under
+This section looks at the plugin's settings, and at the language server itself. Every page of the plugin is under
 Settings, Languages and Frameworks, Ecstasy. These pages, and the server's own window, are also the places to look when
 something doesn't work as you expect.
 
@@ -533,6 +533,25 @@ for when something goes wrong.
 
 LSP4IJ's Language Servers window shows the state of the Ecstasy language server, and traces each message that the IDE
 and the server send each other, here a request for documentation.
+
+## Coding agents
+
+A coding agent can work on the project beside you. The plugin gives it the language server's tools, through the MCP
+server that comes with the IDE, so the agent asks the compiler rather than guessing from the text.
+
+### Tools for coding agents
+
+The Coding Agents page turns on more tools, in three groups, for exploring code, for the project and for debugging. The
+IDE asks before an agent runs code, unless you turn that off here.
+
+### An agent renames
+
+Here an agent renames the method that you saw renamed before. The compiler proves the rename in the same way, and the
+declaration and every call change, in four files.
+
+### The IDE asks first
+
+The agent wants to run a module's tests. The IDE shows what it would run, and nothing runs until you allow it.
 
 ## With LSP4IJ 0.30.2
 

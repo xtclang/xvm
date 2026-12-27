@@ -562,7 +562,7 @@ results read the same either way.
 
 ## Settings
 
-The last section is the extension's settings. A project needs none of them: without them, the compiler finds the
+This section is the extension's settings. A project needs none of them: without them, the compiler finds the
 project's modules itself, and uses the XDK it comes with. They are there when you want to change how the project builds,
 how code is formatted, or how the server runs.
 
@@ -570,6 +570,21 @@ how code is formatted, or how the server runs.
 
 The Open Language Service Settings command lists the extension's settings: the build mode, formatting, hints and lenses,
 and the runtime of the language server.
+
+## Coding agents
+
+A coding agent in VS Code can work on the project beside you. The extension gives it the language server's tools, so the
+agent asks the compiler rather than guessing from the text.
+
+### Tools for coding agents
+
+One setting turns on more tools, in three groups, for exploring code, for the project and for debugging. VS Code asks
+before an agent uses a tool that changes files or runs code.
+
+### An agent renames
+
+Here an agent renames the method that you saw renamed before. The compiler proves the rename in the same way, and the
+declaration and every call change, in four files.
 
 ## The end
 

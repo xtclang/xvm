@@ -107,6 +107,7 @@
  *   xtc/testEvent                                   steps Test results, A failing test
  *   xtc/debugStart, xtc/debugMessage, xtc/debugEnd  step Debug, and every debugging step
  *   xtc/debugTask (to the client)                   step Debug with Gradle; check in command-line mode, Debug runs xtc
+ *   xtc/agentTool                                   steps An agent renames, The IDE asks first; playbook X367
  *   xtc/healthCheck                                 VS Code's; its playbook
  *
  * Debug adapter: XtcDebugServer's capabilities and requests
@@ -205,6 +206,7 @@
  *                                                   the inlay hints off
  *   projectConfigurable xtc.compiler                step The compiler
  *   applicationConfigurable xtc.runtime             step The server's runtime, whose page has the logs' and the JVM's options
+ *   applicationConfigurable xtc.agents              step Tools for coding agents
  *   applicationConfigurable xtc.service.defaults    check the application's defaults page has the same settings; playbook X136
  *
  * IntelliJ and LSP4IJ, as a user uses them
@@ -262,6 +264,7 @@ package org.xtclang.idea.playbook
 import com.google.gson.JsonParser
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration.Companion.seconds
 
 /** The recording's screen: the IDE's window, above the caption band that the composer adds under it. */
@@ -304,6 +307,7 @@ internal fun Tour.script() {
     debugging()
     testing()
     settings()
+    agents()
     withLsp4ij()
 }
 
@@ -1301,11 +1305,16 @@ private fun Tour.diagnostics() {
     verifyRestored()
 }
 
+/**
+ * The sources of Player.cardMatches, which both strategies and the player's tests call too: its rename changes four files,
+ * in two modules, as the VS Code tour's does.
+ */
+private val Tour.cardMatchers: List<String>
+    get() = listOf(source("Player.x"), source("FirstMatch.x"), source("SaveEights.x"), test("PlayerTest.x"))
+
 private fun Tour.refactoring() {
     section("Refactoring")
-    // Player.cardMatches, which both strategies and the player's tests call too: its rename changes four files, in two
-    //  modules, as the VS Code tour's does
-    val callers = listOf(source("Player.x"), source("FirstMatch.x"), source("SaveEights.x"), test("PlayerTest.x"))
+    val callers = cardMatchers
 
     // whether every caller calls [name], and whether none names [name]
     fun TourProbe.named(name: String) = callers.all { "$name(" in fileText(it) }
@@ -3136,6 +3145,79 @@ private fun TourProbe.serviceSetting(
     expect(confirm("OK")) { "The settings did not close" }
 }
 
+private fun Tour.agents() {
+    section("Coding agents")
+    shot(
+        "Tools for coding agents",
+        "A coding agent in the IDE gets the compiler's own view of the project: its errors, its names, its renames and its tests. " +
+            "This page turns on more tools, and asks before an agent runs code.",
+        feature = "Settings | Ecstasy | Coding Agents",
+        focus = "popup",
+        until = { "Ask before an agent runs Ecstasy code" in popupText() },
+        check = {
+            popupText().let { text ->
+                expect(listOf("Ask before an agent runs Ecstasy code", "Explore", "Project", "Debug").all { it in text }) {
+                    "The page: ${text.take(400)}"
+                }
+            }
+        },
+        settle = 3.seconds,
+        after = { closeDialogs() },
+    ) {
+        settings("xtc.agents")
+    }
+    prepare {
+        within(HANG) { !dialogShowing() }
+        agentServer.start()
+    }
+    shot(
+        "An agent renames",
+        "The agent renames a method as the user would: the compiler proves the rename, and every call of it changes, in four files.",
+        feature = "xtc/agentTool",
+        focus = "editor",
+        until = { cardMatchers.all { "canFollow(" in fileText(it) && "cardMatches(" !in fileText(it) } },
+        check = {
+            cardMatchers.forEach { file ->
+                expect(fileText(file).let { "canFollow(" in it && "cardMatches(" !in it }) { "Not renamed: $file" }
+                selectFile(file)
+                compilesCleanly(file)
+            }
+        },
+        settle = 3.seconds,
+    ) {
+        open(source("Player.x"), 0)
+        at("cardMatches(card, prev)")
+        agent.call("xtc_rename", mapOf("symbol" to "Player.cardMatches", "newName" to "canFollow"))
+    }
+    restore()
+
+    // the call waits for the user's answer, so the agent makes it beside the tour
+    fun tests() = CompletableFuture.supplyAsync { agent.answer("xtc_test", mapOf("module" to "DeckTest")).toString() }
+    lateinit var answer: CompletableFuture<String>
+    shot(
+        "The IDE asks first",
+        "Before an agent runs code, a test here, the IDE asks, and shows what it would run.",
+        feature = "xtc/agentTool",
+        focus = "popup",
+        until = { dialogTitled(RUN_QUESTION) },
+        check = { popupText().let { expect("DeckTest" in it && "Deny" in it) { "The question: $it" } } },
+        settle = 2.seconds,
+    ) {
+        answer = tests()
+    }
+    verify("Enter, as a user may type while the question opens, runs nothing, and Allow gives the agent the tests' results") {
+        key("ENTER")
+        expect(within(HANG) { !dialogShowing() }) { "The question did not take Enter: ${popupText()}" }
+        expect(within(HANG) { answer.isDone } && "did not let" in answer.get()) { "The refused tests: ${answer.getNow("no answer")}" }
+        answer = tests()
+        expect(within(HANG) { dialogTitled(RUN_QUESTION) }) { "The IDE did not ask" }
+        expect(confirm("Allow")) { "The question did not take its answer: ${popupText()}" }
+        expect(within(HANG) { answer.isDone } && "passed" in answer.get()) { "The tests: ${answer.getNow("no answer")}" }
+    }
+    prepare { agentServer.stop() }
+    verifyRestored()
+}
+
 /** Fails unless the server answers: Quick Documentation shows a doc comment, and an error is marked as it is typed. */
 private fun Tour.answers() {
     ui.open(source("Eights.x"), 0)
@@ -3204,3 +3286,6 @@ private fun Tour.withLsp4ij() {
         ),
     )
 }
+
+/** The title of the plugin's question before a coding agent runs code. */
+private const val RUN_QUESTION = "Let the Coding Agent Run Ecstasy Code?"

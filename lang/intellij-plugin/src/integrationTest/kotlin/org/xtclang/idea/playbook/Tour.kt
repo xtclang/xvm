@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.client.Driver
 import com.intellij.driver.client.Remote
+import com.intellij.driver.client.service
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -92,7 +93,7 @@ internal data class TourCheck(
  * [sections], when not empty, are the only sections recorded, for a quicker run while a section is worked on.
  */
 internal class Tour(
-    driver: Driver,
+    private val driver: Driver,
     private val project: Path,
     private val fixture: Path,
     private val run: Path,
@@ -169,6 +170,12 @@ internal class Tour(
      */
     private fun <T> dumpAnswer(call: () -> T): T? =
         runCatching { CompletableFuture.supplyAsync(call).get(DUMP_ANSWER.inWholeMilliseconds, TimeUnit.MILLISECONDS) }.getOrNull()
+
+    /** JetBrains' MCP server in the IDE, which the coding agents get the tools from. */
+    val agentServer: JetBrainsMcpServer by lazy { with(driver) { service<JetBrainsMcpServer>() } }
+
+    /** A coding agent that works on the project, once [agentServer] has started. */
+    val agent: AgentClient by lazy { AgentClient(agentServer.getServerStreamUrl(), project) }
 
     private val frames: Path = Files.createDirectories(run.resolve("frames"))
     val steps = mutableListOf<TourStep>()

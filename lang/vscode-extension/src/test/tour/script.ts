@@ -74,6 +74,7 @@
  * | xtc/discoverConsumers                     | check "Add consumers"                                             |
  * | xtc/languageServiceStatus                 | step "The effective configuration"                                |
  * | xtc/exportLogs                            | step "Export the server's logs"                                   |
+ * | xtc/agentTool                             | step "An agent renames"; check "An agent runs tests"; playbook X367 |
  * | xtc/healthCheck                           | check "The server advertises its features"                        |
  * | xtc/runLenses                             | - IntelliJ's; VS Code takes the Run lens from textDocument/codeLens |
  *
@@ -200,6 +201,7 @@ export async function script(tour: Tour, coverage: Coverage): Promise<void> {
     await debugging(tour);
     await testing(tour);
     await settings(tour);
+    await agents(tour);
     await protocol(tour, coverage);
     ending(tour);
 }
@@ -3283,6 +3285,58 @@ async function settings(tour: Tour): Promise<void> {
             await fs.rm(roots, { recursive: true, force: true });
             await tour.restore();
         }
+    });
+    await tour.verifyRestored();
+}
+
+/** The text that the tool [name] answers with, called as an agent's host calls it. */
+async function agentTool(name: string, input: object): Promise<string> {
+    const result = await vscode.lm.invokeTool(name, { input, toolInvocationToken: undefined });
+    return result.content.map(part => part instanceof vscode.LanguageModelTextPart ? part.value : '').join('\n');
+}
+
+async function agents(tour: Tour): Promise<void> {
+    tour.section('agents', 'Coding agents');
+    const player = tour.source('Player.x');
+    await tour.shot({
+        title: 'Tools for coding agents',
+        caption: "A coding agent in VS Code gets the compiler's own view of the project: its errors, its names, its renames and its tests. This setting turns on more tools.",
+        feature: 'xtc.agents.toolGroups',
+        focus: 'editor',
+        settleMs: 3_000,
+        act: async () => { await command('workbench.action.openSettings', 'xtc.agents'); },
+        until: async () => (await tour.ui.text('css:.settings-editor')).includes('Tool Groups'),
+        check: async () => {
+            const declared = vscode.extensions.all.find(item => item.packageJSON.name === 'xtc-language')!.packageJSON.contributes.languageModelTools as { name: string }[];
+            const registered = new Set(vscode.lm.tools.map(tool => tool.name));
+            const missing = declared.map(tool => tool.name).filter(name => !registered.has(name));
+            expect(declared.length > 0 && !missing.length, () => `The tools that VS Code does not have: ${missing.join(', ')}`);
+        },
+        after: async () => { await command('workbench.action.closeActiveEditor'); },
+    });
+    await tour.shot({
+        title: 'An agent renames',
+        caption: 'The agent renames a method as the user would: the compiler proves the rename, and every call of it changes, in four files.',
+        feature: 'xtc/agentTool',
+        focus: 'editor',
+        settleMs: 3_000,
+        act: async () => {
+            await open(player, 'cardMatches(card, prev)');
+            await agentTool('xtc_rename', { symbol: 'Player.cardMatches', newName: 'canFollow' });
+        },
+        until: async () => (await text(player)).includes('canFollow(card, prev)'),
+        check: async () => {
+            const renamed = new Map([...await tour.originals()].map(([file, source]) => [file, source.replace(/\bcardMatches\(/g, 'canFollow(')]));
+            await tour.until('Every use is renamed, and nothing else changed', async () => (await differing(tour, renamed)).length === 0,
+                () => differing(tour, renamed));
+            await projectCompiles(tour);
+        },
+    });
+    await tour.restore();
+    // VS Code asks before a tool that runs code, but its test mode answers for the user, so no step shows the question
+    await tour.verify('An agent runs tests', 'xtc/agentTool', async () => {
+        const answer = await agentTool('xtc_test', { module: 'DeckTest' });
+        expect(answer.includes('passed') && !answer.includes('failed:'), () => `The tests: ${answer.slice(0, 400)}`);
     });
     await tour.verifyRestored();
 }
