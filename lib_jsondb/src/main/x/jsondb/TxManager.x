@@ -465,7 +465,9 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
     Int safepoint.get() {
         Int safepoint = lastCommitted;
         for (TxRecord rec : byWriteId.values) {
-            if (rec.status == Committed && rec.commitId <= safepoint) {
+            // log rotation can occur while the transactions just logged are still Committing
+            if ((rec.status == Committing || rec.status == Committed)
+                    && rec.commitId <= safepoint) {
                 assert rec.commitId > 0;
                 safepoint = rec.commitId - 1;
             }
@@ -2531,111 +2533,70 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
     protected Boolean recoverLog() {
         // start by trying to read the status file
         LogFileInfo[] logInfos;
-        Int           lastTx    = -1;
-        Int           safepoint = -1;
-        if (logInfos := readStatus()) {
+        if (LogFileInfo[] oldInfos := readStatus()) {
             // validate the LogFileInfo entries; assume that older files may have been deleted, and
             // that the latest size/timestamp for the current logFile may not have been recorded
-            Int firstIndex = 0;
-            Loop: for (LogFileInfo oldInfo : logInfos) {
+            logInfos = new LogFileInfo[](oldInfos.size);
+            for (LogFileInfo oldInfo : oldInfos) {
                 File infoFile = sysDir.fileFor(oldInfo.name);
                 if (infoFile.exists) {
-                    LogFileInfo newInfo;
                     try {
-                        newInfo = loadLog(infoFile);
+                        logInfos.add(loadLog(infoFile));
                     } catch (Exception e) {
-                        log($|TxManager was unable to load the log file {logFile} due to an\
+                        log($|TxManager was unable to load the log file {infoFile} due to an\
                              | exception; abandoning automatic recovery; exception: {e}
                            );
                         return False;
                     }
-
-                    if (newInfo.txIds.size > 0) {
-                        Int firstSegmentTx = newInfo.txIds.effectiveFirst;
-                        Int lastSegmentTx  = newInfo.txIds.effectiveUpperBound;
-                        if (lastTx < 0 || firstSegmentTx == lastTx+1
-                                && (newInfo.txIds.size == 0 || lastSegmentTx > lastTx)) {
-                            if (newInfo.txIds.size > 0) {
-                                lastTx = lastSegmentTx;
-                            }
-                        } else {
-                            log($|TxManager log files {logInfos[Loop.count-1].name} and {newInfo.name} do\
-                                 | not hold contiguous transaction ranges; abandoning automatic recovery
-                               );
-                            return False;
-                        }
+                } else if (logInfos.empty) {
+                    if (infoFile.name != logFile.name) {
+                        log($|TxManager was unable to load a historical segment of the\
+                             | transaction log from file {infoFile}, because the file does not\
+                             | exist; the missing information is assumed to have been archived\
+                             | or purged; recovery will continue
+                           );
                     }
-
-                    safepoint = newInfo.safepoint;
-                    logInfos[Loop.count] = newInfo;
+                } else if (oldInfo.txIds.size > 0) {
+                    log($|TxManager was unable to load the log file {infoFile}, because the file\
+                         | does not exist; abandoning automatic recovery
+                       );
+                    return False;
                 } else {
-                    if (Loop.count == firstIndex) {
-                        if (infoFile.name == logFile.name) {
-                            log($|TxManager automatic recovery was unable to load the current\
-                                 | segment of the transaction log, because it does not exist;\
-                                 | an empty file will be created automatically
-                               );
-                        } else {
-                            log($|TxManager was unable to load a historical segment of the\
-                                 | transaction log from file {infoFile}, because the file does not\
-                                 | exist; the missing information is assumed to have been archived\
-                                 | or purged; recovery will continue
-                               );
-                        }
-
-                        ++firstIndex;
-                    } else if (oldInfo.txIds.size > 0) {
-                        log($|TxManager was unable to load the log file {infoFile}, because the file\
-                             | does not exist; abandoning automatic recovery
-                           );
-                        return False;
-                    } else {
-                        log($|TxManager was unable to load the log file {infoFile}, because the\
-                             | file does not exist; however, it contained no transactional records,\
-                             | so recovery will continue
-                           );
-                    }
+                    log($|TxManager was unable to load the log file {infoFile}, because the\
+                         | file does not exist; however, it contained no transactional records,\
+                         | so recovery will continue
+                       );
                 }
-            }
-
-             if (firstIndex > 0) {
-                logInfos = firstIndex == logInfos.size
-                        ? logInfos.clear()
-                        : logInfos.slice(firstIndex ..< logInfos.size).reify(Mutable);
             }
         } else {
             log("TxManager status file was not recoverable");
 
             // scan the directory for log files
             File[] logFiles = support.findLogs();
-            if (logFiles.empty) {
-                log("TxManager failed to locate any log files to recover; abandoning automatic recovery");
-                return False;
-            }
 
             // parse and order the log files
             logInfos = loadLogs(logFiles);
+        }
 
-            // verify that the transactions are ordered and contiguous
-            Loop: for (LogFileInfo info : logInfos) {
-                if (lastTx >= 0) {
-                    if (lastTx == info.txIds.effectiveFirst-1) {
-                        if (info.txIds.size > 0) {
-                            lastTx = info.txIds.effectiveUpperBound;
-                        }
-                    } else {
-                        log($|TxManager log files {logInfos[Loop.count-1].name} and {info.name} do\
-                             | not hold contiguous transaction ranges; abandoning automatic recovery
-                           );
-                        return False;
-                    }
-                } else {
-                    lastTx = info.txIds.effectiveUpperBound;
-                    assert lastTx >= 0;
-                }
+        if (logInfos.empty) {
+            log("TxManager found no log files to recover; abandoning automatic recovery");
+            return False;
+        }
 
-                safepoint = info.safepoint;
+        // verify that the transactions are ordered and contiguous
+        Int lastTx    = -1;
+        Int safepoint = -1;
+        Loop: for (LogFileInfo info : logInfos) {
+            if (lastTx >= 0 && info.txIds.effectiveFirst != lastTx+1) {
+                log($|TxManager log files {logInfos[Loop.count-1].name} and {info.name} do\
+                     | not hold contiguous transaction ranges; abandoning automatic recovery
+                   );
+                return False;
             }
+
+            lastTx    = info.txIds.effectiveUpperBound;
+            safepoint = info.safepoint;
+            assert lastTx >= 0;
         }
 
         // create the "current" log file, if one does not exist
@@ -2660,15 +2621,11 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                                 |\{"_op":"recovered", "_ts":"{timestamp}", "safepoint":{safepoint}}
                                 |]
                                 .utf8();
+            logUpdated();
 
             safepoint = safepoint.notLessThan(0);
-            LogFileInfo info = new LogFileInfo(logFile.name, lastTx+1 ..< lastTx+1,
-                                        safepoint, logFile.size, logFile.modified);
-            if (logInfos[logInfos.size-1].name == logFile.name) {
-                logInfos[logInfos.size-1] = info;
-            } else {
-                logInfos += info;
-            }
+            logInfos.add(new LogFileInfo(logFile.name, lastTx+1 ..< lastTx+1, safepoint,
+                                         logFile.size, logFile.modified));
         }
 
         // rebuild the status file
@@ -2811,8 +2768,9 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                 // get the storage
                 ObjectStore store = storeFor(info.id);
                 try {
-                    // recover the storage by applying all the potentially missing tx data
-                    if (store.recover(seals)) {
+                    // applying missing transactions may create or modify data files; rescan to
+                    // update the storage statistics and model
+                    if (store.recover(seals) && store.quickScan()) {
                         continue;
                     }
 
@@ -2856,15 +2814,30 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             using (val arrayParser = logParser.expectArray()) {
                 NextEntry: while (!arrayParser.eof) {
                     using (val objectParser = arrayParser.expectObject()) {
-                        Int txId = -1;
                         if (objectParser.matchKey("_v")) {
-                            txId = objectParser.expectInt();
+                            if (last < 0) {
+                                throw new IllegalState(
+                                        $"Missing header in log file {logFile.name.quoted()}");
+                            }
+
+                            Int txId = objectParser.expectInt();
+                            if (txId != last+1) {
+                                throw new IllegalState($|Expected transaction {last+1} in log file\
+                                                        | {logFile.name.quoted()}, found {txId}
+                                                      );
+                            }
+                            last = txId;
                         } else if (objectParser.matchKey("_op")) {
                             switch (objectParser.expectString()) {
                             case "created":
-                                if (objectParser.findKey("_prev_v")) {
-                                    txId = objectParser.expectInt() + 1;
+                                if (last >= 0 || !objectParser.findKey("_prev_v")) {
+                                    throw new IllegalState(
+                                            $"Invalid header in log file {logFile.name.quoted()}");
                                 }
+
+                                // the new segment may not contain any transactions yet
+                                last  = objectParser.expectInt();
+                                first = last+1;
                                 continue;
                             default:
                                 if (objectParser.findKey("safepoint")) {
@@ -2873,20 +2846,15 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                                 break;
                             }
                         }
-
-                        if (txId > last) {
-                            if (first < 0) {
-                                first = txId;
-                            }
-                            last = txId;
-                        }
                     }
                 }
             }
         }
 
-        assert first >= 0 && safe >= 0 as $"Log file \"{logFile.name}\" is missing required header information";
-        return new LogFileInfo(logFile.name, first .. last, safe, logFile.size, logFile.modified);
+        assert first > 0 && safe >= 0 as
+                $"Log file {logFile.name.quoted()} is missing required header information";
+        Range<Int> txIds = last < first ? first ..< first : first .. last;
+        return new LogFileInfo(logFile.name, txIds, safe, logFile.size, logFile.modified);
     }
 
     /**
