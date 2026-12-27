@@ -100,7 +100,7 @@ const UInt8
      * The low nibble of the byte.
      */
     Nibble lowNibble.get() {
-        return toNibble(True);
+        return toNibble();
     }
 
     // ----- operations ----------------------------------------------------------------------------
