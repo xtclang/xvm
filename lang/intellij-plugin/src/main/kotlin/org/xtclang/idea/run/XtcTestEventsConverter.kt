@@ -16,10 +16,10 @@ import org.xvm.lsp.protocol.TestEvent
 /**
  * Reads a test run's output for IntelliJ's test console: each line of its standard output that is one of xunit's
  * events ([TestEvent]) is an event of the console's tree, built from the events' IDs, and the rest is output, of the
- * test that runs. A test's location is `xunit://<selector>`, which [XtcTestLocator] finds; in a run of every test
- * module's tests, in whichever mode it runs, it is `xunit://<module>/<selector>` ([XtcTestLocation]), the module that
- * the event's ID names ([TestEvent.module]), as a Gradle build's one stream of every module's events says no other
- * way. The standard output is read in whole lines, as an event's may come in pieces.
+ * test that runs. A test's location is `xunit://<module>/<selector>` ([XtcTestLocation]), which [XtcTestLocator] finds,
+ * the module that the event's ID names ([TestEvent.module]), as a Gradle build's one stream of every module's events
+ * says no other way. The standard output is read in whole lines, as an event's may come in pieces. The tests' results
+ * are kept as they end ([XtcTestResults]).
  */
 internal class XtcTestEventsConverter(
     testFrameworkName: String,
@@ -28,16 +28,26 @@ internal class XtcTestEventsConverter(
     /** The tests and containers that started and have not finished, by their IDs. */
     private val running = HashMap<String, Node>()
 
+    /** How often each container and test has started, by its ID ([start]). */
+    private val starts = HashMap<String, Int>()
+
     /** The standard output after its last line end, which waits for the rest of its line. */
     private val partial = StringBuilder()
 
-    /** Whether the run is one of every test module's tests, whose locations name each test's module. */
-    private val modules = (properties.configuration as? XtcRunConfiguration)?.allTestModules == true
+    private val results = XtcTestResults(properties.project)
 
+    /** A test or container that the console's tree has as [id]. */
     private class Node(
+        val id: String,
         val name: String,
         val container: Boolean,
+        val location: XtcTestLocation,
     )
+
+    override fun setProcessor(processor: GeneralTestEventsProcessor?) {
+        super.setProcessor(processor)
+        processor?.addEventsListener(results)
+    }
 
     override fun process(
         text: String,
@@ -83,8 +93,9 @@ internal class XtcTestEventsConverter(
 
             TestEvent.FINISHED -> finish(processor, event)
 
+            // a container's tests have no events then, so it is shown as the one test that was skipped
             TestEvent.SKIPPED -> {
-                start(processor, event)
+                start(processor, event.copy(container = false))
                 finish(processor, event.copy(status = TestEvent.SKIPPED))
             }
 
@@ -93,19 +104,29 @@ internal class XtcTestEventsConverter(
         }
     }
 
+    /**
+     * Shows that a test or container started. xunit reports a class that has both tests and a class with tests as two
+     * containers of one ID, one after the other. The console adds nothing to a container that has finished, so the second
+     * has an ID of its own there.
+     */
     private fun start(
         processor: GeneralTestEventsProcessor,
         event: TestEvent,
     ) {
-        val id = event.id ?: return
-        val node = Node(event.name ?: id, event.container == true)
-        running[id] = node
-        val parent = event.parent ?: ROOT
-        val location = XtcTestLocation(if (modules) event.module() else "", event.selector.orEmpty()).url
+        val reported = event.id ?: return
+        val times = starts.getOrDefault(reported, 0) + 1
+        starts[reported] = times
+        val id = if (times == 1) reported else "$reported#$times"
+        val location = XtcTestLocation(event.module(), event.selector.orEmpty())
+        // the runs of a repeated or parameterized test have its selector, and each a result of its own
+        val repeats = running[event.parent]?.location == location
+        val node = Node(id, event.name ?: reported, event.container == true, if (repeats) location.copy(run = id) else location)
+        val parent = event.parent?.let { running[it]?.id ?: it } ?: ROOT
+        running[reported] = node
         if (node.container) {
-            processor.onSuiteStarted(TestSuiteStartedEvent(node.name, id, parent, location, null, null, null, true))
+            processor.onSuiteStarted(TestSuiteStartedEvent(node.name, id, parent, node.location.url, null, null, null, true))
         } else {
-            processor.onTestStarted(TestStartedEvent(node.name, id, parent, location, null, null, null, true))
+            processor.onTestStarted(TestStartedEvent(node.name, id, parent, node.location.url, null, null, null, true))
         }
     }
 
@@ -113,21 +134,52 @@ internal class XtcTestEventsConverter(
         processor: GeneralTestEventsProcessor,
         event: TestEvent,
     ) {
-        val id = event.id ?: return
-        val node = running.remove(id) ?: return
+        val node = running.remove(event.id ?: return) ?: return
+        val id = node.id
         if (node.container) {
+            // its own failure, of what runs before or after all of its tests, is no test's: as for Java, it is shown as
+            // one; so is a precondition of theirs that skips them all
+            if (event.status != PASSED) {
+                val own = "$id$OWN"
+                processor.onTestStarted(TestStartedEvent(SET_UP, own, id, node.location.url, null, null, null, true))
+                end(processor, event.copy(id = own), SET_UP)
+            }
             processor.onSuiteFinished(TestSuiteFinishedEvent(node.name, id))
-            return
+        } else {
+            end(processor, event.copy(id = id), node.name)
         }
+    }
+
+    /**
+     * Ends the test [name], which is shown by the ID of [event], with the event's status. One that ends without a status
+     * that this knows didn't pass, as far as this can tell, so it is an error.
+     */
+    private fun end(
+        processor: GeneralTestEventsProcessor,
+        event: TestEvent,
+        name: String,
+    ) {
+        val id = event.id
         when (event.status) {
-            FAILED, ABORTED ->
+            PASSED -> {}
+
+            TestEvent.SKIPPED -> processor.onTestIgnored(TestIgnoredEvent(name, id, event.message.orEmpty(), null))
+
+            else ->
                 processor.onTestFailure(
                     TestFailedEvent(
-                        node.name,
+                        name,
                         id,
-                        event.message.orEmpty(),
+                        event.message
+                            ?: if (event.status == FAILED ||
+                                event.status == ABORTED
+                            ) {
+                                ""
+                            } else {
+                                "xunit reported no known result: ${event.status}"
+                            },
                         event.details,
-                        event.status == ABORTED,
+                        event.status != FAILED,
                         null,
                         null,
                         null,
@@ -137,15 +189,21 @@ internal class XtcTestEventsConverter(
                         event.durationMillis ?: -1,
                     ),
                 )
-
-            TestEvent.SKIPPED -> processor.onTestIgnored(TestIgnoredEvent(node.name, id, event.message.orEmpty(), null))
         }
-        processor.onTestFinished(TestFinishedEvent(node.name, id, event.durationMillis))
+        processor.onTestFinished(TestFinishedEvent(name, id, event.durationMillis))
     }
 
     private companion object {
         /** The ID of the console tree's root, the parent of the run's root. */
         const val ROOT = "0"
+
+        /** What a container's ID has after it as the ID of the test that shows the container's own failure or skip. */
+        const val OWN = "#own"
+
+        /** The name of the test that shows a container's own failure or skip. */
+        const val SET_UP = "Before or after all tests"
+
+        const val PASSED = "passed"
 
         const val FAILED = "failed"
 

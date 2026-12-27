@@ -3,28 +3,45 @@ package org.xtclang.idea.playbook
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.model.OnDispatcher
+import com.intellij.driver.sdk.Editor
 import com.intellij.driver.sdk.singleProject
 import org.xtclang.idea.playbook.probe.HANG_LIMIT
 
 /**
  * The test console of a case's module: its test icons and results, as IntelliJ's console has them by each test's
- * `xunit://<selector>` location, or, in a run of every test module's tests ([allModules]),
- * `xunit://<module>/<selector>`, from the IDE-side [TestRunProbe].
+ * `xunit://<module>/<selector>` location, from the IDE-side [TestRunProbe].
  */
 internal class TestConsole(
     private val workspace: ParityWorkspace,
-    private val allModules: Boolean = false,
 ) {
     val project = with(workspace.driver) { singleProject() }
     val tests = with(workspace.driver) { utility(TestRunProbe::class) }
 
     /** A test item's location, by its ID as VS Code's has it, the module and the selector. */
-    fun location(id: String) = if (allModules) "xunit://$id" else "xunit://${id.substringAfter('/')}"
+    fun location(id: String) = "xunit://$id"
 
     fun results(): JsonObject = JsonParser.parseString(tests.results()).asJsonObject
 
     /** The result of the test [id], or none yet. */
     fun result(id: String): JsonObject? = results().getAsJsonObject(location(id))
+
+    /**
+     * Waits until the gutter icons of the tests and containers [colors] names by their IDs, the module's own ending in a
+     * `/`, are each of its color: `green` once it passed, `red` once it failed, and `plain` without either.
+     */
+    fun icons(
+        editor: Editor,
+        colors: Map<String, String>,
+        what: String,
+    ) {
+        val expected =
+            colors.map { (id, color) ->
+                (if (id.endsWith('/')) "Tests of ${id.dropLast(1)}" else "Test ${id.substringAfter('/')}") + "=$color"
+            }
+
+        fun shown() = with(workspace.driver) { withContext(OnDispatcher.EDT) { tests.iconColors(editor) } }
+        awaitUi(what, HANG_LIMIT, errorMessage = { "$it, not $expected" }, getter = ::shown) { it.containsAll(expected) }
+    }
 
     /** Starts Run of the gutter icon with [tooltip] in [document]'s editor, once it shows. */
     fun run(

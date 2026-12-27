@@ -31,6 +31,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComponentContainer
@@ -121,21 +122,19 @@ internal fun testResult(
 
 /**
  * The test console's properties: it reads xunit's events from the output ([XtcTestEventsConverter]), builds its tree
- * from their IDs, and finds a test's `xunit://` location, its declaration in the module that the location names, or
- * else in the configuration's module. A failed test goes to the line of its failure ([getErrorNavigatable]).
+ * from their IDs, and finds a test's `xunit://` location, its declaration in the module that the location names. A
+ * failed test goes to the line of its failure ([getErrorNavigatable]).
  */
 internal class XtcTestConsoleProperties(
     configuration: XtcRunConfiguration,
     executor: Executor,
 ) : SMTRunnerConsoleProperties(configuration, TEST_FRAMEWORK, executor),
     SMCustomMessagesParsing {
-    private val locator = XtcTestLocator(configuration.moduleName)
-
     init {
         isIdBasedTestTree = true
     }
 
-    override fun getTestLocator(): SMTestLocator = locator
+    override fun getTestLocator(): SMTestLocator = XtcTestLocator
 
     /**
      * Where Jump to Source, or a double click, goes for a failed test at [location]: the line of the test's own file
@@ -183,20 +182,38 @@ internal class XtcTestConsoleProperties(
 
 /**
  * The test console's Rerun Failed Tests: runs its configuration again, as it ran, with only the tests that failed,
- * each by the selector that its `xunit://` location names. After Run 'All Ecstasy Tests', whose locations name each
- * test's module too, it runs each module that has failed tests with only those ([XtcRunConfiguration.rerun]): in Gradle
- * mode in one build, each in its module's project, and else each module in turn.
+ * each by the module and selector that its `xunit://` location names. After Run 'All Ecstasy Tests' it runs each module
+ * that has failed tests with only those ([XtcRunConfiguration.rerun]): in Gradle mode in one build, each in its module's
+ * project, and else each module in turn.
  */
 internal class XtcRerunFailedTestsAction(
     console: ComponentContainer,
 ) : AbstractRerunFailedTestsAction(console) {
+    /**
+     * The failed tests of the console's run, by their modules. The containers of a failed test have failed with it, and
+     * would run all of their tests; one that was stopped with none of its tests failed or stopped, as after its last one,
+     * runs again itself.
+     */
+    internal fun failed(project: Project): Map<String, List<TestSelector>> {
+        val failed = getFailedTests(project).toSet()
+        val lowest = failed.filter { test -> test.children.none(failed::contains) }
+        return failedTests(lowest.map { it.locationUrl }) { at ->
+            XtcTestCatalog.test(project, at)?.kind
+                ?: ServerTest.TEST.also { logger<XtcRerunFailedTestsAction>().warn("${at.url} is not listed, and runs again as a test") }
+        }
+    }
+
     override fun getRunProfile(environment: ExecutionEnvironment): MyRunProfile? {
         val configuration = myConsoleProperties.configuration as? XtcRunConfiguration ?: return null
-        val failed = failedTests(getFailedTests(configuration.project).map { it.locationUrl })
+        val failed = failed(configuration.project).ifEmpty { return null }
         if (configuration.allTestModules) {
-            // a run of every test module's tests names each test's module, and a location without one has none to run in
-            val modules = (failed - "").takeIf { it.isNotEmpty() } ?: return null
-            val rerun = configuration.rerun(modules) ?: return null
+            val rerun =
+                configuration.rerun(failed) ?: run {
+                    logger<XtcRerunFailedTestsAction>().warn(
+                        "No Gradle project is known for the failed tests of ${failed.keys}, so none runs again",
+                    )
+                    return null
+                }
             return object : MyRunProfile(configuration) {
                 override fun getState(
                     executor: Executor,
@@ -204,7 +221,7 @@ internal class XtcRerunFailedTestsAction(
                 ): RunProfileState = rerun(environment)
             }
         }
-        val own = failed[""] ?: return null
+        val own = failed.values.flatten()
         return object : MyRunProfile(configuration) {
             override fun getState(
                 executor: Executor,
@@ -216,33 +233,46 @@ internal class XtcRerunFailedTestsAction(
 
 /**
  * The tests that the failed tests' [locations] name, each once, as test selectors by the module that the location
- * names, empty where it names none, as in a run of one module's tests; none for another protocol's.
+ * names; none for another protocol's. A container that failed itself, as in what runs before its tests, is of the
+ * [kind] that its location's is, or its module, and runs all of its tests, so none of those is named beside it.
  */
-internal fun failedTests(locations: List<String?>): Map<String, List<TestSelector>> =
+internal fun failedTests(
+    locations: List<String?>,
+    kind: (XtcTestLocation) -> String = { ServerTest.TEST },
+): Map<String, List<TestSelector>> =
     locations
         .mapNotNull(XtcTestLocation::parse)
-        .filter { it.selector.isNotEmpty() }
+        .map { it.copy(run = "") }
         .distinct()
-        .groupBy(XtcTestLocation::module) { TestSelector(it.selector) }
+        .groupBy(XtcTestLocation::module) { TestSelector(it.selector, if (it.selector.isEmpty()) ServerTest.MODULE else kind(it)) }
+        .mapValues { (_, tests) -> tests.filterNot { test -> tests.any { it holds test } } }
+
+/** Whether this is a container that has [test] under it. */
+private infix fun TestSelector.holds(test: TestSelector): Boolean =
+    test.selector != selector && (selector.isEmpty() || test.selector.startsWith("$selector."))
 
 /**
- * A test's location in the test console: its xunit [selector], and the [module] whose test it is, empty in a run of one
- * module's tests, whose configuration names the module. Its [url] is `xunit://<selector>`, or with a module, as a run of
- * every test module's tests gives it, `xunit://<module>/<selector>`; neither a module's name nor a selector holds a `/`.
+ * A test's location in the test console, by which IntelliJ also keeps the test's latest result ([XtcTestResults]): the
+ * [module] whose test it is and its xunit [selector], a module's own being empty. Its [url] is
+ * `xunit://<module>/<selector>`; neither a module's name nor a selector holds a `/` or a `#`. One [run] of a repeated
+ * or parameterized test, by its ID, is `xunit://<module>/<selector>#<run>`, as it has a result of its own.
  */
 internal data class XtcTestLocation(
     val module: String,
     val selector: String,
+    val run: String = "",
 ) {
     /** The location as the test console keeps it, a test's location hint. */
-    val url: String
-        get() = if (module.isEmpty()) "$PREFIX$selector" else "$PREFIX$module/$selector"
+    val url: String get() = "$PREFIX$module/$selector" + if (run.isEmpty()) "" else "#$run"
 
     companion object {
         private const val PREFIX = "${XtcTestLocator.PROTOCOL}://"
 
         /** The location whose URL's path, what follows `xunit://`, is [path]. */
-        fun of(path: String) = XtcTestLocation(path.substringBefore('/', ""), path.substringAfter('/'))
+        fun of(path: String): XtcTestLocation {
+            val test = path.substringAfter('/')
+            return XtcTestLocation(path.substringBefore('/', ""), test.substringBefore('#'), test.substringAfter('#', ""))
+        }
 
         /** The location at [url], or null for another protocol's, or none. */
         fun parse(url: String?): XtcTestLocation? = url?.takeIf { it.startsWith(PREFIX) }?.let { of(it.removePrefix(PREFIX)) }
@@ -251,11 +281,9 @@ internal data class XtcTestLocation(
 
 /**
  * Finds a test by the module and selector that its `xunit://` location names ([XtcTestLocation]), among the tests the
- * server last listed; a location that names no module is of [module], the configuration's.
+ * server last listed.
  */
-internal class XtcTestLocator(
-    private val module: String,
-) : SMTestLocator {
+internal object XtcTestLocator : SMTestLocator {
     override fun getLocation(
         protocol: String,
         path: String,
@@ -263,8 +291,7 @@ internal class XtcTestLocator(
         scope: GlobalSearchScope,
     ): List<Location<*>> {
         if (protocol != PROTOCOL) return emptyList()
-        val test = XtcTestLocation.of(path)
-        val at = XtcTestCatalog.location(project, test.module.ifEmpty { module }, test.selector) ?: return emptyList()
+        val at = XtcTestCatalog.test(project, XtcTestLocation.of(path))?.location ?: return emptyList()
         val file = LSPIJUtils.findResourceFor(at.uri) ?: return emptyList()
         val psi = PsiManager.getInstance(project).findFile(file) ?: return emptyList()
         val offset =
@@ -282,10 +309,8 @@ internal class XtcTestLocator(
         )
     }
 
-    companion object {
-        /** The protocol of xunit's location hints, `xunit://<selector>` or `xunit://<module>/<selector>`. */
-        const val PROTOCOL = "xunit"
-    }
+    /** The protocol of xunit's location hints, `xunit://<module>/<selector>`. */
+    const val PROTOCOL = "xunit"
 }
 
 /** The tests of the project's source modules, as the language server last listed them (`xtc/tests`). */
@@ -315,17 +340,17 @@ internal object XtcTestCatalog {
             .whenComplete { modules, _ -> modules?.let { project.putUserData(latest, it) } }
     }
 
-    /** Where the test of [module] that [selector] selects is declared, among the tests last listed. */
-    fun location(
+    /** The tests as last listed, none before the first listing. */
+    fun listed(project: Project): List<ModuleTests> = project.getUserData(latest).orEmpty()
+
+    /** The test at [location], among the tests last listed. */
+    fun test(
         project: Project,
-        module: String,
-        selector: String,
-    ): TestLocation? =
-        project
-            .getUserData(latest)
-            .orEmpty()
-            .filter { module.isBlank() || it.module == module }
-            .firstNotNullOfOrNull { find(it.tests, selector)?.location }
+        location: XtcTestLocation,
+    ): ServerTest? =
+        listed(project)
+            .filter { it.module == location.module }
+            .firstNotNullOfOrNull { find(it.tests, location.selector) }
 
     private fun find(
         test: ServerTest,

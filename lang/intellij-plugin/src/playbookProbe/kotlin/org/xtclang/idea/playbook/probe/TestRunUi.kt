@@ -19,6 +19,7 @@ import com.intellij.execution.testframework.sm.runner.ui.SMTRunnerConsoleView
 import com.intellij.execution.testframework.sm.runner.ui.SMTestRunnerResultsForm
 import com.intellij.execution.ui.ConsoleViewContentType
 import com.intellij.execution.ui.RunContentManager
+import com.intellij.icons.AllIcons
 import com.intellij.ide.DataManager
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionPlaces
@@ -53,9 +54,8 @@ import javax.swing.SwingUtilities
 
 /**
  * Drives the test icons in an Ecstasy editor's gutter, and reports the tests as IntelliJ's test console has them: each
- * test's result by its location, `xunit://<selector>`, or `xunit://<module>/<selector>` in a run of every test
- * module's tests, with a failure's message and the line its location resolves to, and the debug session of a test
- * run, by the run's name.
+ * test's result by its location, `xunit://<module>/<selector>`, with a failure's message and the line its location
+ * resolves to, and the debug session of a test run, by the run's name.
  */
 object TestRunUi {
     /** The latest result of each test, by its location. */
@@ -404,6 +404,20 @@ object TestRunUi {
     fun icons(editor: Editor): List<String> =
         testIcons(editor).map { (highlighter, renderer) ->
             "${renderer.tooltipText}@${editor.document.getLineNumber(highlighter.startOffset)}"
+        }
+
+    /** Each test icon's tooltip and color, as "Test adds=green": green once its test passed, red once it failed, else plain. */
+    @JvmStatic
+    fun iconColors(editor: Editor): List<String> =
+        testIcons(editor).map { (_, renderer) ->
+            val color =
+                when (renderer.icon) {
+                    AllIcons.RunConfigurations.TestState.Green2 -> "green"
+                    AllIcons.RunConfigurations.TestState.Red2 -> "red"
+                    AllIcons.RunConfigurations.TestState.Run, AllIcons.RunConfigurations.TestState.Run_run -> "plain"
+                    else -> error("${renderer.tooltipText} has the icon ${renderer.icon}")
+                }
+            "${renderer.tooltipText}=$color"
         }
 
     /** Chooses Run, or with [debug] Debug, in the popup of the test icon with [tooltip], as a click there offers. */

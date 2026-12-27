@@ -74,7 +74,7 @@ class AllTestModulesTest {
 
     @Test
     fun `each module's tests, run in turn, have locations that name the module their IDs give, a selector two share too`() {
-        val (converter, located) = converter(allModules = true)
+        val (converter, located) = converter()
         val all =
             SequentialProcessHandler(
                 CompletableFuture.completedFuture(listOf("FirstSuite", "SecondSuite").map { run(events(it, "three").joinToString(""), 0) }),
@@ -100,7 +100,7 @@ class AllTestModulesTest {
 
     @Test
     fun `Gradle's one stream of every module's events, interleaved and in pieces, locates each test in the module its ID gives`() {
-        val (converter, located) = converter(allModules = true)
+        val (converter, located) = converter()
         // two projects' testXtc in one build: a qualified module's events between a simple one's
         val first = events("json.xtclang.org", "Parser.reads")
         val second = events("DeckTest", "three")
@@ -113,14 +113,6 @@ class AllTestModulesTest {
             "xunit://DeckTest/three",
             "xunit://json.xtclang.org/Parser.reads",
         )
-    }
-
-    @Test
-    fun `a run of one module's tests names no module in its locations`() {
-        val (converter, located) = converter(allModules = false)
-
-        converter.process(events("DeckTest", "three").joinToString(""), ProcessOutputTypes.STDOUT)
-        assertThat(located.locations).containsExactly("xunit://", "xunit://three")
     }
 
     @Test
@@ -353,11 +345,11 @@ class AllTestModulesTest {
             }
         }
 
-    /** The test console's converter of a run of every test module's tests, or of one module's, and the tree it builds. */
-    private fun converter(allModules: Boolean): Pair<XtcTestEventsConverter, Located> {
+    /** The test console's converter of a run of every test module's tests, and the tree it builds. */
+    private fun converter(): Pair<XtcTestEventsConverter, Located> {
         val project = editor.fixture.project
         val configuration = XtcRunConfiguration(project, XtcRunConfigurationType().configurationFactories.first(), "")
-        if (allModules) makeRunAllTests(configuration)
+        makeRunAllTests(configuration)
         val converter =
             XtcTestEventsConverter(TEST_FRAMEWORK, XtcTestConsoleProperties(configuration, DefaultRunExecutor.getRunExecutorInstance()))
         val located = Located(project)

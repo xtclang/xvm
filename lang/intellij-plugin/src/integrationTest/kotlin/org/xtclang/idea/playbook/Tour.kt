@@ -1607,7 +1607,7 @@ internal fun TourProbe.testResult(name: String): JsonObject? =
         ?.value
         ?.asJsonObject
 
-/** The results of the tests run since [TourProbe.watchTests], each test's location and state, such as xunit://Deck.works=passed. */
+/** The results of the tests run since [TourProbe.watchTests], each test's location and state, such as xunit://DeckTest/works=passed. */
 internal fun TourProbe.testStates(): Map<String, String> =
     JsonParser
         .parseString(testResults())
