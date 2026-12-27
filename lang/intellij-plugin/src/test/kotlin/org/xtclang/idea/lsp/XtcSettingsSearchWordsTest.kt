@@ -37,7 +37,7 @@ class XtcSettingsSearchWordsTest {
     fun `xtc finds every page and lsp the language server's`() {
         val added = added()
         val languageServer = listOf("xtc", "xtc.service", "xtc.service.defaults", "xtc.runtime")
-        val everyPage = languageServer + listOf("xtc.compiler", "xtc.build", "xtc.build.pointer")
+        val everyPage = languageServer + listOf("xtc.compiler", "xtc.build", "xtc.build.pointer", "xtc.agents")
         assertThat(added.filter { it.word == "xtc" }.map { it.id }).containsExactlyInAnyOrderElementsOf(everyPage)
         assertThat(added.filter { it.word == "lsp" }.map { it.id }).containsExactlyInAnyOrderElementsOf(languageServer)
         assertThat(added.map { it.word }.toSet()).containsExactlyInAnyOrder("xtc", "lsp")

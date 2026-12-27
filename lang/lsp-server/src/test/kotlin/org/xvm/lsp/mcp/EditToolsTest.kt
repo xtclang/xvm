@@ -42,7 +42,8 @@ class EditToolsTest {
 
             // a name that another method has would make a use mean that one: the compiler refuses it, and nothing changes
             assertThat(tools.error(XTC_RENAME, """{"symbol": "Good:twice", "newName": "reply"}""")).isEqualTo(
-                "The language server refuses to rename `Good:twice` (lib/Good.x:4) to `reply`: it would change what another name means.",
+                "The language server refuses to rename `Good:twice` (lib/Good.x:4) to `reply`: it would change what another name means, " +
+                    "or the file is in none of the modules that xtc_status lists.",
             )
             assertThat(read("lib/Good.x")).isEqualTo(GOOD.replace("answer", "reply"))
 
@@ -87,6 +88,15 @@ class EditToolsTest {
             assertThat(tools.error(XTC_FIX, """{"path": ".", "line": 1}""")).isEqualTo("`.` is a folder; give a file.")
             assertThat(tools.error(XTC_FIX, """{"path": "Imports.x", "line": 1, "column": 9, "endColumn": 2}"""))
                 .isEqualTo("`endColumn` is before `column`.")
+        }
+    }
+
+    @Test
+    fun `a file with a byte order mark is edited as the compiler reads it, and keeps its mark`() {
+        write("Marked.x", "\uFEFFmodule Marked { Int before() = 1; }\n")
+        withTools { tools ->
+            assertThat(tools.text(XTC_RENAME, """{"symbol": "Marked:before", "newName": "after"}""")).startsWith("Renamed `Marked:before`")
+            assertThat(read("Marked.x")).isEqualTo("\uFEFFmodule Marked { Int after() = 1; }\n")
         }
     }
 

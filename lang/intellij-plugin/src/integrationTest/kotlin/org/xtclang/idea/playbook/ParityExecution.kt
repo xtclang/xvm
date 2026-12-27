@@ -2270,6 +2270,7 @@ private val SETTINGS_PAGES =
         mapOf(
             "xtc.service.defaults" to "Languages & Frameworks/Ecstasy/Language Service Defaults",
             "xtc.runtime" to "Languages & Frameworks/Ecstasy/Server Runtime and Logs",
+            "xtc.agents" to "Languages & Frameworks/Ecstasy/Coding Agents",
             "xtc.build.pointer" to "Build, Execution, Deployment/Ecstasy",
         )
 

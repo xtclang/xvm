@@ -11,6 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
+import { registerAgentTools } from './agent-tools';
 import { createStatusBar, updateStatusBar } from './status-bar';
 import { startLanguageClient, restartLanguageClient, stopLanguageClient, updateCompilerConfiguration, updateEditorConfiguration, updateServerLogLevel, getClient, connectionSettingsChanged } from './lsp-client';
 import { cycleServerLogLevel, selectServerLogLevel } from './log-level';
@@ -30,7 +31,6 @@ import { supportLogs } from './support-logs';
 import { serviceFailure } from './service-notifications';
 import { registerTestExplorer } from './test-explorer';
 import { controlDirectory, DIRECTORY_VARIABLE, ServerControlEndpoint } from './server-control';
-import { registerMcpServers } from './mcp-server';
 
 function ensureXtcLanguageAssociation(document: vscode.TextDocument): void {
     if (document.fileName.endsWith('.x') && document.languageId !== 'xtc') {
@@ -126,6 +126,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
     registerCommands(context, outputChannel, getClient);
     registerTestExplorer(context, getClient);
+    registerAgentTools(context, getClient);
     registerCompilerPaths(context);
     registerValueFormat(context);
 
@@ -133,8 +134,6 @@ export function activate(context: vscode.ExtensionContext): void {
     const serverJar = context.asAbsolutePath(path.join('server', 'lsp-server.jar'));
     const serverExists = fs.existsSync(serverJar);
     registerDebugOption(context);
-    // the same jar's MCP mode, for the coding agents that VS Code hosts
-    if (serverExists) registerMcpServers(context, serverJar);
 
     // Keep control in the extension host, including when the language-server process has failed.
     let controlClosed = false;

@@ -1,5 +1,6 @@
 package org.xvm.lsp.mcp
 
+import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.model.Diagnostic
 
 /**
@@ -11,7 +12,7 @@ internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
     workspaceTool(XTC_CHECK_SNIPPET, "Ecstasy snippet check", DESCRIPTION, SCHEMA) { call ->
         val source = call.arguments.text("source")
         // a snippet that is no module goes into one, a line above it
-        val whole = MODULE.containsMatchIn(source)
+        val whole = XdkSources.declaredModule(source, NAME) != null
         val text = if (whole) source else "module $WRAPPER {\n$source\n}\n"
         val shift = if (whole) 0 else 1
         val server = workspace.ready(call)
@@ -44,6 +45,8 @@ private fun Diagnostic.shown(
     shift: Int,
 ): String {
     val line = (location.startLine - shift).coerceIn(0, maxOf(0, lines.size - 1))
+    // the compiler's message starts with its code, which the line has already
+    val message = message.lines().first().removePrefix("$code: ")
     val code = code?.let { "  $it" }.orEmpty()
     val source =
         lines
@@ -52,11 +55,8 @@ private fun Diagnostic.shown(
             ?.takeIf { it.isNotEmpty() }
             ?.let { "\n      ${it.cut(LINE_LIMIT)}" }
             .orEmpty()
-    return "  ${line + 1}:${location.startColumn + 1}  ${severity.name.lowercase()}$code  ${message.lines().first()}$source\n"
+    return "  ${line + 1}:${location.startColumn + 1}  ${severity.name.lowercase()}$code  $message$source\n"
 }
-
-/** A module declaration, which makes a snippet a whole module's source. */
-private val MODULE = Regex("^\\s*module\\s", RegexOption.MULTILINE)
 
 /** The name of the module that a snippet that is no module goes into. */
 private const val WRAPPER = "Snippet"

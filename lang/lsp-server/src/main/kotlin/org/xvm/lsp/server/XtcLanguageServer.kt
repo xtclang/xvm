@@ -47,6 +47,7 @@ import org.eclipse.lsp4j.ShowDocumentParams
 import org.eclipse.lsp4j.SignatureHelpOptions
 import org.eclipse.lsp4j.SymbolInformation
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WatchKind
 import org.eclipse.lsp4j.WorkDoneProgressCancelParams
 import org.eclipse.lsp4j.WorkDoneProgressParams
@@ -107,7 +108,6 @@ import org.xvm.lsp.protocol.GradleProjectsParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.ModuleTests
-import org.xvm.lsp.protocol.QualifiedSymbol
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
 import org.xvm.lsp.protocol.RunInputParams
@@ -118,7 +118,6 @@ import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.StopRunParams
-import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.protocol.XtcServerProtocol
@@ -1690,6 +1689,9 @@ class XtcLanguageServer internal constructor(
     /** The files that the client has open, with their text there ([XtcTextDocumentService.openFiles]). */
     internal fun openFiles(): Map<File, OpenFile> = textDocumentService.openFiles()
 
+    /** Opens [document] for a tool, unless the client has it open; whether it did ([XtcTextDocumentService.openUnlessOpen]). */
+    internal fun openDocument(document: TextDocumentItem): Boolean = textDocumentService.openUnlessOpen(document)
+
     /** Closes the document at [uri] that a tool opened at [version] ([XtcTextDocumentService.close]). */
     internal fun closeDocument(
         uri: String,
@@ -1766,13 +1768,14 @@ class XtcLanguageServer internal constructor(
     ): CompletableFuture<XdkCompiledCode?>? = (adapter as? XdkAdapter)?.compiledCodeAsync(name, method)
 
     /**
-     * The members of the type that [type] names in the module-colon form, at private access or at public
+     * The members of the type that [type] names in the module-colon form, declared in [uri], at private access or at public
      * ([XdkAdapter.typeMembersAsync]), from memory, with no build or file; null for an adapter that does not compile.
      */
     internal fun typeMembers(
         type: String,
+        uri: String,
         private: Boolean,
-    ): CompletableFuture<XdkTypeMembers?>? = (adapter as? XdkAdapter)?.typeMembersAsync(type, private)
+    ): CompletableFuture<XdkTypeMembers?>? = (adapter as? XdkAdapter)?.typeMembersAsync(type, uri, private)
 
     /**
      * The problems of [text], a whole module's source that no file holds, named [name] in their locations, compiled apart

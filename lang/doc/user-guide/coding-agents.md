@@ -35,9 +35,8 @@ disk before each call.
 | `xtc_new_project` | a new project in a folder of the workspace, as the editors' New Project makes one (`project`) |
 | `xtc_disassemble` | the compiled code of a module's methods, a workspace module's or a library's, with no build first (`project`) |
 
-The tools marked `explore`, `project` and `debug` come when the server's command line names their
-group, as `--tools=explore,debug`, before the folder: each tool's definition takes room in the model's
-context, so the ones that most tasks need come without it. `xtc_status` says which groups are off.
+The tools marked `explore`, `project` and `debug` are off until you turn their group on, as
+[Turn on more tools](#turn-on-more-tools) shows.
 
 `xtc_status` to `xtc_inferred_types`, `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble` only
 read, and their annotations say so. `xtc_rename`, `xtc_fix` and `xtc_format` write your files,
@@ -60,11 +59,46 @@ as `xtc://doc/notes` and `xtc://doc/guide/testing`, what a diagnostic code means
 `xtc://xdk/ecstasy/collections/List.x`. In Claude Code, mention one with `@`. GitHub Copilot doesn't
 offer them; there, the agent finds the same texts with its tools.
 
+## Turn on more tools
+
+Each tool's definition takes room in the model's context, whether the agent uses the tool or not, and an
+agent with many tools is likelier to pick the wrong one. So only the tools that most tasks need are always
+on, which take about 4,600 tokens. The agent can't tell you that a group is off, so turn one on when your
+work needs it:
+
+| Group | Turn it on when the agent | Adds about |
+|---|---|---|
+| `explore` | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
+| `project` | starts a new project, tries out code before it writes a file, or looks at compiled code | 800 tokens |
+| `debug` | looks for a bug that the tests' failures and the program's output don't explain | 1,100 tokens |
+
+- In IntelliJ: **Settings | Languages & Frameworks | Ecstasy | Coding Agents**
+- In VS Code: the setting `xtc.agents.toolGroups`
+- In Claude Code with the Ecstasy plugin: the variable `ECSTASY_TOOLS`, as `ECSTASY_TOOLS=explore,debug`, in
+  the environment where you run `claude`
+- Elsewhere: the server's command line, as `--tools=explore,debug`, before the folder
+
+## IntelliJ
+
+The Ecstasy plugin adds the tools to the IDE's own MCP server. Turn it on in **Settings | Tools | MCP
+Server**, and connect your agent there: **Auto-Configure** sets up the agents that the page lists, and
+**Copy Config** gives the entry for another. **Exposed Tools**, below that page, can turn single tools
+off.
+
+The tools work on the project's own language server, so they see what you have typed and not saved.
+Before a tool that writes files or runs code, the IDE saves the open files. Before a tool runs code, it
+asks you, until you turn that off on the **Coding Agents** page. The question is the Ecstasy plugin's own,
+so brave mode in **MCP Server** does not stop it.
+
+## Visual Studio Code
+
+The Ecstasy extension gives the tools to the agents that VS Code hosts, such as Copilot's agent mode, with
+nothing to set up. They work on the editor's own language server, so they see what you have typed and not
+saved. Before a tool that writes files or runs code, VS Code asks you, and saves the open files.
+
 ## Requirements
 
-In VS Code, the Ecstasy extension has both and offers the server itself, as **Ecstasy**, over the
-workspace's folders: Copilot's agent mode lists its tools once you turn them on in its tool picker.
-Elsewhere, you need:
+In IntelliJ and VS Code, the plugin and the extension have what the tools need. Elsewhere, you need:
 
 - **Java 25 or later**, to run the server.
 - **The server's jar.** MCP is not in a release yet: build the jar with
@@ -113,8 +147,8 @@ project as the folder. Most agents take it as this entry under `mcpServers`, wit
 |---|---|---|
 | Claude Code, without the plugin | `.mcp.json` in the project, or run `claude mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp "$PWD"` in the project | in `.mcp.json`, an absolute path, or leave it out: Claude Code starts the server in the folder where you run `claude`; the shell expands `"$PWD"` when you add the server |
 | Codex | `codex mcp add ecstasy -- java -jar /path/to/lsp-server-all.jar --mcp /path/to/project`, which writes it to `~/.codex/config.toml` as `[mcp_servers.ecstasy]` | an absolute path: Codex's servers are for every project |
-| GitHub Copilot in VS Code | nowhere, with the Ecstasy extension; without it, `.mcp.json` at the workspace root | the extension's server has the workspace's folders; in `.mcp.json`, an absolute path: that file takes no `${...}` variables |
-| Cursor | `.cursor/mcp.json` in the project | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
+| GitHub Copilot in VS Code | nowhere, with the Ecstasy extension; without it, `.mcp.json` at the workspace root | the extension's tools have the workspace's folders; in `.mcp.json`, an absolute path: that file takes no `${...}` variables |
+| Cursor | `.cursor/mcp.json` in the project, also with the Ecstasy extension, as Cursor's agent doesn't get an extension's tools | `${workspaceFolder}`, the folder that holds `.cursor/mcp.json` |
 | JetBrains AI Assistant | Settings \| Tools \| AI Assistant \| Model Context Protocol (MCP): Add, STDIO, then the entry without `type` | leave it out, and set Working directory to the project and Server level to the current project |
 
 To check that the agent sees the server, ask it to call `xtc_status`.

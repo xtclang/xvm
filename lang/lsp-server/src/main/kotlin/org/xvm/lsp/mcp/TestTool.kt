@@ -1,6 +1,6 @@
 package org.xvm.lsp.mcp
 
-import org.eclipse.lsp4j.WorkspaceDiagnosticParams
+import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunParams
@@ -37,7 +37,13 @@ internal fun testTool(
         val server = workspace.ready(call)
         val chosen =
             when (module) {
-                null -> server.moduleTests().filter { it.tests.children.isNotEmpty() }.sortedBy { it.module }
+                null ->
+                    server
+                        .tests()
+                        .answer()
+                        .filter { it.tests.children.isNotEmpty() }
+                        .sortedBy { it.module }
+
                 else -> listOf(server.moduleTests(module))
             }
         if (chosen.isEmpty()) return@workspaceTool ToolResult.text("No module of the workspace has tests: $XUNIT_RUNS")
@@ -46,15 +52,9 @@ internal fun testTool(
         ToolResult.text(chosen.joinToString("\n") { testing.run(it, selectors) })
     }
 
-/** Each module's tests, from its latest analysis, which a workspace pull leaves current with the disk. */
-private fun XtcLanguageServer.moduleTests(): List<ModuleTests> {
-    workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())).answer()
-    return tests().answer()
-}
-
 /** The tests of [module]; a tool error when it has none, or is no module of the workspace. */
 internal fun XtcLanguageServer.moduleTests(module: String): ModuleTests =
-    moduleTests().firstOrNull { it.module == module } ?: run {
+    tests().answer().firstOrNull { it.module == module } ?: run {
         sourceModule(module)
         throw ToolError("The module `$module` has no tests: $XUNIT_RUNS")
     }
@@ -84,7 +84,7 @@ private fun ServerTest.flatten(): List<ServerTest> = listOf(this) + children.fla
  */
 private class Testing(
     val server: XtcLanguageServer,
-    val client: RecordingClient,
+    val client: ToolsClient,
     val call: ToolCall,
     val roots: Roots,
     val wait: Duration,
@@ -106,8 +106,8 @@ private class Testing(
             step("Building `$name` and running its tests")
             val response = server.run(RunParams(module = name, runId = run.id, moduleName = name, tests = selectors), client).answer()
             if (response.runId == null) return "The tests of `$name` did not run: its build failed.\n" + buildReport(response.build, roots)
-            val exit = run.exitWithin(-deadline.elapsedNow())
-            val ended = exit ?: server.stopRun(StopRunParams(run.id)).let { run.exitWithin(STOP_LIMIT) }
+            val exit = run.exit.within(-deadline.elapsedNow())
+            val ended = exit ?: server.stopRun(StopRunParams(run.id)).let { run.exit.within(STOP_LIMIT) }
             return report(tests, run, ended, exit == null)
         } catch (interrupted: InterruptedException) {
             // a cancelled call stops its run, which ends before its program starts if it still builds
@@ -175,15 +175,16 @@ private class Testing(
         places: Map<String, TestLocation?>,
     ): String {
         val selector = started?.selector ?: finished.selector ?: finished.id.orEmpty()
-        // the stack down to xunit's own frames, which say only how xunit called the test
-        val stack =
+        val frames =
             finished.details
-                ?.lines()
-                ?.filter { it.isNotBlank() }
-                ?.takeWhile { "xunit" !in it }
-                ?.take(DETAIL_LINES)
-                ?.map { it.trim() }
                 .orEmpty()
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        // the stack down to the test itself, the last frame in its file; the rest says only how xunit called it
+        val file = places[selector]?.let { XdkSources.file(it.uri)?.name }
+        val test = frames.indexOfLast { file != null && "($file:" in it }
+        val stack = (if (test < 0) frames else frames.take(test + 1)).take(DETAIL_LINES)
         val whole = if (started?.container == true) listOf("as a whole, not one of its tests") else emptyList()
         val lines = whole + listOfNotNull(finished.message?.takeIf { it.isNotBlank() }) + stack
         return block(if (finished.status == ABORTED) "!" else "✗", selector, places, lines)

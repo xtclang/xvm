@@ -22,39 +22,23 @@ import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.server.DebugSession
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
-import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.TimeUnit.MILLISECONDS
-import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
-import kotlin.time.TimeSource
 
-/** The programs that the tools debug, by their IDs. */
-internal class Debugged {
-    private val programs = ConcurrentHashMap<String, DebuggedProgram>()
-
+/** The programs that the tools debug, each in a debug session of its own, which ends when it is forgotten. */
+internal class Debugged : Programs<DebuggedProgram>("debug session") {
     /** A new debug session of [server] for [module], whose program is still to be launched. */
     fun open(
         server: XtcLanguageServer,
         module: String,
-    ): DebuggedProgram = DebuggedProgram(server, module).also { programs[it.id] = it }
-
-    /** The program that a tool debugs under [id]; a tool error when there is none. */
-    fun find(id: String): DebuggedProgram =
-        programs[id]?.also(DebuggedProgram::ask)
-            ?: throw ToolError(
-                "No debug session has the ID `$id`: one is forgotten once a call has said that its program ended, or after " +
-                    "10 minutes without a call.",
-            )
-
-    fun holds(program: DebuggedProgram): Boolean = programs[program.id] === program
+    ): DebuggedProgram = add(DebuggedProgram(server, module))
 
     /** Ends the debug session of [program], which stops it if it still runs. */
-    fun forget(program: DebuggedProgram) {
-        programs.remove(program.id)
+    override fun forget(program: DebuggedProgram) {
+        super.forget(program)
         program.close()
     }
 }
@@ -88,11 +72,10 @@ internal data class Stops(
  */
 internal class DebuggedProgram(
     val server: XtcLanguageServer,
-    val module: String,
-) : XtcDebugClient,
+    module: String,
+) : Program(module),
+    XtcDebugClient,
     AutoCloseable {
-    val id = UUID.randomUUID().toString()
-    val output = Output()
     private val session: DebugSession = server.debug(this)
 
     /** Completes where the program halts next, or halted, until it is set going again. */
@@ -110,22 +93,10 @@ internal class DebuggedProgram(
     /** The files that have breakpoints. */
     private var files: Set<File> = emptySet()
 
-    private val started = ConcurrentHashMap<String, TestEvent>()
     private val failures = ConcurrentLinkedQueue<Pair<String, String>>()
-
-    @Volatile
-    private var asked = TimeSource.Monotonic.markNow()
 
     /** The answer of the session's debug server to [request]. */
     fun <T> answer(request: XtcDebugServer.() -> CompletableFuture<T>): T = session.ask(request).answer()
-
-    /** A call asks about the program. */
-    fun ask() {
-        asked = TimeSource.Monotonic.markNow()
-    }
-
-    /** How long since a call last asked about the program. */
-    fun unasked(): Duration = asked.elapsedNow()
 
     /** Builds the module and starts it as [arguments], a DAP launch's, say, to stop at [stops]. */
     fun launch(
@@ -235,11 +206,14 @@ internal class DebuggedProgram(
         if (!halt.get().complete(end)) halt.set(CompletableFuture.completedFuture(end))
     }
 
-    override fun xtcTest(event: TestEvent) {
-        val id = event.id ?: return
-        if (event.event == TestEvent.STARTED) started[id] = event
-        if (event.event == TestEvent.FINISHED && event.status in FAILED) {
-            failures += (started[id]?.selector ?: event.selector ?: id) to event.message.orEmpty()
+    override fun xtcTest(event: TestEvent) = tested(event)
+
+    override fun finished(
+        start: TestEvent?,
+        finished: TestEvent,
+    ) {
+        if (finished.status in FAILED) {
+            failures += (start?.selector ?: finished.selector ?: finished.id.orEmpty()) to finished.message.orEmpty()
         }
     }
 
@@ -253,12 +227,5 @@ internal class DebuggedProgram(
 
     private companion object {
         val FAILED = setOf("failed", "aborted")
-
-        fun <T> CompletableFuture<T>.within(limit: Duration): T? =
-            try {
-                get(limit.inWholeMilliseconds.coerceAtLeast(0), MILLISECONDS)
-            } catch (_: TimeoutException) {
-                null
-            }
     }
 }

@@ -58,6 +58,7 @@ class ParityScenarios(
         lambdaTypeParameterCases()
         formattingCases()
         otherXdkCases()
+        agentToolCases()
     }
 
     internal fun case(

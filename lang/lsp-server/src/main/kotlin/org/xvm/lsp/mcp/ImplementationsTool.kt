@@ -22,15 +22,14 @@ internal fun implementationsTool(
         val detail = arguments.detail()
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
-        val position = namePosition(server.sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
         val found =
             server.textDocumentService
-                .implementation(ImplementationParams(TextDocumentIdentifier(declaration.location.uri), position))
+                .implementation(ImplementationParams(TextDocumentIdentifier(declaration.location.uri), declaration.location.range.start))
                 .answer()
         // a concrete declaration is its own implementation, where an editor's Go to Implementation lands
         val implementations =
             (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
-                .filterNot { it.uri == declaration.location.uri && it.range.start == position }
+                .filterNot { it.uri == declaration.location.uri && it.range.start == declaration.location.range.start }
         ToolResult.text(server.locationListing(declaration, implementations, "implementation", "of", limit, detail, roots))
     }
 

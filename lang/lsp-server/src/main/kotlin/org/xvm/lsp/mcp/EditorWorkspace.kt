@@ -3,8 +3,12 @@ package org.xvm.lsp.mcp
 import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.server.OpenFile
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
+import java.lang.management.ManagementFactory
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
@@ -32,21 +36,36 @@ internal class EditorWorkspace(
     private val changed = ConcurrentHashMap.newKeySet<File>()
 
     init {
-        // what is there now the server knows of, from its own walk and the editor's watcher
-        look()
+        // the server knows what was there as it started, from its own walk; what was written since, as by the agent just
+        // before its first call, the editor's watcher may not have said yet
+        lookedAt(FileTime.fromMillis(ManagementFactory.getRuntimeMXBean().startTime))
     }
 
     override fun changed(changes: List<FileEvent>) {
-        changes.filter { it.type != FileChangeType.Deleted }.mapNotNullTo(changed) { Roots.file(it.uri)?.canonicalFile }
+        changes.filter { it.type != FileChangeType.Deleted }.mapNotNullTo(changed) { XdkSources.file(it.uri) }
     }
 
     override fun awaitReload() {
         val since = TimeSource.Monotonic.markNow()
         while (changed.isNotEmpty()) {
-            val behind = unsaved()
-            changed.removeIf { it !in behind || since.elapsedNow() > reloadLimit }
+            val open = editors.openFiles()
+            changed.removeIf { file -> open[file]?.let { behind(file, it) } != true || since.elapsedNow() > reloadLimit }
             if (changed.isNotEmpty()) Thread.sleep(POLL.inWholeMilliseconds)
         }
+    }
+
+    /**
+     * Whether the editor has yet to read [file] again: it is neither the text there nor what the editor itself saved. The
+     * same text written again by another, as when the agent takes an edit back, is not what the editor saved.
+     */
+    private fun behind(
+        file: File,
+        open: OpenFile,
+    ): Boolean {
+        if (!file.isFile) return false
+        val lines = XdkSources.read(file).lines()
+        val isSaved = lines == open.saved.lines() && Files.getLastModifiedTime(file.toPath()) == open.written
+        return lines != open.text.lines() && !isSaved
     }
 
     /** An editor's text may have its own line breaks, as IntelliJ's has only LF, which is no change of the file. */
@@ -55,14 +74,6 @@ internal class EditorWorkspace(
             .openFiles()
             .filter { (file, open) -> !file.isFile || XdkSources.read(file).lines() != open.text.lines() }
             .keys
-
-    /** The editor's own open document serves, when it has one. */
-    override fun <T> withOpen(
-        server: XtcLanguageServer,
-        uri: String,
-        text: String,
-        action: () -> T,
-    ): T = if (Roots.file(uri)?.canonicalFile in server.openFiles()) action() else super.withOpen(server, uri, text, action)
 
     /** The server is the editor's, which goes on. */
     override fun close() = Unit

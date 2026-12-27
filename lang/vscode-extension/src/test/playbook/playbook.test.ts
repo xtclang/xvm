@@ -4,6 +4,7 @@ import { getClient } from '../../lsp-client';
 import { waitsUnderWay } from '../progress';
 import { playbookWork } from '../uiWait';
 import { runCase } from '../wait';
+import { agentToolCases } from './agentTools';
 import { adapterChooserCases } from './adapters';
 import { advancedCases, pullDiagnosticCases, typeHeaderCases } from './advanced';
 import { compilerImportCases } from './compilerImports';
@@ -135,6 +136,7 @@ suite('XdkAdapter playbook', function () {
     lambdaTypeParameterCases();
     formattingCases();
     otherXdkCases();
+    agentToolCases();
     configurationCases();
 
     playbook('7a.8', async (workspace, data) => {

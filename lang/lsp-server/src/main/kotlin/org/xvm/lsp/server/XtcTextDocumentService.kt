@@ -86,6 +86,7 @@ import org.eclipse.lsp4j.SignatureInformation
 import org.eclipse.lsp4j.SymbolInformation
 import org.eclipse.lsp4j.TextDocumentEdit
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.TextDocumentPositionAndWorkDoneProgressAndPartialResultParams
 import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.TypeDefinitionParams
@@ -139,6 +140,8 @@ import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.FileTime
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionException
@@ -228,6 +231,9 @@ class XtcTextDocumentService(
     // Completion callbacks and notifications must agree on which document may publish.
     private val lifecycle = Any()
     private val openDocuments = ConcurrentHashMap<String, Document>()
+
+    /** Under lifecycle: the text of each open document as the client opened or last saved it, and its file's last write then. */
+    private val saved = HashMap<String, Pair<String, FileTime?>>()
 
     /**
      * Open documents whose last edits could not be applied. Their server text no longer matches the editor,
@@ -942,6 +948,7 @@ class XtcTextDocumentService(
                 params.textDocument.version,
             )
             outOfSync.remove(uri)
+            saved[uri] = params.textDocument.text to written(uri)
             // as a client opens its files again after a restart: the module's analyses already read this text
             val edited = !onDisk(uri, params.textDocument.text)
             // and the graph's queries too, of a member of the graph, as VS Code opens one for a peek or a search, unless
@@ -974,8 +981,20 @@ class XtcTextDocumentService(
     internal fun openFiles(): Map<File, OpenFile> =
         synchronized(lifecycle) {
             openDocuments.entries
-                .mapNotNull { (uri, document) -> XdkSources.file(uri)?.let { it to OpenFile(uri, document.content, document.version) } }
-                .toMap()
+                .mapNotNull { (uri, document) ->
+                    val (text, written) = saved.getValue(uri)
+                    XdkSources.file(uri)?.let { it to OpenFile(uri, document.content, document.version, text, written) }
+                }.toMap()
+        }
+
+    /** When the file of [uri] was last written, or null for none. */
+    private fun written(uri: String): FileTime? =
+        XdkSources.file(uri)?.let { runCatching { Files.getLastModifiedTime(it.toPath()) }.getOrNull() }
+
+    /** Opens [document] for a tool, unless the client has its file open; whether it did. [close] closes it again. */
+    internal fun openUnlessOpen(document: TextDocumentItem): Boolean =
+        synchronized(lifecycle) {
+            (XdkSources.file(document.uri) !in openFiles()).also { if (it) didOpen(DidOpenTextDocumentParams(document)) }
         }
 
     /** Closes the document at [uri] if it is still open at [version], as the tool that opened it had it, and no editor has it now. */
@@ -1240,6 +1259,7 @@ class XtcTextDocumentService(
                 return
             }
             logger.info("textDocument/didClose: {}", uri)
+            saved.remove(uri)
             val compiler = adapter as? XdkAdapter
             // a close that leaves the text as the file has it, as VS Code's release of a document that no editor
             // shows, three minutes after an extension or a navigation opened it, changes nothing that a listed action
@@ -1414,6 +1434,7 @@ class XtcTextDocumentService(
                 closed = true
                 val documents = openDocuments.toMap()
                 openDocuments.clear()
+                saved.clear()
                 publishedByScope.clear()
                 diagnosticReports.clear()
                 semanticTokenReports.clear()
@@ -1459,6 +1480,8 @@ class XtcTextDocumentService(
 
     override fun didSave(params: DidSaveTextDocumentParams) {
         logger.info("textDocument/didSave: {}", params.textDocument.uri)
+        val uri = params.textDocument.uri
+        synchronized(lifecycle) { openDocuments[uri]?.let { saved[uri] = it.content to written(uri) } }
         refreshForFile(params.textDocument.uri)
     }
 

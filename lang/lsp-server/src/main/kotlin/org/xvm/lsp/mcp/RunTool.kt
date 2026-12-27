@@ -5,18 +5,15 @@ import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.server.XtcLanguageServer
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * `xtc_run`: runs a workspace module, as an editor's Run does, through the language server's embedded run (`xtc/run`),
  * of the files as they are on disk, with console input if the call gives it. It waits up to `wait` for the program to
  * end, and says its exit and what it printed. A program that still runs then runs on, under its run ID: later calls
- * with that `runId` read what it prints next, send it input, or stop it. A run that no call asks about for [IDLE] is
- * stopped, so that none outlives its client's interest.
+ * with that `runId` read what it prints next, send it input, or stop it. A run that no call asks about for
+ * [Programs.IDLE_MINUTES] minutes is stopped, so that none outlives its client's interest.
  */
 internal fun runTool(
     workspace: McpWorkspace,
@@ -39,8 +36,7 @@ internal fun runTool(
 
                 else -> {
                     START_ONLY.firstOrNull(arguments::has)?.let { throw ToolError("`$it` goes with a new run, not with `runId`.") }
-                    val run = runs.find(id) ?: throw ToolError("No run has the ID `$id`: $GONE")
-                    running.act(run, arguments.choice("action", OUTPUT, ACTIONS), input)
+                    running.act(runs.find(id), arguments.choice("action", OUTPUT, ACTIONS), input)
                 }
             }
         ToolResult.text(answer)
@@ -60,7 +56,7 @@ private data class Input(
  */
 private class Running(
     val server: XtcLanguageServer,
-    val client: RecordingClient,
+    val client: ToolsClient,
     val call: ToolCall,
     val roots: Roots,
     val wait: Duration,
@@ -76,6 +72,16 @@ private class Running(
     ): String {
         server.sourceModule(module)
         val run = runs.start(module)
+        return asking(run) { start(run, method, args, input) }
+    }
+
+    private fun start(
+        run: Run,
+        method: String?,
+        args: List<String>,
+        input: Input,
+    ): String {
+        val module = run.module
         try {
             call.progress(1.0, message = "Building `$module` and starting it")
             val params = RunParams(module = module, method = method, args = args.ifEmpty { null }, runId = run.id, moduleName = module)
@@ -85,10 +91,7 @@ private class Running(
                 return "`$module` did not run: its build failed.\n" + buildReport(response.build, roots)
             }
             send(run, input)
-            val exit = run.exitWithin(wait)
-            // the run outlives the call, until a call says that it ended, or none asks about it for IDLE
-            if (exit == null) expire(run)
-            return answer(run, exit)
+            return answer(run, run.exit.within(wait))
         } catch (failure: Exception) {
             // a cancelled or failed call stops its run, which ends before its program starts if it still builds; the
             // server says false for a run it doesn't know
@@ -103,20 +106,31 @@ private class Running(
         run: Run,
         action: String,
         input: Input,
+    ): String = asking(run) { did(run, action, input) }
+
+    /** What [call] answers about [run], which is stopped if no other call comes in time. */
+    private fun asking(
+        run: Run,
+        call: () -> String,
+    ): String = runs.use(run, stop = { if (!run.exit.isDone) server.stopRun(StopRunParams(run.id)) }, call)
+
+    private fun did(
+        run: Run,
+        action: String,
+        input: Input,
     ): String {
-        run.ask()
         if (action == INPUT && !input.given) throw ToolError("`action` input sends `input`, or ends the input with `end`: give one.")
         if (action != INPUT && input.given) throw ToolError("`input` and `end` go with `action` input.")
         return when (action) {
             STOP -> {
                 val stopped = !run.exit.isDone && server.stopRun(StopRunParams(run.id)).answer()
-                answer(run, run.exitWithin(STOP_LIMIT), stopped)
+                answer(run, run.exit.within(STOP_LIMIT), stopped)
             }
 
             else -> {
                 if (action == INPUT && run.exit.isDone) throw ToolError("`${run.module}` has ended; it takes no input.")
                 send(run, input)
-                answer(run, run.exitWithin(wait))
+                answer(run, run.exit.within(wait))
             }
         }
     }
@@ -137,7 +151,11 @@ private class Running(
         exit: RunExitedParams?,
         stopped: Boolean = false,
     ): String {
-        val printed = run.unread().trimEnd().let { if (it.isEmpty()) "No new output.\n" else "Output:\n$it\n" }
+        val printed =
+            run.output
+                .unread()
+                .trimEnd()
+                .let { if (it.isEmpty()) "No new output.\n" else "Output:\n$it\n" }
         val name = run.module
         if (exit == null) return "`$name` still runs, as the run `${run.id}`.\n\n$printed\n$ON_WITH"
         runs.forget(run)
@@ -148,32 +166,6 @@ private class Running(
                 else -> "`$name` ended with the exit code ${exit.exitCode}."
             }
         return "$how\n\n$printed"
-    }
-
-    private fun expire(run: Run) =
-        onceIdle(run::unasked, kept = { runs.find(run.id) === run }) {
-            if (!run.exit.isDone) server.stopRun(StopRunParams(run.id))
-            runs.forget(run)
-        }
-}
-
-/**
- * Does [stop] once no call has asked about a program for [IDLE], as [unasked] says how long none has, so that none
- * outlives its client's interest; it looks again when that is due, while the program is [kept].
- */
-internal fun onceIdle(
-    unasked: () -> Duration,
-    kept: () -> Boolean,
-    stop: () -> Unit,
-) {
-    val due = IDLE - unasked()
-    when {
-        !kept() -> Unit
-
-        due.isPositive() ->
-            CompletableFuture.delayedExecutor(due.inWholeMilliseconds, MILLISECONDS).execute { onceIdle(unasked, kept, stop) }
-
-        else -> stop()
     }
 }
 
@@ -188,17 +180,12 @@ private val START_ONLY = listOf("module", "method", "args")
 private const val DEFAULT_WAIT = 30
 private const val MAX_WAIT = 3600
 
-/** How long a run that outlives its call is kept with no call that asks about it. */
-private val IDLE = 10.minutes
-
 /** How long a stopped run's exit is waited for. */
 private val STOP_LIMIT = 10.seconds
 
-private const val GONE = "a run is forgotten once a call has said that it ended, or after 10 minutes without a call."
-
 private val ON_WITH =
     "Call $XTC_RUN with this `runId` to read what it prints next (`action` output, the default), send it `input` " +
-        "(`action` input), or stop it (`action` stop). A run that no call asks about for 10 minutes is stopped.\n"
+        "(`action` input), or stop it (`action` stop). A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped.\n"
 
 private const val DESCRIPTION =
     "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, " +
@@ -206,7 +193,7 @@ private const val DESCRIPTION =
         "it started) for it to end. It says the exit code or the error, and what the program printed, its head and " +
         "tail. A program that still runs then runs on under a `runId`: call again with that `runId` and an `action`: " +
         "output, to read what it printed since; input, to send `input`, and `end` to end its input; stop, to stop it. " +
-        "A run that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk."
+        "A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
 
 private val SCHEMA =
     """

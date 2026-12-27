@@ -346,8 +346,7 @@ internal object XdkCursorQueries {
         // The compiler signature includes the conditional success flag; source syntax does not.
         val returnTypes =
             if (signature.conditional) signature.returns.drop(1) else signature.returns
-        val returns = returnTypes.joinToString(", ") { model.type(it)?.displayName ?: "?" }
-        val result = if (returnTypes.size > 1) "($returns)" else returns.ifEmpty { "void" }
+        val result = returnList(returnTypes.map { model.type(it)?.displayName ?: "?" })
         val returnLabel =
             when {
                 constructor -> ""

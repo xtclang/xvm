@@ -44,6 +44,7 @@ internal val ECSTASY_PAGES =
             "The server's memory policy, JVM options, libraries and logs, on this machine.",
         ),
         Page("xtc.build", "Build and Run", "Whether Build, Rebuild and Run use the embedded compiler or Gradle."),
+        Page("xtc.agents", "Coding Agents", "Which of the Ecstasy tools coding agents get from the IDE's MCP server."),
     )
 
 /** Selects the page with the configurable [id] in the Settings dialog that holds [event]'s source. */

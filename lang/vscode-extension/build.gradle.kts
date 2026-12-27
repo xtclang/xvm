@@ -23,8 +23,20 @@ val textMateGrammar =
         }
     }
 
+// The language server's tools for coding agents, as its build defines them
+val agentTools =
+    configurations.create("agentTools") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named("agent-tools"))
+        }
+    }
+
 dependencies {
     textMateGrammar(project(path = ":dsl", configuration = "textMateElements"))
+    agentTools(project(path = ":lsp-server", configuration = "agentTools"))
 }
 
 // Copy TextMate grammar files
@@ -99,6 +111,35 @@ val npmInstall =
     tasks.named("npmInstall") {
         mustRunAfter(copyLanguageConfig, copyTextMateGrammar, copyLicense)
     }
+
+// package.json declares the server's tools for coding agents, which VS Code reads before any server runs. Run
+// updateAgentTools after a change of the tools; check fails until then.
+fun NodeTask.agentToolsScript(vararg options: String) {
+    val scriptFile = layout.projectDirectory.file("scripts/agent-tools.cjs")
+    val manifest = layout.projectDirectory.file("package.json")
+    script.set(scriptFile.asFile)
+    inputs.files(agentTools, scriptFile, manifest)
+    args.set(agentTools.elements.map { listOf(it.single().asFile.absolutePath, manifest.asFile.absolutePath) + options })
+}
+
+val updateAgentTools =
+    tasks.register<NodeTask>("updateAgentTools") {
+        group = "build"
+        description = "Write package.json's declarations of the language server's tools for coding agents"
+        agentToolsScript()
+    }
+
+val checkAgentTools =
+    tasks.register<NodeTask>("checkAgentTools") {
+        group = "verification"
+        description = "Check that package.json declares the language server's tools for coding agents as they are"
+        agentToolsScript("--check")
+        mustRunAfter(updateAgentTools)
+    }
+
+tasks.named("check") {
+    dependsOn(checkAgentTools)
+}
 
 // Compile TypeScript
 val copyCompilerModelImport =

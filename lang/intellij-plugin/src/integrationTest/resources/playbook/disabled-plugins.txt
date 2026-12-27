@@ -34,7 +34,6 @@ com.intellij.ko
 com.intellij.kubernetes
 com.intellij.LineProfiler
 com.intellij.liquibase
-com.intellij.mcpServer
 com.intellij.mermaid
 com.intellij.micronaut
 com.intellij.microservices.jvm

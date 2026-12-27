@@ -6,7 +6,8 @@
 #
 # as a language server, or with --mcp as an MCP server over the folder. It needs Java 25 or later, and the server's jar,
 # which it downloads into the data folder once: the release of the plugin's own version. ECSTASY_SERVER_JAR names another
-# jar, such as one built from a checkout, and nothing is then downloaded.
+# jar, such as one built from a checkout, and nothing is then downloaded. ECSTASY_TOOLS names the groups of tools that the
+# MCP server adds, such as explore,debug.
 #
 # Standard output is the protocol's, so whatever this script says goes to standard error.
 
@@ -75,5 +76,9 @@ if [[ -z $jar ]]; then
     [[ -f $jar ]] || download "$jar" "https://github.com/xtclang/xvm/releases/download/v$version/lsp-server-$version-all.jar"
 elif [[ ! -f $jar ]]; then
     fail "ECSTASY_SERVER_JAR names no file: $jar"
+fi
+if [[ $mode == mcp && -n ${ECSTASY_TOOLS:-} ]]; then
+    shift
+    set -- --mcp "--tools=$ECSTASY_TOOLS" "$@"
 fi
 exec "$java" -jar "$jar" "$@"

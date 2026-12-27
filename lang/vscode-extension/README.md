@@ -22,7 +22,7 @@ Ecstasy is a modular, object-oriented language designed for secure, multi-tenant
 - **Debugging** — breakpoints, stepping, variables, watches and Debug Console evaluation in embedded and Gradle runs, and in a program run outside the editor, through a debug session in the language server ([details](#debugging))
 - **Tests** — the Test Explorer lists each module's xunit tests, and runs or debugs them, embedded or with the folder's Gradle `testXtc` ([details](#running-tests))
 - **Tasks** — embedded Build / Rebuild tasks, or Gradle Build / Test / Clean tasks for a workspace that contains a `build.gradle.kts`
-- **Coding agents** — offers the agents that VS Code hosts, such as Copilot's agent mode, the Ecstasy MCP server over the workspace's folders: the compiler's diagnostics, declarations and their uses, renames and fixes, builds, tests and runs ([details](../doc/user-guide/coding-agents.md))
+- **Coding agents** — gives the agents that VS Code hosts, such as Copilot's agent mode, the language server's tools: the compiler's diagnostics, unsaved text included, declarations and their uses, renames and fixes, builds, tests and runs ([details](../doc/user-guide/coding-agents.md))
 - **Project scaffolding** — `Ecstasy: Create New Project` command to bootstrap a new Ecstasy application, library, or service
 - **Snippets** for common Ecstasy constructs (`module`, `class`, `service`, `mixin`, `const`, etc.)
 - **Automatic Java discovery** — finds or downloads a suitable Java 25+ JRE; no manual setup needed
@@ -443,6 +443,7 @@ All settings live under the `xtc` namespace (`Cmd+,` / `Ctrl+,`):
 |--------------------------------------------|----------|------------------|---------------------------------------------------------------------------------------------------------------------|
 | `xtc.java.home`                            | string   | `""`             | Java 25+ install path. Overrides automatic discovery.                                                               |
 | `xtc.build.mode`                           | enum     | `"embedded"`     | How Build, Run and Rebuild work: `embedded`, `auto` or `gradle`. See [Building and running](#building-and-running). |
+| `xtc.agents.toolGroups`                    | string[] | `[]`             | Tool groups for coding agents: `explore`, `project`, `debug`. See [the guide](../doc/user-guide/coding-agents.md).  |
 | `xtc.trace.server`                         | enum     | `"off"`          | LSP wire tracing: `off`, `messages`, `verbose`.                                                                     |
 | `xtc.inlayHints.enabled`                   | boolean  | `true`           | Show inlay hints from the language server.                                                                          |
 | `xtc.sourceRoots`                          | string[] | `[]`             | Extra absolute directories indexed by the language server (e.g. XDK standard-library sources).                      |
@@ -519,7 +520,7 @@ vscode-extension/
 │   ├── embedded-execution.ts       # Embedded build and run through the language server
 │   ├── java.ts                     # Java 25+ discovery and JVM argument construction
 │   ├── lsp-client.ts               # LSP client lifecycle and crash recovery
-│   ├── mcp-server.ts               # The MCP server offered to VS Code's coding agents
+│   ├── agent-tools.ts              # The language server's tools for VS Code's coding agents
 │   ├── status-bar.ts               # Status bar state management
 │   ├── task-provider.ts            # Build / Test / Clean / Run task provider
 │   ├── test-explorer.ts            # The Test Explorer's xunit tests, run and debugged
@@ -557,7 +558,7 @@ vscode-extension/
 
 | Task | Command | What it does |
 |------|---------|--------------|
-| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 366 shared cases (X1–X366 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile; `-PplaybookHostChecks=true` adds the server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
+| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 367 shared cases (X1–X367 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile; `-PplaybookHostChecks=true` adds the server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
 | **Headless integration test** | `./gradlew :lang:vscode-extension:testVscodeExtension -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Spawns a real VS Code instance via `@vscode/test-electron`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts the document's `languageId === "xtc"`. The primary regression guard for the file-association pipeline. |
 | **Interactive smoke test** | `./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Launches VS Code in Extension Development Host mode with `src/test/fixtures/` open. Use this to verify highlighting, hover, completion, etc. by eye. |
 | **Compile only** | `./gradlew :lang:vscode-extension:npmCompile -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Runs `tsc -p ./`; fastest feedback when editing TypeScript. |
@@ -592,7 +593,7 @@ or use a comma-separated group such as `X94,X95`. After assembly, `npm run test:
 same editor selection. Unknown/empty/duplicate IDs fail before launch. Reports of a focused run
 mark excluded cases `not-selected`.
 
-All 366 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
+All 367 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
 [shared data](../test-fixtures/compiler-playbook/scenarios.json), also consumed by IntelliJ.
 A type-only JSON import checks those values during compilation; the data is not bundled into the
 production extension. The catalog is a declared compilation/test input. Reports include its

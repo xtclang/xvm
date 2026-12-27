@@ -2,16 +2,16 @@ package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
-import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.RenameFile
 import org.eclipse.lsp4j.ResourceOperation
 import org.eclipse.lsp4j.TextDocumentEdit
-import org.eclipse.lsp4j.TextEdit
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.WorkspaceEdit
 import org.eclipse.lsp4j.jsonrpc.messages.Either
+import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.cli.rewrite
 import org.xvm.lsp.protocol.RenameProposal
+import org.xvm.lsp.server.DocumentText
 import org.xvm.lsp.util.firstLineBreak
 import java.io.File
 import java.io.IOException
@@ -180,7 +180,7 @@ internal class FileEdits(
                 if (earlier == null && hash != null && RenameProposal.textHash(before) != hash) {
                     throw ToolError("`${roots.shown(file)}` changed after the language server read it. $again")
                 }
-                return copy(texts = texts + (file to TextChange(file, before, applied(earlier?.after ?: before, edits))))
+                return copy(texts = texts + (file to TextChange(file, before, DocumentText(earlier?.after ?: before).edited(edits))))
             }
 
             /** These, with the move that [operation] makes, of a file or folder that is there to where nothing is. */
@@ -202,7 +202,7 @@ internal class FileEdits(
         private fun Roots.inside(uri: String): File {
             val file =
                 try {
-                    Roots.file(uri)?.canonicalFile
+                    XdkSources.file(uri)
                 } catch (failure: IOException) {
                     throw ToolError("The edit names `$uri`, which cannot be read: ${failure.message}")
                 } ?: throw ToolError("The edit names `$uri`, which is no file.")
@@ -226,10 +226,10 @@ internal class FileEdits(
     }
 }
 
-/** The text of [file], which must be UTF-8, as the compiler reads it. */
+/** The text of [file], which must be UTF-8, as the compiler reads it: without a byte order mark, which [write] keeps. */
 internal fun Roots.read(file: File): String =
     try {
-        Files.readString(file.toPath())
+        Files.readString(file.toPath()).removePrefix(BYTE_ORDER_MARK)
     } catch (_: CharacterCodingException) {
         throw ToolError("`${shown(file)}` is not UTF-8.")
     } catch (failure: IOException) {
@@ -247,7 +247,7 @@ internal fun McpWorkspace.edits(
     proved: Map<String, String>? = null,
 ): FileEdits {
     val uris = edit.documentChanges?.mapNotNull { it.left?.textDocument?.uri } ?: edit.changes.orEmpty().keys
-    val files = uris.mapNotNull { Roots.file(it)?.canonicalFile }.toSet()
+    val files = uris.mapNotNull { XdkSources.file(it) }.toSet()
     requireSaved(roots, files::contains)
     return FileEdits.of(edit, roots, again, proved)
 }
@@ -277,7 +277,7 @@ internal fun McpWorkspace.write(
     if (unwritable != null) throw ToolError("`${roots.shown(unwritable.file)}` may not be written.")
     requireSaved(roots) { file -> edits.texts.any { it.file == file } || edits.moved(file) != file }
     val steps =
-        edits.texts.map { change -> Step("write `${roots.shown(change.file)}`") { rewrite(change.file.toPath(), change.after) } } +
+        edits.texts.map { change -> Step("write `${roots.shown(change.file)}`") { change.write() } } +
             edits.moves.map { move ->
                 Step("move `${roots.shown(move.from)}` to `${roots.shown(move.to)}`") {
                     Files.createDirectories(move.to.toPath().parent)
@@ -305,6 +305,14 @@ internal fun McpWorkspace.write(
     }
 }
 
+/** Writes the text after the change, behind the byte order mark that the file starts with, if it has one. */
+private fun FileEdits.TextChange.write() {
+    val marked = Files.newBufferedReader(file.toPath()).use { it.read() } == BYTE_ORDER_MARK.single().code
+    rewrite(file.toPath(), if (marked) BYTE_ORDER_MARK + after else after)
+}
+
+private const val BYTE_ORDER_MARK = "\uFEFF"
+
 /** The step of [write] at [index] that failed, with its [failure]. */
 private class Failed(
     val index: Int,
@@ -316,62 +324,3 @@ private class Step(
     val what: String,
     val action: () -> Unit,
 )
-
-/** [text] with [edits], LSP's: their ranges are of [text], by line and UTF-16 character, and never overlap. */
-internal fun applied(
-    text: String,
-    edits: List<TextEdit>,
-): String {
-    val lines = LineStarts(text)
-    val spans =
-        edits
-            .withIndex()
-            .map { (index, edit) -> Span(lines.offset(edit.range.start), lines.offset(edit.range.end), edit.newText, index) }
-            // inserts at one place go in the order of the edits
-            .sortedWith(compareBy(Span::start, Span::index))
-    return buildString {
-        val end =
-            spans.fold(0) { from, span ->
-                check(span.start >= from && span.end >= span.start) { "The language server's edit has overlapping changes" }
-                append(text, from, span.start).append(span.text)
-                span.end
-            }
-        append(text, end, text.length)
-    }
-}
-
-/** An edit of a text, from its offset [start] to [end], with [text], the [index]th of its edits. */
-private data class Span(
-    val start: Int,
-    val end: Int,
-    val text: String,
-    val index: Int,
-)
-
-/** The lines of [text], whose breaks are LF, CRLF or CR, by where each starts, as LSP's positions count them. */
-private class LineStarts(
-    private val text: String,
-) {
-    private val starts: IntArray =
-        (
-            listOf(0) +
-                text.indices.filter { text[it] == '\n' || (text[it] == '\r' && text.getOrNull(it + 1) != '\n') }.map { it + 1 }
-        ).toIntArray()
-
-    /** The offset of [position]; one past its line's end is its end, and one past the last line is the end of [text]. */
-    fun offset(position: Position): Int {
-        if (position.line >= starts.size) return text.length
-        val start = starts[position.line]
-        return minOf(start + position.character, end(position.line))
-    }
-
-    /** Where [line] ends, before its line break. */
-    private fun end(line: Int): Int {
-        if (line + 1 >= starts.size) return text.length
-        val start = starts[line]
-        val next = starts[line + 1]
-        val lf = if (next > start && text[next - 1] == '\n') 1 else 0
-        val cr = if (next - lf > start && text[next - lf - 1] == '\r') 1 else 0
-        return next - lf - cr
-    }
-}

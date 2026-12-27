@@ -479,15 +479,16 @@ class WorkspaceToolsTest {
     @Slow
     fun `xtc_test runs a module's tests, or those that its selectors select, and says each failure with its message and place`() {
         CompilerTestSupport.configure()
-        write("Mathy.x", MATHY)
+        // the message names xunit, as a user's may, which hides no frame
+        write("Mathy.x", MATHY.replace("one and one are not three", "not three, says xunit"))
         write("App.x", "module App {\n    void run() {}\n}\n")
         OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            // every module's that has tests; a failure has its message, its place and its stack down to xunit's frames
+            // every module's that has tests; a failure has its message, its place and its stack down to the test
             assertThat(tools.text(XTC_TEST))
                 .startsWith("Tests of `Mathy`: 2 passed, 1 failed, in ")
-                .contains("\n✗ fails  Mathy.x:8\n    one and one are not three\n", "\n    at fails() (Mathy.x:10)\n\nThe run's output, ")
+                .contains("\n✗ fails  Mathy.x:8\n    not three, says xunit\n", "\n    at fails() (Mathy.x:10)\n\nThe run's output, ")
                 .doesNotContain("executor.", "inside works")
             assertThat(tools.text(XTC_TEST, """{"module": "Mathy", "tests": ["adds", "Inner"], "output": true}"""))
                 .startsWith("Tests of `Mathy`: 2 passed, in ")

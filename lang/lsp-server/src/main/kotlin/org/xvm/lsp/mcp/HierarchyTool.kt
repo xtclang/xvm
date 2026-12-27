@@ -12,6 +12,7 @@ import org.eclipse.lsp4j.TypeHierarchyPrepareParams
 import org.eclipse.lsp4j.TypeHierarchySubtypesParams
 import org.eclipse.lsp4j.TypeHierarchySupertypesParams
 import org.eclipse.lsp4j.services.TextDocumentService
+import org.xvm.lsp.adapter.xdk.XdkSources
 
 /**
  * `xtc_hierarchy`: a type's supertypes or subtypes, or a method's callers or callees, as the language server's type and
@@ -32,9 +33,9 @@ internal fun hierarchyTool(
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol), roots)
         val document = TextDocumentIdentifier(declaration.location.uri)
-        val position = namePosition(server.sourceLines(declaration.location.uri), declaration.location.range.start, declaration.name)
+        val position = declaration.location.range.start
         val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-        val library = Roots.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
+        val library = XdkSources.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
         val docs = server.textDocumentService
         val nodes =
             if (direction.types) {

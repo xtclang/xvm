@@ -85,6 +85,7 @@ collector or an `-Xmx` among them overrides the memory policy and the maximum he
 | `xtc.logs.maxFileMb` | | `10` | The size at which `server.log` and the trace roll, 1 to 100. |
 | `xtc.logs.totalSizeMb` | | `50` | The cap on each stream's rolled files, from `maxFileMb` to 1000. |
 | `xtc.logs.retainedSessions` | | `5` | Closed sessions kept, 1 to 20. |
+| | `XTC_MCP_TOKEN` | A random one, which the server prints | The token that requests to the MCP server over HTTP (`--mcp --http`) must carry. |
 | `xtc.logs.stderrLevel` | `XTC_LSP_STDERR_LEVEL` | `WARN` | The lowest level logged to stderr. The banner, which names `server.log`, is always there. |
 | `xtc.trace.directory` | `XTC_LSP_TRACE_DIR` | The session directory | Where the execution trace is written. |
 | `xtc.trace.level` | `XTC_LSP_TRACE_LEVEL` | `INFO` | The trace's level. `OFF` turns it off; `DEBUG` adds each query's phases and answers. |
@@ -446,6 +447,7 @@ from the user settings only: `xtc.java.vmOptions` and every `xtc.server.*` setti
 | `xtc.server.replaceLibraries` | `true` | `xtcServer.replaceLibraries` |
 | `xtc.server.folderXdk` | `""` | `xtcServer.folderXdk`, left out while empty |
 | `xtc.server.logs` | `{"historyDays": 7, "maxFileMb": 10, "totalSizeMb": 50, "retainedSessions": 5}` | `-Dxtc.logs.<name>` |
+| `xtc.agents.toolGroups` | `[]` | Not sent; the groups of tools, `explore`, `project` and `debug`, that coding agents in VS Code get beside those that are always on ([Coding agents](user-guide/coding-agents.md#turn-on-more-tools)) |
 | `xtc.server.logLevel` | `INFO` | The `xtc.server.logLevel` section ([The log level](#the-log-level)); **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level** set it too |
 
 A change of `xtc.java.home`, `xtc.sourceRoots` or `xtc.languageService.*` restarts the server. A change of
@@ -464,6 +466,7 @@ The plugin's pages are under **Settings | Languages & Frameworks | Ecstasy**.
 | **Language Service Defaults** (application) and **Language Service** (project) | LSP4IJ's settings for `xtcLanguageServer`, under `xtc.languageService`; a project value wins key by key | Language adapter (`-Dxtc.lsp.adapter`), text synchronization and save formatting (`xtcDocumentSync`), reference lenses (`xtc.codeLens`), inlay hints (not sent) |
 | **Compiler** | LSP4IJ's project settings, under `xtc.compiler` | Source modules and libraries, as the `xtc.compiler` section, with `buildModels` from the Gradle model |
 | **Build and Run** | The project's `ecstasy-build.xml` | The build mode, as VS Code's `xtc.build.mode` |
+| **Coding Agents** | Per application, in `ecstasy-agent-tools.xml` | The groups of tools, as VS Code's `xtc.agents.toolGroups`, and whether the IDE asks before an agent runs code, on by default; not sent |
 
 The `xtc.compiler` section also carries the project's excluded folders, of every module's content roots, as
 `excludedFolders`, and **Editor | File Types | Ignored Files and Folders** as `exclude` globs; marking or unmarking a

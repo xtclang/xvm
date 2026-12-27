@@ -12,12 +12,14 @@ import org.eclipse.lsp4j.CodeActionResolveSupportCapabilities
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeTextDocumentParams
 import org.eclipse.lsp4j.DidOpenTextDocumentParams
+import org.eclipse.lsp4j.DidSaveTextDocumentParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
 import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.ResourceOperationKind
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
+import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
@@ -38,7 +40,10 @@ import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
 
 /**
  * The MCP server's tools on an editor's language server (`xtc/agentTool`): they answer for the text that the editor has,
@@ -97,6 +102,48 @@ class AgentToolsTest {
     }
 
     @Test
+    fun `the first call sees what the agent wrote before it, and none waits for a file that the user saved and types on in`() {
+        write("Good.x", GOOD)
+        write("Closed.x", "module Closed {\n    Int one() = 1;\n}\n")
+        editor { editor ->
+            editor.open("Good.x")
+            write("Closed.x", "module Closed {\n    Int two() = 2;\n}\n")
+            assertThat(editor.text(XTC_SEARCH, """{"query": "Closed:two"}""")).contains("Closed.x:2")
+
+            val saved = GOOD.replace("answer", "reply")
+            editor.type("Good.x", saved)
+            write("Good.x", saved)
+            editor.save("Good.x")
+            editor.type("Good.x", GOOD.replace("answer", "again"))
+            // a workspace that waits without a limit for an editor to read a file again has nothing to wait for
+            val workspace = EditorWorkspace(editor.server, reloadLimit = Duration.INFINITE)
+            workspace.current().awaited()
+            CompletableFuture.runAsync(workspace::awaitReload).awaited()
+            assertThat(editor.text(XTC_SEARCH, """{"query": "Good:again"}""")).contains("Good.x:2")
+        }
+    }
+
+    @Test
+    fun `a tool waits for the editor also when the agent writes back the text that the user last saved`() {
+        write("Good.x", GOOD)
+        editor { editor ->
+            editor.open("Good.x")
+            val workspace = EditorWorkspace(editor.server, reloadLimit = Duration.INFINITE)
+            workspace.current().awaited()
+            val edited = GOOD.replace("answer", "reply")
+            write("Good.x", edited)
+            editor.type("Good.x", edited)
+            write("Good.x", GOOD)
+            workspace.current().awaited()
+            val reloaded = CompletableFuture.runAsync(workspace::awaitReload)
+            // it never ends before the editor has read the file, however long that takes
+            assertThat(reloaded).failsWithin(300, TimeUnit.MILLISECONDS)
+            editor.type("Good.x", GOOD)
+            reloaded.awaited()
+        }
+    }
+
+    @Test
     fun `a fix is written from the edit that the server leaves to the editor's resolve request`() {
         write("Imports.x", "module Imports {\n    import ecstasy.text.StringBuffer;\n\n    Int answer() = 42;\n}\n")
         editor { editor ->
@@ -129,7 +176,7 @@ class AgentToolsTest {
         CompilerTestSupport.configure()
         val runs = ConcurrentLinkedQueue<String>()
         val client =
-            object : XtcClientProtocol by RecordingClient() {
+            object : XtcClientProtocol by ToolsClient() {
                 override fun runOutput(params: RunOutputParams) {
                     runs += params.text
                 }
@@ -180,6 +227,8 @@ class AgentToolsTest {
                 listOf(TextDocumentContentChangeEvent(text)),
             ),
         )
+
+        fun save(path: String) = server.textDocumentService.didSave(DidSaveTextDocumentParams(TextDocumentIdentifier(uri(path))))
 
         fun call(
             tool: String,

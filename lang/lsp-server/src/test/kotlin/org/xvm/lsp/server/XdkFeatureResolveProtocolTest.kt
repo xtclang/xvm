@@ -35,7 +35,6 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
-import org.xvm.lsp.protocol.SymbolsParams
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture

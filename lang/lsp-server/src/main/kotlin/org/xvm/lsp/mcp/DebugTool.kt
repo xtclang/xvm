@@ -28,7 +28,7 @@ import kotlin.time.Duration.Companion.seconds
  * session of the language server in this process ([DebuggedProgram]). It waits up to `wait` for the program to stop, at
  * a breakpoint or an exception, or to end, and says where it is: the source lines, the variables and the stack, so that
  * one call answers what an editor shows at a stop. Later calls with its `debugId` go on from there. A program that no
- * call asks about for 10 minutes is stopped ([onceIdle]).
+ * call asks about for [Programs.IDLE_MINUTES] minutes is stopped.
  */
 internal fun debugTool(
     workspace: McpWorkspace,
@@ -51,7 +51,7 @@ internal fun debugTool(
 
                 else -> {
                     START_ONLY.firstOrNull(arguments::has)?.let { throw ToolError("`$it` goes with a new program, not with `debugId`.") }
-                    debugging.act(debugged.find(id), arguments)
+                    debugged.find(id).let { program -> debugged.use(program) { debugging.act(program, arguments) } }
                 }
             }
         ToolResult.text(answer)
@@ -86,12 +86,20 @@ private class Debugging(
                 }
             }
         val program = debugged.open(server, module)
+        return debugged.use(program) { launch(program, launch, stops, call) }
+    }
+
+    private fun launch(
+        program: DebuggedProgram,
+        launch: Map<String, Any>,
+        stops: Stops,
+        call: ToolCall,
+    ): String {
+        val module = program.module
         try {
             call.progress(1.0, message = "Building `$module` and starting it under the debugger")
             program.launch(launch, stops)
-            val answer = answer(program, program.haltWithin(wait))
-            onceIdle(program::unasked, kept = { debugged.holds(program) }) { debugged.forget(program) }
-            return answer
+            return answer(program, program.haltWithin(wait))
         } catch (failure: Exception) {
             // a cancelled or failed call stops its program
             debugged.forget(program)
@@ -362,7 +370,7 @@ private const val DESCRIPTION =
         "one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` and `exceptions` then " +
         "replace those before. $XTC_EVALUATE evaluates expressions at a stop. A test's failure is an exception that " +
         "xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. A program that no " +
-        "call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk."
+        "call asks about for ${Programs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
 
 private val SCHEMA =
     """

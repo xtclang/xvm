@@ -29,10 +29,13 @@ internal fun membersTool(
                 "`$symbol` names no type, but ${declarations.joinToString { "a ${kindName(it.kind)}" }}; $XTC_DESCRIBE describes it.",
             )
         }
-        val type = chosen(symbol, at, types, roots).qualifiedName
+        val declaration = chosen(symbol, at, types, roots)
+        val type = declaration.qualifiedName
         val members =
-            (server.typeMembers(type, private) ?: throw ToolError("The language server's adapter does not compile."))
-                .answer()
+            (
+                server.typeMembers(type, declaration.location.uri, private)
+                    ?: throw ToolError("The language server's adapter does not compile.")
+            ).answer()
                 ?: throw ToolError("No module of the workspace or its libraries holds `$type`; $XTC_STATUS lists the workspace's.")
         ToolResult.text(
             when (members) {

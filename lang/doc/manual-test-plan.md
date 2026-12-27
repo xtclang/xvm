@@ -2,7 +2,7 @@
 
 This plan lists the scenarios that test the compiler-backed language server and its IntelliJ and
 VS Code integrations, in the order to run them, and says how to run each one by hand. The
-[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 366 scenarios: X1–X366
+[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 367 scenarios: X1–X367
 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9. A case there holds its sources,
 its values and its `manual` notes; its row here says what to do and what to expect.
 
@@ -15,7 +15,7 @@ interactive memory soak.
 
 1. [Run the playbooks](#run-the-playbooks)
 2. [Prepare a manual session](#prepare-a-manual-session)
-3. [Scenarios](#scenarios): X1–X366, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
+3. [Scenarios](#scenarios): X1–X367, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
 4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
 5. [VS Code extension playbook](#vs-code-extension-playbook)
 6. [Coding agents](#coding-agents): the MCP server's tools
@@ -1933,6 +1933,14 @@ Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run
 | ID | Actions | Expected result |
 |---|---|---|
 | X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the Ecstasy Gradle plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle Model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
+
+### A coding agent in the editor (X367)
+
+The checks of each tool, and of agents outside the editors, are in [Coding agents](#coding-agents).
+
+| ID | Actions | Expected result |
+|---|---|---|
+| X367 | Open `AgentTools.x` and give an agent the editor's tools ([setup](#set-up-an-agent)). Type `cuont` for `count` without saving, and ask for the module's errors. Correct it to `count + 2`, still not saved, and ask to rename `total` to `sum`. Have the agent write `cuont` to the file on disk, and ask for the errors again. Undo that and ask to run the module; in IntelliJ, choose Deny at the question, then ask again and choose Allow. Then turn on the `explore` group and ask for the module's members. | The agent names the error that is not saved, and the file on disk stays as it was. The rename keeps what was typed, is on disk and shows in the editor. The error written to disk is reported, and the editor shows the new text. The IDE asks before the program runs: refused, it does not run, and allowed, it prints `total is 3`. `xtc_members` is there only while its group is on, with no restart. |
 
 ### 7a. Compiler Adapter Specifics
 

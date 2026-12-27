@@ -6,32 +6,17 @@ import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestEventParams
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
-import kotlin.time.Duration
-import kotlin.time.TimeSource
 
 /**
- * The runs that the tools started, by their IDs: what the language server reports of each to its client, its output,
- * its test events and its exit, goes to its [Run]. A report of a run that no tool started, or has forgotten, is dropped.
+ * The runs that the tools started: what the language server reports of each to its client, its output, its test events
+ * and its exit, goes to its [Run]. A report of a run that no tool started, or has forgotten, is dropped.
  */
-internal class Runs {
-    private val runs = ConcurrentHashMap<String, Run>()
-
-    /**
-     * A new run of [module], under an ID of its own; [finished] hears each test that finishes, by its `started` and
-     * `finished` event.
-     */
+internal class Runs : Programs<Run>("run") {
+    /** A new run of [module]; [finished] hears each test that finishes, by its `started` and `finished` event. */
     fun start(
         module: String,
         finished: (TestEvent, TestEvent) -> Unit = { _, _ -> },
-    ): Run = Run(UUID.randomUUID().toString(), module, finished).also { runs[it.id] = it }
-
-    /** The run [id], if a tool started it and hasn't forgotten it. */
-    fun find(id: String): Run? = runs[id]
-
-    /** Drops [run], whose reports then go nowhere. */
-    fun forget(run: Run) {
-        runs.remove(run.id)
-    }
+    ): Run = add(Run(module, finished))
 
     fun output(params: RunOutputParams) {
         reported(params.runId)?.output?.append(params.text)
@@ -42,57 +27,32 @@ internal class Runs {
     }
 
     fun exited(params: RunExitedParams) {
-        runs[params.runId]?.exit?.complete(params)
+        reported(params.runId)?.exit?.complete(params)
     }
 }
 
-/**
- * A run of [module] that a tool started: its [output], its test events, and its [exit], which completes once it has
- * ended; and, for a run that outlives its call, when a call last asked about it.
- */
+/** A run of a module: its test events, and its [exit], which completes once it has ended. */
 internal class Run(
-    val id: String,
-    val module: String,
-    private val finished: (TestEvent, TestEvent) -> Unit,
-) {
-    val output = Output()
+    module: String,
+    private val heard: (TestEvent, TestEvent) -> Unit,
+) : Program(module) {
     val exit = CompletableFuture<RunExitedParams>()
     override val running get() = !exit.isDone
     private val events = ConcurrentLinkedQueue<TestEvent>()
 
-    @Volatile
-    private var asked = TimeSource.Monotonic.markNow()
-
-    /** The tests and containers that started, by their IDs. */
-    private val started = ConcurrentHashMap<String, TestEvent>()
-
-    /** The run's exit, once it comes within [limit]; null if it doesn't. */
-    fun exitWithin(limit: Duration): RunExitedParams? =
-        try {
-            exit.get(limit.inWholeMilliseconds.coerceAtLeast(0), MILLISECONDS)
-        } catch (_: TimeoutException) {
-            null
-        }
-
-    /** The output that no call has read yet, which this one now has. */
-    fun unread(): String = output.unread()
-
-    /** A call asks about the run. */
-    fun ask() {
-        asked = TimeSource.Monotonic.markNow()
-    }
-
-    /** How long since a call last asked about the run. */
-    fun unasked(): Duration = asked.elapsedNow()
-
     /** The test events so far, in the order they came. */
     fun events(): List<TestEvent> = events.toList()
 
-    fun tested(event: TestEvent) {
+    override fun tested(event: TestEvent) {
         events += event
-        if (event.event == TestEvent.STARTED) event.id?.let { started[it] = event }
-        val test = event.id?.let(started::get)
-        if (event.event == TestEvent.FINISHED && test?.container == false) finished(test, event)
+        super.tested(event)
+    }
+
+    override fun finished(
+        start: TestEvent?,
+        finished: TestEvent,
+    ) {
+        if (start?.container == false) heard(start, finished)
     }
 }
 

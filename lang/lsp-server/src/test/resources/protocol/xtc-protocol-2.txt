@@ -7,6 +7,7 @@ client notification xtc/testEvent(TestEventParams)
 client request xtc/debugTask(DebugTaskParams) -> DebugTaskResult
 server notification xtc/debugEnd(DebugSessionParams)
 server notification xtc/debugMessage(DebugMessageParams)
+server request xtc/agentTool(AgentToolParams) -> AgentToolResult
 server request xtc/build(BuildParams) -> BuildResponse
 server request xtc/busy() -> Map<String, Object>
 server request xtc/compilerSourceModules() -> List<SourceModuleConfiguration>
@@ -23,8 +24,11 @@ server request xtc/run(RunParams) -> RunResponse
 server request xtc/runInput(RunInputParams) -> Boolean
 server request xtc/runLenses(org.eclipse.lsp4j.TextDocumentIdentifier) -> List<RunLens>
 server request xtc/stopRun(StopRunParams) -> Boolean
-server request xtc/symbols(SymbolsParams) -> List<QualifiedSymbol>
 server request xtc/tests() -> List<ModuleTests>
+type AgentToolParams arguments: com.google.gson.JsonObject
+type AgentToolParams name: String
+type AgentToolResult isError: boolean
+type AgentToolResult text: String
 type BuildDiagnostic code: String
 type BuildDiagnostic message: String
 type BuildDiagnostic range: BuildRange
@@ -83,12 +87,6 @@ type HeapReportResponse summary: String
 type ModuleTests module: String
 type ModuleTests tests: ServerTest
 type ModuleTests uri: String
-type QualifiedSymbol containerName: String
-type QualifiedSymbol kind: org.eclipse.lsp4j.SymbolKind
-type QualifiedSymbol library: boolean
-type QualifiedSymbol location: org.eclipse.lsp4j.Location
-type QualifiedSymbol name: String
-type QualifiedSymbol qualifiedName: String
 type RenameProposal edit: org.eclipse.lsp4j.WorkspaceEdit
 type RenameProposal graph: SourceGraphReplacement
 type RenameProposal scope: RenameScope
@@ -131,8 +129,6 @@ type SourceModuleConfiguration name: String
 type SourceModuleConfiguration resourceRoots: List<String>
 type SourceModuleConfiguration uri: String
 type StopRunParams runId: String
-type SymbolsParams exact: boolean
-type SymbolsParams query: String
 type TestEvent container: Boolean
 type TestEvent details: String
 type TestEvent durationMillis: Long

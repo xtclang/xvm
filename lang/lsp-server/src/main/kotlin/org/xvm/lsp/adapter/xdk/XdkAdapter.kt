@@ -6,7 +6,6 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ClassStructure
 import org.xvm.asm.ConstantPool
-import org.xvm.asm.Constants.TURTLE_MODULE
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
@@ -217,10 +216,36 @@ class XdkAdapter
         ): CompletableFuture<T> = libraryQuery(name, "server") { work() }
 
         /**
+         * The compiled code of the module [name]'s methods named [method], or of all of them: a workspace module's from
+         * the compile of its sources as they are now, saved or not, which compiles none of its modules whose inputs are
+         * those of their last compile, as a build does, and writes no file; a binary dependency's or a bundled library's
+         * from its module. Each from a tree of its own, on the compiler's worker; null for a module that the workspace
+         * knows none of.
+         */
+        internal fun compiledCodeAsync(
+            name: String,
+            method: String?,
+        ): CompletableFuture<XdkCompiledCode?> =
+            moduleAsync("compiled-code", name, XdkCompiledCode::Unavailable, XdkCompiledCode::NotCompiled) { file, repository, origin ->
+                // the copies that a read-through repository makes are linked, never the bundle's trees, which compiles share
+                file
+                    .linkModules(
+                        LinkedRepository(true, BuildRepository(), repository, EmbeddingSupport.instance().configuredRepository),
+                        false,
+                    )?.let {
+                        XdkCompiledCode.Unavailable(
+                            "The module ${file.moduleId.name} imports ${it.name}, which neither the workspace nor the XDK has.",
+                        )
+                    }
+                    ?: XdkCompiledCode.of(file, method, origin)
+            }
+
+        /**
          * The members of the type that [type] names in the module-colon form, as `ecstasy:maps.Map`, as the compiler's
-         * type information has them, at private access or at public, from [membersAsync]. The module is the workspace's
-         * that has the type's declaration in [uri]; for a type declared elsewhere, the dependency or bundled library whose
-         * unqualified name the form starts with: null when none has it, and unavailable when several have it.
+         * type information has them, at private access or at public ([XdkTypeMembers.of]), from the type's module as
+         * [compiledCodeAsync] has it. The module is the workspace's that has the type's declaration in [uri]; for a type
+         * declared elsewhere, the dependency or bundled library whose unqualified name the form starts with: null when
+         * none has it, and unavailable when several have it.
          */
         internal fun typeMembersAsync(
             type: String,
@@ -241,98 +266,16 @@ class XdkAdapter
             val name = modules.singleOrNull()
             return when {
                 name != null -> {
-                    membersAsync(name, path, private)
-                }
-
-                modules.isEmpty() -> {
-                    CompletableFuture.completedFuture(null)
-                }
-
-                else -> {
-                    CompletableFuture.completedFuture(
-                        XdkTypeMembers.Unavailable("Several modules are named `$unqualified`: ${modules.sorted().joinToString()}."),
-                    )
-                }
-            }
-        }
-
-        /**
-         * The members of the type at [path] in the module [name] ([XdkTypeMembers.of]), from a compile on the compiler's
-         * worker of a module that only imports it, against trees of their own of the modules that it imports. A workspace
-         * module's come from its build in memory ([buildAsync]), of its sources as they are now, saved or not, which writes
-         * no file and fails as a build does, refused or [XdkTypeMembers.NotCompiled]; a binary dependency's and a bundled
-         * library's from its module.
-         */
-        private fun membersAsync(
-            name: String,
-            path: List<String>,
-            private: Boolean,
-        ): CompletableFuture<XdkTypeMembers?> {
-            fun membersOf(
-                modules: Collection<XdkDependency>,
-                origin: XdkModuleOrigin,
-            ) = libraryQuery<XdkTypeMembers?>("type-members", "server") {
-                val repository = BuildRepository().apply { modules.forEach { storeModule(it.open().module) } }
-                val errors = ErrorList()
-                val compilation = compiler.compileSource(XdkTypeMembers.importing(name), repository, errors)
-                XdkTypeMembers.of(compilation, name, path, private, origin, errors)
-            }
-            val (source, inputs) = synchronized(lifecycle) { (name in project.modules) to dependencies }
-            return when {
-                source -> {
-                    buildAsync(name, rebuild = false).thenCompose { built ->
-                        when {
-                            built.cancelled -> CompletableFuture.failedFuture(CancellationException("The build of `$name` stopped"))
-                            built.succeeded -> membersOf(built.artifacts, XdkModuleOrigin.SOURCES)
-                            else -> CompletableFuture.completedFuture(XdkTypeMembers.NotCompiled(built.diagnostics))
-                        }
-                    }
-                }
-
-                // a bundled library imports only the others, which the compile takes from them as any compile does
-                else -> {
-                    inputs.modules[name]?.let { membersOf(inputs.modules.values, XdkModuleOrigin.DEPENDENCY) }
-                        ?: membersOf(emptyList(), XdkModuleOrigin.BUNDLED)
-                }
-            }
-        }
-
-        /**
-         * The compiled code of the module [name]'s methods named [method], or of all of them: a workspace module's from
-         * the compile of its sources as they are now, saved or not, which compiles none of its modules whose inputs are
-         * those of their last compile, as a build does, and writes no file; a binary dependency's or a bundled library's
-         * from its module. Each from a tree of its own, on the compiler's worker; null for a module that the workspace
-         * knows none of.
-         */
-        internal fun compiledCodeAsync(
-            name: String,
-            method: String?,
-        ): CompletableFuture<XdkCompiledCode?> =
-            linkedModuleAsync("compiled-code", name, XdkCompiledCode::Unavailable, XdkCompiledCode::NotCompiled) { file, origin ->
-                XdkCompiledCode.of(file, method, origin)
-            }
-
-        /**
-         * The members of the type that [type] names in the module-colon form, as `ecstasy:maps.Map`, as the compiler's
-         * type information has them, at private access or at public ([XdkTypeMembers.of]), from the type's module as
-         * [compiledCodeAsync] has it. The module is the workspace's, a dependency's or a bundled library's whose
-         * unqualified name the form starts with; null for one that none has, and unavailable when several have it.
-         */
-        internal fun typeMembersAsync(
-            type: String,
-            private: Boolean,
-        ): CompletableFuture<XdkTypeMembers?> {
-            val unqualified = type.substringBefore(':')
-            val path = type.substringAfter(':', "").split('.').filter(String::isNotEmpty)
-            val modules =
-                (synchronized(lifecycle) { project.modules.keys + dependencies.modules.keys } + XdkLibraries.moduleNames)
-                    .filter { it.substringBefore('.') == unqualified }
-                    .distinct()
-            val name = modules.singleOrNull()
-            return when {
-                name != null -> {
-                    linkedModuleAsync("type-members", name, XdkTypeMembers::Unavailable, XdkTypeMembers::NotCompiled) { file, origin ->
-                        XdkTypeMembers.of(file, path, private, origin)
+                    moduleAsync(
+                        "type-members",
+                        name,
+                        XdkTypeMembers::Unavailable,
+                        XdkTypeMembers::NotCompiled,
+                    ) { file, repository, origin ->
+                        repository.storeModule(file.module)
+                        val errors = ErrorList()
+                        val compilation = compiler.compileSource(XdkTypeMembers.importing(name), repository, errors)
+                        XdkTypeMembers.of(compilation, name, path, private, origin, errors)
                     }
                 }
 
@@ -349,18 +292,19 @@ class XdkAdapter
         }
 
         /**
-         * What [use] makes of the module [name], linked to the modules it imports ([linked]), on the compiler's worker: a
-         * workspace module from the compile of its sources as they are now, saved or not, which compiles none of its
-         * modules whose inputs are those of their last compile, as a build does, and writes no file, [notCompiled] when it
-         * does not compile; a binary dependency's or a bundled library's from its module. Each from a tree of its own;
-         * [unavailable] for a module that the server does not compile, and null for one that the workspace knows none of.
+         * What [use] makes of the module [name], on the compiler's worker, given a tree of the module of its own and a
+         * repository of its own, which holds the modules that the workspace compiles it against, without the bundled
+         * libraries: a workspace module from the compile of its sources as they are now, saved or not, which compiles none
+         * of its modules whose inputs are those of their last compile, as a build does, and writes no file, [notCompiled]
+         * when it does not compile; a binary dependency's or a bundled library's from its module. [unavailable] for a
+         * module that the server does not compile, and null for one that the workspace knows none of.
          */
-        private fun <T> linkedModuleAsync(
+        private fun <T> moduleAsync(
             task: String,
             name: String,
             unavailable: (String) -> T,
             notCompiled: (List<Diagnostic>) -> T,
-            use: (FileStructure, XdkModuleOrigin) -> T,
+            use: (FileStructure, BuildRepository, XdkModuleOrigin) -> T,
         ): CompletableFuture<T?> =
             synchronized(lifecycle) {
                 val graph = project
@@ -368,7 +312,7 @@ class XdkAdapter
                 val snapshot = overlays.toMap()
                 val source = graph.modules[name]
                 val refused = source?.let { graph.noEmbedded(listOf(it.name)) }
-                onCompilerWorker(task) {
+                libraryQuery(task, "server") { cancelled ->
                     when {
                         refused != null -> {
                             unavailable(refused.refusal)
@@ -376,77 +320,36 @@ class XdkAdapter
 
                         source != null -> {
                             val compile =
-                                Request(source.uri, source.uri, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = { closed })
+                                Request(source.uri, source.uri, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = {
+                                    closed || cancelled()
+                                })
                             val (analysis, closure) =
                                 compileClosure(compile, graph.buildOrder(source.uri), { true }) { _, compiled, _, _ ->
                                     compiled.artifact?.takeIf { compiled.succeeded }
                                 }
                             analysis.artifact
                                 ?.takeIf { analysis.succeeded }
-                                ?.let {
-                                    linked(
-                                        it.open(),
-                                        XdkModuleOrigin.SOURCES,
-                                        inputs,
-                                        closure.dropLast(1).filterNotNull(),
-                                        unavailable,
-                                        use,
-                                    )
-                                }
+                                ?.let { use(it.open(), repository(inputs, closure.dropLast(1).filterNotNull()), XdkModuleOrigin.SOURCES) }
                                 ?: notCompiled(analysis.diagnostics)
                         }
 
                         else -> {
                             val dependency = inputs.modules[name]
                             val origin = if (dependency != null) XdkModuleOrigin.DEPENDENCY else XdkModuleOrigin.BUNDLED
-                            (dependency?.open() ?: XdkLibraries.read(name))?.let {
-                                linked(it, origin, inputs, emptyList(), unavailable, use)
-                            }
+                            (dependency?.open() ?: XdkLibraries.read(name))?.let { use(it, repository(inputs, emptyList()), origin) }
                         }
                     }
                 }
             }
 
-        /**
-         * What [use] makes of [file] once it is linked to the modules it imports: [built], those that the workspace
-         * compiles against, and the bundled libraries, as printing an op or working out a type's members resolves the
-         * types that it names; [unavailable] when one of them is missing.
-         */
-        private fun <T> linked(
-            file: FileStructure,
-            origin: XdkModuleOrigin,
+        /** A repository of trees of its own: of [inputs], and of the workspace's modules [built], which replace those. */
+        private fun repository(
             inputs: XdkDependencies,
             built: List<XdkDependency>,
-            unavailable: (String) -> T,
-            use: (FileStructure, XdkModuleOrigin) -> T,
-        ): T {
-            val repository =
-                LinkedRepository(
-                    BuildRepository().apply { built.forEach { storeModule(it.open().module) } },
-                    inputs.open().repository,
-                    EmbeddingSupport.instance().configuredRepository,
-                )
-            return file.linkModules(repository, false)?.let {
-                unavailable("The module ${file.moduleId.name} imports ${it.name}, which neither the workspace nor the XDK has.")
-            } ?: use(file.also { nakedRef(it, repository) }, origin)
-        }
-
-        /**
-         * Gives [file]'s constant pool the turtle's `NakedRef` type when it has none, as a compile gives each module's
-         * (`Compiler.injectNativeTurtle`), from a tree of the turtle module of its own, linked to [repository]: working
-         * out the type information of the core library's types needs it, and a module read from its file alone has none.
-         */
-        private fun nakedRef(
-            file: FileStructure,
-            repository: ModuleRepository,
-        ) {
-            if (file.constantPool.nakedRefType != null) return
-            val turtle = XdkLibraries.read(TURTLE_MODULE)?.takeIf { it.linkModules(repository, false) == null } ?: return
-            ConstantPool
-                .withPool(turtle.constantPool)
-                .use { (turtle.module.getChild("NakedRef") as? ClassStructure)?.formalType }
-                ?.let { file.constantPool.nakedRefType = it }
-        }
+        ): BuildRepository =
+            BuildRepository().apply {
+                (inputs.modules + built.associateBy(XdkDependency::module)).values.forEach { storeModule(it.open().module) }
+            }
 
         /**
          * The problems of [text], a whole module's source that no file holds, named [name] in their locations: compiled on
@@ -4446,27 +4349,21 @@ class XdkAdapter
             if (hasProject(uri)) {
                 workspaceNavigation(uri)?.prepareCalls(uri, line, column).orEmpty()
             } else {
-                module(uri)
-                    ?.callables(uri, line, column)
-                    .orEmpty()
-                    .ifEmpty { ofLibrary(uri, line, column, XdkWorkspaceNavigation::libraryCallables) }
+                module(uri)?.callables(uri, line, column).orEmpty()
             }
 
         override fun getIncomingCalls(item: CallHierarchyItem): List<CallHierarchyIncomingCall> =
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.incoming(item).orEmpty()
             } else {
+                // of an item from an earlier analysis, neither the library's calls nor the workspace's
                 val name = item.selectionRange.start
-                val module = module(item.uri)?.takeIf { it.own(item) in it.calls }
-                if (module != null) {
-                    module.calls.incoming(module.own(item)) +
-                        ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
-                } else {
-                    // no compile of the document has the callable, as of a library's source that no editor has open or whose
-                    // compile has none there, so the item is the workspace's ([prepareCallHierarchy]); an item of an earlier
-                    // analysis or graph has no calls
-                    ofLibrary(item.uri, name.line, name.column) { libraryCallers(item, it) }
-                }
+                module(item.uri)
+                    ?.takeIf { it.own(item) in it.calls }
+                    ?.let {
+                        it.calls.incoming(it.own(item)) +
+                            ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
+                    }.orEmpty()
             }
 
         override fun getOutgoingCalls(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =

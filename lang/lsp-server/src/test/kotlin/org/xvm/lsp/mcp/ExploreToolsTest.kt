@@ -76,9 +76,9 @@ class ExploreToolsTest {
                 )
             assertThat(
                 tools.error(XTC_INFERRED_TYPES, """{"path": "Shapes.x", "line": 99}"""),
-            ).isEqualTo("`line` is an integer from 1 to 19, not 99")
+            ).isEqualTo("`line` is an integer from 1 to 23, not 99")
             assertThat(tools.error(XTC_INFERRED_TYPES, """{"path": "Shapes.x", "line": 5, "endLine": 4}"""))
-                .isEqualTo("`endLine` is an integer from 5 to 19, not 4")
+                .isEqualTo("`endLine` is an integer from 5 to 23, not 4")
             assertThat(tools.error(XTC_INFERRED_TYPES, """{"path": "."}""")).isEqualTo("`.` is no Ecstasy (.x) file.")
         }
     }
@@ -110,11 +110,31 @@ class ExploreToolsTest {
             assertThat(tools.text(XTC_MEMBERS, """{"symbol": "ecstasy:collections.Collection"}"""))
                 .startsWith("`ecstasy:collections.Collection`: ")
                 .contains("the XDK library that the language server bundles:\n\nType parameters\n  Element\n")
-                .contains("\n  conditional Element any(function Boolean(Element) match)\n")
+                .contains("\n  conditional Element any(function Boolean(Element) match = …)\n")
                 .contains("\n  Appender<Element> ensureCapacity(Int64 count)  (from ecstasy:Appender)\n")
                 .doesNotContain("Appender<Element> add(Element)")
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Tally", "scope": "own"}"""))
+                .contains("\n  void add(ecstasy:maps.HasherMap<String, Int64> counts, (Int64 | String) label, Int64 times = …)\n")
+            // a module, whose type takes the properties of the core library's Module
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Shapes"}"""))
+                .contains("\n  Int64 total()\n")
+                .contains("  (from ecstasy:reflect.Module)\n")
             assertThat(tools.error(XTC_MEMBERS, """{"symbol": "Shapes:twice"}"""))
                 .isEqualTo("`Shapes:twice` names no type, but a method; $XTC_DESCRIBE describes it.")
+        }
+    }
+
+    @Test
+    fun `at picks a type of one of two modules whose unqualified names are the same`() {
+        for ((folder, field) in listOf("east" to "Int crates", "west" to "String label")) {
+            Files.writeString(
+                Files.createDirectories(directory.resolve(folder)).resolve("Shop.x"),
+                "module Shop.$folder.org {\n    class Cart($field) {}\n}\n",
+            )
+        }
+        withTools { tools ->
+            assertThat(tools.text(XTC_MEMBERS, """{"symbol": "Shop:Cart", "at": "west/Shop.x:2", "scope": "own"}"""))
+                .contains("\nProperties\n  String label\n")
         }
     }
 
@@ -141,6 +161,10 @@ class ExploreToolsTest {
                 Int twice(Int n) = n * 2;
 
                 Int countdown(Int n) = n == 0 ? twice(0) : countdown(n - 1);
+
+                class Tally {
+                    void add(ecstasy.maps.HasherMap<String, Int> counts, Int | String label, Int times = 1) {}
+                }
             }
             """.trimIndent() + "\n"
     }

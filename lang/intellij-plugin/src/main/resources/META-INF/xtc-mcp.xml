@@ -1,0 +1,9 @@
+<!-- What the plugin does with JetBrains' MCP server, which IntelliJ bundles and a user can disable: the Ecstasy language
+     server's tools, for the coding agents that work through the IDE. -->
+<idea-plugin>
+    <extensions defaultExtensionNs="com.intellij.mcpServer">
+        <mcpToolsProvider implementation="org.xtclang.idea.mcp.XtcMcpToolsProvider"/>
+        <!-- after the IDE's own filters, which turn on every tool that the user has not turned off -->
+        <mcpToolFilterProvider implementation="org.xtclang.idea.mcp.XtcMcpToolFilter" order="last"/>
+    </extensions>
+</idea-plugin>

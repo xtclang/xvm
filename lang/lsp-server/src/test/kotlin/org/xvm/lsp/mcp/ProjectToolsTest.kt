@@ -18,10 +18,12 @@ class ProjectToolsTest {
         withTools(directory, setOf(ToolGroup.PROJECT)) { _, tools ->
             fun check(source: String) = tools.text(XTC_CHECK_SNIPPET, """{"source": ${quoted(source)}}""")
             assertThat(check("module Try {\n    Int x = 1;\n}\n")).isEqualTo("The snippet compiles, with no errors or warnings.\n")
+            assertThat(check("// a module\n@web.WebApp module Try { package web import web.xtclang.org; }\n"))
+                .isEqualTo("The snippet compiles, with no errors or warnings.\n")
             assertThat(check("module Try {\n    Int x = \"one\";\n}\n"))
                 .isEqualTo(
                     "The snippet has 1 error:\n" +
-                        "  2:13  error  COMPILER-43  COMPILER-43: Type mismatch: \"Int\" expected, \"String\" found.\n" +
+                        "  2:13  error  COMPILER-43  Type mismatch: \"Int\" expected, \"String\" found.\n" +
                         "      Int x = \"one\";\n",
                 )
             assertThat(check("class Point(Int x, Int y) {\n    Int sum() = x + y;\n}\n"))
@@ -29,7 +31,7 @@ class ProjectToolsTest {
             assertThat(check("Int twice(Int n) {\n    return n * 2\n}\n"))
                 .isEqualTo(
                     "The snippet has 1 error, inside a module of its own:\n" +
-                        "  2:17  error  PARSER-29  PARSER-29: Semicolon is missing.\n" +
+                        "  2:17  error  PARSER-29  Semicolon is missing.\n" +
                         "      return n * 2\n",
                 )
         }
@@ -46,11 +48,11 @@ class ProjectToolsTest {
             "module Uses {\n    package shapes import Shapes;\n    Int total() = new shapes.Point(1, 2).sum();\n}\n",
         )
         withTools(directory, setOf(ToolGroup.PROJECT)) { workspace, tools ->
-            assertThat(tools.text(XTC_DISASSEMBLE, """{"module": "Uses", "method": "total"}"""))
+            assertThat(tools.text(XTC_DISASSEMBLE, """{"module": "Uses", "method": "total"}""").replace(Regex("#-\\d+"), "#const"))
                 .isEqualTo(
                     "1 method of `Uses`, compiled from its sources as they are now:\n\n" +
-                        "total()\n[0] LINE_2\n[1] VAR #-21, #0\n[2] VAR #-20, #1\n[3] NEW_N #-18(<label>, #-17) -> #1\n" +
-                        "[4] NVOK_01 #1.#-19() -> #0\n[5] RETURN_1 #0\n",
+                        "total()\n[0] LINE_2\n[1] VAR #const, #0\n[2] VAR #const, #1\n" +
+                        "[3] NEW_N #const(<label>, #const) -> #1\n[4] NVOK_01 #1.#const() -> #0\n[5] RETURN_1 #0\n",
                 )
             assertThat(tools.text(XTC_DISASSEMBLE, """{"module": "json.xtclang.org", "method": "arrayBuilder"}"""))
                 .startsWith("1 method of `json.xtclang.org`, the XDK library that the language server bundles:\n\narrayBuilder()\n[0] ")

@@ -1,8 +1,6 @@
 package org.xvm.lsp.mcp
 
-import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.cli.formatted
-import java.io.File
 
 /**
  * `xtc_format`: formats the Ecstasy files that its paths name as the formatter command does ([formatted]), each with
@@ -19,7 +17,7 @@ internal fun formatTool(
         val arguments = call.arguments
         val paths = arguments.strings("paths").ifEmpty { throw ToolError("`paths` is missing: give the files or folders to format.") }
         val detail = arguments.detail()
-        val files = paths.flatMap { sources(it, roots) }.distinct()
+        val files = paths.flatMap(roots::sources).distinct()
         if (files.isEmpty()) throw ToolError("No .x files in ${paths.joinToString { "`$it`" }}.")
         workspace.ready(call)
         workspace.editing {
@@ -43,19 +41,6 @@ internal fun formatTool(
             ToolResult.text(edits.answer(headline, notes, detail, roots))
         }
     }
-
-/** The files that [path] names: an Ecstasy file itself, or the `.x` files that the workspace's walk finds in a folder. */
-private fun sources(
-    path: String,
-    roots: Roots,
-): List<File> {
-    val file = roots.resolve(path)
-    return when {
-        file.isDirectory -> XdkWorkspaceDiscovery.files(listOf(file)).filter { it.extension == "x" }.sorted()
-        file.extension == "x" -> listOf(file)
-        else -> throw ToolError("`$path` is no Ecstasy (.x) file.")
-    }
-}
 
 private const val DESCRIPTION =
     "Formats Ecstasy files as the editors and the formatter command do, each with its .editorconfig files' settings, " +

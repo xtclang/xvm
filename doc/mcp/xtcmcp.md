@@ -1,6 +1,7 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-26. A1.1 to A1.9, A2.2, A2.3 and A2.9 are done on the `lagergren/mcp` branch. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
+Status: 2026-12-27. A1, A2.1 to A2.3, A2.5, A2.7 to A2.11, A3.3 and VS Code's part of A3.5 are done on the
+`lagergren/mcp` branch; A2.4 is parked. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
 of it was built, and rests on two research notes of that day: **the spec note** ([`notes/spec-note.md`](notes/spec-note.md):
@@ -313,22 +314,22 @@ result names symbols in the form the other tools accept, with `path:line` beside
 through workspace symbols and `findLibrarySymbols` with an exact-match filter; the `Adapter` has no
 query by name (gap A-6, M), so a type's full member list comes in A2.3. The exact spelling follows what
 workspace symbols already report, decided in A1.4: the module-colon form that #1155 gives their
-containers, `ecstasy:maps.Map.getOrDefault`, which the language server's `xtc/symbols` returns and,
+containers, `ecstasy:maps.Map.getOrDefault`, which the language server's own query of the symbols (`XtcLanguageServer.symbols`) returns and,
 with `exact`, finds again, also by any end of it that starts after a dot or the colon
 (`Map.getOrDefault`).
 
-**Default tools** (10). The prefix `xtc_` keeps names clear in hosts that merge several servers'
+**Default tools** (the ten of A1; the three that edit came with A2.2). The prefix `xtc_` keeps names clear in hosts that merge several servers'
 tools, as gopls' `go_` does.
 
 | Tool | Input | Backed by | Hints | Output |
 |---|---|---|---|---|
 | `xtc_status` | — | `xtc/healthCheck`, `xtc/languageServiceStatus`, `xtc/busy`, `serverInfo` with the bundled XDK commit (#1002) | read-only | version, XDK commit, roots, modules found, busy or idle |
 | `xtc_diagnostics` | `paths?`, `severity?` (default errors and warnings), `limit?` | `workspace/diagnostic` once `xtc/busy` is 0 | read-only | by file: `line:col`, code, message, a one-line excerpt; totals; what was cut and how to narrow |
-| `xtc_search` | `query`, `kind?`, `scope?` (workspace, libraries, all), `limit?` | `xtc/symbols`: `workspace/symbol`'s search, with qualified names | read-only | symbol, kind, `path:line` |
-| `xtc_describe` | `symbol` | `xtc/symbols` with `exact`, hover at the declaration's name, its source on disk | read-only | signature, doc comment, declared type, a bounded source excerpt; each overload |
-| `xtc_references` | `symbol`, `at?` (an overload's `path:line`), `limit?` | `xtc/symbols` with `exact`, references at the declaration's name | read-only | grouped by file, one line each |
+| `xtc_search` | `query`, `kind?`, `scope?` (workspace, libraries, all), `limit?` | `workspace/symbol`'s search, with qualified names (`symbols`) | read-only | symbol, kind, `path:line` |
+| `xtc_describe` | `symbol` | `symbols` with `exact`, hover at the declaration's name, its source on disk | read-only | signature, doc comment, declared type, a bounded source excerpt; each overload |
+| `xtc_references` | `symbol`, `at?` (an overload's `path:line`), `limit?` | `symbols` with `exact`, references at the declaration's name | read-only | grouped by file, one line each |
 | `xtc_outline` | `path` (a file or folder) or `module`, `depth?` | a workspace pull, then document symbols; `xtc/compilerSourceModules` | read-only | a tree to a given depth |
-| `xtc_build` | `folder?` or `module?` | `xtc/build` (`BuildResponse`) | writes `build/xtc/embedded/`; idempotent | per-module outcome, diagnostics summary; progress while building |
+| `xtc_build` | `folder?` or `module?` | `xtc/build` (`BuildResponse`) | writes no file, as the build stays in memory; idempotent | per-module outcome, diagnostics summary; progress while building |
 | `xtc_test` | `module?`, `selectors?` (class, group, package, test) | `xtc/tests`; `xtc/run` with tests; `xtc/testEvent` (xunit's JSON, #756) | runs code | counts; each failure with message and location; progress |
 | `xtc_run` | `module`, `method?`, `args?`, `input?`, `wait?`; or `runId` with `action` (output, input, stop) | `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runOutput`, `xtc/runExited` | runs code, open world | exit code and the head and tail of the output; or a `runId` with its lifetime stated, if still running |
 | `xtc_docs` | `topic?`, `query?`, `code?` | `doc/x.md`, `doc/bnf.x`, `doc/xtc-cli.md`, the user guide, the skill and #1011's guide; `errors.properties` (366 codes) for a diagnostic code | read-only | a bounded section |
@@ -344,6 +345,30 @@ tools, as gopls' `go_` does.
   `xtc_new_project(kind, name)` (`XtcProjectCreator`), `xtc_disassemble(module)`.
 - **debug** (A3.3): `xtc_debug(module, tests?, breakpoints?, exceptions?, wait?)`, then `debugId` with
   `action`; `xtc_evaluate(debugId, expressions?, frame?, run?)`.
+
+**How many are on.** 13 of the 22 tools are on by default, and `explore`, `project` and `debug` are off
+until the user turns them on. Their definitions, measured 2026-12-27 as the characters of their JSON
+divided by 4:
+
+| On by default | Tools | Tokens in the agent's context |
+|---|---|---|
+| today | 13 | about 4,600 |
+| and `explore` | 17 | about 6,000 |
+| and `project` | 20 | about 6,800 |
+| and `debug`, so all | 22 | about 7,900 |
+
+- **For turning all on.** Nobody turns on a tool they do not know of, and an agent cannot tell the user
+  that one is off, nor which group has it. Without them it falls back to text search and guesses, which
+  the tools are there to replace. JetBrains' server turns on every tool by default, so our filter and
+  settings page could go. Six of the nine only read.
+- **For leaving some off.** A definition takes room whether used or not, beside the tools of the editor
+  and of other servers: Copilot's Local agent starts grouping tools at 64 and takes at most 128. More
+  tools with near meanings (`xtc_describe` and `xtc_members`, `xtc_run` and `xtc_debug`) make a wrong
+  choice likelier.
+- **What does not decide it.** Safety: `xtc_run`, `xtc_test` and `xtc_rename` are on, and already run code
+  or write files. Room, in a host that loads a definition only when a search finds it, which not all do.
+
+Whether to change the default is still to be discussed: [`remaining.md`](remaining.md), section 1.
 
 **No value as tools** (codebase note 5.1): semantic tokens, folding, selection ranges, linked editing,
 document links, on-type formatting and inline completion. Completion and signature help add little
@@ -466,9 +491,22 @@ note 3.7): JetBrains' `projectPath`, Dart's walk up to `pubspec.yaml`, mcp-langu
 | Host | How | Size | Open |
 |---|---|---|---|
 | Claude Code | A plugin bundling `.mcp.json` (`java -jar …/lsp-server-all.jar --mcp`), the `.lsp.json` of 3.2 and the skills; servers start when the plugin is enabled; also `claude mcp add --transport stdio ecstasy -- java -jar … --mcp` | S | Where the plugin lives and whether it goes to a marketplace (D6) |
-| VS Code (Copilot) | `contributes.mcpServerDefinitionProviders` in `package.json` and `vscode.lm.registerMcpServerDefinitionProvider`, returning an `McpStdioServerDefinition` built from the Java the extension already finds or downloads (`java.ts`) and its bundled `server/lsp-server.jar`, with `--mcp` and the workspace folders; `onDidChangeMcpServerDefinitions` when folders change. Eligible definitions are forwarded to the Copilot harness. Also document a native `.mcp.json` | S | Whether the API is stable at the extension's engine `^1.140.0`: the codebase note says "VS Code ≥1.101", while the spec note found no status or minimum engine **[unverified]** |
+| VS Code | The extension registers the tools with VS Code itself (`contributes.languageModelTools`, `vscode.lm.registerTool`) and passes each call to the editor's own server (`xtc/agentTool`), so they see unsaved text and need no second JVM (A3.5). Until 2026-12-27 it offered the stdio server through an MCP server definition provider (A2.9). Without the extension, a native `.mcp.json` | S | No test calls them from Copilot, which needs a signed-in account |
 | IntelliJ | **(a)** An `McpToolset` in the plugin, with an optional dependency on `com.intellij.mcpServer`, that adds Ecstasy tools to JetBrains' built-in MCP server. JetBrains already configures Junie, Claude Code, Codex and Copilot CLI for that server. The tools forward to the LSP4IJ-run server through `lang/protocol`'s `xtc/` interfaces, so they see unsaved buffers and need no second JVM. They share the editor's lane, so A2.1 comes first. **(b)** For AI Assistant, document the stdio server's `mcpServers` JSON | M; S | Only public LSP4IJ API may be used, because Marketplace rejects `@ApiStatus.Internal` use. Whether JetBrains' generic `get_file_problems` and `rename_refactoring` already work for LSP4IJ-backed languages is **[unverified]** |
 | Others (Cursor, Codex, Gemini CLI and other MCP hosts) | Configuration snippets in the server README | S | — |
+
+**Which of VS Code's agents get an extension's tools** (VS Code's source at 1.146.0, with the same code in
+1.151.1, and its docs of 2026-12-15):
+
+| Agent | An extension's tools | An MCP server that an extension offers |
+|---|---|---|
+| Copilot, Claude and Codex, in VS Code's agent host | yes, unless the user turns them off; an extension that declares no tool set gets one of its own | only definitions that qualify are forwarded, and the docs say not to rely on one that is resolved when it starts, as ours was |
+| Local, in the extension host | yes | yes; VS Code removes this agent by February 2027 |
+| Cursor, a VS Code fork | no, its staff said on 2026-02-21 | only through its own `vscode.cursor.mcp.registerServer()` |
+
+So the tools reach every agent that VS Code hosts, and the server as well would give some of them each tool
+twice. VS Code does not ask by itself before an extension's tool runs: ours say so for each tool that
+writes files or runs code.
 
 ### 4.10 Distribution
 
@@ -688,14 +726,14 @@ points to 6.3.
     `xtc_outline`, `xtc_docs`
     - [x] The tool plumbing (read-only hints, argument checks, paths relative to a workspace
       folder, tool errors), `xtc_status` and `xtc_diagnostics`
-    - [x] `xtc_search`, over the language server's new `xtc/symbols`
+    - [x] `xtc_search`, over the language server's new query of the symbols
     - [x] `xtc_describe`
     - [x] `xtc_references`
     - [x] `xtc_outline`
     - [x] `xtc_docs`, and instructions that name every read tool
   - [x] Symbol handles: the spelling, resolution through workspace and library symbols, overloads,
     near matches in errors
-    - [x] The spelling and its resolution: `xtc/symbols` (`SymbolsParams`, `QualifiedSymbol`)
+    - [x] The spelling and its resolution: `XtcLanguageServer.symbols` (`QualifiedSymbol`)
     - [x] Overloads, each described, and near matches in the error for a name that names nothing
       (`declarations`, which every tool that takes `symbol` resolves it through)
   - [x] `xtc_docs` serves docs and the skill from the jar, and diagnostic codes from `errors.properties`
@@ -821,6 +859,7 @@ points to 6.3.
     `onDidChangeMcpServerDefinitions`. No playbook case: the test profile has VS Code's AI features off
     (`chat.disableAIFeatures`), so VS Code starts no MCP server there; the suite's test resolves the
     definition and starts the server from it, and VS Code's log of the run shows the server registered
+  - Replaced 2026-12-27 by the extension's own tools (A3.5), which see the editor's unsaved text; `mcp-server.ts` is gone
 - [x] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry — S, needs: 0.1, A1.9,
   D6
   - Done 2026-12-26: `lang/claude-plugin`, which is also a marketplace of itself, so that
@@ -834,10 +873,13 @@ points to 6.3.
   - Moved here on 2026-12-25: under `--mcp` the tools are the server's only client, so a priority
     orders nothing until a second client shares the lane, which A2.11 and A3.5 bring
   - Touches: #1074 (parallel.md P3.2 is the real fix), PR #910. New: N7
-- [ ] **A2.11 IntelliJ: Ecstasy tools in JetBrains' MCP server** — M, needs: A2.1. New: N10
-  - [ ] First check what JetBrains' generic tools already do for Ecstasy
-  - [ ] An `McpToolset` behind an optional dependency on `com.intellij.mcpServer`, forwarding to the
-    LSP4IJ-run server; public LSP4IJ API only; container playbook. Touches: #741 for LSP4IJ gaps
+- [x] **A2.11 IntelliJ: Ecstasy tools in JetBrains' MCP server** — M, needs: A2.1. New: N10
+  - [x] First check what JetBrains' generic tools already do for Ecstasy: problems, a signature and the
+    build, but no search and no rename (open question 5)
+  - [x] The tools (`McpToolsProvider`) behind an optional dependency on `com.intellij.mcpServer`, forwarding to the
+    LSP4IJ-run server (`xtc/agentTool`); public API only; container playbook X367. A tool that runs code
+    asks first, by the plugin's own dialog and setting: JetBrains' own question, and how its brave mode is
+    read, moved or closed in 2026.3 and 2027.1
 
 #### A3. Direction A, full
 
@@ -865,10 +907,11 @@ points to 6.3.
     has. They answer for the editor's text, saved or not; an edit is written to disk, for the editor to
     read again, and is refused for a file with unsaved changes; a program that a tool runs or debugs
     reports to the tool
-  - [ ] VS Code: the extension registers the tools with VS Code (`vscode.lm.registerTool`) and passes the
+  - [x] VS Code: the extension registers the tools with VS Code (`vscode.lm.registerTool`) and passes the
     calls to `xtc/agentTool`, as the IntelliJ plugin does in JetBrains' MCP server. Decided 2026-12-26,
     in place of `McpHttpServerDefinition`: VS Code 1.151.1 speaks only 2025-11-25, our HTTP only
-    2026-07-28
+    2026-07-28. It replaces A2.9's offer of the stdio server, as every agent that VS Code hosts gets an
+    extension's tools
   - [ ] A way in for an agent that the editor does not host: HTTP on the editor's server (`McpHttp`),
     which the editor's client turns on
 - [ ] **A3.6 A registry listing** (OCI or MCPB, `server.json`) — S/M, needs: A2.10
@@ -1020,7 +1063,11 @@ Still open:
    1.151.1's client speaks 2025-11-25 only, by the revisions in its code (2026-12-26).
 4. **Claude Code's LSP client:** what it sends and answers (3.2); Phase 0.1 finds out.
 5. **JetBrains' generic tools:** do `get_file_problems` and `rename_refactoring` work for LSP4IJ-backed
-   Ecstasy already?
+   Ecstasy already? Answered 2026-12-27, IntelliJ 2026.2.3 with LSP4IJ 0.31.1, for one file open in an editor:
+   `get_file_problems` and `lint_files` give the compiler's problems, `get_symbol_info` a method's signature, and
+   `build_project` builds with our build and gives its errors. `rename_refactoring` finds no Ecstasy symbol, and
+   `search_symbol` finds none or only the file. So ours are needed for search, references and edits, beside
+   members, tests, runs and debugging.
 6. **The Java SDK on one stream:** can its legacy and modern servers share one stdio stream behind a
    demultiplexer of ours?
 7. **SDK details:** the Kotlin SDK's license (Apache-2.0 badge, a mixed transition in LICENSE); the

@@ -11410,6 +11410,46 @@
         "limitations": []
       }
     },
+    "X367": {
+      "title": "a coding agent uses the Ecstasy tools through the editor: they see the text that is not saved and what the agent wrote to disk, and a rename shows in the editor",
+      "manual": [
+        "IntelliJ: turn on JetBrains' MCP server (Settings | Tools | MCP Server) and connect the agent to it. The case's agent is an MCP client of the playbook's own.",
+        "VS Code: ask Copilot's agent mode. It asks before each tool that writes files or runs code. The case calls the tools as an agent's host does, and VS Code's test mode confirms them."
+      ],
+      "values": {
+        "file": "AgentTools.x",
+        "module": "AgentTools",
+        "source": "module AgentTools {\n    Int total(Int count) = count + 1;\n\n    void run() {\n        @Inject Console console;\n        console.print($\"total is {total(1)}\");\n    }\n}\n",
+        "right": "count + 1",
+        "wrong": "cuont + 1",
+        "typed": "count + 2",
+        "symbol": "AgentTools:total",
+        "newName": "sum",
+        "renamed": "module AgentTools {\n    Int sum(Int count) = count + 2;\n\n    void run() {\n        @Inject Console console;\n        console.print($\"total is {sum(1)}\");\n    }\n}\n",
+        "output": "total is 3",
+        "group": "explore",
+        "groupTool": "xtc_members",
+        "tools": [
+          "xtc_status",
+          "xtc_diagnostics",
+          "xtc_search",
+          "xtc_describe",
+          "xtc_references",
+          "xtc_outline",
+          "xtc_rename",
+          "xtc_fix",
+          "xtc_format",
+          "xtc_docs",
+          "xtc_build",
+          "xtc_test",
+          "xtc_run"
+        ]
+      },
+      "intellij": {
+        "coverage": "full",
+        "limitations": []
+      }
+    },
     "CFG1": {
       "title": "removing and restoring source settings replaces the graph",
       "tags": [

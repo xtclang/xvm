@@ -679,6 +679,10 @@ val compilerStdioTest =
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
         dependsOn(fatJar)
         systemProperty("xtc.lsp.jar", serverJar.get().asFile.absolutePath)
+        // PackagedToolsTest calls the MCP server's tools on the module that the manual test plan's reader copies
+        val shop = rootProject.layout.projectDirectory.file("test-fixtures/coding-agents/Shop.x")
+        inputs.file(shop).withPropertyName("shop").withPathSensitivity(PathSensitivity.NONE)
+        systemProperty("xtc.lsp.shop", shop.asFile.absolutePath)
         // XdkStdioTest's servers start from an AOT cache of the classes one training server loaded
         systemProperty("xtc.lsp.aotCache", temporaryDir.resolve("lsp-server.aot").absolutePath)
         // Its tests run up to three servers at once (two threads, a test with two), each with a maximum heap of 1 GB,
@@ -791,6 +795,31 @@ val lspVersionProperties =
             artifact(generateBuildInfo.map { layout.buildDirectory.file("generated/resources/buildinfo/lsp-version.properties") }) {
                 builtBy(generateBuildInfo)
             }
+        }
+    }
+
+// The MCP tools' definitions, which the IntelliJ plugin lists in JetBrains' MCP server before any language server runs
+val agentToolDefinitions =
+    tasks.register<JavaExec>("agentToolDefinitions") {
+        description = "Write the MCP tools' definitions for the IntelliJ plugin"
+        classpath = sourceSets.main.get().runtimeClasspath
+        mainClass.set("org.xvm.lsp.mcp.ToolDefinitions")
+        val definitions = layout.buildDirectory.file("generated/agent-tools/agent-tools.json")
+        outputs.file(definitions)
+        outputs.cacheIf { true }
+        argumentProviders.add { listOf(definitions.get().asFile.absolutePath) }
+    }
+
+val agentTools =
+    configurations.register("agentTools") {
+        isCanBeConsumed = true
+        isCanBeResolved = false
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named("agent-tools"))
+        }
+        outgoing {
+            artifact(agentToolDefinitions)
         }
     }
 

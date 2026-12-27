@@ -72,6 +72,18 @@ internal class PackagedServer<S : LanguageServer>(
     }
 
     companion object {
+        /** A logback configuration that logs every INFO line to standard output. */
+        val LOGGING_TO_STDOUT =
+            """
+            <configuration>
+                <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+                <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+                    <encoder><pattern>%msg%n</pattern></encoder>
+                </appender>
+                <root level="INFO"><appender-ref ref="OUT"/></root>
+            </configuration>
+            """.trimIndent()
+
         /** The packaged server's fat jar, which compilerStdioTest names. */
         fun jar(): Path = Path.of(requireNotNull(System.getProperty("xtc.lsp.jar")) { "Run the compilerStdioTest Gradle task" })
     }

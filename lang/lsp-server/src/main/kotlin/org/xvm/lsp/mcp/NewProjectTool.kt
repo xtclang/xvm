@@ -2,6 +2,7 @@ package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
+import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.tool.XtcProjectCreator
 import java.io.File
 
@@ -43,7 +44,7 @@ internal fun newProjectTool(
                     .toList()
             workspace.wrote(files.map { FileEvent(it.toURI().toString(), FileChangeType.Created) }).answer()
             val modules =
-                server.compilerSourceModules().answer().filter { Roots.file(it.uri)?.canonicalFile?.startsWith(folder) == true }
+                server.compilerSourceModules().answer().filter { XdkSources.file(it.uri)?.canonicalFile?.startsWith(folder) == true }
             ToolResult.text(
                 buildString {
                     append("Created the ${if (multiModule) "multi-module " else ""}$kind project `${roots.shown(folder)}`, ")

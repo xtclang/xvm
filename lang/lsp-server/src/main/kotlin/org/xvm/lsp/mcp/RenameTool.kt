@@ -2,6 +2,7 @@ package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.RenameParams
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.xvm.lsp.adapter.xdk.XdkSources
 
 /**
  * `xtc_rename`: renames the declaration that a handle names ([declarations]), and every use of it, as the language
@@ -25,16 +26,19 @@ internal fun renameTool(
         val uri = declaration.location.uri
         val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
         val file =
-            Roots.file(uri)?.canonicalFile?.takeIf(roots::holds)
+            XdkSources.file(uri)?.takeIf(roots::holds)
                 ?: throw ToolError("$named is not in the workspace folders; $XTC_RENAME renames only the workspace's declarations.")
         workspace.editing {
             val text = roots.read(file)
-            val position = namePosition(server.sourceLines(uri), declaration.location.range.start, declaration.name)
-            call.progress(0.0, message = "The compiler proves the rename")
+            val position = declaration.location.range.start
+            call.progress(1.0, message = "The compiler proves the rename")
             val proved =
                 workspace.withOpen(server, uri, text) {
                     server.provedRename(RenameParams(TextDocumentIdentifier(uri), position, newName)).answer()
-                } ?: throw ToolError("The language server refuses to rename $named to `$newName`: it would change what another name means.")
+                } ?: throw ToolError(
+                    "The language server refuses to rename $named to `$newName`: it would change what another name means, or " +
+                        "the file is in none of the modules that $XTC_STATUS lists.",
+                )
             val proposal = proved.proposal
             // the MCP server's workspace discovers its modules, which no setting of an editor names, as a rename may change
             if (proposal.graph != null) {

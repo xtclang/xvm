@@ -388,6 +388,7 @@ val processResources =
         dependsOn(syncGradleWrapperResources)
         dependsOn(copyLspVersionProperties)
         from(rootProject.layout.projectDirectory.file("gradle/compiler-model.init.gradle"))
+        from(configurations.named("agentTools")) { into("org/xtclang/idea/mcp") }
     }
 
 // =============================================================================
@@ -448,6 +449,17 @@ val lspVersionProperties =
         attributes {
             attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
             attribute(Usage.USAGE_ATTRIBUTE, objects.named("lsp-version-properties"))
+        }
+    }
+
+// The MCP tools' definitions from the lsp-server project, for JetBrains' MCP server
+val agentTools =
+    configurations.create("agentTools") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        attributes {
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.DOCUMENTATION))
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named("agent-tools"))
         }
     }
 
@@ -513,6 +525,9 @@ dependencies {
     // LSP version properties for displaying version in IDE
     lspVersionProperties(project(path = ":lsp-server", configuration = "lspVersionProperties"))
 
+    // The MCP tools that the server has, for JetBrains' MCP server
+    agentTools(project(path = ":lsp-server", configuration = "agentTools"))
+
     // CompileOnly dependency for version properties and compile-time type checking
     // (the actual server runs out-of-process via the fat JAR above)
     compileOnly(project(":lsp-server"))
@@ -531,6 +546,7 @@ dependencies {
         bundledPlugin("org.jetbrains.plugins.textmate")
         bundledPlugin("intellij.testRunner.plugin")
         bundledPlugin("org.editorconfig.editorconfigjetbrains")
+        bundledPlugin("com.intellij.mcpServer")
         if (localLsp4ijPlugin.isPresent) {
             localPlugin(localLsp4ijPlugin)
         } else {

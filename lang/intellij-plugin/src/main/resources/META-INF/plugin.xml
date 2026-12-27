@@ -41,6 +41,9 @@
     <!-- IntelliJ's EditorConfig plugin, bundled but possible to disable: its switch for applying .editorconfig files,
          which the language server's formatter follows -->
     <depends optional="true" config-file="xtc-editorconfig.xml">org.editorconfig.editorconfigjetbrains</depends>
+    <!-- JetBrains' MCP server, bundled but possible to disable: the coding agents that work through the IDE get the
+         language server's tools from it -->
+    <depends optional="true" config-file="xtc-mcp.xml">com.intellij.mcpServer</depends>
 
     <actions>
         <action id="xtc.selectLanguageAdapter" class="org.xtclang.idea.lsp.SelectLanguageAdapterAction"
@@ -160,6 +163,8 @@
                              instance="org.xtclang.idea.run.XtcBuildConfigurable"/>
         <projectConfigurable id="xtc.build.pointer" parentId="build" displayName="Ecstasy"
                              instance="org.xtclang.idea.run.XtcBuildPointerConfigurable"/>
+        <applicationConfigurable id="xtc.agents" parentId="xtc" displayName="Coding Agents"
+                                 instance="org.xtclang.idea.mcp.AgentToolsConfigurable"/>
         <!-- the words that find those pages in the Settings dialog's search though no page shows them: xtc and lsp -->
         <search.optionContributor implementation="org.xtclang.idea.lsp.XtcSettingsSearchWords"/>
         <!-- Build and Rebuild Project in embedded mode; ahead of the IDE's own builder for Ecstasy modules, and of

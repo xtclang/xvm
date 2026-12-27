@@ -8,7 +8,6 @@ import org.eclipse.lsp4j.CodeActionKindCapabilities
 import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
-import org.eclipse.lsp4j.DidOpenTextDocumentParams
 import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
 import org.eclipse.lsp4j.FileEvent
@@ -40,6 +39,7 @@ import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
+import java.nio.file.attribute.FileTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -189,6 +189,12 @@ internal class McpWorkspace(
         return seen.changes(now).also { seen = now }
     }
 
+    /** Takes the files as they are now for those of the last look, but for what was written after [time], which the next one finds. */
+    @Synchronized
+    protected fun lookedAt(time: FileTime) {
+        seen = FileSnapshot.of(folders).unchangedSince(time)
+    }
+
     /** The server has been told of [changes] on disk. */
     protected open fun changed(changes: List<FileEvent>) = Unit
 
@@ -294,18 +300,6 @@ internal class OwnWorkspace(
     }
 
     private companion object {
-        /** The kinds of code actions that xtc_fix lists: all of LSP's. */
-        val CODE_ACTION_KINDS =
-            listOf(
-                CodeActionKind.QuickFix,
-                CodeActionKind.Refactor,
-                CodeActionKind.RefactorExtract,
-                CodeActionKind.RefactorInline,
-                CodeActionKind.RefactorRewrite,
-                CodeActionKind.Source,
-                CodeActionKind.SourceOrganizeImports,
-            )
-
         /** How long [close] waits for a start that still runs. */
         val START_LIMIT = 30.seconds
 
@@ -336,7 +330,9 @@ internal class OwnWorkspace(
                                 codeAction =
                                     CodeActionCapabilities().apply {
                                         codeActionLiteralSupport =
-                                            CodeActionLiteralSupportCapabilities(CodeActionKindCapabilities(CODE_ACTION_KINDS))
+                                            CodeActionLiteralSupportCapabilities(
+                                                CodeActionKindCapabilities(XtcLanguageServer.CODE_ACTION_KINDS),
+                                            )
                                         isPreferredSupport = true
                                     }
                                 diagnostic = DiagnosticCapabilities().apply { relatedDocumentSupport = true }

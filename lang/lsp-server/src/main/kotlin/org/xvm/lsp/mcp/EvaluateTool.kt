@@ -1,5 +1,6 @@
 package org.xvm.lsp.mcp
 
+import com.google.gson.JsonObject
 import org.eclipse.lsp4j.debug.EvaluateArguments
 import org.eclipse.lsp4j.debug.EvaluateArgumentsContext
 import org.eclipse.lsp4j.debug.StackFrame
@@ -17,25 +18,34 @@ internal fun evaluateTool(
     workspaceTool(XTC_EVALUATE, "Ecstasy evaluate", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
         val arguments = call.arguments
         val program = debugged.find(arguments.text("debugId"))
-        val stop =
-            program.halted() as? Halt.Stop
-                ?: throw ToolError("`${program.module}` is not stopped: $XTC_DEBUG's `action` pause stops it at its next line.")
-        val stack = program.stack(arguments.integer("fiber", stop.fiber, 0..Int.MAX_VALUE))
-        if (stack.isEmpty()) throw ToolError("That fiber has no stack: $XTC_DEBUG's answer lists the fibers that have.")
-        val frame = stack[arguments.integer("frame", 1, 1..stack.size) - 1]
-        val run = arguments.flag("run")
-        val expressions = arguments.strings("expressions")
-        val values =
-            if (expressions.isEmpty()) {
-                program.variables(frame).asSequence().map { program.whole(it) }
-            } else {
-                expressions.asSequence().map { program.value(frame, it, run) }
-            }
-        val header = "In ${frame.shown(roots)}:\n"
-        val shown = values.fitting(TEXT_LIMIT - header.length, first = true)
-        val none = if (shown.isEmpty()) "The frame has no variables.\n" else ""
-        ToolResult.text(header + none + shown.joinToString(""))
+        ToolResult.text(debugged.use(program) { values(program, arguments, roots) })
     }
+
+/** The values that [arguments] ask for in a frame of [program], or all of the frame's variables, with where the frame is. */
+private fun values(
+    program: DebuggedProgram,
+    arguments: JsonObject,
+    roots: Roots,
+): String {
+    val stop =
+        program.halted() as? Halt.Stop
+            ?: throw ToolError("`${program.module}` is not stopped: $XTC_DEBUG's `action` pause stops it at its next line.")
+    val stack = program.stack(arguments.integer("fiber", stop.fiber, 0..Int.MAX_VALUE))
+    if (stack.isEmpty()) throw ToolError("That fiber has no stack: $XTC_DEBUG's answer lists the fibers that have.")
+    val frame = stack[arguments.integer("frame", 1, 1..stack.size) - 1]
+    val run = arguments.flag("run")
+    val expressions = arguments.strings("expressions")
+    val values =
+        if (expressions.isEmpty()) {
+            program.variables(frame).asSequence().map { program.whole(it) }
+        } else {
+            expressions.asSequence().map { program.value(frame, it, run) }
+        }
+    val header = "In ${frame.shown(roots)}:\n"
+    val shown = values.fitting(TEXT_LIMIT - header.length, first = true)
+    val none = if (shown.isEmpty()) "The frame has no variables.\n" else ""
+    return header + none + shown.joinToString("")
+}
 
 /** The value of [expression] in [frame], or why it has none. */
 private fun DebuggedProgram.value(
