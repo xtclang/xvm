@@ -166,9 +166,7 @@ internal fun ParityScenarios.typeMoveCases() {
                     files.forEach { file ->
                         val path = directory.resolve(file.string(if (moved) "destination" else "file"))
                         if (path.toString() !in openPaths) {
-                            check(Files.readString(path) == expected(file, moved)) {
-                                "Closed source/resource $path differs on disk after Move/Undo/Redo"
-                            }
+                            awaitSaved(path, expected(file, moved))
                         }
                     }
                     if (data.has("afterModules")) {

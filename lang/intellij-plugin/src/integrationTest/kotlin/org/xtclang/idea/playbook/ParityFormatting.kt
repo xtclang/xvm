@@ -122,9 +122,7 @@ internal fun ParityScenarios.formattingCases() {
             // the plugin gives the file as IntelliJ's File | File Properties | Line Separators does, saving it
             val expected = data.string("expected")
             reformat(document, expected.replace("\r\n", "\n"), "Reformat Code indents the module")
-            check(withinOrFail(HANG_LIMIT, "$id: the file has CRLF line endings") { Files.readString(file) == expected }) {
-                "The file on disk: ${Files.readString(file)}; ${Quiescence.stuck}"
-            }
+            awaitSaved(file, expected)
             check(lineSeparator(file) == "\r\n") { "IntelliJ says the file has ${lineSeparator(file)}" }
             // the conversion's save and write of the file keep the format's command, which Undo undoes
             with(driver) {

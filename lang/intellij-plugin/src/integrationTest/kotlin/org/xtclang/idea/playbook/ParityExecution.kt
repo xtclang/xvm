@@ -299,7 +299,7 @@ internal fun ParityScenarios.buildModeCases() {
             check(Files.readString(file) == data.string("source")) { "The edit is unsaved before the run" }
             val edited = runOnce("run of the edited module finishes")
             check(data.string("second") in edited && data.string("first") !in edited) { edited }
-            check(Files.readString(file) == data.string("edited")) { "IntelliJ saved the edit before the run" }
+            awaitSaved(file, data.string("edited"))
         }
     }
 }

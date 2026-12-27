@@ -21,9 +21,7 @@ internal fun ParityScenarios.moduleCases() {
         with(driver) { accept(document.editor, at, data.string("label"), expected) }
         clean(document)
         save(document)
-        awaitUi("saved completion preserves emoji and CRLF", HANG_LIMIT) {
-            Files.readString(directory.resolve(document.file)) == expected.replace("\n", "\r\n")
-        }
+        awaitSaved(directory.resolve(document.file), expected.replace("\n", "\r\n"))
     }
     case("X23") { data ->
         val root = project()
