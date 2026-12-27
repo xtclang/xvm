@@ -450,7 +450,7 @@ public final class FileStructure
      */
     static Stream<Component> apiTree(Component component) {
         return Stream.concat(Stream.of(component), component.children().stream()
-                .flatMap(child -> Stream.<Component>iterate(child, Objects::nonNull,
+                .flatMap(child -> Stream.iterate(child, Objects::nonNull,
                         Component::getNextSibling))
                 .flatMap(FileStructure::apiTree));
     }
@@ -953,6 +953,12 @@ public final class FileStructure
                 return idModule;
             }
 
+            if (fRuntime && !moduleFingerprint.isFingerprint()) {
+                // this module is already in our FileStructure as a real, fully loaded and linked
+                // module
+                continue;
+            }
+
             ModuleStructure moduleUnlinked = idModule.getVersion() == null
                     ? repository.loadModule(idModule.getName())
                     : repository.loadModule(idModule.getName(), idModule.getVersion(), !fRuntime);
@@ -968,12 +974,6 @@ public final class FileStructure
             }
 
             if (fRuntime) {
-                if (!moduleFingerprint.isFingerprint()) {
-                    // this module is already in our FileStructure as a real, fully loaded and linked
-                    // module
-                    continue;
-                }
-
                 listReplace.add(moduleUnlinked);
                 listModulesTodo.addAll(fileUnlinked.moduleIds());
             } else { // compile-time
@@ -1072,7 +1072,7 @@ public final class FileStructure
      *
      * @return the AssemblerContext, creating one if necessary
      */
-    protected AssemblerContext ensureContext() {
+    public AssemblerContext ensureContext() {
         AssemblerContext ctx = m_ctx;
         if (ctx == null) {
             m_ctx = ctx = new AssemblerContext(m_pool);
@@ -1268,7 +1268,7 @@ public final class FileStructure
         ModuleConstant                       id      = module.getIdentityConstant();
         ModuleStructure                      sibling = kids.get(id);
         if (sibling == null) {
-            var modules = new LinkedHashMap<ModuleConstant, ModuleStructure>(kids);
+            var modules = new LinkedHashMap<>(kids);
             modules.put(id, module);
             m_moduleById = Collections.unmodifiableMap(modules);
         } else if (isSiblingAllowed()) {
@@ -1293,7 +1293,7 @@ public final class FileStructure
         ModuleStructure                      sibling = kids.get(id);
         if (sibling != null) {
             if (sibling == child) {
-                var modules = new LinkedHashMap<ModuleConstant, ModuleStructure>(kids);
+                var modules = new LinkedHashMap<>(kids);
                 if (child.getNextSibling() == null) {
                     modules.remove(id); // the only sibling with that id
                 } else {
@@ -1322,7 +1322,7 @@ public final class FileStructure
         assert childNew.getParent() == this;
         assert childOld.getIdentityConstant().equals(childNew.getIdentityConstant());
         verifyMutable();
-        var modules = new LinkedHashMap<ModuleConstant, ModuleStructure>(getModuleByIdMap());
+        var modules = new LinkedHashMap<>(getModuleByIdMap());
         modules.put((ModuleConstant) childNew.getIdentityConstant(), (ModuleStructure) childNew);
         m_moduleById = Collections.unmodifiableMap(modules);
     }
