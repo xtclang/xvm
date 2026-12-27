@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
+import com.intellij.driver.model.LockSemantics
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.invokeGlobalBackendAction
@@ -154,10 +155,40 @@ internal fun ParityScenarios.typeMoveCases() {
                         }
                     }
 
+                // where the disk and IntelliJ have the files, and what the editors show: after a move, IntelliJ can find a
+                // file at its new place while the file itself, and so its editor, reports the old one (#1206)
+                fun places(): String {
+                    val paths = files.flatMap { listOf(it.string("file"), it.string("destination")) }.distinct()
+                    val known = paths.filter { utility(ParityFiles::class).getInstance().findFileByPath("$directory/$it") != null }
+                    val editors =
+                        withContext(OnDispatcher.EDT) {
+                            service<FileEditorManager>(singleProject()).getAllEditors().map { it.getFile().getPath() }
+                        }
+                    return "on disk ${paths.filter { Files.exists(directory.resolve(it)) }}, in IntelliJ $known, " +
+                        "in editors ${editors.map { it.removePrefix("$directory/") }}"
+                }
+
+                // TODO INTELLIJ: UP116 — a thread that reads a path while IntelliJ moves a folder can leave the folder with
+                // its old parent for good: IntelliJ then finds a file at its new place, and the file reports the one it left
+                fun checkPaths(moved: Boolean) =
+                    files.map { it.string("file") to it.string("destination") }.filter { (from, to) -> from != to }.forEach { (from, to) ->
+                        val (left, place) = if (moved) from to to else to to from
+                        // the read action waits for a move that is being applied, during which the old path is no bug
+                        val found =
+                            withContext(OnDispatcher.EDT, semantics = LockSemantics.READ_ACTION) {
+                                utility(ParityFiles::class).getInstance().findFileByPath("$directory/$place")
+                            }
+                        val reported = found?.getPath()
+                        if (reported == "$directory/$left") {
+                            throw KnownHostFailure("UP116", "IntelliJ finds $place, which reports the path it was moved from, $left")
+                        }
+                    }
+
                 fun verify(moved: Boolean) {
                     val what = "source Move ${if (moved) "applied" else "undone"}"
                     awaitApplied(what, refusals::first, { "Failed: $what: ${pending(moved).joinToString("; ")}" }) {
-                        pending(moved).isEmpty()
+                        // looked at in each round, as the refresh that closes the editor hides why
+                        pending(moved).also { checkPaths(moved) }.isEmpty()
                     }
                     val openPaths =
                         withContext(OnDispatcher.EDT) {
@@ -202,7 +233,17 @@ internal fun ParityScenarios.typeMoveCases() {
                         if (discovered) clean(open(data.string("consumer")))
                     }
                 }
-                verify(true)
+
+                fun verified(moved: Boolean) =
+                    try {
+                        verify(moved)
+                    } catch (known: KnownHostFailure) {
+                        throw known
+                    } catch (failure: Throwable) {
+                        runCatching { failure.addSuppressed(IllegalStateException(places())) }.onFailure(failure::addSuppressed)
+                        throw failure
+                    }
+                verified(true)
                 // the server's message on modules outside the workspace, which it shows as it answers the move, and
                 // LSP4IJ as a notification
                 data["outsideUses"]?.let { value ->
@@ -222,7 +263,7 @@ internal fun ParityScenarios.typeMoveCases() {
                         answerUndoQuestion(if (moved) "Redo" else "Undo")
                         Files.exists(directory.resolve(data.string("to"))) == moved
                     }
-                    verify(moved)
+                    verified(moved)
                 }
                 if (data.has("afterModules")) {
                     // Directory Move/Undo/Redo must retire the old synchronizer as well as move

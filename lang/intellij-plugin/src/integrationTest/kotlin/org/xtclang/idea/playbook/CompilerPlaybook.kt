@@ -72,6 +72,7 @@ class CompilerPlaybook(
                     val status =
                         when {
                             executed?.status == "failed" -> "failed"
+                            executed?.status == KNOWN_HOST_FAILURE -> KNOWN_HOST_FAILURE
                             executed != null && scenario.intellij.coverage == "partial" -> "partial"
                             executed != null -> "passed"
                             scenario.intellij.coverage == "not-implemented" -> "not-implemented"
@@ -1345,18 +1346,22 @@ class CompilerPlaybook(
                         )
                 }.onFailure(failure::addSuppressed)
             }
+            // a known bug of the IDE, once the case has cleaned up after it: neither a pass nor a failure
+            val known = failure is KnownHostFailure && failure.suppressed.isEmpty() && !unsafeToContinue
+            val status = if (known) KNOWN_HOST_FAILURE else "failed"
             completed +=
                 Result(
                     id,
                     description,
-                    "failed",
+                    status,
                     start.elapsedNow().inWholeMilliseconds,
                     failure.stackTraceToString(),
                 ).also(onResult)
             val reason = failure.message?.lineSequence()?.firstOrNull { it.isNotBlank() } ?: failure.javaClass.simpleName
-            playbookLine("$id $description: failed — ${reason.trim().take(120)}")
+            playbookLine("$id $description: ${status.replace('-', ' ')} — ${reason.trim().take(120)}")
             summary()
-            if (!unsafeToContinue) runCatching { progress(id, "failed", description) }.onFailure(failure::addSuppressed)
+            if (!unsafeToContinue) runCatching { progress(id, status, description) }.onFailure(failure::addSuppressed)
+            if (known) return
             if (
                 !continueAfterFailure ||
                 unsafeToContinue ||
@@ -1377,7 +1382,8 @@ class CompilerPlaybook(
         val run = completed.filter { it.id in selectedIds }
         playbookLine(
             "${run.size}/${selectedIds.size} cases run, ${selectedIds.size - run.size} left: " +
-                "${run.count { it.status == "passed" }} passed, ${run.count { it.status == "failed" }} failed",
+                "${run.count { it.status == "passed" }} passed, ${run.count { it.status == "failed" }} failed, " +
+                "${run.count { it.status == KNOWN_HOST_FAILURE }} known host failures",
         )
     }
 
