@@ -275,7 +275,7 @@ internal object XdkLibrarySources {
         val source = source(uri) ?: return null
         val at = SemanticModel.Position(line, column)
         val reference = source.references.find { reference -> reference.ranges.any { at in it } } ?: return null
-        val module = XdkLibraries.module(source.module) ?: return null
+        val module = XdkLibraries.linkedModule(source.module) ?: return null
         val imports = source.references.filter { it.import && it.alias != null }
         return ConstantPool.withPool(module.constantPool).use {
             libraryTarget(module, imports, reference, reference.ranges.indexOfFirst { at in it } + 1)
@@ -304,7 +304,7 @@ internal object XdkLibrarySources {
         source: SourceFile,
         value: (IdentityConstant, Component, DependencyDeclaration) -> T?,
     ): Map<SemanticModel.Range, T> {
-        val module = XdkLibraries.module(source.module) ?: return emptyMap()
+        val module = XdkLibraries.linkedModule(source.module) ?: return emptyMap()
         return ConstantPool.withPool(module.constantPool).use {
             module.constantPool.constants
                 .asSequence()

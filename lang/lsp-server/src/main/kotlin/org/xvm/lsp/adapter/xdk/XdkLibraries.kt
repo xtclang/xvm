@@ -133,6 +133,17 @@ internal object XdkLibraries {
     internal fun module(name: String) = bundle.repository.loadModule(name)
 
     /**
+     * The bundled module [name], linked to the modules that it imports, as a compile links those that it uses: until one
+     * does, the types in it name classes of the others that can't be found. Linking what is linked changes nothing. Asked
+     * for on the compiler worker, as a compile is, since the modules are shared.
+     */
+    internal fun linkedModule(name: String): ModuleStructure? =
+        module(name)?.also { module ->
+            val missing = module.fileStructure.linkModules(bundle.repository, false)
+            check(missing == null) { "Bundled XDK is missing ${missing?.name}, which $name imports" }
+        }
+
+    /**
      * The bundled modules, the core library first and the others in name order, once the bundle is read; none before,
      * as this does not read it.
      */
