@@ -100,7 +100,7 @@ final class KeptCompileRuntimes implements AutoCloseable {
     private int closes;
 
     /**
-     * A runtime that can be kept: closed when evicted, and trimmed at the end of each build.
+     * A runtime that can be kept: closed when it is kept no more, and trimmed at the end of each build.
      */
     interface KeptRuntime extends DirectRuntimeBuildService.IsolatedRuntime {
         /**
@@ -314,16 +314,6 @@ final class KeptCompileRuntimes implements AutoCloseable {
         final var made = Objects.requireNonNull(factory.get());
         runtimes.put(key, made);
         return made;
-    }
-
-    /**
-     * Hands a kept runtime out no more, as one in which an interpreter started; the caller closes it.
-     *
-     * @param runtime the runtime
-     * @return true if it was kept
-     */
-    synchronized boolean evict(final KeptRuntime runtime) {
-        return runtimes.values().remove(runtime) || retired.remove(runtime);
     }
 
     /**
