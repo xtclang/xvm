@@ -2187,13 +2187,16 @@ private class SemanticModelBuilder(
         return id
     }
 
-    /** A formal identity can be resolved while its written constraint is still unresolved. */
+    /** A formal identity can be resolved while its written constraint is still unresolved, or its class is missing. */
     private fun copyableType(
         constant: TypeConstant,
         seen: Set<TypeConstant> = emptySet(),
     ): Boolean {
         if (constant in seen) return true
         if (constant.containsUnresolved() || !acyclicConstraint(constant)) return false
+        // a compile that stops before it links the module, as for an import that it can't find, leaves classes missing
+        val named = if (constant.isSingleDefiningConstant) constant.definingConstant as? ClassConstant else null
+        if (named != null && named.component == null) return false
         val visited = seen + constant
         if (
             constant.isSingleDefiningConstant && constant.definingConstant is TypeParameterConstant

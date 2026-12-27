@@ -70,13 +70,15 @@ class XdkAdapterTest {
     @Test
     fun `every diagnostic is placed in the document it came from`() {
         adapter().use { xdk ->
-            val result = xdk.compile("file:///Broken.x", MISSING_SEMICOLON)
+            for (text in listOf(MISSING_SEMICOLON, UNKNOWN_IMPORT)) {
+                val result = xdk.compile("file:///Broken.x", text)
 
-            assertThat(result.diagnostics).allSatisfy { d ->
-                assertThat(d.location.uri).isEqualTo("file:///Broken.x")
-                assertThat(d.location.startLine).isGreaterThanOrEqualTo(0)
-                assertThat(d.location.endLine).isGreaterThanOrEqualTo(d.location.startLine)
-                assertThat(d.message).isNotBlank()
+                assertThat(result.diagnostics).isNotEmpty().allSatisfy { d ->
+                    assertThat(d.location.uri).isEqualTo("file:///Broken.x")
+                    assertThat(d.location.startLine).isGreaterThanOrEqualTo(0)
+                    assertThat(d.location.endLine).isGreaterThanOrEqualTo(d.location.startLine)
+                    assertThat(d.message).isNotBlank()
+                }
             }
         }
     }
@@ -501,6 +503,15 @@ class XdkAdapterTest {
                     @Inject Console console
                     console.print("no semicolon above");
                 }
+            }
+            """.trimIndent()
+
+        /** Its error stops the compile before the module is linked, when the class of the constraint of `T` is missing. */
+        val UNKNOWN_IMPORT =
+            """
+            module Broken {
+                package lib import nowhere.example.org;
+                class Box<T> {}
             }
             """.trimIndent()
 
