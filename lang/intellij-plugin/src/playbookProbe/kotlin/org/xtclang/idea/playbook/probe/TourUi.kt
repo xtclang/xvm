@@ -519,23 +519,9 @@ object TourUi {
             .startedServers
             .any { it.serverDefinition.id == SERVER_ID && it.serverStatus == ServerStatus.started }
 
-    /** The process IDs of the Ecstasy language servers that the IDE runs, as a JSON array, from their jar. */
+    /** The process IDs of the Ecstasy language servers that the IDE runs, as a JSON array. */
     @JvmStatic
-    fun serverProcesses(): String =
-        Gson().toJson(
-            ProcessHandle
-                .current()
-                .descendants()
-                .filter {
-                    it.isAlive &&
-                        it
-                            .info()
-                            .commandLine()
-                            .orElse("")
-                            .contains("xtc-lsp-server.jar")
-                }.map { it.pid() }
-                .toList(),
-        )
+    fun serverProcesses(): String = Gson().toJson(MemoryUi.servers().map(ProcessHandle::pid))
 
     /**
      * The Ecstasy language servers' status, each open project's, such as `started`, and its process's ID; empty when

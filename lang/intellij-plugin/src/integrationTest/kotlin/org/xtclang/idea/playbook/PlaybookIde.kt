@@ -16,6 +16,7 @@ import com.intellij.ide.starter.runner.Starter
 import com.intellij.tools.ide.starter.product.idea.ultimate.IdeaUltimate
 import org.kodein.di.DI
 import org.kodein.di.bindSingleton
+import org.xtclang.idea.playbook.probe.HANG_LIMIT
 import org.xtclang.idea.playbook.probe.HANG_SECONDS
 import org.xvm.lsp.protocol.ServerProperties
 import java.io.File
@@ -28,7 +29,8 @@ import kotlin.time.Duration.Companion.hours
  * The isolated IDE that the playbook and the tour drive: IntelliJ IDEA with Ultimate disabled, the LSP4IJ that the
  * build chose, the packaged plugin and the probe plugin, the editor settings that driven editing needs, and the XDK
  * built from this tree on the PATH. The IDE opens [workspace]; [run] receives the server's traces and logs and the
- * probe plugin, and Starter's paths are under [reports]. [ideFailures] are the IDE errors that Starter reported.
+ * probe plugin, and Starter's paths are under [reports]. [ideFailures] are the IDE errors that Starter reported,
+ * and that the IDE froze.
  */
 internal class PlaybookIde(
     private val name: String,
@@ -158,13 +160,21 @@ internal class PlaybookIde(
             // every server's logs, which a server that starts would delete but for the newest few that have ended
             KeptServerLogs(run.resolve("server-logs")).use {
                 repeat(phases) { phase ->
-                    configured.runIdeWithDriver(runTimeout = 6.hours).useDriverAndCloseIde {
-                        try {
-                            body(phase)
-                        } finally {
-                            val _ =
-                                runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
-                                    .onFailure { println("[playbook] the memory report of phase $phase could not be written: $it") }
+                    val frozen = run.resolve("frozen-ide-$phase.txt")
+                    try {
+                        configured.runIdeWithDriver(runTimeout = 6.hours).useDriverAndCloseIde {
+                            utility(UiThreadProbe::class).endOnceFrozen(frozen.toString())
+                            try {
+                                body(phase)
+                            } finally {
+                                recordMemory(phase)
+                            }
+                        }
+                    } finally {
+                        if (Files.exists(frozen)) {
+                            val message = "The IDE froze and ended itself: its UI thread ran nothing for $HANG_LIMIT. See $frozen"
+                            println("[playbook] $message")
+                            ideFailures += message
                         }
                     }
                 }
@@ -173,6 +183,12 @@ internal class PlaybookIde(
             // Restore global Starter state even if the run fails.
             di = previousDi
         }
+    }
+
+    private fun Driver.recordMemory(phase: Int) {
+        val _ =
+            runCatching { Files.writeString(run.resolve("memory-$phase.txt"), utility(MemoryProbe::class).report()) }
+                .onFailure { println("[playbook] the memory report of phase $phase could not be written: $it") }
     }
 
     /** The ids of the bundled plugins the driven IDE leaves out, from playbook/disabled-plugins.txt. */
@@ -206,4 +222,10 @@ internal class PlaybookIde(
 @Remote("org.xtclang.idea.playbook.probe.MemoryUi", plugin = "org.xtclang.playbook.probe")
 internal interface MemoryProbe {
     fun report(): String
+}
+
+/** The IDE-side UiThread, which ends the IDE once its UI thread is frozen. */
+@Remote("org.xtclang.idea.playbook.probe.UiThread", plugin = "org.xtclang.playbook.probe")
+internal interface UiThreadProbe {
+    fun endOnceFrozen(dump: String)
 }
