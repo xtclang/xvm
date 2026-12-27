@@ -31,7 +31,8 @@ internal fun hierarchyTool(
         val direction = Direction.valueOf(arguments.choice("direction", Direction.entries.map { it.word }).uppercase())
         val depth = arguments.integer("depth", 1, 1..MAX_DEPTH)
         val server = workspace.ready(call)
-        val declaration = chosen(symbol, at, server.declarations(symbol), roots)
+        val found = server.declarations(symbol)
+        val declaration = chosen(symbol, at, found.items, roots)
         val document = TextDocumentIdentifier(declaration.location.uri)
         val position = declaration.location.range.start
         val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
@@ -62,17 +63,18 @@ internal fun hierarchyTool(
         val levels = if (depth == 1) "" else ", $depth levels deep"
         // the walk asks the server as it goes, so that it stops where the answer is full
         val lines = nodes.take(NODE_LIMIT + 1).toList()
-        val header = "${direction.title} of $named$levels:\n"
+        val notSearched = notSearched(found.unasked)
+        val header = "${direction.title} of $named$levels:\n$notSearched"
         val shown =
             lines
                 .take(NODE_LIMIT)
                 .asSequence()
                 .map { "$it\n" }
-                .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM)
+                .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, length = String::length)
         val notice = if (shown.size < lines.size) "Shown: the first ${shown.size} lines. Lower `depth`, or follow a node.\n" else ""
         ToolResult.text(
             if (lines.isEmpty()) {
-                "$named has no ${direction.word} in the workspace."
+                "$named has no ${direction.word} in the workspace${if (notSearched.isEmpty()) "." else "'s modules that compile.\n$notSearched"}"
             } else {
                 header + shown.joinToString("") +
                     notice

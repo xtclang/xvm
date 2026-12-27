@@ -47,7 +47,12 @@ internal fun inferredTypesTool(
                     "($XTC_DIAGNOSTICS lists its errors)."
             } else {
                 val header = "${counted(hints.size, "inferred type")} in $place.\n"
-                val shown = hints.asSequence().map { "  ${it.shown(lines, detail)}\n" }.fitting(TEXT_LIMIT - header.length - NOTICE_ROOM)
+                val shown =
+                    hints
+                        .asSequence()
+                        .map {
+                            "  ${it.shown(lines, detail)}\n"
+                        }.fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, length = String::length)
                 header + shown.joinToString("") +
                     if (shown.size < hints.size) "Shown: ${shown.size} of ${hints.size}. Narrow with `line` and `endLine`.\n" else ""
             },

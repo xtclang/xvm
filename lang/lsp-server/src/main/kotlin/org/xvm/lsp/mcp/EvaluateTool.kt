@@ -42,7 +42,7 @@ private fun values(
             expressions.asSequence().map { program.value(frame, it, run) }
         }
     val header = "In ${frame.shown(roots)}:\n"
-    val shown = values.fitting(TEXT_LIMIT - header.length, first = true)
+    val shown = values.fitting(TEXT_LIMIT - header.length, first = true, length = String::length)
     val none = if (shown.isEmpty()) "The frame has no variables.\n" else ""
     return header + none + shown.joinToString("")
 }

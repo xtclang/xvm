@@ -174,7 +174,6 @@ fun main(args: Array<String>) {
         "--dap" -> exitProcess(debugAdapter(args.drop(1)))
         "--mcp" -> exitProcess(mcpMode(args.drop(1), loadBuildProperties().getProperty("lsp.version", "unknown")))
         "--help", "-h" -> exitProcess(0.also { print(USAGE) })
-
         "--version" -> exitProcess(0.also { print(versionText()) })
     }
     // a client's own arguments start the language server too, such as vscode-languageclient's --stdio
@@ -187,7 +186,7 @@ fun main(args: Array<String>) {
 
     // Read the process override before constructing any adapter or negotiating capabilities.
     val buildProps = loadBuildProperties()
-    val requested = requestedBackend(buildProps)
+    val requested = AdapterBackend.resolve(buildProps.getProperty("lsp.adapter"), System.getProperty("xtc.lsp.adapter"))
     val version = buildProps.getProperty("lsp.version", "unknown")
 
     // Each connection owns a single adapter for its lifetime.
@@ -238,10 +237,6 @@ fun main(args: Array<String>) {
         server.exit()
     }
 }
-
-/** The adapter that the build's default, [buildProps], and the process's `-Dxtc.lsp.adapter`, which overrides it, select. */
-private fun requestedBackend(buildProps: Properties): AdapterBackend =
-    AdapterBackend.resolve(buildProps.getProperty("lsp.adapter"), System.getProperty("xtc.lsp.adapter"))
 
 private val USAGE =
     """

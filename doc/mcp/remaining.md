@@ -180,9 +180,11 @@ complete before any of it is split into PRs against master.
   symbols no `detail` (`SymbolInfo.typeSignature`), which only the tree-sitter and mock adapters
   set. Giving them one would show in the editors' outlines too; until then `xtc_describe` gives a
   declaration's signature.
-- [ ] A1.4: `xtc_references` finds nothing while the declaration's module, or a module that depends
-  on it, fails to compile, as their uses are unknown. A module that fails elsewhere leaves them since
-  #1159 (#1158). #850, which keeps the last good analysis, would answer then too.
+- [ ] A1.4: `xtc_references` knows no uses in a module that fails to compile, or that depends on one that does, and
+  names those modules as not searched, as `xtc_search`, `xtc_describe`, `xtc_implementations` and `xtc_hierarchy` do.
+  #850, which keeps the last good analysis, would answer then too.
+- [ ] A1.4: a file of a module that can't be read makes the diagnostics say `Cannot read source for <module>` at the
+  module's root file, not which file it is (`XdkProjectQueries.diagnostics`). The editors show the same
 - [ ] A1.4: `xtc_docs` serves the user guide's pages that `DocsTool.kt`'s topics list, and
   `doc/x.md`, the language's design as a draft of 2018. A new guide page is served once it is listed
   there, and #1011's guide, once it is written, as a topic of its own.

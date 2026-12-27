@@ -3,6 +3,7 @@ package org.xvm.lsp.mcp
 import org.eclipse.lsp4j.ImplementationParams
 import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.xvm.lsp.adapter.xdk.Found
 
 /**
  * `xtc_implementations`: what implements the declaration that a handle names ([declarations]), as the language
@@ -21,7 +22,8 @@ internal fun implementationsTool(
         val limit = arguments.integer("limit", DEFAULT_LIMIT, 1..MAX_LIMIT)
         val detail = arguments.detail()
         val server = workspace.ready(call)
-        val declaration = chosen(symbol, at, server.declarations(symbol), roots)
+        val named = server.declarations(symbol)
+        val declaration = chosen(symbol, at, named.items, roots)
         val found =
             server.textDocumentService
                 .implementation(ImplementationParams(TextDocumentIdentifier(declaration.location.uri), declaration.location.range.start))
@@ -30,7 +32,9 @@ internal fun implementationsTool(
         val implementations =
             (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
                 .filterNot { it.uri == declaration.location.uri && it.range.start == declaration.location.range.start }
-        ToolResult.text(server.locationListing(declaration, implementations, "implementation", "of", limit, detail, roots))
+        ToolResult.text(
+            server.locationListing(declaration, Found(implementations, named.unasked), "implementation", "of", limit, detail, roots),
+        )
     }
 
 private const val DEFAULT_LIMIT = 100

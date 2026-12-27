@@ -22,7 +22,7 @@ internal fun membersTool(
         val own = arguments.choice("scope", "all", listOf("all", "own")) == "own"
         val detail = arguments.detail()
         val server = workspace.ready(call)
-        val declarations = server.declarations(symbol)
+        val declarations = server.declarations(symbol).items
         val types = declarations.filter { it.kind in TYPE_KINDS || it.kind == SymbolKind.Module || it.kind == SymbolKind.Package }
         if (types.isEmpty() && declarations.isNotEmpty()) {
             throw ToolError(
@@ -64,7 +64,7 @@ private fun listing(
             .groupBy(XdkTypeMember::kind)
             .map { (kind, list) -> section(kind, list, detail) }
             .asSequence()
-            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true)
+            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true, length = String::length)
     val left = shown.map(XdkTypeMember::kind).distinct().drop(sections.size)
     val notice =
         if (left.isEmpty()) {

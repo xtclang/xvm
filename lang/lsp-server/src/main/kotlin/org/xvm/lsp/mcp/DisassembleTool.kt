@@ -43,7 +43,7 @@ private fun methods(
         code.methods
             .asSequence()
             .map(::block)
-            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true)
+            .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, first = true, length = String::length)
     val left =
         code.methods
             .drop(blocks.size)

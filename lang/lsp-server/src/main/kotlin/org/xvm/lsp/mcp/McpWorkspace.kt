@@ -186,13 +186,20 @@ internal class McpWorkspace(
     @Synchronized
     protected fun look(): List<FileEvent> {
         val now = FileSnapshot.of(folders)
-        return seen.changes(now).also { seen = now }
+        // what the look found first, as a file that a move created is created, not changed
+        val changes = (seen.changes(now) + written).distinctBy(FileEvent::getUri)
+        if (changes.isNotEmpty()) {
+            server.workspaceService.didChangeWatchedFiles(DidChangeWatchedFilesParams(changes))
+            changed(changes)
+        }
+        seen = now
     }
 
-    /** Takes the files as they are now for those of the last look, but for what was written after [time], which the next one finds. */
+    /** Takes the files as they are now for those of the last look, but for what was written after [time], if given, which the next one finds. */
     @Synchronized
-    protected fun lookedAt(time: FileTime) {
-        seen = FileSnapshot.of(folders).unchangedSince(time)
+    protected fun lookedAt(time: FileTime? = null) {
+        val now = FileSnapshot.of(folders)
+        seen = time?.let(now::unchangedSince) ?: now
     }
 
     /** The server has been told of [changes] on disk. */

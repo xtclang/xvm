@@ -162,7 +162,7 @@ private class Testing(
         val blocks =
             failures.asSequence().map { failure(it, started[it.id], places) } +
                 running.asSequence().map { block("…", it.selector.orEmpty(), places, listOf("still ran when the run was stopped")) }
-        val shown = blocks.fitting(TEXT_LIMIT - header.length - OUTPUT_ROOM)
+        val shown = blocks.fitting(TEXT_LIMIT - header.length - OUTPUT_ROOM, length = String::length)
         val all = failures.size + running.size
         val left = if (shown.size < all) "\n${all - shown.size} more failed or still ran; give their selectors as `tests`.\n" else ""
         return header + shown.joinToString("") + left + output(run, output)

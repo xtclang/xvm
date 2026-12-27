@@ -575,6 +575,32 @@ class WorkspaceToolsTest {
     }
 
     @Test
+    fun `a call that a change overtakes is made again, and says so when changes keep overtaking it`() {
+        fun tool(overtaken: Int): Map<String, McpTool> {
+            val calls = AtomicInteger()
+            val tool =
+                workspaceTool("x_reads", "Reads", "Reads.", """{"type": "object"}""") {
+                    // as a request fails that is made of one that a change ended
+                    val ended = CompletableFuture.failedFuture<String>(CompletionException(CancellationException()))
+                    ToolResult.text(
+                        (
+                            if (calls.getAndIncrement() <
+                                overtaken
+                            ) {
+                                ended
+                            } else {
+                                CompletableFuture.completedFuture("read")
+                            }
+                        ).answer(),
+                    )
+                }
+            return mapOf(tool.name to tool)
+        }
+        assertThat(tool(overtaken = 2).text("x_reads")).isEqualTo("read")
+        assertThat(tool(overtaken = Int.MAX_VALUE).error("x_reads")).isEqualTo("The workspace changed. Call the tool again.")
+    }
+
+    @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
         OwnWorkspace(listOf(directory.toFile()), held::make).use { workspace ->

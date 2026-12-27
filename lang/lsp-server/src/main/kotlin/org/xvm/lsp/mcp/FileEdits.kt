@@ -99,7 +99,7 @@ internal class FileEdits(
             texts
                 .asSequence()
                 .map { change -> block(change, detail, roots) }
-                .fitting(TEXT_LIMIT - header.length - moved.length - NOTICE_ROOM, first = true)
+                .fitting(TEXT_LIMIT - header.length - moved.length - NOTICE_ROOM, first = true, length = String::length)
         val notice =
             when {
                 blocks.size == texts.size -> ""

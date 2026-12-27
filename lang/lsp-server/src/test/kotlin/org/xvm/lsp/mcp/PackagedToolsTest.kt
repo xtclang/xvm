@@ -37,7 +37,7 @@ class PackagedToolsTest {
             ): String = server.text(tool, arguments).also { called += tool }
 
             // what only reads
-            assertThat(answer(XTC_DIAGNOSTICS)).startsWith("No errors or warnings in the workspace.")
+            assertThat(answer(XTC_DIAGNOSTICS)).startsWith("No errors or warnings in the workspace, in 1 file compiled.")
             assertThat(answer(XTC_STATUS)).contains("State: ready.", "Modules (1):\n  Shop  Shop.x\n")
             assertThat(answer(XTC_SEARCH, """{"query": "total"}""")).contains(".\n  Shop:total  method  Shop.x:13\n")
             assertThat(answer(XTC_DESCRIBE, """{"symbol": "Shop:total"}""")).contains("The sum of the prices of the items.", "return sum;")

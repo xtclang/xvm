@@ -22,7 +22,7 @@ internal fun renameTool(
         val newName = arguments.text("newName")
         val detail = arguments.detail()
         val server = workspace.ready(call)
-        val declaration = chosen(symbol, at, server.declarations(symbol), roots)
+        val declaration = chosen(symbol, at, server.declarations(symbol).items, roots)
         val uri = declaration.location.uri
         val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
         val file =

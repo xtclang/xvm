@@ -224,7 +224,7 @@ private fun search(
             .values
             .flatten()
     if (matches.isEmpty()) return "No section of $where mentions `$query`. $XTC_DOCS with no arguments lists the topics."
-    val full = matches.asSequence().map { "\n${it.place}\n\n${it.text}\n" }.fitting(SECTIONS_ROOM, first = true)
+    val full = matches.asSequence().map { "\n${it.place}\n\n${it.text}\n" }.fitting(SECTIONS_ROOM, first = true, length = String::length)
     val rest = matches.drop(full.size)
     val verb = if (matches.size == 1) "mentions" else "mention"
     val given =
