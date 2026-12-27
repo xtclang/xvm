@@ -4,10 +4,12 @@
 #
 #   ecstasy-server.sh <data folder> [--mcp [<folder>]]
 #
-# as a language server, or with --mcp as an MCP server over the folder, or over the working directory. It needs Java 25 or
-# later, and the server's jar, which it downloads into the data folder once: the release of the plugin's own version.
-# ECSTASY_SERVER_JAR names another jar, such as one built from a checkout, and nothing is then downloaded. ECSTASY_TOOLS
-# names the groups of tools that are on in the MCP server, such as explore,debug, or none; without it, its default ones are.
+# as a language server, or with --mcp as an MCP server over the folder, or over the working directory. It needs Java
+# 25 or later, and the server's jar, which it downloads into the data folder: the release of the plugin's own version,
+# once. ECSTASY_SERVER_VERSION names another release, such as 0.5.3, or is "snapshot", for the latest nightly build of
+# master, which each start looks for. ECSTASY_SERVER_JAR names a jar that you have, such as one built from a checkout,
+# and nothing is then downloaded. ECSTASY_TOOLS names the groups of tools that are on in the MCP server, such as
+# explore,debug, or none; without it, its default ones are.
 #
 # Standard output is the protocol's, so whatever this script says goes to standard error.
 
@@ -42,24 +44,33 @@ sha256() {
     if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
-# downloads $1 to $2, from where an earlier start left off, unless that got all of it, with the checksum $3
-fetch() {
-    [[ -f $2 && $(sha256 "$2") == "$3" ]] || curl -fsSL -C - -o "$2" "$1"
-}
-
-# downloads the jar of the plugin's version to $1; one that is cut short goes on from there at the next start
+# downloads the jar at $2 to $1, unless $1 is that jar already; what follows are options for curl. A download that is cut
+# short goes on from there at the next start, unless another jar is at $2 by then
 download() {
-    local jar=$1 url=$2 part="$1.$mode.part" expected
-    echo "Ecstasy: downloading $url" >&2
+    local jar=$1 url=$2 part expected other
+    shift 2
     mkdir -p "$(dirname "$jar")"
-    if ! expected=$(curl -fsSL "$url.sha256" | cut -d ' ' -f 1) || ! fetch "$url" "$part" "$expected"; then
-        fail "the server's jar could not be downloaded from $url. ECSTASY_SERVER_JAR can name one that you have."
+    expected=$(curl -fsSL "$@" "$url.sha256" | cut -d ' ' -f 1) || unavailable "$url"
+    if [[ -f $jar && $(sha256 "$jar") == "$expected" ]]; then
+        return
+    fi
+    part=$jar.${expected:0:12}.$mode.part
+    for other in "$jar".*."$mode.part"; do
+        [[ $other == "$part" ]] || rm -f "$other"
+    done
+    if [[ ! -f $part || $(sha256 "$part") != "$expected" ]]; then
+        echo "Ecstasy: downloading $url" >&2
+        curl -fsSL "$@" -C - -o "$part" "$url" || unavailable "$url"
     fi
     if [[ $(sha256 "$part") != "$expected" ]]; then
         rm -f "$part"
-        fail "the jar downloaded from $url does not have the checksum that the release gives. Restart your agent to try again."
+        fail "the jar downloaded from $url does not have the checksum that is given there. Restart your agent to try again."
     fi
     mv -f "$part" "$jar"
+}
+
+unavailable() {
+    fail "the server's jar could not be downloaded from $1. ECSTASY_SERVER_JAR can name one that you have."
 }
 
 data=$1
@@ -71,9 +82,16 @@ java=$(find_java)
 jar=${ECSTASY_SERVER_JAR:-}
 if [[ -z $jar ]]; then
     plugin=$(dirname "${BASH_SOURCE[0]}")/../.claude-plugin/plugin.json
-    version=$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' "$plugin")
+    version=${ECSTASY_SERVER_VERSION:-$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' "$plugin")}
     jar=$data/lsp-server-$version-all.jar
-    [[ -f $jar ]] || download "$jar" "https://github.com/xtclang/xvm/releases/download/v$version/lsp-server-$version-all.jar"
+    releases=https://github.com/xtclang/xvm/releases/download
+    if [[ $version != snapshot ]]; then
+        [[ -f $jar ]] || download "$jar" "$releases/v$version/lsp-server-$version-all.jar"
+    elif [[ ! -f $jar ]]; then
+        download "$jar" "$releases/lsp-server-snapshots/lsp-server-all.jar"
+    elif ! (download "$jar" "$releases/lsp-server-snapshots/lsp-server-all.jar" --connect-timeout 5 --max-time 20); then
+        echo "Ecstasy: starting the snapshot downloaded before" >&2
+    fi
 elif [[ ! -f $jar ]]; then
     fail "ECSTASY_SERVER_JAR names no file: $jar"
 fi

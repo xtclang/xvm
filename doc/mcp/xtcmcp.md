@@ -886,7 +886,8 @@ points to 6.3.
   D6
   - Done 2026-12-26: `lang/agent-plugin`, which is also a marketplace of itself, so that
     `claude plugin marketplace add` takes it from a checkout. The plugin's version names the release
-    whose jar it downloads
+    whose jar it downloads. Since 2026-12-27 `ECSTASY_SERVER_VERSION` names another release, or the
+    nightly snapshot
 - [x] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
   MCP work in `XdkAdapter`'s scheduling; editor work keeps precedence in the attached mode
   - [x] A tool's work is marked as an agent's (`AgentWork`) on every thread that it goes on. Its queries

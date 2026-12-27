@@ -152,9 +152,18 @@ claude plugin marketplace add /path/to/xvm/lang/agent-plugin
 claude plugin install ecstasy@xtclang
 ```
 
-The plugin finds Java 25 through `JAVA_HOME` or the path, and downloads the server's jar the first
-time it starts. Until a release has MCP, set `ECSTASY_SERVER_JAR` to the jar you built, in the
-environment where you run `claude`. Check it with `/mcp`, which lists the server as
+The plugin finds Java 25 through `JAVA_HOME` or the path. The server's jar, which has the compiler and
+the XDK's libraries in it, is not part of the plugin: the plugin downloads it the first time it starts.
+Set one of these in the environment where you run `claude` to choose the jar:
+
+| Setting | The jar |
+|---|---|
+| none | The release of the plugin's own version |
+| `ECSTASY_SERVER_VERSION=0.5.3` | That release |
+| `ECSTASY_SERVER_VERSION=snapshot` | The latest nightly build of master. Each start looks for a new one, and goes on with the one it has when it can't get it in 20 seconds |
+| `ECSTASY_SERVER_JAR=/path/to/the.jar` | A jar that you have, such as one you built. Nothing is downloaded |
+
+Until a release has MCP, use a snapshot or a jar you built. Check the server with `/mcp`, which lists it as
 `plugin:ecstasy:ecstasy`.
 
 Claude Code tells the language server only of the files that Claude edits itself. After a change from
@@ -170,9 +179,9 @@ codex plugin marketplace add /path/to/xvm/lang/agent-plugin
 codex plugin add ecstasy@xtclang
 ```
 
-It finds Java 25 and gets the server's jar as the plugin for Claude Code does. Until a release has MCP, set
-`ECSTASY_SERVER_JAR` to the jar you built, in the environment where you run `codex`. The server works on the
-folder where Codex does. Check it with `/mcp`, which lists the server as `ecstasy`.
+It finds Java 25 and gets the server's jar as the plugin for Claude Code does, with the same settings, in the
+environment where you run `codex`. The server works on the folder where Codex does. Check it with `/mcp`, which
+lists the server as `ecstasy`.
 
 ## Add the server to another agent
 

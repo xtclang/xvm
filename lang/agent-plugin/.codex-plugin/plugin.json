@@ -18,7 +18,7 @@
         "ecstasy": {
             "command": "bash",
             "args": ["-c", "set -- \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/xtclang/ecstasy/*/ && exec bash \"${1}scripts/ecstasy-server.sh\" \"${1}data\" --mcp"],
-            "env_vars": ["CODEX_HOME", "JAVA_HOME", "ECSTASY_SERVER_JAR", "ECSTASY_TOOLS", "HTTPS_PROXY", "https_proxy"],
+            "env_vars": ["CODEX_HOME", "JAVA_HOME", "ECSTASY_SERVER_JAR", "ECSTASY_SERVER_VERSION", "ECSTASY_TOOLS", "HTTPS_PROXY", "https_proxy"],
             "startup_timeout_sec": 120,
             "tool_timeout_sec": 600
         }

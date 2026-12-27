@@ -334,7 +334,15 @@ complete before any of it is split into PRs against master.
   outline is a tree. Checked with what VS Code and LSP4IJ declare, not with a client that can do less.
 - [ ] A2.10: the plugin's version, in `lang/agent-plugin/.claude-plugin/plugin.json`, names the release
   whose jar it downloads: 0.5.2, which is not out, and must be the first release with MCP. Until then
-  it needs `ECSTASY_SERVER_JAR`. Raise it after each release; a plugin left behind runs the older jar.
+  it needs `ECSTASY_SERVER_JAR`, or a snapshot, once MCP is on master. Raise it after each release; a plugin
+  left behind runs the older jar, unless `ECSTASY_SERVER_VERSION` names another.
+- [x] A2.10: the plugin can run the nightly snapshot, or another release (`ECSTASY_SERVER_VERSION`), 2026-12-27.
+  - The jar stays out of the plugin: agents install a plugin as a clone of a git repository, which would then get
+    39 MB with each release. Claude Code can also install a plugin from a zip at a URL (`archive`, up to 256 MiB), so a
+    release could publish one with the jar in it, and no script would download anything. Whether Codex can is not known.
+  - Tried by hand with macOS's bash 3.2 and a local server: a first download, one with nothing new, a new night's,
+    offline, too slow, gone on with, damaged, and a release that is none. Not yet with the published snapshot,
+    which has no `--mcp` until MCP is on master.
 - [ ] A2.10: `claude plugin marketplace add xtclang/xvm` needs a `.claude-plugin/marketplace.json` at the
   repository's root; until there is one, the plugin installs from a checkout.
 - [ ] A2.10: the plugin runs two JVMs, one for each protocol, each with its own compiler. One that
@@ -357,7 +365,7 @@ complete before any of it is split into PRs against master.
   one server among its chats, by the folder it starts in. **Once that issue is solved, use what it brings**; the
   portable format (`plugin.json` and `mcp.json` at the root, agent-plugins.org) then does for Codex too.
 - [ ] A2.12: Codex passes on only the variables that `.codex-plugin/plugin.json` names. An app started from the
-  desktop doesn't have those of a shell, so until a release has MCP, and the plugin needs `ECSTASY_SERVER_JAR`,
+  desktop doesn't have those of a shell, so until a release has MCP, and the plugin needs one of its variables,
   it works in Codex's CLI only. The ChatGPT desktop app is untried.
 - [ ] A2.12: tried with Codex 0.173.0's app server, which starts the plugin's server and calls its tools without
   a model: status, a build and tests, in two projects at once. Not tried: a model that uses the plugin, and
