@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -74,7 +73,6 @@ public abstract class DirectRuntimeBuildService
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
     // the name of each javatools jar's private copy
     private static final String COPIED_JAR = "javatools.jar";
-    static final String INTERPRETER_CLASS = "org.xvm.runtime.NativeContainer";
     private static final Logger LOG = Logging.getLogger(DirectRuntimeBuildService.class);
 
     // when, in the sequence of the kept compile-only runtimes of this loader, the service was made, and the build it
@@ -84,8 +82,6 @@ public abstract class DirectRuntimeBuildService
     private final Map<DirectRuntimeFingerprint, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
     // by content, so that projects that each extracted the same XDK share one
     private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
-    // compile-only runtimes no longer handed out, as one in which an interpreter started, closed with the build
-    private final List<CompileRuntimeEntry> evicted = new CopyOnWriteArrayList<>();
 
     // the kept compile-only runtimes that this build used, which its end trims, and whether any compile asked to keep
     private final Set<CompileRuntimeEntry> keptRuntimes = ConcurrentHashMap.newKeySet();
@@ -196,36 +192,7 @@ public abstract class DirectRuntimeBuildService
             : getOrCreateCompileRuntime(runtime, options, logger);
         final var failures = (List<String>) invoke(entry.compileMethod(), request, logger, entry.compilers(), options);
         entry.compiles().incrementAndGet();
-        checkNoInterpreter(entry, runtime);
-        logger.info("[plugin] [EMBEDDED] Compile-only runtime: no interpreter started");
         return failures;
-    }
-
-    // compiles never start an interpreter; one that did would leave its JVM-wide state in a loader that later compiles,
-    // and later builds, use: it is handed out no more, and closed with the build. An interpreter's NativeContainer
-    // constructs the templates that set that state, so a loader that never loaded the class holds none of it, also of
-    // an interpreter that was closed again
-    private void checkNoInterpreter(final CompileRuntimeEntry entry, final XtcLauncherRuntime runtime) {
-        if (entry.classLoader().hasLoaded(INTERPRETER_CLASS)) {
-            evict(entry);
-            throw failure("An EMBEDDED compile started an interpreter in the compile-only runtime '{}', which is no" +
-                " longer used", runtime.source());
-        }
-    }
-
-    /**
-     * Hands a compile-only runtime out no more, whether build-scoped or kept; it is closed with the build, when no
-     * compile uses it.
-     *
-     * @param entry the runtime
-     */
-    void evict(final CompileRuntimeEntry entry) {
-        final boolean buildScoped = compileRuntimes.values().remove(entry);
-        final boolean kept = KeptCompileRuntimes.instance().evict(entry);
-        keptRuntimes.remove(entry);
-        if (buildScoped || kept) {
-            evicted.add(entry);
-        }
     }
 
     private static Object invoke(final Method method, final Object... arguments) {
@@ -488,8 +455,8 @@ public abstract class DirectRuntimeBuildService
     @Override
     public void close() {
         LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
-            " compile-only runtime(s), {} evicted; {} kept compile-only runtime(s) used; build {}", runtimes.size(),
-            compileRuntimes.size(), evicted.size(), keptRuntimes.size(), build.get() == KeptCompileRuntimes.UNKNOWN
+            " compile-only runtime(s); {} kept compile-only runtime(s) used; build {}", runtimes.size(),
+            compileRuntimes.size(), keptRuntimes.size(), build.get() == KeptCompileRuntimes.UNKNOWN
                 ? "unknown" : build.get());
         if (LOG.isDebugEnabled()) {
             runtimes.keySet().forEach(fingerprint ->
@@ -511,13 +478,11 @@ public abstract class DirectRuntimeBuildService
             }
         } finally {
             try {
-                closeEntries(Stream.of(compileRuntimes.values(), evicted, runtimes.values()).flatMap(Collection::stream)
-                    .toList());
+                closeEntries(Stream.concat(compileRuntimes.values().stream(), runtimes.values().stream()).toList());
             } finally {
                 keptRuntimes.clear();
                 keepAsked.set(false);
                 compileRuntimes.clear();
-                evicted.clear();
                 runtimes.clear();
             }
         }

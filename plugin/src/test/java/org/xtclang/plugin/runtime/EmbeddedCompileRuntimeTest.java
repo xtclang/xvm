@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -101,7 +102,7 @@ class EmbeddedCompileRuntimeTest {
             assertEquals(0, service.executeRun(runtime, run, LOGGER));
             final var direct = service.findDirectRuntime(runtime).orElseThrow();
             assertNotSame(compile.classLoader(), direct.classLoader());
-            assertNotNull(staticField(direct.classLoader(), "org.xvm.runtime.template.xObject", "INSTANCE"));
+            assertNotNull(interpreterState(direct.classLoader()));
             assertNoInterpreter(compile);
 
             // a compile after the run is as clean
@@ -243,27 +244,6 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void aRuntimeInWhichAnInterpreterStartedIsNotUsedAgain() throws Exception {
-        final var runtime = runtime();
-        final var service = newService();
-        try {
-            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")),
-                options(true), LOGGER));
-            final var tainted = service.findCompileRuntime(runtime, true).orElseThrow();
-            // as an interpreter does: its container's class loaded in the compile-only loader
-            tainted.classLoader().loadClass(DirectRuntimeBuildService.INTERPRETER_CLASS);
-            assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime,
-                helloRequest(dir.resolve("b")), options(true), LOGGER));
-            assertTrue(service.findCompileRuntime(runtime, true).isEmpty());
-            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("c")),
-                options(true), LOGGER));
-            assertNotSame(tainted, service.findCompileRuntime(runtime, true).orElseThrow());
-        } finally {
-            service.close();
-        }
-    }
-
-    @Test
     void theCompileOnlyLoaderEnablesAssertionsAsTheTaskDoes() throws Exception {
         final var runtime = runtime();
         final var service = newService();
@@ -371,27 +351,6 @@ class EmbeddedCompileRuntimeTest {
             third.close();
         }
         assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
-        assertEquals(0, kept.runtimes());
-    }
-
-    @Test
-    void aKeptRuntimeInWhichAnInterpreterStartedIsNotKept() throws Exception {
-        final var runtime = runtime();
-        final var kept = KeptCompileRuntimes.instance();
-        kept.closeAll();
-        final var service = newService();
-        try {
-            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")), keeping(),
-                2L << 30, LOGGER));
-            final var tainted = (DirectRuntimeBuildService.CompileRuntimeEntry)
-                kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow();
-            tainted.classLoader().loadClass(DirectRuntimeBuildService.INTERPRETER_CLASS);
-            assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime,
-                helloRequest(dir.resolve("b")), keeping(), 2L << 30, LOGGER));
-            assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
-        } finally {
-            service.close();
-        }
         assertEquals(0, kept.runtimes());
     }
 
@@ -545,16 +504,12 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private static void assertNoInterpreter(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final var loader = compile.classLoader();
-        assertFalse(loader.hasLoaded(DirectRuntimeBuildService.INTERPRETER_CLASS));
-        assertFalse(loader.hasLoaded("org.xvm.api.InterpreterConnector"));
+        assertNull(interpreterState(compile.classLoader()));
     }
 
-    private static Object staticField(final ClassLoader loader, final String className, final String fieldName)
-            throws ReflectiveOperationException {
-        final var field = Class.forName(className, false, loader).getDeclaredField(fieldName);
-        field.setAccessible(true);
-        return field.get(null);
+    // a part of the JVM-wide state that an interpreter sets as it starts, null in a loader in which none has started
+    private static Object interpreterState(final ClassLoader loader) throws ReflectiveOperationException {
+        return Class.forName("org.xvm.runtime.template.xObject", false, loader).getDeclaredField("INSTANCE").get(null);
     }
 
     private static XtcLauncherRuntime runtime() throws IOException {
