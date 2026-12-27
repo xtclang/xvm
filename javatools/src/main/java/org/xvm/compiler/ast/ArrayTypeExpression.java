@@ -117,7 +117,7 @@ public class ArrayTypeExpression
     public String toString() {
         StringBuilder sb = new StringBuilder();
 
-        sb.append(type)
+        sb.append(type.toOperandString())
           .append('[');
 
         for (int i = 0; i < dims; ++i) {

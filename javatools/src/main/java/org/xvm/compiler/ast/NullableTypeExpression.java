@@ -80,7 +80,7 @@ public class NullableTypeExpression
 
     @Override
     public String toString() {
-        return type + "?";
+        return type.toOperandString() + "?";
     }
 
     @Override
