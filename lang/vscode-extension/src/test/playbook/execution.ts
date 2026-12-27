@@ -36,9 +36,18 @@ class Executions implements vscode.Disposable {
         return this.await(kind, label, accept, message);
     }
 
+    /**
+     * Waits until the terminal shows what [accept] expects and, once it shows an exit, until its task has ended too: VS Code
+     * ends the task later, and doesn't start the same task again until then.
+     */
     async await(kind: ExecutionUpdate['kind'], label: string, accept: (update: ExecutionUpdate) => boolean,
                 message: string): Promise<ExecutionUpdate> {
         const update = await eventually(async () => this.latest.get(`${kind}:${label}`), value => !!value && accept(value), message);
+        if (finished(update!)) {
+            const names = kind === 'run' ? [`Run ${label}`] : ['Build', 'Rebuild'];
+            await eventually(async () => vscode.tasks.taskExecutions.map(item => item.task.name).filter(name => names.includes(name)),
+                running => running.length === 0, `${message}: its task ends`);
+        }
         return update!;
     }
 
