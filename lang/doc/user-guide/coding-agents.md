@@ -17,7 +17,7 @@ disk before each call.
 | `xtc_search` | the declarations of the workspace and its libraries, the XDK's among them, by name |
 | `xtc_describe` | one declaration, by the name that `xtc_search` gives |
 | `xtc_references` | a declaration's uses in the workspace |
-| `xtc_outline` | what a file, a folder or a module declares |
+| `xtc_outline` | what a file, a folder or a module declares, with its signatures |
 | `xtc_hierarchy` | a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
 | `xtc_implementations` | what implements an interface or a method, or extends a class (`explore`) |
 | `xtc_members` | a type's members, the inherited ones too, each with its signature and the type it comes from (`explore`) |

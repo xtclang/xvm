@@ -166,20 +166,16 @@ complete before any of it is split into PRs against master.
   watcher sees them.
 - [ ] A1.4: `xtc_diagnostics` lists no related information, and its excerpt is a problem's first line
   only.
-- [ ] A1.4: an attached source's declarations show as `ecstasy-library:` URIs, which a host's file
-  tools cannot read; the read-only copy of each such file, which the server writes, could be shown
-  instead, as the bundled libraries' copies are.
+- [x] A1.4: an attached source's declarations show as files that a host's file tools can read: the read-only copies
+  that the server writes, also in an editor that shows such a source as a document of its own. They did before too, and
+  now `AgentToolsTest` checks it.
 - [ ] A1.4: overloads share a qualified name; a handle with parameter types (the plan's 4.3) waits
   until a tool needs more than `path:line` to tell them apart.
-- [ ] A1.4: `xtc_describe` ends a declaration's source at the line that closes its first brace, or at
-  a semicolon before any brace, up to 20 lines; a brace in a string or a comment misleads it. The
-  declaration's full range, which the language server has, would end it exactly.
-- [ ] A1.4: `xtc_describe` shows no source for an attached source's declaration, whose
-  `ecstasy-library:` URI names no file (see the attached sources' URIs above).
-- [ ] A1.4: `xtc_outline` shows no signatures: the compiler-backed adapter gives its document
-  symbols no `detail` (`SymbolInfo.typeSignature`), which only the tree-sitter and mock adapters
-  set. Giving them one would show in the editors' outlines too; until then `xtc_describe` gives a
-  declaration's signature.
+- [x] A1.4: `xtc_describe` ends a declaration's source where the parser ends the declaration, so a brace in a string or
+  a comment no longer misleads it, and says so when more than 20 lines follow.
+- [x] A1.4: `xtc_describe` shows the source, the signature and the comment of an attached source's declaration. The
+  signature and comment were missing: hover in such a source, in the editors too, knew only the bundled libraries.
+- [x] A1.4: `xtc_outline` shows what a method returns and takes and a property's type, and so do the editors' outlines.
 - [ ] A1.4: `xtc_references` knows no uses in a module that fails to compile, or that depends on one that does, and
   names those modules as not searched, as `xtc_search`, `xtc_describe`, `xtc_implementations` and `xtc_hierarchy` do.
   #850, which keeps the last good analysis, would answer then too.
@@ -198,19 +194,17 @@ complete before any of it is split into PRs against master.
   their source lines to `xtc_diagnostics`.
 - [ ] A1.5: a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is
   refused with the server's reason, as in the editors; no tool runs its Gradle build.
-- [ ] A1.5: a cancelled `xtc_build` cancels its `xtc/build` request, which stops the build as an
-  editor's cancel does; no test holds a build long enough to cancel it.
+- [x] A1.5: a cancelled call cancels its request of the language server, as `WorkspaceToolsTest` checks, and
+  `XdkProjectServerTest` checks that a cancelled `xtc/build` stops the build.
 - [ ] A1.5: `xtc_test` runs the modules one after another, all within one `wait`, which covers their
   builds too. Its progress counts steps, a module's build and each finished test, with no total,
   though the tests tree could give one.
 - [ ] A1.5: `xtc_test` shows a failure's stack down to xunit's own frames, at most 12 lines, and only
   counts the run's output unless `output` asks for it; the output keeps its first 2,000 characters
   and its last 4,000.
-- [ ] A1.5: a cancelled `xtc_test` stops its run, which was checked over stdio by hand; no test
-  cancels a call. `WorkspaceToolsTest` checks the stop at `wait`'s end, with a test that never ends.
-- [ ] A1.5: `xtc_run` stops a run that no call asks about for 10 minutes, a fixed time that no test
-  waits for: the timer is untested, while the `xtc/stopRun` that it sends is the one that `action`
-  stop sends, which a test checks. It keeps any number of runs at once.
+- [x] A1.5: a cancelled `xtc_test` stops its run, and `WorkspaceToolsTest` checks that the run's process ends.
+- [ ] A1.5: `xtc_run` keeps any number of runs at once. It stops one that no call asks about for 10 minutes, which
+  `ProgramsTest` checks with a shorter time.
 - [ ] A1.5: `xtc_run`'s `wait` counts from the program's start: the call waits for the build in any
   case, as there is no run to name before it.
 - [ ] A1.5: a run's output keeps its first 2,000 characters and its last 4,000; a call reads on from

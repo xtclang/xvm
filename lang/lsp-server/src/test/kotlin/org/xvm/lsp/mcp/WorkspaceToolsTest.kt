@@ -1,5 +1,6 @@
 package org.xvm.lsp.mcp
 
+import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -496,6 +497,24 @@ class WorkspaceToolsTest {
             // a test that never ends is stopped once `wait` runs out, whether it started by then or not
             write("Loops.x", LOOPS)
             assertThat(tools.text(XTC_TEST, """{"module": "Loops", "wait": 1}""")).contains("`wait`, 1 s, ran out")
+
+            // a cancel, as when the client is gone, ends the call and the program whose test still runs
+            val server = workspace.server.awaited()
+            val finished = CompletableFuture<Unit>()
+            val outcome = CompletableFuture<Throwable?>()
+            val arguments = JsonParser.parseString("""{"module": "Loops"}""").asJsonObject
+            val call = ToolCall(arguments) { _, _, message -> if (message.startsWith("loops")) finished.complete(Unit) }
+            val caller =
+                Thread.ofVirtual().start {
+                    outcome.complete(
+                        runCatching { tools.getValue(XTC_TEST).call(call) }.exceptionOrNull(),
+                    )
+                }
+            finished.awaited("the first test to finish")
+            val workers = server.runWorkerPids()
+            caller.interrupt()
+            assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
+            awaitUntil("the program's process ends") { !server.runWorkerPids().containsAll(workers) }
         }
     }
 
@@ -572,6 +591,15 @@ class WorkspaceToolsTest {
         assertThat(mapOf(tool.name to tool).error("x_fails")).isEqualTo(
             "x_fails failed: the index is gone. The server's log has its stack; $XTC_STATUS says whether the language server still runs.",
         )
+    }
+
+    @Test
+    fun `a cancelled call cancels the request of the language server that it waits for`() {
+        val request = CompletableFuture<String>()
+        val outcome = CompletableFuture<Throwable?>()
+        Thread.ofVirtual().start { outcome.complete(runCatching { request.answer() }.exceptionOrNull()) }.interrupt()
+        assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
+        assertThat(request).isCancelled()
     }
 
     @Test

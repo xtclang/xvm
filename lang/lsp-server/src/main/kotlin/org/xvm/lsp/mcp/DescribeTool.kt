@@ -2,6 +2,7 @@ package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.HoverParams
+import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.xvm.lsp.adapter.xdk.declarationLines
 import org.xvm.lsp.server.QualifiedSymbol

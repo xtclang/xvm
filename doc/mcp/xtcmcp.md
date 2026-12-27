@@ -30,8 +30,8 @@ Contents:
 
 ## 1. Summary
 
-**Recommendation: direction A first.** Direction B is a separate track that waits on runtime API
-decisions.
+**Recommendation: direction A.** Direction B is parked, as a future project of its own (decided
+2026-12-27): nothing in A needs it, and it waits on runtime API decisions.
 - **Where.** A third mode of the language server's self-contained jar, `--mcp`, beside `--dap` and the
   formatter. It drives an in-process `XtcLanguageServer` through a recording client, as the server's
   tests do, so agents get the editors' answers from the jar we already publish.
@@ -45,7 +45,7 @@ decisions.
   again at A2.8).
 - **Tools.** Ten symbol-addressed tools by default; the heavy and redundant ones are opt-in.
 
-**Direction B** is lib_mcp, so that Ecstasy programs can be MCP servers or clients. Its stdio transport
+**Direction B, parked,** is lib_mcp, so that Ecstasy programs can be MCP servers or clients. Its stdio transport
 waits on a stdin that reports end of input and on a stderr, both runtime API decisions; HTTP waits on
 push-style streaming in xenia; a stdio client waits on process spawning. Its JSON-RPC, protocol,
 catalog and schema code can start now against in-memory streams.
@@ -95,7 +95,7 @@ closed except #1011).
 | Validation | our own unit and packaged-jar tests; Inspector CLI in both eras | the official conformance suite on the required 2026-07-28 server scenarios other than MRTR, run against a fixture server on our layer | 100% of the required 2026-07-28 scenarios, plus the legacy set if A3.4 keeps legacy HTTP |
 | Hosts | configuration snippets for Claude Code, VS Code (Copilot), Cursor, Codex, Gemini CLI, JetBrains AI Assistant and others | a VS Code server definition provider, the Claude Code plugin with MCP, LSP and skills, IntelliJ tools in JetBrains' MCP server | an OCI or MCPB listing in the MCP Registry |
 
-### 2.2 Direction B tiers
+### 2.2 Direction B tiers (parked)
 
 | | Minimum | Solid | Full |
 |---|---|---|---|
@@ -544,6 +544,8 @@ writes files or runs code.
 
 ## 5. Direction B: Ecstasy programs as MCP servers and clients
 
+**Parked on 2026-12-27, as a future project.** What follows is the state of the research, for whoever takes it up.
+
 ### 5.1 What exists
 
 From the codebase note (section 6):
@@ -653,7 +655,7 @@ B2 solid     B2.1 HTTP (needs B0.5, B0.6) ── B2.2 conformance   B2.3 resourc
 B3 full      B3.1 MRTR   B3.2 HTTP client (B0.7)   B3.3 stdio client (B0.8)   B3.4 tasks   B3.5 OAuth (optional)
 ```
 
-The A and B tracks share nothing in code. B's catalog should learn from A's tool descriptions and
+The B track is parked (section 5). The A and B tracks share nothing in code. B's catalog should learn from A's tool descriptions and
 output rules.
 
 ### 6.2 Task list
@@ -932,10 +934,12 @@ points to 6.3.
     watcher first (4.7), or A3.5, where the editor reports each change
   - [ ] `listChanged`, once the list depends on the workspace, as with its libraries' attached sources
   - [ ] `resource_link` from `xtc_search` and `xtc_describe` to an attached source, which no file tool
-    can read, once its text is a resource; or show its read-only copy's file, as the bundled
-    libraries' sources have, which needs no host support
+    can read, once its text is a resource. Not needed since: its read-only copy is a file, and the
+    answers name that
 
 #### B0. Direction B, runtime and library prerequisites
+
+B0 to B3 are parked, as a future project (section 5).
 
 B0.1, B0.2 and B0.8 change the runtime's API and need their owners' decision before code.
 

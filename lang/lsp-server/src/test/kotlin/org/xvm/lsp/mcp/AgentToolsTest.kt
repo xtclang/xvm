@@ -18,6 +18,7 @@ import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.ResourceOperationKind
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
+import org.eclipse.lsp4j.TextDocumentContentCapabilities
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.eclipse.lsp4j.TextDocumentItem
@@ -29,8 +30,13 @@ import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.xvm.api.EmbeddingSupport
+import org.xvm.asm.ErrorList
+import org.xvm.compiler.Source
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkDependency
+import org.xvm.lsp.adapter.xdk.toDependency
 import org.xvm.lsp.protocol.AgentServerParams
 import org.xvm.lsp.protocol.AgentToolParams
 import org.xvm.lsp.protocol.AgentToolResult
@@ -84,6 +90,29 @@ class AgentToolsTest {
             assertThat(editor.text(XTC_STATUS)).doesNotContain("Not saved")
             editor.type("Good.x", GOOD.replace("answer", "again"))
             assertThat(editor.text(XTC_REFERENCES, """{"symbol": "Good:again"}""")).contains("(Good.x:2)")
+        }
+    }
+
+    @Test
+    fun `a library's attached source is a file that an agent can read, also in an editor that shows it by itself`(
+        @TempDir sources: Path,
+    ) {
+        CompilerTestSupport.configure()
+        write("Good.x", GOOD)
+        val text = "module Shelving {\n    /** Shelves it. */\n    static Int toShelf(Int n) {\n        return n;\n    }\n}\n"
+        Files.writeString(sources.resolve("Shelving.x"), text)
+        val errors = ErrorList()
+        val compiled = EmbeddingSupport.instance().compileModule(Source(text, "Shelving.x"), null, errors)
+        assertThat(compiled.succeeded()).describedAs(errors.errors.toString()).isTrue()
+        val adapter = XdkAdapter()
+        adapter.replaceDependencies(listOf(XdkDependency.fromBinary(compiled.toDependency().bytes()).withSources(listOf(sources.toFile()))))
+        editor(adapter) { editor ->
+            val found = editor.text(XTC_SEARCH, """{"query": "toShelf"}""")
+            val path = Regex("  Shelving:toShelf  method  (.*):3\n").find(found)?.groupValues?.get(1)
+            assertThat(Path.of(checkNotNull(path) { found })).hasContent(text)
+            assertThat(editor.text(XTC_DESCRIBE, """{"symbol": "Shelving:toShelf"}"""))
+                .contains("$path:3\n", "Shelves it.")
+                .endsWith("\nSource:\n  3      static Int toShelf(Int n) {\n  4          return n;\n  5      }\n")
         }
     }
 
@@ -234,7 +263,10 @@ class AgentToolsTest {
         }
 
     /** Calls [test] with an editor over [directory], whose server has looked at its files. */
-    private fun editor(test: (Editor) -> Unit) {
+    private fun editor(
+        adapter: XdkAdapter = XdkAdapter(),
+        test: (Editor) -> Unit,
+    ) {
         CompilerTestSupport.configure()
         val runs = ConcurrentLinkedQueue<String>()
         val client =
@@ -247,7 +279,7 @@ class AgentToolsTest {
                     runs += "exit"
                 }
             }
-        XtcLanguageServer(XdkAdapter()).use { server ->
+        XtcLanguageServer(adapter).use { server ->
             server.connect(client)
             val params =
                 InitializeParams().apply {
@@ -316,6 +348,7 @@ class AgentToolsTest {
             ClientCapabilities().apply {
                 workspace =
                     WorkspaceClientCapabilities().apply {
+                        textDocumentContent = TextDocumentContentCapabilities()
                         workspaceEdit =
                             WorkspaceEditCapabilities().apply {
                                 documentChanges = true

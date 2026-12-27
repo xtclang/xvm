@@ -44,7 +44,10 @@ class PackagedToolsTest {
             assertThat(answer(XTC_REFERENCES, """{"symbol": "Shop:total"}""")).contains("  22:19  ", "  28:32  ")
             assertThat(
                 answer(XTC_OUTLINE, """{"path": "Shop.x"}"""),
-            ).contains("    Priced  interface  line 4\n", "    shouldFail  method  line 37\n")
+            ).contains(
+                "    Priced  interface  line 4\n      price  property  line 5  Int\n",
+                "    total  method  line 13  Int (Priced[] items)\n",
+            )
             assertThat(
                 answer(XTC_HIERARCHY, """{"symbol": "Shop:total", "direction": "callers"}"""),
             ).contains("  average  method", "  run  method")

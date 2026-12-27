@@ -397,7 +397,7 @@
                 "name": "xtc_diagnostics",
                 "displayName": "Ecstasy diagnostics",
                 "userDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line.",
-                "modelDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line. Errors come first. Call it after every edit. By default it lists errors and warnings; `severity` lists down to information or hints, or only errors. `paths` narrows it to files or folders, absolute or relative to a workspace folder. `limit` bounds how many it lists (100 by default); a cut list says what it left out. `detail` concise leaves out the source lines.",
+                "modelDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line. Files with errors come first. What is in no module that can be compiled is named as not compiled. Call it after every edit. By default it lists errors and warnings; `severity` lists down to information or hints, or only errors. `paths` narrows it to files or folders, absolute or relative to a workspace folder. `limit` bounds how many it lists (100 by default); a cut list says what it left out. `detail` concise leaves out the source lines.",
                 "toolReferenceName": "xtc_diagnostics",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -445,8 +445,8 @@
             {
                 "name": "xtc_search",
                 "displayName": "Ecstasy symbol search",
-                "userDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: modules, packages, types, methods and properties.",
-                "modelDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: modules, packages, types, methods and properties. A name matches the declarations whose names contain it, ignoring case; a qualified name, as `Map.getOrDefault`, also needs the names of what each is in to hold its first parts. Each line gives the declaration's qualified name, which the other tools take as `symbol` (`ecstasy:maps.Map.getOrDefault`: the module, a colon, then the path), its kind, and its path:line (1-based). The workspace's come first, then the libraries', closest first. `kind` and `scope` narrow it; `limit` bounds how many it lists (50 by default).",
+                "userDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: packages, types, methods and properties, and the workspace's modules.",
+                "modelDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: packages, types, methods and properties, and the workspace's modules. A name matches the declarations whose names contain it, ignoring case; a qualified name, as `Map.getOrDefault`, also needs the names of what each is in to hold its first parts. Each line gives the declaration's qualified name, which the other tools take as `symbol` (`ecstasy:maps.Map.getOrDefault`: the module, a colon, then the path), its kind, and its path:line (1-based). The workspace's come first, then the libraries', closest first. `kind` and `scope` narrow it; `limit` bounds how many it lists (50 by default).",
                 "toolReferenceName": "xtc_search",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -470,7 +470,7 @@
                                 "method",
                                 "property"
                             ],
-                            "description": "Only declarations of this kind; any kind by default."
+                            "description": "Only declarations of this kind; any kind by default. module finds only the workspace's modules."
                         },
                         "scope": {
                             "type": "string",
@@ -497,8 +497,8 @@
             {
                 "name": "xtc_describe",
                 "displayName": "Ecstasy declaration",
-                "userDescription": "Describes the Ecstasy declaration that `symbol` names: a module, package, type, method or property of the workspace or of its libraries (the XDK's among them).",
-                "modelDescription": "Describes the Ecstasy declaration that `symbol` names: a module, package, type, method or property of the workspace or of its libraries (the XDK's among them). It gives the declaration's kind and path:line (1-based), its signature and documentation, and its source, up to 20 lines. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon, `Map.getOrDefault`. Overloads share a name, and each is described. A name that matches nothing is an error that lists near matches. `detail` concise leaves out the source.",
+                "userDescription": "Describes the Ecstasy declaration that `symbol` names: a package, type, method or property of the workspace or of its libraries (the XDK's among them), or a module of the workspace.",
+                "modelDescription": "Describes the Ecstasy declaration that `symbol` names: a package, type, method or property of the workspace or of its libraries (the XDK's among them), or a module of the workspace. It gives the declaration's kind and path:line (1-based), its signature and documentation, and its source, up to 20 lines. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon, `Map.getOrDefault`. Overloads share a name, and the first 10 are described; `at`, a path:line as xtc_search lists it, picks one. A name that matches nothing is an error that lists near matches. `detail` concise leaves out the source.",
                 "toolReferenceName": "xtc_describe",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -512,6 +512,10 @@
                             "type": "string",
                             "minLength": 1,
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
+                        },
+                        "at": {
+                            "type": "string",
+                            "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "detail": {
                             "type": "string",
@@ -575,8 +579,8 @@
             {
                 "name": "xtc_outline",
                 "displayName": "Ecstasy outline",
-                "userDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind and its line (1-based); xtc_describe gives one's signature and documentation.",
-                "modelDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind and its line (1-based); xtc_describe gives one's signature and documentation. `depth` bounds the tree (3 by default: a module, its classes, their members); a declaration whose members it leaves out says how many. The outline is of the files as they are on disk.",
+                "userDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind, its line (1-based), and a method's return type and parameters or a property's type; xtc_describe gives its documentation.",
+                "modelDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind, its line (1-based), and a method's return type and parameters or a property's type; xtc_describe gives its documentation. `depth` bounds the tree (3 by default: a module, its classes, their members); a declaration whose members it leaves out says how many. The outline is of the files as they are on disk.",
                 "toolReferenceName": "xtc_outline",
                 "canBeReferencedInPrompt": true,
                 "tags": [
