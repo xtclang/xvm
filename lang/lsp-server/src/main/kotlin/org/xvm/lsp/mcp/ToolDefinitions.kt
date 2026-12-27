@@ -27,12 +27,12 @@ internal object ToolDefinitions {
     private fun tools(groups: Set<ToolGroup>) = workspaceTools(Unstarted, Implementation(SERVER_NAME, ""), groups)
 
     private fun json(tools: List<McpTool>) = tools.map(McpTool::json)
+}
 
-    /** A workspace whose server never starts, as defining the tools asks it nothing. */
-    private object Unstarted : McpWorkspace() {
-        override val folders: List<File> = emptyList()
-        override val server = CompletableFuture<XtcLanguageServer>()
+/** A workspace whose server never starts, as defining the tools asks it nothing. */
+internal object Unstarted : McpWorkspace() {
+    override val folders: List<File> = emptyList()
+    override val server = CompletableFuture<XtcLanguageServer>()
 
-        override fun close() = Unit
-    }
+    override fun close() = Unit
 }

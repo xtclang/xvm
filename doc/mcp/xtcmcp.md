@@ -1,6 +1,6 @@
 # Full MCP support for Ecstasy: what it means, what it takes, and how to get there
 
-Status: 2026-12-27. A1, A2.1 to A2.3, A2.5, A2.7 to A2.11, A3.3 and A3.5 are done on the
+Status: 2026-12-27. A1, A2.1 to A2.3, A2.5 to A2.11, A3.3 and A3.5 are done on the
 `lagergren/mcp` branch; A2.4 is parked. The task list below is ticked as the work lands, and [`remaining.md`](remaining.md)
 collects the refinements and limits found on the way. The 2026-07-28 specification is kept as
 [`spec/mcp-2026-07-28.md`](spec/mcp-2026-07-28.md). The plan was written on 2026-12-24, before any
@@ -831,7 +831,7 @@ points to 6.3.
     server offers, all from its jar, so none waits for the language server. A URI is looked up among
     those that the server has, never read as a path. The change notifications, a build's log and
     `resource_link` are left out, for the reasons in 4.4; A3.9 has what would bring them back
-- [ ] **A2.6 Prompts** — S, needs: 0.2 (#1011): write Ecstasy, fix the diagnostics, add a test
+- [x] **A2.6 Prompts** — S, needs: 0.2 (#1011): write Ecstasy, fix the diagnostics, add a test
 - [x] **A2.7 Streamable HTTP on loopback** — M, needs: A1.7. New: N8
   - [x] One POST endpoint on the JDK's `HttpServer`; JSON or SSE answers; `Mcp-Method`, `Mcp-Name`,
     `MCP-Protocol-Version` checked

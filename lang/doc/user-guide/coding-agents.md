@@ -59,6 +59,12 @@ as `xtc://doc/notes` and `xtc://doc/guide/testing`, what a diagnostic code means
 `xtc://xdk/ecstasy/collections/List.x`. In Claude Code, mention one with `@`. GitHub Copilot doesn't
 offer them; there, the agent finds the same texts with its tools.
 
+If your agent supports MCP prompts, you can start three tasks by name: `write`, with what the code is to do,
+`fix`, which fixes the compiler's errors and warnings, and `test`, with the class or method to test. Each tells
+the agent in which order to use the tools. In Claude Code, they are `/mcp__ecstasy__write`,
+`/mcp__ecstasy__fix` and `/mcp__ecstasy__test`. The agents that IntelliJ and VS Code host don't get them, as the
+editors offer only the tools.
+
 ## Turn on more tools
 
 Each tool's definition takes room in the model's context, whether the agent uses the tool or not, and an

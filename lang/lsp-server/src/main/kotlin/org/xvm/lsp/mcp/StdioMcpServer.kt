@@ -89,7 +89,8 @@ private fun failed(why: String): Int = 2.also { System.err.println(why) }
 /**
  * Serves MCP over [input] and [output] as [info], until [input] ends ([McpServer.serve]), with the language server over
  * [folders] in this process, which starts in the background and stops once the tool calls have ended. Its tools are
- * those of the workspace ([workspaceTools]), with those of [groups], and its resources [workspaceResources].
+ * those of the workspace ([workspaceTools]), with those of [groups], its resources [workspaceResources], and its prompts
+ * [workspacePrompts].
  */
 internal fun serveMcp(
     folders: List<File>,

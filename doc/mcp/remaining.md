@@ -80,7 +80,7 @@ complete before any of it is split into PRs against master.
     gets neither, and needs `.cursor/mcp.json` ([the plan](xtcmcp.md), 4.9).
   - `package.json` declares the tools, written by `updateAgentTools`; `check` fails when they differ.
 - [ ] **Test coverage of the tools.** The manual test plan has a section for them, *Coding agents*, with a row
-  for each tool (AG1–AG32) and what covers it without an agent. What is missing:
+  for each tool (AG1–AG33) and what covers it without an agent. What is missing:
   - Each editor's tour has a section, *Coding agents*: the settings, a rename by an agent, and in IntelliJ the
     question before code runs. VS Code's test mode answers its own question, so no step shows that one.
   - Copilot, Cursor and JetBrains AI Assistant have never called a tool. **Suggested: by hand, from the
@@ -102,8 +102,9 @@ complete before any of it is split into PRs against master.
     2025-11-25 revision (A3.4).
 - [ ] **A3.4, the older revision over HTTP.** **Suggested: stay modern-only.** With VS Code on its own
   tools, no host that we have tried needs it. Take it up when one does.
-- [ ] **A2.6, prompts.** **Suggested: three, short**: write Ecstasy, fix the diagnostics, add a test, each
-  pointing to `xtc_docs` for the language rather than repeating it.
+- [x] **A2.6, prompts.** Three, short: `write`, `fix` and `test`, each pointing to `xtc_docs` for the language rather
+  than repeating it. Tried with Claude Code 2.1.358, which took `fix` through its steps on a module with one error.
+  The agents that the editors host don't get them, as neither editor's API for tools takes a prompt.
 - [ ] **A3.2, long builds, tests and runs as background tasks.** **Suggested: last of these**, as `wait`
   and a `runId` already keep a call from blocking, and a client must declare the extension to get any.
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that

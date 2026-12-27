@@ -171,6 +171,43 @@ class McpServerTest {
     }
 
     @Test
+    fun `the workspace's prompts name tools that are always on, and one that lacks its argument says which`() {
+        val offered = workspaceTools(Unstarted, Implementation("xtc-test", "1")).map(McpTool::name)
+        client(McpServer(Implementation("xtc-test", "1"), emptyList(), prompts = workspacePrompts())).use { client ->
+            client.request(1, "prompts/list")
+            val listed =
+                client
+                    .next()
+                    .result()["prompts"]
+                    .asJsonArray
+                    .map { it.asJsonObject["name"].asString }
+            assertThat(listed).containsExactly("write", "fix", "test")
+
+            listed.forEach { name ->
+                client.request(
+                    name,
+                    "prompts/get",
+                    """"name": "$name", "arguments": {"task": "Sort\nthis", "declaration": "Shop.total"}""",
+                )
+                val message =
+                    client
+                        .next()
+                        .result()["messages"]
+                        .asJsonArray
+                        .single()
+                        .asJsonObject
+                val text = message["content"].asJsonObject["text"].asString
+                assertThat(Regex("xtc_[a-z_]+").findAll(text).map { it.value }.toSet()).isNotEmpty().isSubsetOf(offered)
+                if (name == "write") assertThat(text).startsWith("Write this in Ecstasy: Sort\nthis\n\n1. Call xtc_status")
+            }
+
+            client.request(2, "prompts/get", """"name": "test"""")
+            assertThat(client.next().error().codeAndMessage())
+                .isEqualTo(Codes.INVALID_PARAMS to "The prompt test needs the argument declaration")
+        }
+    }
+
+    @Test
     fun `the docs, the diagnostic codes and the XDK's sources are resources, which a client lists, reads and completes`() {
         val broken = McpResource("xtc://broken", "broken", "d", "text/plain") { error("unreadable") }
         client(McpServer(Implementation("xtc-test", "1"), emptyList(), resources = workspaceResources())).use { client ->
