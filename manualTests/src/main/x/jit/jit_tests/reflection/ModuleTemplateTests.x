@@ -23,7 +23,7 @@ class ModuleTemplateTests {
         assert main.path == "jit_tests.examples.org:";
         assert main.version == Null;
         assert !main.fingerprint;
-        assert !main.resolved;
+        assert main.resolved;
     }
 
     void shouldDescribeDependency(FileTemplate file) {
