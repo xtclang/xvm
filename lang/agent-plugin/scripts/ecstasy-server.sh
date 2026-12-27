@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# Starts the Ecstasy language server for Claude Code, over standard input and output:
+# Starts the Ecstasy language server for a coding agent, Claude Code or Codex, over standard input and output:
 #
-#   ecstasy-server.sh <data folder> [--mcp <folder>]
+#   ecstasy-server.sh <data folder> [--mcp [<folder>]]
 #
-# as a language server, or with --mcp as an MCP server over the folder. It needs Java 25 or later, and the server's jar,
-# which it downloads into the data folder once: the release of the plugin's own version. ECSTASY_SERVER_JAR names another
-# jar, such as one built from a checkout, and nothing is then downloaded. ECSTASY_TOOLS names the groups of tools that the
-# MCP server adds, such as explore,debug.
+# as a language server, or with --mcp as an MCP server over the folder, or over the working directory. It needs Java 25 or
+# later, and the server's jar, which it downloads into the data folder once: the release of the plugin's own version.
+# ECSTASY_SERVER_JAR names another jar, such as one built from a checkout, and nothing is then downloaded. ECSTASY_TOOLS
+# names the groups of tools that the MCP server adds, such as explore,debug.
 #
 # Standard output is the protocol's, so whatever this script says goes to standard error.
 
@@ -34,7 +34,7 @@ find_java() {
             return
         fi
     done
-    fail "the server needs Java 25 or later, which neither JAVA_HOME nor the path has. Install it, and restart Claude Code."
+    fail "the server needs Java 25 or later, which neither JAVA_HOME nor the path has. Install it, and restart your agent."
 }
 
 # the checksum of the file $1, with what the system has
@@ -57,7 +57,7 @@ download() {
     fi
     if [[ $(sha256 "$part") != "$expected" ]]; then
         rm -f "$part"
-        fail "the jar downloaded from $url does not have the checksum that the release gives. Restart Claude Code to try again."
+        fail "the jar downloaded from $url does not have the checksum that the release gives. Restart your agent to try again."
     fi
     mv -f "$part" "$jar"
 }

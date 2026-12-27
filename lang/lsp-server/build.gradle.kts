@@ -683,6 +683,10 @@ val compilerStdioTest =
         val shop = rootProject.layout.projectDirectory.file("test-fixtures/coding-agents/Shop.x")
         inputs.file(shop).withPropertyName("shop").withPathSensitivity(PathSensitivity.NONE)
         systemProperty("xtc.lsp.shop", shop.asFile.absolutePath)
+        // AgentPluginTest starts the server from the configuration that the plugin has for each coding agent
+        val agentPlugin = rootProject.layout.projectDirectory.dir("agent-plugin")
+        inputs.dir(agentPlugin).withPropertyName("agentPlugin").withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty("xtc.lsp.agentPlugin", agentPlugin.asFile.absolutePath)
         // XdkStdioTest's servers start from an AOT cache of the classes one training server loaded
         systemProperty("xtc.lsp.aotCache", temporaryDir.resolve("lsp-server.aot").absolutePath)
         // Its tests run up to three servers at once (two threads, a test with two), each with a maximum heap of 1 GB,

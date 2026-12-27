@@ -80,7 +80,7 @@ complete before any of it is split into PRs against master.
     gets neither, and needs `.cursor/mcp.json` ([the plan](xtcmcp.md), 4.9).
   - `package.json` declares the tools, written by `updateAgentTools`; `check` fails when they differ.
 - [ ] **Test coverage of the tools.** The manual test plan has a section for them, *Coding agents*, with a row
-  for each tool (AG1–AG33) and what covers it without an agent. What is missing:
+  for each tool (AG1–AG34) and what covers it without an agent. What is missing:
   - Each editor's tour has a section, *Coding agents*: the settings, a rename by an agent, and in IntelliJ the
     question before code runs. VS Code's test mode answers its own question, so no step shows that one.
   - Copilot, Cursor and JetBrains AI Assistant have never called a tool. **Suggested: by hand, from the
@@ -341,7 +341,7 @@ complete before any of it is split into PRs against master.
   only `xtc_status` says so.
 - [ ] A3.5: the editor's client settles what some answers have: the kinds of code actions, whether an
   outline is a tree. Checked with what VS Code and LSP4IJ declare, not with a client that can do less.
-- [ ] A2.10: the plugin's version, in `lang/claude-plugin/.claude-plugin/plugin.json`, names the release
+- [ ] A2.10: the plugin's version, in `lang/agent-plugin/.claude-plugin/plugin.json`, names the release
   whose jar it downloads: 0.5.2, which is not out, and must be the first release with MCP. Until then
   it needs `ECSTASY_SERVER_JAR`. Raise it after each release; a plugin left behind runs the older jar.
 - [ ] A2.10: `claude plugin marketplace add xtclang/xvm` needs a `.claude-plugin/marketplace.json` at the
@@ -355,9 +355,22 @@ complete before any of it is split into PRs against master.
 - [ ] A2.10: the start script is bash, so on Windows the plugin needs Git Bash or WSL, untried; and a
   first download slower than Claude Code's time for an MCP server to start is cut short, and goes on
   at the next start.
-- [ ] A2.10: no test or CI job checks the plugin. `claude plugin validate lang/claude-plugin --strict`
+- [ ] A2.10: `AgentPluginTest` starts the server from the command that the plugin has for each agent, with no
+  agent installed. No test or CI job covers the rest: `claude plugin validate lang/agent-plugin --strict`
   and `shellcheck` pass; the script was run by hand against release 0.5.1: a first download, one cut
   short, one damaged, no Java 25 and no such jar.
+- [ ] A2.12: **the Codex plugin finds its start script by the path where Codex installs plugins**,
+  `plugins/cache/<marketplace>/<plugin>/<version>` in Codex's home, which its docs give. Codex starts a
+  plugin's server either in the plugin's folder, with no word of the project, or in the project, with no word
+  of the plugin's folder (openai/codex#37903, open). The server must start in the project: Codex 0.173.0 shares
+  one server among its chats, by the folder it starts in. **Once that issue is solved, use what it brings**; the
+  portable format (`plugin.json` and `mcp.json` at the root, agent-plugins.org) then does for Codex too.
+- [ ] A2.12: Codex passes on only the variables that `.codex-plugin/plugin.json` names. An app started from the
+  desktop doesn't have those of a shell, so until a release has MCP, and the plugin needs `ECSTASY_SERVER_JAR`,
+  it works in Codex's CLI only. The ChatGPT desktop app is untried.
+- [ ] A2.12: tried with Codex 0.173.0's app server, which starts the plugin's server and calls its tools without
+  a model: status, a build and tests, in two projects at once. Not tried: a model that uses the plugin, and
+  when Codex asks before it calls a tool.
 - [ ] A2.5: the XDK's sources are the ones that the server bundles, not those of a folder with another
   XDK, and no attached source or other dependency is a resource (the plan's A3.9).
 - [ ] A2.5: `doc/x.md` is one resource of 209 KB, which a host may cut or refuse; its listing gives the

@@ -12,20 +12,15 @@ import java.util.concurrent.LinkedBlockingQueue
 import kotlin.io.path.readText
 
 /**
- * The packaged server's MCP mode with [arguments], in a JVM of its own with [jvmOptions] and its home in [directory], and
- * a legacy client of it over standard input and output, which has shaken hands.
+ * The packaged server's MCP mode, which [command] starts, with its standard error in [directory], and a legacy client of
+ * it over standard input and output, which has shaken hands.
  */
 internal class PackagedMcp(
     directory: Path,
-    arguments: List<String>,
-    jvmOptions: List<String> = emptyList(),
+    command: ProcessBuilder,
 ) : AutoCloseable {
     private val err = directory.resolve("err.txt")
-    private val process =
-        ProcessBuilder(
-            listOf(currentJava(), "-Duser.home=${Files.createDirectory(directory.resolve("home"))}") + jvmOptions +
-                listOf("-jar", PackagedServer.jar().toString(), "--mcp") + arguments,
-        ).redirectError(err.toFile()).start()
+    private val process = command.redirectError(err.toFile()).start()
     private val lines = LinkedBlockingQueue<String>()
     private val input = process.outputStream.bufferedWriter()
     private val seen = mutableListOf<JsonObject>()
@@ -33,6 +28,15 @@ internal class PackagedMcp(
     /** How many requests it has made, whose IDs count from 1. */
     var requests = 0
         private set
+
+    /** The server with [arguments], in a JVM of its own with [jvmOptions] and its home in [directory]. */
+    constructor(directory: Path, arguments: List<String>, jvmOptions: List<String> = emptyList()) : this(
+        directory,
+        ProcessBuilder(
+            listOf(currentJava(), "-Duser.home=${Files.createDirectory(directory.resolve("home"))}") + jvmOptions +
+                listOf("-jar", PackagedServer.jar().toString(), "--mcp") + arguments,
+        ),
+    )
 
     init {
         Thread.ofVirtual().start {

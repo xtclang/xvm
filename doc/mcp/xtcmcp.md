@@ -671,7 +671,7 @@ points to 6.3.
     instructions say
   - [x] Check what Claude Code's LSP client sends and answers (3.2), and a folder without Gradle; file
     what is missing. A fixture session by hand: definition, references, diagnostics after an edit
-  - Done 2026-12-26, with A2.10, in `lang/claude-plugin`. Claude Code 2.1.358 starts the server at the
+  - Done 2026-12-26, with A2.10, in `lang/agent-plugin`. Claude Code 2.1.358 starts the server at the
     first `.x` file, over the project's folder, and sends `didOpen`, full-text `didChange` and `didSave`
     for the files that Claude edits; it takes pushed diagnostics, and gives them to Claude with a later
     call. It sends no `didChangeWatchedFiles` and no `didClose`, and declares no
@@ -862,7 +862,7 @@ points to 6.3.
   - Replaced 2026-12-27 by the extension's own tools (A3.5), which see the editor's unsaved text; `mcp-server.ts` is gone
 - [x] **A2.10 The Claude Code plugin gains the MCP server** beside its LSP entry — S, needs: 0.1, A1.9,
   D6
-  - Done 2026-12-26: `lang/claude-plugin`, which is also a marketplace of itself, so that
+  - Done 2026-12-26: `lang/agent-plugin`, which is also a marketplace of itself, so that
     `claude plugin marketplace add` takes it from a checkout. The plugin's version names the release
     whose jar it downloads
 - [x] **A2.1 A priority for a second client in the one compile lane** — S/M, needs: A1.4. A class for
@@ -880,6 +880,11 @@ points to 6.3.
     LSP4IJ-run server (`xtc/agentTool`); public API only; container playbook X367. A tool that runs code
     asks first, by the plugin's own dialog and setting: JetBrains' own question, and how its brave mode is
     read, moved or closed in 2026.3 and 2027.1
+
+- [x] **A2.12 A Codex plugin** — S, needs: A2.10
+  - Done 2026-12-27: `.codex-plugin/plugin.json` in `lang/agent-plugin`, beside Claude Code's files, with the
+    same start script and marketplace. MCP only, as Codex runs no language servers. `AgentPluginTest` checks
+    both agents' commands with no agent installed
 
 #### A3. Direction A, full
 
@@ -1039,7 +1044,7 @@ None of these exists yet. The codebase note found no MCP issue. Titles are propo
 | D3 | An official SDK or our own layer | Our own thin Gson layer for A1, isolated; confirmed against the Java SDK 2.2.1 at A2.8 (4.2); not the Kotlin SDK while it is Tier 3 without modern MRTR | A1.1, again at A2.8 |
 | D4 | Edit tools write to disk, or return edits | Write within the roots, return a summary diff | A2.2 |
 | D5 | Tool names and the default set | The `xtc_` prefix; the ten of 4.3 | A1.4 |
-| D6 | Where the Claude Code plugin lives (`lang/` in xvm, or its own repository) and whether it goes to a marketplace | Decided 2026-12-26: `lang/claude-plugin` in xvm, installed from a checkout; a marketplace later | 0.1 |
+| D6 | Where the Claude Code plugin lives (`lang/` in xvm, or its own repository) and whether it goes to a marketplace | Decided 2026-12-26: in `lang/` in xvm, installed from a checkout; since 2026-12-27 `lang/agent-plugin`, for Codex too; a marketplace later | 0.1 |
 | D7 | A detached process (memory doubles beside an editor) or an attached mode | Detached first; attached through IntelliJ's `McpToolset` (A2.11), then A3.5 | A2.11 |
 | D8 | Direction B's runtime APIs: stdin with an end, stderr, process spawning | For the runtime's owners; this plan only asks | B0 |
 | D9 | Whether to list in the MCP Registry, and in which form | Later, after A2 | A3.6 |

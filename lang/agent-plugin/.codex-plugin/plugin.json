@@ -1,0 +1,26 @@
+{
+    "name": "ecstasy",
+    "version": "0.5.2",
+    "description": "Ecstasy (.x) for Codex: the compiler's errors, search and navigation, and tools that build, test, run and refactor modules",
+    "author": { "name": "xtclang.org", "url": "https://github.com/xtclang/xvm" },
+    "homepage": "https://github.com/xtclang/xvm/blob/master/lang/doc/user-guide/coding-agents.md",
+    "repository": "https://github.com/xtclang/xvm",
+    "license": "Apache-2.0",
+    "keywords": ["ecstasy", "xtc", "xvm"],
+    "interface": {
+        "displayName": "Ecstasy",
+        "shortDescription": "Write, build, test and run Ecstasy",
+        "developerName": "xtclang.org",
+        "category": "Developer Tools",
+        "websiteURL": "https://github.com/xtclang/xvm"
+    },
+    "mcpServers": {
+        "ecstasy": {
+            "command": "bash",
+            "args": ["-c", "set -- \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/xtclang/ecstasy/*/ && exec bash \"${1}scripts/ecstasy-server.sh\" \"${1}data\" --mcp"],
+            "env_vars": ["CODEX_HOME", "JAVA_HOME", "ECSTASY_SERVER_JAR", "ECSTASY_TOOLS", "HTTPS_PROXY", "https_proxy"],
+            "startup_timeout_sec": 120,
+            "tool_timeout_sec": 600
+        }
+    }
+}

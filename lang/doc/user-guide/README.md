@@ -129,6 +129,7 @@ Every page of the guide with its sections, and the areas of the lookup pages:
   - [Visual Studio Code](coding-agents.md#visual-studio-code)
   - [Requirements](coding-agents.md#requirements)
   - [Claude Code](coding-agents.md#claude-code)
+  - [Codex](coding-agents.md#codex)
   - [Add the server to another agent](coding-agents.md#add-the-server-to-another-agent)
   - [A program that keeps running](coding-agents.md#a-program-that-keeps-running)
   - [Troubleshooting](coding-agents.md#troubleshooting)
