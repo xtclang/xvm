@@ -22,19 +22,18 @@ internal fun implementationsTool(
         val limit = arguments.integer("limit", DEFAULT_LIMIT, 1..MAX_LIMIT)
         val detail = arguments.detail()
         val server = workspace.ready(call)
-        val named = server.declarations(symbol)
-        val declaration = chosen(symbol, at, named.items, roots)
-        val found =
-            server.textDocumentService
-                .implementation(ImplementationParams(TextDocumentIdentifier(declaration.location.uri), declaration.location.range.start))
-                .answer()
-        // a concrete declaration is its own implementation, where an editor's Go to Implementation lands
-        val implementations =
-            (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
-                .filterNot { it.uri == declaration.location.uri && it.range.start == declaration.location.range.start }
-        ToolResult.text(
-            server.locationListing(declaration, Found(implementations, named.unasked), "implementation", "of", limit, detail, roots),
-        )
+        server.withDeclarations(symbol, roots) { named ->
+            val declaration = chosen(symbol, at, named.items, roots)
+            val place = ImplementationParams(TextDocumentIdentifier(declaration.location.uri), declaration.location.range.start)
+            val found = server.textDocumentService.implementation(place).answer()
+            // a concrete declaration is its own implementation, where an editor's Go to Implementation lands
+            val implementations =
+                (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
+                    .filterNot { it.uri == declaration.location.uri && it.range.start == declaration.location.range.start }
+            ToolResult.text(
+                server.locationListing(declaration, Found(implementations, named.unasked), "implementation", "of", limit, detail, roots),
+            )
+        }
     }
 
 private const val DEFAULT_LIMIT = 100

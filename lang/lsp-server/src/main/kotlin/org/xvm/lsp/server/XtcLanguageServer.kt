@@ -1701,7 +1701,10 @@ class XtcLanguageServer internal constructor(
         version: Int,
     ) = textDocumentService.close(uri, version)
 
-    /** The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one it can't read. */
+    /**
+     * The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one that it
+     * can't read.
+     */
     internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
 
     private val agentTools = AgentTools(this) { version }

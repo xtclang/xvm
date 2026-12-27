@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
@@ -79,7 +78,7 @@ internal class McpHttp(
         try {
             checkHeaders(exchange, message)
         } catch (error: McpError) {
-            throw Refusal(400, errorResponse(message["id"].takeIf { it.isIdentifier() } ?: JsonNull.INSTANCE, error))
+            throw Refusal(400, errorResponse(message["id"].takeIf { it.isIdentifier() }, error))
         }
         val reply = Reply(exchange)
         server.exchange(text, keepAlive, reply::send, reply::idle)
@@ -182,10 +181,10 @@ internal class McpHttp(
                     JsonParser.parseString(text)
                 } catch (failure: JsonParseException) {
                     val error = McpError(Codes.PARSE_ERROR, "Parse error: ${failure.message}")
-                    throw Refusal(400, errorResponse(JsonNull.INSTANCE, error))
+                    throw Refusal(400, errorResponse(id = null, error))
                 }
             return message as? JsonObject
-                ?: throw Refusal(400, errorResponse(JsonNull.INSTANCE, McpError(Codes.INVALID_REQUEST, "The body is not one JSON object")))
+                ?: throw Refusal(400, errorResponse(id = null, McpError(Codes.INVALID_REQUEST, "The body is not one JSON object")))
         }
 
         /**

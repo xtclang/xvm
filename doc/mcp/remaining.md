@@ -114,7 +114,8 @@ complete before any of it is split into PRs against master.
   - Take it up when one does. The specification is `specification/2026-07-28/tasks.md` in
     modelcontextprotocol/ext-tasks, and the conformance suite has scenarios for it (`tasks-*`).
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
-  read, the tools that edit, build/test/run, debugging, HTTP, and last each host's part.
+  read (#1218, a draft since 2026-12-27), the tools that edit, build/test/run, debugging, HTTP, and last each host's
+  part.
 
 ## 1. Decisions put off
 
@@ -174,6 +175,14 @@ complete before any of it is split into PRs against master.
 - [ ] A1.4: `xtc_references` knows no uses in a module that fails to compile, or that depends on one that does, and
   names those modules as not searched, as `xtc_search`, `xtc_describe`, `xtc_implementations` and `xtc_hierarchy` do.
   #850, which keeps the last good analysis, would answer then too.
+- [ ] A1.4: `xtc_references` finds uses by name. A call by an operator, or through a method that is overridden, is not
+  one, which an answer without uses says of a method.
+- [ ] A1.4: three of the XDK's methods without a body share their name and their parameters' names with an overload, as
+  `HashCollector.add(UInt8)`, and have no place in the library's source (`LibraryDeclaration.overloads`).
+- [ ] A1.4: a search of the libraries writes a read-only copy of each source with a match, and the analysis that the
+  tools ask stays in memory between calls. Neither has been measured on a large workspace.
+- [ ] A1.1: over stdio, a client that stops reading while it still writes holds up the thread that reads its requests.
+  Once its input ends, the server ends all the same.
 - [ ] A1.4: a file of a module that can't be read makes the diagnostics say `Cannot read source for <module>` at the
   module's root file, not which file it is (`XdkProjectQueries.diagnostics`). The editors show the same
 - [ ] A1.4: `xtc_docs` serves the user guide's pages that `DocsTool.kt`'s topics list, and
@@ -252,7 +261,9 @@ complete before any of it is split into PRs against master.
   extension itself refuses a call to one that is off
 - [ ] A2.3: hierarchies and implementations are the workspace's declarations': a library type's
   subtypes in the workspace, or what in it implements a library interface, are not found from the
-  library's declaration (the language server's hierarchies start in the workspace's compile)
+  library's declaration (the language server's hierarchies start in the workspace's compile). Done on the local branch
+  `lagergren/library-implementations`, off master; once it is merged, `xtc_hierarchy` and `xtc_implementations` need
+  their refusal of a library's declaration removed
 - [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
   `detail`); a type's have their handles
 - [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take

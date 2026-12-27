@@ -131,14 +131,14 @@ internal class McpServer(
             try {
                 receive(message)
                 executor.shutdown()
-                while (messages.failure() == null && !executor.awaitTermination(interval.inWholeMilliseconds, MILLISECONDS)) {
+                while (messages.failure == null && !executor.awaitTermination(interval.inWholeMilliseconds, MILLISECONDS)) {
                     // a call leaves [calls] before its answer goes out, so nothing follows the answer
                     messages.locked { if (calls.isNotEmpty()) attempt(idle) }
                 }
             } finally {
                 // a call that still runs has no client any more, or its thread was interrupted as the server closes
-                calls.keys.toList().forEach(::cancel)
-                messages.end()
+                calls.keys.toList().forEach { cancel(it) }
+                messages.end(CANCEL_LIMIT)
             }
         }
 
@@ -385,10 +385,7 @@ internal class McpServer(
                 }
             }
 
-            /**
-             * Sends the call's answer, unless it was cancelled: the server's own failure is an internal error. An answer
-             * that can't go out cancels the call too, as only it tells the client what the call started.
-             */
+            /** Sends the call's answer, unless it was cancelled: a failure that is no [McpError] is an internal error. */
             private fun finish(outcome: Result<ToolResult>) {
                 if (!calls.remove(id, this)) return
                 val answer =

@@ -22,7 +22,7 @@ internal fun membersTool(
         val own = arguments.choice("scope", "all", listOf("all", "own")) == "own"
         val detail = arguments.detail()
         val server = workspace.ready(call)
-        val declarations = server.declarations(symbol).items
+        val declarations = server.declarations(symbol, roots).items
         val types = declarations.filter { it.kind in TYPE_KINDS || it.kind == SymbolKind.Module || it.kind == SymbolKind.Package }
         if (types.isEmpty() && declarations.isNotEmpty()) {
             throw ToolError(

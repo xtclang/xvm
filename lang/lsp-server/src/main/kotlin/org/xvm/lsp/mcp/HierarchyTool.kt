@@ -31,55 +31,56 @@ internal fun hierarchyTool(
         val direction = Direction.valueOf(arguments.choice("direction", Direction.entries.map { it.word }).uppercase())
         val depth = arguments.integer("depth", 1, 1..MAX_DEPTH)
         val server = workspace.ready(call)
-        val found = server.declarations(symbol)
-        val declaration = chosen(symbol, at, found.items, roots)
-        val document = TextDocumentIdentifier(declaration.location.uri)
-        val position = declaration.location.range.start
-        val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
-        val library = XdkSources.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
-        val docs = server.textDocumentService
-        val nodes =
-            if (direction.types) {
-                val items = docs.prepareTypeHierarchy(TypeHierarchyPrepareParams(document, position)).answer().orEmpty()
-                if (items.isEmpty()) throw ToolError(if (library) "$named is a library's. $WORKSPACE" else "$named is no type. $CALLS")
-                val next = { item: TypeHierarchyItem -> direction.types(docs, item) }
-                tree(items.flatMap(next), depth, next, { it.shown(roots) }, { it.key() }, items.map { it.key() }.toSet())
-            } else {
-                val items = docs.prepareCallHierarchy(CallHierarchyPrepareParams(document, position)).answer().orEmpty()
-                if (items.isEmpty()) {
-                    throw ToolError(
-                        if (library) "$named is a library's. $WORKSPACE" else "$named is no method or function. $TYPES",
+        server.withDeclarations(symbol, roots) { found ->
+            val declaration = chosen(symbol, at, found.items, roots)
+            val document = TextDocumentIdentifier(declaration.location.uri)
+            val position = declaration.location.range.start
+            val named = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
+            val library = XdkSources.file(declaration.location.uri)?.let { !roots.holds(it.canonicalFile) } ?: true
+            val docs = server.textDocumentService
+            val nodes =
+                if (direction.types) {
+                    val items = docs.prepareTypeHierarchy(TypeHierarchyPrepareParams(document, position)).answer().orEmpty()
+                    if (items.isEmpty()) throw ToolError(if (library) "$named is a library's. $WORKSPACE" else "$named is no type. $CALLS")
+                    val next = { item: TypeHierarchyItem -> direction.types(docs, item) }
+                    tree(items.flatMap(next), depth, next, { it.shown(roots) }, { it.key() }, items.map { it.key() }.toSet())
+                } else {
+                    val items = docs.prepareCallHierarchy(CallHierarchyPrepareParams(document, position)).answer().orEmpty()
+                    if (items.isEmpty()) {
+                        throw ToolError(
+                            if (library) "$named is a library's. $WORKSPACE" else "$named is no method or function. $TYPES",
+                        )
+                    }
+                    tree(
+                        items.flatMap { direction.calls(docs, it) },
+                        depth,
+                        { direction.calls(docs, it.item) },
+                        { it.shown(direction, roots) },
+                        { it.item.key() },
+                        items.map { it.key() }.toSet(),
                     )
                 }
-                tree(
-                    items.flatMap { direction.calls(docs, it) },
-                    depth,
-                    { direction.calls(docs, it.item) },
-                    { it.shown(direction, roots) },
-                    { it.item.key() },
-                    items.map { it.key() }.toSet(),
-                )
-            }
-        val levels = if (depth == 1) "" else ", $depth levels deep"
-        // the walk asks the server as it goes, so that it stops where the answer is full
-        val lines = nodes.take(NODE_LIMIT + 1).toList()
-        val notSearched = notSearched(found.unasked)
-        val header = "${direction.title} of $named$levels:\n$notSearched"
-        val shown =
-            lines
-                .take(NODE_LIMIT)
-                .asSequence()
-                .map { "$it\n" }
-                .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, length = String::length)
-        val notice = if (shown.size < lines.size) "Shown: the first ${shown.size} lines. Lower `depth`, or follow a node.\n" else ""
-        ToolResult.text(
-            if (lines.isEmpty()) {
-                "$named has no ${direction.word} in the workspace${if (notSearched.isEmpty()) "." else "'s modules that compile.\n$notSearched"}"
-            } else {
-                header + shown.joinToString("") +
-                    notice
-            },
-        )
+            val levels = if (depth == 1) "" else ", $depth levels deep"
+            // the walk asks the server as it goes, so that it stops where the answer is full
+            val lines = nodes.take(NODE_LIMIT + 1).toList()
+            val notSearched = server.notSearched(found.unasked, roots)
+            val header = "${direction.title} of $named$levels:\n$notSearched"
+            val shown =
+                lines
+                    .take(NODE_LIMIT)
+                    .asSequence()
+                    .map { "$it\n" }
+                    .fitting(TEXT_LIMIT - header.length - NOTICE_ROOM, length = String::length)
+            val notice = if (shown.size < lines.size) "Shown: the first ${shown.size} lines. Lower `depth`, or follow a node.\n" else ""
+            ToolResult.text(
+                if (lines.isEmpty()) {
+                    "$named has no ${direction.word} in the workspace${if (notSearched.isEmpty()) "." else "'s modules that compile.\n$notSearched"}"
+                } else {
+                    header + shown.joinToString("") +
+                        notice
+                },
+            )
+        }
     }
 
 /** The way that a hierarchy is followed: up or down a type's, or to a callable's callers or callees. */

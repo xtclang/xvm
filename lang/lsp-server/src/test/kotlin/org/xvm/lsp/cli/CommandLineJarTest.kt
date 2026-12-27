@@ -434,7 +434,10 @@ class CommandLineJarTest {
         /** A frame's header, as the adapter writes it. */
         val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
 
-        /** A modern `server/discover`, then a legacy client's handshake, `ping` and `tools/list`, one message a line. */
+        /** The ID of the last request of [MCP_SESSION], a tool's call. */
+        const val TOOL_CALL = 5
+
+        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and a call, one message a line. */
         val MCP_SESSION =
             listOf(
                 """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
@@ -443,6 +446,7 @@ class CommandLineJarTest {
                 """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
                 """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
                 """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
+                """{"jsonrpc": "2.0", "id": $TOOL_CALL, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
             ).joinToString("\n", postfix = "\n")
 
         /** What the reader of the MCP server's standard output adds once that output ends. */

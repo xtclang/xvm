@@ -5,6 +5,7 @@ import org.eclipse.lsp4j.DiagnosticSeverity
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.server.XtcLanguageServer
+import java.io.File
 
 /**
  * `xtc_diagnostics`: the workspace's problems as an editor shows them, from a workspace pull of the language server

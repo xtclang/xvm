@@ -314,7 +314,7 @@ Every number here, and every other limit of the tools, is in the configuration r
 
 The agent edits the files itself, or asks a tool to. Before each call the server looks at what changed
 on disk, so an answer is for the files as they are. An answer names what it could not take into account:
-modules that do not compile, files in no module, and what a limit cut.
+modules that do not compile, files in no module, module files that share a name, and what a limit cut.
 
 It also offers resources: the docs of `xtc_docs` (`xtc://doc/<topic>`), the message of each
 diagnostic code (`xtc://code/{code}`) and the sources of the XDK's libraries (`xtc://xdk/{+path}`),

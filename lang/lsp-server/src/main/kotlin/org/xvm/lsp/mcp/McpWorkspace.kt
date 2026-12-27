@@ -241,13 +241,13 @@ internal class OwnWorkspace(
     override val server: CompletableFuture<XtcLanguageServer> =
         CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
 
-    /** The workspace's first diagnostics pull, which [close] cancels. */
+    /** The workspace's first diagnostics pull, which does not start once [close] has cancelled it. */
     private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
         server.thenCompose { it.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())) }
 
     /**
      * The workspace's first diagnostics, which are pulled once the server is initialized. They fail as its start fails,
-     * which [close] logs, and are cancelled as [close] stops the server, which is no failure either.
+     * which [close] logs, as an edit overtakes them, and as [close] stops the server, none of which is a failure of theirs.
      */
     val firstDiagnostics: CompletableFuture<WorkspaceDiagnosticReport> =
         pull.whenComplete { report, failure ->
@@ -261,6 +261,8 @@ internal class OwnWorkspace(
                     )
 
                 server.isCompletedExceptionally || pull.isCancelled -> Unit
+
+                failure.overtaken() -> logger.info("an edit overtook the workspace's first diagnostics, after {}", elapsed())
 
                 else -> logger.warn("the workspace's first diagnostics failed", failure)
             }
