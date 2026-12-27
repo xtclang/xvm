@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
@@ -343,6 +344,30 @@ class XdkAdapterTest {
             assertThat(xdk.findWorkspaceSymbols("dist").single { it.name == "distance" }.containerName).isEqualTo("Outline:Point")
             assertThat(xdk.findWorkspaceSymbols("Uses").map { it.name }).contains("Uses")
             assertThat(xdk.findWorkspaceSymbols("nothing-called-this")).isEmpty()
+
+            val again = xdk.compileAsync("file:///Outline.x", OUTLINE)
+            assertThat(xdk.findWorkspaceSymbols("distance")).`as`("while its document compiles again").hasSize(1)
+            assertThat(again).isCompleted()
+        }
+    }
+
+    /** One document's compile that fails, or gives way to a newer edit's, takes no other declaration from the search. */
+    @Test
+    fun `a search of symbols waits for the newest compiles, and for one that fails`() {
+        lateinit var xdk: XdkAdapter
+        XdkAdapter { source, errors ->
+            when (source.toRawString()) {
+                "fails" -> error("the compiler failed")
+                "replaced" -> xdk.compileAsync("file:///Outline.x", OUTLINE)
+            }
+            EmbeddingSupport.instance().compileModule(source, null, errors)
+        }.use { adapter ->
+            xdk = adapter
+            val failed = xdk.compileAsync("file:///Fails.x", "fails")
+            val replaced = xdk.compileAsync("file:///Outline.x", "replaced")
+            assertThat(xdk.findWorkspaceSymbols("distance")).hasSize(1)
+            assertThat(failed).isCompletedExceptionally()
+            assertThat(replaced).isCancelled()
         }
     }
 

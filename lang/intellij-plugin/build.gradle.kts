@@ -1295,6 +1295,8 @@ intellijPlatformTesting.testIdeUi.register("testCompilerPlaybook") {
         finalizedBy(pruneCompilerPlaybookReports)
         // Starter uses JNA for native process/window integration in this test JVM.
         jvmArgs("--enable-native-access=ALL-UNNAMED")
+        // Starter brings the platform's own file system, whose paths implement an interface of this JDK package.
+        jvmArgs("--add-exports=java.base/sun.nio.fs=ALL-UNNAMED")
         testClassesDirs = integrationTestSourceSet.output.classesDirs
         classpath = integrationTestSourceSet.runtimeClasspath
         // IDE-side probes load only inside the sandbox plugin classloader, not Starter's JVM.
