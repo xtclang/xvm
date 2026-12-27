@@ -40,18 +40,18 @@ export function agentToolCases(): void {
         const run = await call('xtc_run', { module: data.module });
         assert.ok(run.includes(data.output), `The program's output: ${run}`);
 
-        // a group of tools, which is off until the user turns it on; VS Code lists its tools to extensions all the same
+        // a group of tools, which is on until the user turns it off, and one that is off at first; VS Code lists the tools
+        // of both to extensions all the same
         const members = () => call(data.groupTool, { symbol: data.module });
-        const off = new RegExp(`${data.groupTool} is off.*"${data.group}"`);
-        await assert.rejects(members, off, `${data.groupTool} is on before its group is`);
+        await assert.rejects(call(data.offTool, { module: data.module }), new RegExp(`${data.offTool} is off`), `${data.offTool} is on`);
         const settings = vscode.workspace.getConfiguration('xtc.agents');
-        await settings.update('toolGroups', [data.group], vscode.ConfigurationTarget.Global);
+        await settings.update('toolGroups', [], vscode.ConfigurationTarget.Global);
         try {
-            const answer = await members();
-            assert.ok(answer.includes(data.newName), `The module's members: ${answer}`);
+            await assert.rejects(members, new RegExp(`${data.groupTool} is off.*"${data.group}"`), `${data.groupTool} is still on`);
         } finally {
             await settings.update('toolGroups', undefined, vscode.ConfigurationTarget.Global);
         }
-        await assert.rejects(members, off, `${data.groupTool} is still on`);
+        const answer = await members();
+        assert.ok(answer.includes(data.newName), `The module's members: ${answer}`);
     });
 }

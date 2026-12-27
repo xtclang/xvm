@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutionException
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
-    groups: Set<ToolGroup> = emptySet(),
+    groups: Set<ToolGroup>,
 ): List<McpTool> {
     val roots = Roots(workspace::folders)
     return buildList {

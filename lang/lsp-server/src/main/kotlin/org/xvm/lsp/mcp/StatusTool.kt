@@ -66,7 +66,7 @@ internal fun statusTool(
                 if (off.isNotEmpty()) {
                     appendLine(
                         "Not on: the tools of ${off.joinToString { "${it.flag} (${it.gist})" }}. The user can turn them on " +
-                            "in the editor's settings, or with `--tools=${off.joinToString(
+                            "in the editor's settings, or with `--tools=${ToolGroup.entries.joinToString(
                                 ",",
                             ) { it.flag }}` in the server's command line.",
                     )

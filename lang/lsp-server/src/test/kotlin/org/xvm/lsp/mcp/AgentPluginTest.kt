@@ -26,7 +26,6 @@ class AgentPluginTest {
         mapOf(
             "JAVA_HOME" to System.getProperty("java.home"),
             "ECSTASY_SERVER_JAR" to "${PackagedServer.jar()}",
-            "ECSTASY_TOOLS" to "explore",
         )
 
     @Test
@@ -38,7 +37,9 @@ class AgentPluginTest {
             json(".mcp.json").command().map { argument ->
                 folders.entries.fold(argument) { text, (name, folder) -> text.replace("\${$name}", "$folder") }
             }
-        assertServes(project, ProcessBuilder(command).directory(directory.toFile()).apply { environment() += environment })
+        val process = ProcessBuilder(command).directory(directory.toFile()).apply { environment() += environment }
+        process.environment() -= TOOLS
+        assertServes(project, process, on = XTC_HIERARCHY, off = XTC_DEBUG)
     }
 
     @Test
@@ -56,15 +57,17 @@ class AgentPluginTest {
         command.environment().apply {
             keys.retainAll(setOf("PATH"))
             put("HOME", "$directory")
-            putAll(environment.filterKeys { it in named })
+            putAll((environment + (TOOLS to "debug")).filterKeys { it in named })
         }
-        assertServes(project, command)
+        assertServes(project, command, on = XTC_DEBUG, off = XTC_HIERARCHY)
     }
 
-    /** Checks that [command] starts a server whose workspace is [project], with the tools that ECSTASY_TOOLS adds. */
+    /** Checks that [command] starts a server whose workspace is [project], with the tool [on] and without the tool [off]. */
     private fun assertServes(
         project: Path,
         command: ProcessBuilder,
+        on: String,
+        off: String,
     ) {
         // Java takes its home, where the server logs, from the system's users and not from HOME
         command.environment()["JAVA_TOOL_OPTIONS"] = "-Duser.home=$directory"
@@ -72,7 +75,7 @@ class AgentPluginTest {
             assertThat(server.text(XTC_STATUS)).contains("Workspace folders: $project.")
             assertThat(
                 server.request("tools/list").getAsJsonArray("tools").map { it.asJsonObject["name"].asString },
-            ).contains(XTC_HIERARCHY)
+            ).contains(on).doesNotContain(off)
             server.end()
         }
     }
@@ -85,4 +88,9 @@ class AgentPluginTest {
 
     private fun JsonObject.command(): List<String> =
         server().let { server -> listOf(server["command"].asString) + server.getAsJsonArray("args").map { it.asString } }
+
+    private companion object {
+        /** The variable that names the groups of tools that are on. */
+        const val TOOLS = "ECSTASY_TOOLS"
+    }
 }

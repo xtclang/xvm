@@ -541,7 +541,7 @@ server that comes with the IDE, so the agent asks the compiler rather than guess
 
 ### Tools for coding agents
 
-The Coding Agents page turns on more tools, in three groups, for exploring code, for the project and for debugging. The
+The Coding Agents page turns groups of tools on and off: for exploring code, for the project and for debugging. The
 IDE asks before an agent runs code, unless you turn that off here.
 
 ### An agent renames

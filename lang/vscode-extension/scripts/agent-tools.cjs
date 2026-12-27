@@ -39,9 +39,11 @@ const replaced = (text, member, value) => {
     const [, before, indent] = member.exec(text) ?? (() => { throw new Error(`${manifestFile} has no ${member}`); })();
     return text.replace(member, () => before + JSON.stringify(value, null, 4).replace(/\n/g, `\n${indent}`));
 };
-const updated = replaced(
-    replaced(manifest, /^(( {8})"languageModelTools": )\[(?:\]|\n[\s\S]*?\n {8}\])/m, tools),
-    /("xtc\.agents\.toolGroups": \{\n[^{]*?\n( {24})"items": )\{\n[\s\S]*?\n {24}\}/, groups);
+const updated = [
+    [/^(( {8})"languageModelTools": )\[(?:\]|\n[\s\S]*?\n {8}\])/m, tools],
+    [/("xtc\.agents\.toolGroups": \{\n[^{]*?\n( {24})"items": )\{\n[\s\S]*?\n {24}\}/, groups],
+    [/("xtc\.agents\.toolGroups": \{\n[\s\S]*?\n( {24})"default": )\[[^\]]*\]/, definitions.groups.filter(group => group.on).map(group => group.name)],
+].reduce((text, [member, value]) => replaced(text, member, value), manifest);
 if (updated !== manifest) {
     if (check === '--check') {
         console.error(`${manifestFile} does not declare the language server's tools as they are now.`

@@ -64,7 +64,7 @@ class AgentTool implements vscode.LanguageModelTool<object> {
     }
 }
 
-/** Registers the tools that package.json declares; a tool of a group is offered once `xtc.agents.toolGroups` names the group. */
+/** Registers the tools that package.json declares; a tool of a group is offered while `xtc.agents.toolGroups` names the group. */
 export function registerAgentTools(context: vscode.ExtensionContext, connection: () => AgentToolConnection | undefined): void {
     const tools: DeclaredTool[] = context.extension.packageJSON.contributes.languageModelTools;
     context.subscriptions.push(...tools.map(tool => vscode.lm.registerTool(tool.name, new AgentTool(tool, connection))));

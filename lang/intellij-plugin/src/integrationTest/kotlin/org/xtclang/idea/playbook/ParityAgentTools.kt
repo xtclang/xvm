@@ -70,20 +70,21 @@ internal fun ParityScenarios.agentToolCases() {
             val run = run("Allow").toString()
             check(data.string("output") in run) { "The program's output: $run" }
 
-            // a group of tools, which this agent gets once the user turns it on
+            // a group of tools, which this agent has until the user turns it off, and one that is off at first
             val settings = with(driver) { service<AgentToolSettings>() }
             val group = data.string("group")
             val member = data.string("groupTool")
-            check(member !in agent.tools()) { "$member is on before its group is" }
-            settings.turn(group, true)
+            val first = agent.tools()
+            check(member in first && data.string("offTool") !in first) { "The tools at first: $first" }
+            settings.turn(group, false)
             try {
-                check(withinOrFail(HANG_LIMIT, "$id: the agent has $member") { member in agent.tools() }) { "${agent.tools()}" }
-                val members = agent.call(member, mapOf("symbol" to data.string("module")))
-                check(data.string("newName") in members) { "The module's members: $members" }
+                check(withinOrFail(HANG_LIMIT, "$id: $member is off") { member !in agent.tools() }) { "${agent.tools()}" }
             } finally {
-                settings.turn(group, false)
+                settings.turn(group, true)
             }
-            check(withinOrFail(HANG_LIMIT, "$id: $member is off again") { member !in agent.tools() }) { "${agent.tools()}" }
+            check(withinOrFail(HANG_LIMIT, "$id: $member is on again") { member in agent.tools() }) { "${agent.tools()}" }
+            val members = agent.call(member, mapOf("symbol" to data.string("module")))
+            check(data.string("newName") in members) { "The module's members: $members" }
         } finally {
             server.stop()
         }
@@ -175,7 +176,7 @@ internal interface JetBrainsMcpServer {
     fun getServerStreamUrl(): String
 }
 
-/** The groups of tools that the user turned on, as Settings, Languages & Frameworks, Ecstasy, Coding Agents does. */
+/** The groups of tools that are on, as Settings, Languages & Frameworks, Ecstasy, Coding Agents does. */
 @Remote("org.xtclang.idea.mcp.AgentToolSettings", plugin = "org.xtclang.idea")
 internal interface AgentToolSettings {
     fun turn(

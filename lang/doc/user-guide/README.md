@@ -124,7 +124,7 @@ Every page of the guide with its sections, and the areas of the lookup pages:
     - [Debugging](settings-and-troubleshooting.md#debugging)
 - [Coding agents](coding-agents.md)
   - [What the agent gets](coding-agents.md#what-the-agent-gets)
-  - [Turn on more tools](coding-agents.md#turn-on-more-tools)
+  - [Choose the tools](coding-agents.md#choose-the-tools)
   - [IntelliJ](coding-agents.md#intellij)
   - [Visual Studio Code](coding-agents.md#visual-studio-code)
   - [Requirements](coding-agents.md#requirements)

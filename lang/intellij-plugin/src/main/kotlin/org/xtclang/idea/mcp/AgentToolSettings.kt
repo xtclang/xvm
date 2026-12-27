@@ -11,15 +11,19 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The groups of tools that coding agents get beside those that every agent does ([AgentToolDefinitions.groups]), and
- * whether the user is asked before a tool runs code ([RunQuestion]). No group is on until the user turns it on, as each
- * tool's definition takes room in the model's context.
+ * whether the user is asked before a tool runs code ([RunQuestion]). The server says which groups are on until the user
+ * chooses ([AgentToolDefinitions.Group.on]).
  */
 @Service(Service.Level.APP)
 @State(name = "EcstasyAgentTools", storages = [Storage("ecstasy-agent-tools.xml")])
 internal class AgentToolSettings : SerializablePersistentStateComponent<AgentToolSettings.Options>(Options()) {
     /** [groups]: the names of the groups that are on; [ask]: whether the user is asked before a tool runs code. */
     data class Options(
-        @JvmField val groups: Set<String> = emptySet(),
+        @JvmField val groups: Set<String> =
+            AgentToolDefinitions.groups
+                .filter { it.on }
+                .map { it.name }
+                .toSet(),
         @field:OptionTag @JvmField val ask: Boolean = true,
     )
 

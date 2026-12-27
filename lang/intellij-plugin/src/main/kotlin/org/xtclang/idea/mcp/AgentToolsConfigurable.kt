@@ -17,7 +17,7 @@ class AgentToolsConfigurable : BoundConfigurable("Coding Agents") {
             row {
                 comment(
                     "Coding agents get the Ecstasy tools from the IDE's MCP server, which Settings | Tools | MCP Server turns " +
-                        "on. These groups of tools are off until you choose them, as each tool takes room in the agent's context.",
+                        "on. Turn off the groups of tools that you don't need, as each tool takes room in the agent's context.",
                     MAX_LINE_LENGTH_WORD_WRAP,
                 )
             }

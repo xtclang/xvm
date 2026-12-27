@@ -11,6 +11,7 @@ class AgentToolSettingsTest {
     fun `the user's choices are written and read back, and without any the user is asked before code runs`() {
         listOf(
             AgentToolSettings.Options(setOf("debug", "explore"), ask = false),
+            AgentToolSettings.Options(emptySet()),
             AgentToolSettings.Options(ask = false),
             AgentToolSettings.Options(),
         ).forEach { options ->

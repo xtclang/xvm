@@ -35,8 +35,8 @@ disk before each call.
 | `xtc_new_project` | a new project in a folder of the workspace, as the editors' New Project makes one (`project`) |
 | `xtc_disassemble` | the compiled code of a module's methods, a workspace module's or a library's, with no build first (`project`) |
 
-The tools marked `explore`, `project` and `debug` are off until you turn their group on, as
-[Turn on more tools](#turn-on-more-tools) shows.
+The tools marked `debug` are off until you turn their group on. You can turn those marked `explore` and
+`project` off, as [Choose the tools](#choose-the-tools) shows.
 
 `xtc_status` to `xtc_inferred_types`, `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble` only
 read, and their annotations say so. `xtc_rename`, `xtc_fix` and `xtc_format` write your files,
@@ -65,24 +65,26 @@ the agent in which order to use the tools. In Claude Code, they are `/mcp__ecsta
 `/mcp__ecstasy__fix` and `/mcp__ecstasy__test`. The agents that IntelliJ and VS Code host don't get them, as the
 editors offer only the tools.
 
-## Turn on more tools
+## Choose the tools
 
-Each tool's definition takes room in the model's context, whether the agent uses the tool or not, and an
-agent with many tools is likelier to pick the wrong one. So only the tools that most tasks need are always
-on, which take about 4,600 tokens. The agent can't tell you that a group is off, so turn one on when your
-work needs it:
+Each tool's definition takes room in the model's context, whether the agent uses the tool or not. The tools
+that most tasks need are always on, and take about 4,600 tokens. The others come in three groups, which you
+can turn on and off:
 
-| Group | Turn it on when the agent | Adds about |
-|---|---|---|
-| `explore` | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
-| `project` | starts a new project, tries out code before it writes a file, or looks at compiled code | 800 tokens |
-| `debug` | looks for a bug that the tests' failures and the program's output don't explain | 1,100 tokens |
+| Group | At first | The agent uses it when it | Takes about |
+|---|---|---|---|
+| `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
+| `project` | on | starts a new project, tries out code before it writes a file, or looks at compiled code | 800 tokens |
+| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,100 tokens |
+
+The agent can't tell you that a group is off, so turn `debug` on when you want it to use the debugger. Each
+of these names all the groups that are on:
 
 - In IntelliJ: **Settings | Languages & Frameworks | Ecstasy | Coding Agents**
-- In VS Code: the setting `xtc.agents.toolGroups`
+- In VS Code: the setting `xtc.agents.toolGroups`, as `["explore", "project", "debug"]`, or `[]` for none
 - In Claude Code or Codex with the Ecstasy plugin: the variable `ECSTASY_TOOLS`, as
-  `ECSTASY_TOOLS=explore,debug`, in the environment where you run `claude` or `codex`
-- Elsewhere: the server's command line, as `--tools=explore,debug`, before the folder
+  `ECSTASY_TOOLS=explore,project,debug`, or `none`, in the environment where you run `claude` or `codex`
+- Elsewhere: the server's command line, as `--tools=explore,project,debug`, or `--tools=none`, before the folder
 
 ## IntelliJ
 
@@ -229,7 +231,7 @@ ended. One that no call asks about for 10 minutes is stopped.
 
 ## Debugging
 
-With `--tools=debug`, the agent can find a bug by stopping the program instead of printing from it.
+With the group `debug` [on](#choose-the-tools), the agent can find a bug by stopping the program instead of printing from it.
 `xtc_debug` starts a module, or some of its tests, and stops at breakpoints and exceptions. A
 breakpoint can have a condition or a hit count, or print a message in place of stopping. Each answer
 shows the source around the stop, the variables and the stack. The agent then steps, continues or

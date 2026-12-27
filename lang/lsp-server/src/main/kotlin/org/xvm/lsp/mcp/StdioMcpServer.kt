@@ -137,7 +137,7 @@ private fun serveHttp(
 /** The name in the server's `serverInfo`. */
 internal const val SERVER_NAME = "ecstasy"
 
-/** The option that names the tool groups to turn on, as `--tools=explore`. */
+/** The option that names the tool groups that are on, as `--tools=explore,debug`. */
 private const val TOOLS = "--tools="
 
 /** The option that serves HTTP on the port it names, 0 for any that is free, as `--http=7420`. */
@@ -153,4 +153,5 @@ private const val TOKEN_BYTES = 32
 
 private val USAGE =
     "Usage: java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]\n" +
-        "Tool groups: ${ToolGroup.entries.joinToString { "${it.flag}, ${it.gist}" }}."
+        "Tool groups: ${ToolGroup.entries.joinToString("; ") { "${it.flag}, ${it.gist}" }}. " +
+        "Without --tools, ${ToolGroup.DEFAULT.joinToString(" and ") { it.flag }} are on; --tools=none turns all off."

@@ -444,7 +444,7 @@ All settings live under the `xtc` namespace (`Cmd+,` / `Ctrl+,`):
 | `xtc.java.home`                            | string   | `""`             | Java 25+ install path. Overrides automatic discovery.                                                               |
 | `xtc.build.mode`                           | enum     | `"embedded"`     | How Build, Run and Rebuild work: `embedded`, `auto` or `gradle`. See [Building and running](#building-and-running). |
 | `xtc.agents.http`                          | boolean  | `false`          | Give the tools to agents in VS Code's terminals. See [the guide](../doc/user-guide/coding-agents.md).               |
-| `xtc.agents.toolGroups`                    | string[] | `[]`             | Tool groups for coding agents: `explore`, `project`, `debug`. See [the guide](../doc/user-guide/coding-agents.md).  |
+| `xtc.agents.toolGroups`                    | string[] | `["explore", "project"]` | Tool groups for coding agents: `explore`, `project`, `debug`. See [the guide](../doc/user-guide/coding-agents.md).  |
 | `xtc.trace.server`                         | enum     | `"off"`          | LSP wire tracing: `off`, `messages`, `verbose`.                                                                     |
 | `xtc.inlayHints.enabled`                   | boolean  | `true`           | Show inlay hints from the language server.                                                                          |
 | `xtc.sourceRoots`                          | string[] | `[]`             | Extra absolute directories indexed by the language server (e.g. XDK standard-library sources).                      |

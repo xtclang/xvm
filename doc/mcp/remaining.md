@@ -129,17 +129,12 @@ complete before any of it is split into PRs against master.
   three, the text that a model is meant to read: 1-based places, the notices of cut lists, the next
   tool to call. Take it up when those hosts give the model both, or as an opt-in for clients that
   call the tools from code, which want the data and read no text.
-- [ ] **Which tools are on by default in the IDEs** (to discuss). Today 13 are on, and the nine of `explore`,
-  `project` and `debug` are off until the user turns their group on, in both editors and in the stdio
-  server. That was decided on 2026-12-26 with no figures and no trial. The
-  figures, and the case for and against turning all on, are in [the plan](xtcmcp.md), 4.3.
-  - **Ways between.** On by group rather than all or nothing; all on in the IDEs, where the user has a page
-    to turn them off, and 13 in the stdio server; or all on, and one group off in a host that needs it.
-  - **Suggested: turn on `explore` and `project`, and leave `debug` off.** The trial of 2026-12-27 (the plan, 4.3)
-    speaks for the first two: without them the agent took almost three times the calls where they answer the
-    question, and wrote probes into the user's sources; with them it chose no wrong tool. Nothing in it speaks for
-    `debug`, whose two tools are the largest for their number: most failures can be found from `xtc_test` and `xtc_run`.
-  - A change of the default also changes the user guide's *Turn on more tools* and the manual test plan.
+- [x] **Which tools are on by default.** **Decided 2026-12-27: `explore` and `project` are on and `debug` is off**, in
+  both editors and in the stdio server, after a trial with 13, 20 and 22 tools ([the plan](xtcmcp.md), 4.3). `--tools`,
+  `ECSTASY_TOOLS` and the editors' settings now name the groups that are on, no longer those to add, and `none`, or an
+  empty setting, turns all off. The server alone declares the default (`ToolGroup.byDefault`); the build writes it into
+  both editors.
+  - Open: whether `debug` is worth its room. The trial has nothing on it, as no run called it.
 - [ ] **`xtc_status` right after start** says the server still starts, and it never waits. An agent's
   first call usually comes seconds after its host starts the server, by which time the server is
   ready (0.8 s on `manualTests`); the Inspector's comes at once. Decide whether it should wait a

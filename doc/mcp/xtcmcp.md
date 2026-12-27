@@ -43,7 +43,7 @@ Contents:
   and result building apart, so the Java SDK's modern server can take over if HTTP, multi round-trip
   requests (MRTR) and conformance cost more than it would. HTTP and conformance did not (D3, taken
   again at A2.8).
-- **Tools.** Ten symbol-addressed tools by default; the heavy and redundant ones are opt-in.
+- **Tools.** Symbol-addressed tools, 20 of the 22 on by default; the debugger's two are opt-in (4.3).
 
 **Direction B, parked,** is lib_mcp, so that Ecstasy programs can be MCP servers or clients. Its stdio transport
 waits on a stdin that reports end of input and on a stderr, both runtime API decisions; HTTP waits on
@@ -346,15 +346,15 @@ tools, as gopls' `go_` does.
 - **debug** (A3.3): `xtc_debug(module, tests?, breakpoints?, exceptions?, wait?)`, then `debugId` with
   `action`; `xtc_evaluate(debugId, expressions?, frame?, run?)`.
 
-**How many are on.** 13 of the 22 tools are on by default, and `explore`, `project` and `debug` are off
-until the user turns them on. Their definitions, measured 2026-12-27 as the characters of their JSON
+**How many are on.** 20 of the 22 tools are on by default since 2026-12-27; the two of `debug` are off until
+the user turns them on. Until then `explore` and `project` were off too. Their definitions, measured 2026-12-27 as the characters of their JSON
 divided by 4:
 
 | On by default | Tools | Tokens in the agent's context |
 |---|---|---|
-| today | 13 | about 4,600 |
+| the tools without a group | 13 | about 4,600 |
 | and `explore` | 17 | about 6,000 |
-| and `project` | 20 | about 6,800 |
+| and `project`, the default | 20 | about 6,800 |
 | and `debug`, so all | 22 | about 7,900 |
 
 - **For turning all on.** Nobody turns on a tool they do not know of, and an agent cannot tell the user
@@ -388,7 +388,7 @@ definition in the context, on a workspace of three small modules; each task twic
   say what the groups are worth when they are needed, not how often they are. No run called `xtc_debug`,
   also not for the failing test, so nothing speaks for `debug`. One model, one host, a small workspace.
 
-Whether to change the default is still to be decided: [`remaining.md`](remaining.md), section 1.
+So `explore` and `project` are on, and `debug` is off.
 
 **No value as tools** (codebase note 5.1): semantic tokens, folding, selection ranges, linked editing,
 document links, on-type formatting and inline completion. Completion and signature help add little

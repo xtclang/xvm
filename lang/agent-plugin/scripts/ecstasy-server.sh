@@ -7,7 +7,7 @@
 # as a language server, or with --mcp as an MCP server over the folder, or over the working directory. It needs Java 25 or
 # later, and the server's jar, which it downloads into the data folder once: the release of the plugin's own version.
 # ECSTASY_SERVER_JAR names another jar, such as one built from a checkout, and nothing is then downloaded. ECSTASY_TOOLS
-# names the groups of tools that the MCP server adds, such as explore,debug.
+# names the groups of tools that are on in the MCP server, such as explore,debug, or none; without it, its default ones are.
 #
 # Standard output is the protocol's, so whatever this script says goes to standard error.
 

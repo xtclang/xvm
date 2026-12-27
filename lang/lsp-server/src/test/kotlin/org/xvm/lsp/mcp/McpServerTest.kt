@@ -172,7 +172,7 @@ class McpServerTest {
 
     @Test
     fun `the workspace's prompts name tools that are always on, and one that lacks its argument says which`() {
-        val offered = workspaceTools(Unstarted, Implementation("xtc-test", "1")).map(McpTool::name)
+        val offered = workspaceTools(Unstarted, Implementation("xtc-test", "1"), emptySet()).map(McpTool::name)
         client(McpServer(Implementation("xtc-test", "1"), emptyList(), prompts = workspacePrompts())).use { client ->
             client.request(1, "prompts/list")
             val listed =

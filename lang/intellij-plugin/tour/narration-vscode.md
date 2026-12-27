@@ -578,7 +578,7 @@ agent asks the compiler rather than guessing from the text.
 
 ### Tools for coding agents
 
-One setting turns on more tools, in three groups, for exploring code, for the project and for debugging. VS Code asks
+One setting turns groups of tools on and off: for exploring code, for the project and for debugging. VS Code asks
 before an agent uses a tool that changes files or runs code.
 
 ### An agent renames

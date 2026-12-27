@@ -3300,7 +3300,7 @@ async function agents(tour: Tour): Promise<void> {
     const player = tour.source('Player.x');
     await tour.shot({
         title: 'Tools for coding agents',
-        caption: "A coding agent in VS Code gets the compiler's own view of the project: its errors, its names, its renames and its tests. This setting turns on more tools.",
+        caption: "A coding agent in VS Code gets the compiler's own view of the project: its errors, its names, its renames and its tests. This setting turns groups of tools on and off.",
         feature: 'xtc.agents.toolGroups',
         focus: 'editor',
         settleMs: 3_000,

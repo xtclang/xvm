@@ -448,7 +448,7 @@ from the user settings only: `xtc.java.vmOptions` and every `xtc.server.*` setti
 | `xtc.server.folderXdk` | `""` | `xtcServer.folderXdk`, left out while empty |
 | `xtc.server.logs` | `{"historyDays": 7, "maxFileMb": 10, "totalSizeMb": 50, "retainedSessions": 5}` | `-Dxtc.logs.<name>` |
 | `xtc.agents.http` | `false` | `xtc/agentServer`; serves the tools over HTTP to agents in VS Code's terminals ([Coding agents](user-guide/coding-agents.md#an-agent-in-vs-codes-terminal)). User settings only |
-| `xtc.agents.toolGroups` | `[]` | `xtc/agentServer`, while `xtc.agents.http` is on; the groups of tools, `explore`, `project` and `debug`, that coding agents in VS Code get beside those that are always on ([Coding agents](user-guide/coding-agents.md#turn-on-more-tools)) |
+| `xtc.agents.toolGroups` | `["explore", "project"]` | `xtc/agentServer`, while `xtc.agents.http` is on; the groups of tools, `explore`, `project` and `debug`, that coding agents in VS Code get beside those that are always on ([Coding agents](user-guide/coding-agents.md#choose-the-tools)) |
 | `xtc.server.logLevel` | `INFO` | The `xtc.server.logLevel` section ([The log level](#the-log-level)); **Ecstasy: Cycle Language Server Log Level** and **Ecstasy: Select Language Server Log Level** set it too |
 
 A change of `xtc.java.home`, `xtc.sourceRoots` or `xtc.languageService.*` restarts the server. A change of

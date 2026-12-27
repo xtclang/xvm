@@ -11429,6 +11429,7 @@
         "output": "total is 3",
         "group": "explore",
         "groupTool": "xtc_members",
+        "offTool": "xtc_debug",
         "tools": [
           "xtc_status",
           "xtc_diagnostics",

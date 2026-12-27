@@ -1782,8 +1782,11 @@
                             ]
                         },
                         "uniqueItems": true,
-                        "default": [],
-                        "markdownDescription": "The groups of tools that coding agents, such as Copilot's agent mode, get from the Ecstasy language server beside those that every agent does: `explore`, `project` and `debug`. None is on by default, as each tool takes room in the agent's context."
+                        "default": [
+                            "explore",
+                            "project"
+                        ],
+                        "markdownDescription": "The groups of tools that coding agents, such as Copilot's agent mode, get from the Ecstasy language server beside those that every agent does: `explore`, `project` and `debug`. The debugger's are off by default, as each tool takes room in the agent's context."
                     },
                     "xtc.server.logLevel": {
                         "type": "string",

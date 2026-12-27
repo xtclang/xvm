@@ -19,7 +19,7 @@ data class AgentToolResult(
 
 /**
  * `xtc/agentServer` parameters: the [token] that a request must carry, without which nothing is served, and the tool
- * [groups] offered beside the tools that are always on.
+ * [groups] offered beside the tools that are always on: exactly these, as the client knows which its user has on.
  */
 data class AgentServerParams(
     val token: String? = null,

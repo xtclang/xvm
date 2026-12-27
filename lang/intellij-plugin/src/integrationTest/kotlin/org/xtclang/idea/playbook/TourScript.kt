@@ -3150,7 +3150,7 @@ private fun Tour.agents() {
     shot(
         "Tools for coding agents",
         "A coding agent in the IDE gets the compiler's own view of the project: its errors, its names, its renames and its tests. " +
-            "This page turns on more tools, and asks before an agent runs code.",
+            "This page turns groups of tools on and off, and asks before an agent runs code.",
         feature = "Settings | Ecstasy | Coding Agents",
         focus = "popup",
         until = { "Ask before an agent runs Ecstasy code" in popupText() },
