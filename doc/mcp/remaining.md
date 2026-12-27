@@ -105,8 +105,14 @@ complete before any of it is split into PRs against master.
 - [x] **A2.6, prompts.** Three, short: `write`, `fix` and `test`, each pointing to `xtc_docs` for the language rather
   than repeating it. Tried with Claude Code 2.1.358, which took `fix` through its steps on a module with one error.
   The agents that the editors host don't get them, as neither editor's API for tools takes a prompt.
-- [ ] **A3.2, long builds, tests and runs as background tasks.** **Suggested: last of these**, as `wait`
-  and a `runId` already keep a call from blocking, and a client must declare the extension to get any.
+- [ ] **A3.2, long builds, tests and runs as background tasks.** **Suggested: not now**, as no agent we know of
+  would get one, and `wait` and a `runId` already keep a call from blocking. Looked at on 2026-12-27:
+  - A server may answer a call with a task only when that call declares the extension. Claude Code 2.1.358,
+    run with `-p`, declares it as it lists the tools, and leaves it out of `tools/call`. Whether it does so in a
+    session with a user too is not known.
+  - MCP's table of clients (modelcontextprotocol.io/extensions/client-matrix) has none that supports tasks.
+  - Take it up when one does. The specification is `specification/2026-07-28/tasks.md` in
+    modelcontextprotocol/ext-tasks, and the conformance suite has scenarios for it (`tasks-*`).
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read, the tools that edit, build/test/run, debugging, HTTP, and last each host's part.
 
