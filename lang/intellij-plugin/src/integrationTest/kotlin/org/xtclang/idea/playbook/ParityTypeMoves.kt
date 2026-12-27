@@ -154,6 +154,19 @@ internal fun ParityScenarios.typeMoveCases() {
                         }
                     }
 
+                // where the disk and IntelliJ have the files, and what the editors show: after a move, IntelliJ can find a
+                // file at its new place while the file itself, and so its editor, reports the old one (#1206)
+                fun places(): String {
+                    val paths = files.flatMap { listOf(it.string("file"), it.string("destination")) }.distinct()
+                    val known = paths.filter { utility(ParityFiles::class).getInstance().findFileByPath("$directory/$it") != null }
+                    val editors =
+                        withContext(OnDispatcher.EDT) {
+                            service<FileEditorManager>(singleProject()).getAllEditors().map { it.getFile().getPath() }
+                        }
+                    return "on disk ${paths.filter { Files.exists(directory.resolve(it)) }}, in IntelliJ $known, " +
+                        "in editors ${editors.map { it.removePrefix("$directory/") }}"
+                }
+
                 fun verify(moved: Boolean) {
                     val what = "source Move ${if (moved) "applied" else "undone"}"
                     awaitApplied(what, refusals::first, { "Failed: $what: ${pending(moved).joinToString("; ")}" }) {
@@ -202,7 +215,15 @@ internal fun ParityScenarios.typeMoveCases() {
                         if (discovered) clean(open(data.string("consumer")))
                     }
                 }
-                verify(true)
+
+                fun verified(moved: Boolean) =
+                    try {
+                        verify(moved)
+                    } catch (failure: Throwable) {
+                        runCatching { failure.addSuppressed(IllegalStateException(places())) }.onFailure(failure::addSuppressed)
+                        throw failure
+                    }
+                verified(true)
                 // the server's message on modules outside the workspace, which it shows as it answers the move, and
                 // LSP4IJ as a notification
                 data["outsideUses"]?.let { value ->
@@ -222,7 +243,7 @@ internal fun ParityScenarios.typeMoveCases() {
                         answerUndoQuestion(if (moved) "Redo" else "Undo")
                         Files.exists(directory.resolve(data.string("to"))) == moved
                     }
-                    verify(moved)
+                    verified(moved)
                 }
                 if (data.has("afterModules")) {
                     // Directory Move/Undo/Redo must retire the old synchronizer as well as move
