@@ -46,8 +46,8 @@ public abstract class LongBasedDelegate
 
         f_nBitsPerValue  = nBitsPerValue;
         f_nValuesPerLong = 64 / nBitsPerValue;
-        f_nIndexShift    = f_nValuesPerLong >> 1;
-        f_nIndexMask     = (1 << f_nIndexShift) - 1;
+        f_nIndexShift    = Integer.numberOfTrailingZeros(f_nValuesPerLong);
+        f_nIndexMask     = f_nValuesPerLong - 1;
         f_lValueMask     = -1L >>> (64 - f_nBitsPerValue);
         f_lSignBit       = 1L << (f_nBitsPerValue - 1);
         f_fSigned        = fSigned;
@@ -472,7 +472,7 @@ public abstract class LongBasedDelegate
         }
 
         for (long i = 0; i < cBits; i++) {
-            BitBasedDelegate.setBit(abBits, ofDest + i, getBit(alValue, ofStart + i));
+            BitBasedDelegate.setBit(abBits, ofDest * 8L + i, getBit(alValue, ofStart + i));
         }
         return abBits;
     }

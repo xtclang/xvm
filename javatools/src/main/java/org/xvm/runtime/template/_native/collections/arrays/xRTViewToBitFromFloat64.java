@@ -52,8 +52,6 @@ public class xRTViewToBitFromFloat64
 
     @Override
     public DelegateHandle createBitViewDelegate(DelegateHandle hSource, Mutability mutability) {
-        // REVIEW: we probably need some logic similar to ByteBasedBitView.java
-
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // doubles.slice().asBitArray() -> doubles.asBitArray().slice()
@@ -191,7 +189,7 @@ public class xRTViewToBitFromFloat64
         }
 
         for (long i = 0; i < cBits; i++) {
-            BitBasedDelegate.setBit(abBits, ofDest + i, getBit(adValue, ofStart + i));
+            BitBasedDelegate.setBit(abBits, ofDest * 8L + i, getBit(adValue, ofStart + i));
         }
         return abBits;
     }

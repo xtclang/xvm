@@ -86,8 +86,9 @@ public class xArray
         ConstantPool              pool         = f_container.getConstantPool();
         Map<TypeConstant, xArray> mapTemplates = new HashMap<>();
 
-        mapTemplates.put(pool.typeBit(),  xBitArray.INSTANCE);
-        mapTemplates.put(pool.typeByte(), xByteArray.INSTANCE);
+        mapTemplates.put(pool.typeBit(),    xBitArray.INSTANCE);
+        mapTemplates.put(pool.typeByte(),   xByteArray.INSTANCE);
+        mapTemplates.put(pool.typeNibble(), xNibbleArray.INSTANCE);
 
         ARRAY_TEMPLATES = mapTemplates;
 

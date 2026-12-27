@@ -103,6 +103,10 @@ module TestNumbers {
             assert b.highNibble == Nibble.of(n >> 4);
             assert b.lowNibble == Nibble.of(n & 0xF);
         }
+
+        // 18 nibbles span one full 64-bit word and one trailing byte
+        Nibble[] nibbles = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xA, 0xB, 0xC, 0xD, 0xE, 0xF, 6, 0xD];
+        assert nibbles.toByteArray() == #0123456789ABCDEF6D;
     }
 
     void testByte() {
@@ -213,6 +217,11 @@ module TestNumbers {
         Bit[]   bits = n1.toBitArray();
         Float64 n12  = new Float64(bits);
         assert n12 == n1;
+
+        // copy all eight bytes of 1.0 and the first byte of -2.0
+        Float64[] values   = [1.0, -2.0];
+        Byte[]    expected = values[0].toByteArray() + values[1].toByteArray()[0];
+        assert values.asBitArray()[0..<72].toByteArray() == expected;
 
         Float64 n2 = n1 + 1;
         console.print("-1=" + n2);

@@ -75,6 +75,13 @@ public class xRTViewFromBitToByte
         throw new UnsupportedOperationException();
     }
 
+    /**
+     * View each pair of packed nibbles as a single byte.
+     */
+    public DelegateHandle createNibbleViewDelegate(DelegateHandle hSource, Mutability mutability) {
+        return new ViewHandle(getCanonicalClass(), hSource, hSource.m_cSize / 2, mutability);
+    }
+
     // ----- RTDelegate API ------------------------------------------------------------------------
 
     @Override
