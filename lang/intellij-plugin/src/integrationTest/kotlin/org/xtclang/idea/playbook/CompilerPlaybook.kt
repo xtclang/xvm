@@ -1330,7 +1330,8 @@ class CompilerPlaybook(
             summary()
             progress(id, "passed", description)
         } catch (failure: Throwable) {
-            val unsafeToContinue = failure.mustStopPlaybook()
+            // nor can another case use an IDE that is gone, as one that froze is
+            val unsafeToContinue = failure.mustStopPlaybook() || !isConnected
             if (!unsafeToContinue) {
                 // and a failing case's dialog too, such as one that its call behind it failed on
                 runCatching { closeHeldDialog() }.onFailure(failure::addSuppressed)

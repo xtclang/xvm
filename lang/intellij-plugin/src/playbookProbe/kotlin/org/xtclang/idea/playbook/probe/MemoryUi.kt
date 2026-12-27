@@ -21,23 +21,29 @@ object MemoryUi {
             val self = ProcessHandle.current().pid()
             appendLine("== IDE, pid $self: ${resident(self)}")
             appendLine(diagnostic("vmNativeMemory", "summary"))
-            ProcessHandle
-                .allProcesses()
-                .filter { process ->
+            servers().forEach { server ->
+                val pid = server.pid()
+                appendLine("== language server, pid $pid: ${resident(pid)}")
+                listOf("GC.heap_info", "VM.metaspace", "GC.class_histogram").forEach { command ->
+                    val lines = jcmd(pid, command).lines()
+                    appendLine(if (command == "GC.class_histogram") lines.take(30).joinToString("\n") else lines.joinToString("\n"))
+                }
+            }
+        }
+
+    /** The processes of the Ecstasy language servers that this IDE runs, not another editor's, from their jar. */
+    internal fun servers(): List<ProcessHandle> =
+        ProcessHandle
+            .current()
+            .descendants()
+            .filter { process ->
+                process.isAlive &&
                     process
                         .info()
                         .commandLine()
                         .orElse("")
                         .contains(SERVER_JAR)
-                }.forEach { server ->
-                    val pid = server.pid()
-                    appendLine("== language server, pid $pid: ${resident(pid)}")
-                    listOf("GC.heap_info", "VM.metaspace", "GC.class_histogram").forEach { command ->
-                        val lines = jcmd(pid, command).lines()
-                        appendLine(if (command == "GC.class_histogram") lines.take(30).joinToString("\n") else lines.joinToString("\n"))
-                    }
-                }
-        }
+            }.toList()
 
     /** The process's resident and swapped memory, from /proc, or nothing where /proc does not have it. */
     private fun resident(pid: Long): String =
@@ -45,7 +51,7 @@ object MemoryUi {
             Files.readAllLines(Path.of("/proc/$pid/status")).filter { it.startsWith("VmRSS") || it.startsWith("VmSwap") }.joinToString("; ")
         }.getOrDefault("")
 
-    private fun diagnostic(
+    internal fun diagnostic(
         operation: String,
         vararg arguments: String,
     ): String =
@@ -58,15 +64,15 @@ object MemoryUi {
             ) as String
         }.getOrElse { "$operation failed: $it" }
 
-    private fun jcmd(
+    internal fun jcmd(
         pid: Long,
-        command: String,
+        vararg command: String,
     ): String =
         runCatching {
             val jcmd = Path.of(System.getProperty("java.home"), "bin", "jcmd").toString()
-            val process = ProcessBuilder(jcmd, pid.toString(), command).redirectErrorStream(true).start()
+            val process = ProcessBuilder(jcmd, pid.toString(), *command).redirectErrorStream(true).start()
             val output = process.inputReader().readText()
             process.waitFor(5, TimeUnit.MINUTES)
             output
-        }.getOrElse { "jcmd $command failed: $it" }
+        }.getOrElse { "jcmd ${command.joinToString(" ")} failed: $it" }
 }
