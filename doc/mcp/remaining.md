@@ -261,8 +261,8 @@ complete before any of it is split into PRs against master.
   extension itself refuses a call to one that is off
 - [ ] A2.3: hierarchies and implementations are the workspace's declarations': a library type's
   subtypes in the workspace, or what in it implements a library interface, are not found from the
-  library's declaration (the language server's hierarchies start in the workspace's compile). Done on the local branch
-  `lagergren/library-implementations`, off master; once it is merged, `xtc_hierarchy` and `xtc_implementations` need
+  library's declaration (the language server's hierarchies start in the workspace's compile). Done in PR
+  #1219, off master; once it is merged, `xtc_hierarchy` and `xtc_implementations` need
   their refusal of a library's declaration removed
 - [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
   `detail`); a type's have their handles
