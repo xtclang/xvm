@@ -96,7 +96,7 @@ complete before any of it is split into PRs against master.
     An agent goes on sending its token to the old address, where another user's program may listen by then, so a
     token that outlived its server would give that program the tools.
   - Only the user settings can turn it on (`"scope": "machine"`), so a folder that someone opens cannot.
-  - **To confirm: VS Code asks nothing before such an agent runs code**, as the agent's own host asks. For the
+  - **Decided (2026-12-27): VS Code asks nothing before such an agent runs code**, as the agent's own host asks. For the
     agents that VS Code hosts, it asks. A question of the extension's own would ask twice for most.
   - Not covered: a terminal outside VS Code, which has no such environment, and agents that speak only the
     2025-11-25 revision (A3.4).
@@ -105,7 +105,7 @@ complete before any of it is split into PRs against master.
 - [x] **A2.6, prompts.** Three, short: `write`, `fix` and `test`, each pointing to `xtc_docs` for the language rather
   than repeating it. Tried with Claude Code 2.1.358, which took `fix` through its steps on a module with one error.
   The agents that the editors host don't get them, as neither editor's API for tools takes a prompt.
-- [ ] **A3.2, long builds, tests and runs as background tasks.** **Suggested: not now**, as no agent we know of
+- [ ] **A3.2, long builds, tests and runs as background tasks.** **Decided (2026-12-27): not now**, as no agent we know of
   would get one, and `wait` and a `runId` already keep a call from blocking. Looked at on 2026-12-27:
   - A server may answer a call with a task only when that call declares the extension. Claude Code 2.1.358,
     run with `-p`, declares it as it lists the tools, and leaves it out of `tools/call`. Whether it does so in a
