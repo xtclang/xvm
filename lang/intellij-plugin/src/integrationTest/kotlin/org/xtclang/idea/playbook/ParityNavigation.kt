@@ -302,12 +302,13 @@ internal fun ParityScenarios.navigationCases() {
 
 /**
  * X350: in a bundled library's source, which Go to Definition opened, Go to Definition on a call goes to the method
- * another source of the library declares, which only the library's whole compile resolves.
+ * another source of the library declares, which only the library's whole compile resolves. On a library's interface, Go to
+ * Implementation and the type hierarchy find the workspace's class, which the library's own compile does not have.
  */
 internal fun ParityScenarios.libraryNavigationCases() {
     case("X350") { data ->
-        val document = open(data.string("file"), data.string("source"))
-        clean(document)
+        // a module of the workspace, as what implements a library's interface is asked of its modules
+        val document = openModule(data)
         // as a user opens it: Go to Definition on a library type opens the library's source, read-only, at its declaration:
         // the server's ecstasy-library: document, which LSP4IJ opens from workspace/textDocumentContent, without a file
         val type = targets(document, "definition", document.at(data.string("libraryType"))).single()
@@ -330,6 +331,29 @@ internal fun ParityScenarios.libraryNavigationCases() {
         // hover, which also needs the whole compile: the copy on its own describes only its own declarations
         val hover = query("textDocument/hover", library, call)
         check(hover.toString().contains(data.string("hover"))) { "Hover of ${data.string("target")}: $hover" }
+
+        // what of the workspace implements a library's interface, asked in the library's source of it and of its method
+        targets(document, "definition", document.at(data.string("interface")))
+        val declaring = selected(data.string("interfaceSource"))
+        check(libraryDocument(declaring.uri, data.string("interfaceSource"))) { "Not the library's document: ${declaring.uri}" }
+        val declaration = declaring.at(data.string("interfaceDeclaration"), "interface ".length)
+        val method = declaring.at(data.string("interfaceMethod"), "void ".length)
+        for ((at, name) in listOf(declaration to data.string("implementation"), method to data.string("implementationMethod"))) {
+            val found = targets(declaring, "implementation", at)
+            check(names(found) == listOf(name) && found.single().string("uri") == document.uri) { "Implementations, not $name: $found" }
+        }
+        val item = hierarchy(declaring, declaration)
+        check(item.string("name") == data.string("interface")) { "Not the interface: $item" }
+        val subtypes = edges(item, "subtypes")
+        check(subtypes.filter { it.string("uri") == document.uri }.map { it.string("name") } == listOf(data.string("implementation"))) {
+            "The workspace's subtypes: $subtypes"
+        }
+        check(subtypes.any { it.string("name") == data.string("librarySubtype") && it.string("uri").startsWith("ecstasy-library:") }) {
+            "The library's own subtypes: $subtypes"
+        }
+        with(driver) {
+            nativeHierarchy(declaring, declaration, "type", listOf(data.string("librarySubtype"), data.string("implementation")))
+        }
     }
 }
 

@@ -1786,8 +1786,8 @@ the embedded runs it still tracks, which is none once every run, and its program
 
 ### Navigation inside an XDK library's source (X350)
 
-A bundled library's source that navigation opens is a read-only copy (IntelliJ: a protected file; VS Code: the
-server's `ecstasy-library` content). With **Compile an XDK library as a whole** on, as it is by default (IntelliJ's
+A bundled library's source that navigation opens is a read-only copy, which both editors show as the server's
+`ecstasy-library` content. With **Compile an XDK library as a whole** on, as it is by default (IntelliJ's
 Ecstasy › Server Runtime and Logs page; VS Code's `xtc.server.compileLibraries`), the server compiles the copy with every source
 of its library, which takes some 10 seconds for `ecstasy` when its first source opens, so that every name in it goes
 to its declaration. The compile needs a server heap of at least 1 GB, which the server's default heap is on a machine
@@ -1796,7 +1796,7 @@ type names go anywhere, and the server logs why, once.
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X350 | Write `LibraryNavigation.x`, a module with `String echo(String text) = text;`. Go to Definition on its first `String`. In `ecstasy/text/String.x`, which opens, Go to Definition on `add` in `buffer.add(transform(ch));`, in the body of `map`, and hover it. | `String.x` opens read-only at `const String`. Go to Definition on `add` opens `ecstasy/text/StringBuffer.x` at `add` in `StringBuffer add(Char v)`, the method another source of the library declares, and the hover shows `StringBuffer add(Char v)`. |
+| X350 | Write `LibraryNavigation.x` in the open folder, a module with `String echo(String text) = text;` and `class Shelf implements Closeable { @Override void close(Exception? cause = Null) {} }`. Go to Definition on its first `String`. In `ecstasy/text/String.x`, which opens, Go to Definition on `add` in `buffer.add(transform(ch));`, in the body of `map`, and hover it. Back in the module, Go to Definition on `Closeable`; in `ecstasy/Closeable.x`, which opens, Go to Implementation on `Closeable` and on `close` in `void close(`, and show the Type Hierarchy of `Closeable` and its subtypes. | `String.x` opens read-only at `const String`. Go to Definition on `add` opens `ecstasy/text/StringBuffer.x` at `add` in `StringBuffer add(Char v)`, the method another source of the library declares, and the hover shows `StringBuffer add(Char v)`. Go to Implementation goes to `Shelf`, and to its `close`; the hierarchy has `Shelf` and the library's own subtypes, as `ResourceProvider`, below `Closeable`. |
 
 ### Gradle's run settings in embedded runs (X351)
 
@@ -3250,7 +3250,7 @@ has more detail.
 | Build, run, test and debug | 18a, X280–X366 | Embedded, with Gradle or with the command line | — | — |
 | Semantic tokens | 19, X41, X276, X277 | Resolved names, with modifiers | Syntax-based | — |
 | Linked editing | 20, X133 | A local's declaration and uses | Every name in the file spelled the same | — |
-| Type definition and implementations | X33–X38, X64–X68 | Source types and override chains | — | — |
-| Type and call hierarchy | X22, X28, X39–X44 | Across the source graph | — | — |
+| Type definition and implementations | X33–X38, X64–X68, X350 | Source types and override chains, also from a library's source | — | — |
+| Type and call hierarchy | X22, X28, X39–X44, X350 | Across the source graph; the type hierarchy also from a library's source | — | — |
 | Inlay hints | X42, X259 | Inferred types, lambda parameters and returns, parameter names | — | — |
 | Library documents | X254, X350 | Read-only sources of the bundled libraries | — | — |
