@@ -22,7 +22,7 @@ mixin KeyBasedStore<Key extends Hashable>
      */
     protected String nameForKey(Key key) {
         return fileNames.computeIfAbsent(key, () -> {
-            return $"{computeURI(key)}.json";
+            return $"{computeURI(key).toLowercase()}.json";
         });
 
         private String computeURI(Key key) {
@@ -36,6 +36,29 @@ mixin KeyBasedStore<Key extends Hashable>
                 default  : $"{name[0]}{name[size-1]}";
             };
         }
+    }
+
+    // this one-time migration facility only targets existing deployments under our control, so we
+    // intentionally skip collision detection and merging
+    // TODO remove this migration once all existing stores have been opened with this version
+    @Override
+    (Iterator<File>, Int, Int) findFiles() {
+        (Iterator<File> files, Int count, Int bytes) = super();
+
+        return files.map(file -> {
+            String name = file.name.toLowercase();
+            if (name == file.name || catalog.readOnly) {
+                return file;
+            }
+
+            // on a case-insensitive file system the lowercase path already works, so a case-only
+            // rename requires allowOverwrite; on case-sensitive file systems we assume no two
+            // data files differ only in case
+            if (File renamed := file.renameTo(name, allowOverwrite=True)) {
+                return renamed;
+            }
+            throw new IllegalState($"Unable to rename {file.path} to {name}");
+        }), count, bytes;
     }
 
     /**
