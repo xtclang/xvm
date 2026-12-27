@@ -5,6 +5,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.driver.client.Remote
 import com.intellij.driver.client.service
+import com.intellij.driver.model.LockSemantics
 import com.intellij.driver.model.OnDispatcher
 import com.intellij.driver.sdk.FileEditorManager
 import com.intellij.driver.sdk.invokeGlobalBackendAction
@@ -167,10 +168,27 @@ internal fun ParityScenarios.typeMoveCases() {
                         "in editors ${editors.map { it.removePrefix("$directory/") }}"
                 }
 
+                // TODO INTELLIJ: UP116 — a thread that reads a path while IntelliJ moves a folder can leave the folder with
+                // its old parent for good: IntelliJ then finds a file at its new place, and the file reports the one it left
+                fun checkPaths(moved: Boolean) =
+                    files.map { it.string("file") to it.string("destination") }.filter { (from, to) -> from != to }.forEach { (from, to) ->
+                        val (left, place) = if (moved) from to to else to to from
+                        // the read action waits for a move that is being applied, during which the old path is no bug
+                        val found =
+                            withContext(OnDispatcher.EDT, semantics = LockSemantics.READ_ACTION) {
+                                utility(ParityFiles::class).getInstance().findFileByPath("$directory/$place")
+                            }
+                        val reported = found?.getPath()
+                        if (reported == "$directory/$left") {
+                            throw KnownHostFailure("UP116", "IntelliJ finds $place, which reports the path it was moved from, $left")
+                        }
+                    }
+
                 fun verify(moved: Boolean) {
                     val what = "source Move ${if (moved) "applied" else "undone"}"
                     awaitApplied(what, refusals::first, { "Failed: $what: ${pending(moved).joinToString("; ")}" }) {
-                        pending(moved).isEmpty()
+                        // looked at in each round, as the refresh that closes the editor hides why
+                        pending(moved).also { checkPaths(moved) }.isEmpty()
                     }
                     val openPaths =
                         withContext(OnDispatcher.EDT) {
@@ -219,6 +237,8 @@ internal fun ParityScenarios.typeMoveCases() {
                 fun verified(moved: Boolean) =
                     try {
                         verify(moved)
+                    } catch (known: KnownHostFailure) {
+                        throw known
                     } catch (failure: Throwable) {
                         runCatching { failure.addSuppressed(IllegalStateException(places())) }.onFailure(failure::addSuppressed)
                         throw failure

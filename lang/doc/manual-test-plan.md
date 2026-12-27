@@ -3141,6 +3141,9 @@ times of hints, tokens, hover, the queue and the transport.
     in `lang/vscode-extension`; leave out `--refresh-during-move` for the ordinary move.
   - X218: VS Code applies a parent's and a child's moves in its own order and keeps that order for
     Undo, so native Undo of the overlapping moves fails. IntelliJ passes.
+- IntelliJ's folder move has a known host failure too, which any case that moves sources can meet, and X219 has: when
+  another thread reads a file's path during the move, its Undo or its Redo, the file can keep its old path, and its editor
+  closes at the next refresh (UP116 in #741, #1206). The playbook reports exactly that as a known host failure.
 - Error notifications are expected in the negative import and settings cases X261/X262,
   X268–X270 and the failed JVM launch X272. Their retention and recovery checks must still pass.
 - IntelliJ's Go to Symbol and Go to Class show no container beside a symbol's name, UP112
