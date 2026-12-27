@@ -63,7 +63,8 @@ Extend selection grows the selection by the syntax around it: <kbd>Ctrl+W</kbd> 
 <kbd>Shift+Alt+Right</kbd> and <kbd>Shift+Alt+Left</kbd> in VS Code.
 
 The file's outline is IntelliJ's **File Structure** popup (<kbd>Ctrl+F12</kbd>) and **Structure** window, and
-VS Code's **Outline** view and breadcrumbs.
+VS Code's **Outline** view and breadcrumbs. Beside a name, the **Structure** window and the **Outline** view show what a
+method returns and takes, and a property's type.
 
 ## Writing code
 

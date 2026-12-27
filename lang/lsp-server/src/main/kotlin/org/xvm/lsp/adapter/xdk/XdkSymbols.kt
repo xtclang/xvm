@@ -4,6 +4,7 @@ import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.MethodDeclarationStatement
+import org.xvm.compiler.ast.Parameter
 import org.xvm.compiler.ast.PropertyDeclarationStatement
 import org.xvm.compiler.ast.TypeCompositionStatement
 import org.xvm.compiler.ast.TypedefStatement
@@ -97,9 +98,16 @@ internal object XdkSymbols {
         when (node) {
             is TypeCompositionStatement -> node.name?.let { SymbolInfo.of(it, kindOf(node), rangeOf(uri, node)) }
 
-            is MethodDeclarationStatement -> SymbolInfo.of(node.name, SymbolKind.METHOD, rangeOf(uri, node))
+            is MethodDeclarationStatement -> {
+                // the method that the compiler makes of a property's initializer has no name
+                node.nameToken?.let {
+                    SymbolInfo.of(node.name, SymbolKind.METHOD, rangeOf(uri, node)).copy(typeSignature = signatureOf(node))
+                }
+            }
 
-            is PropertyDeclarationStatement -> SymbolInfo.of(node.name, SymbolKind.PROPERTY, rangeOf(uri, node))
+            is PropertyDeclarationStatement -> {
+                SymbolInfo.of(node.name, SymbolKind.PROPERTY, rangeOf(uri, node)).copy(typeSignature = node.type?.toString())
+            }
 
             is TypedefStatement -> {
                 // LSP has no alias kind; represent the written type declaration as a type.
@@ -120,6 +128,21 @@ internal object XdkSymbols {
 
             else -> null
         }
+
+    /**
+     * What an outline shows beside a method's name: what it returns and takes, from the parsed types, such as
+     * `Int (String text, Int from = …)`, or only what it takes when it declares no return, as a constructor. The method's
+     * own type parameters are left out.
+     */
+    private fun signatureOf(node: MethodDeclarationStatement): String {
+        val takes = node.params.orEmpty().joinToString(prefix = "(", postfix = ")", transform = ::written)
+        val returns = node.returns?.takeUnless { node.isConstructor } ?: return takes
+        return "${if (node.isReturnConditional) "conditional " else ""}${returnList(returns.map(::written))} $takes"
+    }
+
+    /** A parameter's or a return value's type and name, if it has one, and whether it has a default value. */
+    private fun written(parameter: Parameter): String =
+        listOfNotNull(parameter.type, parameter.nameToken?.valueText).joinToString(" ") + if (parameter.value == null) "" else " = …"
 
     /**
      * The category token is what the author wrote - `class`, `mixin`, `service` - so it is what the

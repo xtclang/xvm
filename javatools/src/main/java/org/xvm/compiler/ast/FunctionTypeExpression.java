@@ -150,7 +150,7 @@ public class FunctionTypeExpression
         } else {
             sb.append(returnValues.stream()
                     .map(Parameter::toString)
-                    .collect(Collectors.joining(", ")));
+                    .collect(Collectors.joining(", ", "(", ")")));
         }
 
         sb.append(" (")

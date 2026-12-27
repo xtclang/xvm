@@ -295,9 +295,16 @@ internal object XdkLibrarySources {
     }
 
     private fun declarationHovers(source: SourceFile): Map<SemanticModel.Range, String> =
-        declarations(source) { _, component, target ->
-            label(component)?.let { "```xtc\n$it\n```" + target.documentation?.let { doc -> "\n\n$doc" }.orEmpty() }
-        }
+        declarations(source) { _, component, target -> hover(component, target.documentation) }
+
+    /**
+     * What hover shows of [component], a library's declaration, with its doc comment [documentation], if it has one; null
+     * for what is not a type, a property or a method.
+     */
+    fun hover(
+        component: Component,
+        documentation: String?,
+    ): String? = label(component)?.let { "```xtc\n$it\n```" + documentation?.let { doc -> "\n\n$doc" }.orEmpty() }
 
     /** [value] of each artifact declaration in [source], by its name's range, where exactly one is declared. */
     private fun <T : Any> declarations(

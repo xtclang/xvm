@@ -17,14 +17,16 @@ import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.HexFormat
 
-/** Navigation-only snapshots: attachments never become writable project modules. */
+/** Read-only snapshots, for navigation and hover: attachments never become writable project modules. */
 internal object XdkAttachedSources {
+    private const val FOLDER_PREFIX = "xtc-attached-sources-"
+
     /**
      * The folder of the snapshots, deleted when this process exits, or by the next server if it is killed. Made with
      * the first snapshot, whose read fails where it cannot be, as where another server keeps its kind's guard past the
      * guard's limit ([ProcessDirectories.create]); the next read tries again.
      */
-    private val directory by lazy { ProcessDirectories.create("xtc-attached-sources-") }
+    private val directory by lazy { ProcessDirectories.create(FOLDER_PREFIX) }
 
     /**
      * Mapping from dependency symbols to attached source locations and doc comments, and the read-only source
@@ -36,6 +38,12 @@ internal object XdkAttachedSources {
         val documentation: Map<Int, String>,
         val parameters: Map<Int, Map<String, SemanticModel.Range>>,
     )
+
+    /**
+     * [uri] as an [Index] writes it, `file:/…`, when it is in the folder of the snapshots: clients write the same file
+     * as `file:///…`. No other URI costs a look at the disk.
+     */
+    fun snapshotUri(uri: String): String = if (FOLDER_PREFIX in uri) XdkSources.file(uri)?.toURI()?.toString() ?: uri else uri
 
     /**
      * The path of [document], one of an [Index]'s documents, in its module's sources, as [read] ends its URI's path with

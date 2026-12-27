@@ -1,16 +1,19 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
 import { editScenario, scenarioOffset, scenarioRegex, shared } from './shared';
-import { diagnostics, diagnosticCode, eventually, fixture, hover, nextProblem, noErrors, playbook, position, symbolNames, symbols, targetNames, targets } from './support';
+import { diagnostics, diagnosticCode, eventually, fixture, hover, nextProblem, noErrors, playbook, position, symbolDetails, symbolNames, symbols, targetNames, targets } from './support';
 
 export function navigationCases(): void {
     playbook('X1', async (workspace, data) => {
         const document = await workspace.open(data.file);
         await noErrors(document.uri);
-        const names = symbolNames(await symbols(document));
+        const outline = await symbols(document);
+        const names = symbolNames(outline);
         for (const name of data.symbolNames) {
             assert.ok(names.some(value => value.includes(name)), `${name} in outline: ${names}`);
         }
+        const details = symbolDetails(outline);
+        assert.ok(details.includes(data.signature), `${data.signature} in outline: ${details}`);
         const folds = await vscode.commands.executeCommand<vscode.FoldingRange[]>('vscode.executeFoldingRangeProvider', document.uri);
         assert.ok(folds && folds.length >= data.minimumFolds);
         const at = position(document, data.anchor, data.offset);

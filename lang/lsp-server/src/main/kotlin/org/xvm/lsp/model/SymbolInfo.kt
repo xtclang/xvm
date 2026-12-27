@@ -12,6 +12,10 @@ data class SymbolInfo(
     val kind: SymbolKind,
     val location: Location,
     val documentation: String? = null,
+    /**
+     * What a document's outline shows beside the name: a method's return types and parameters, a property's type. Null
+     * for any other, and for the tree-sitter backend's symbols; the mock backend's has the name in it too.
+     */
     val typeSignature: String? = null,
     val children: List<SymbolInfo> = emptyList(),
     /**

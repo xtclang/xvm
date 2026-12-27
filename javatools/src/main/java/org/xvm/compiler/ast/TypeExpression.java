@@ -38,6 +38,14 @@ public abstract class TypeExpression
     }
 
     /**
+     * @return this type as the source writes it before a "[]" or a "?", or as an operand of another
+     *         type: in parentheses, which the parser does not keep, if it needs them there
+     */
+    protected String toOperandString() {
+        return toString();
+    }
+
+    /**
      * Obtain the TypeConstant currently associated with this TypeExpression, creating an unresolved
      * TypeConstant if necessary.
      *

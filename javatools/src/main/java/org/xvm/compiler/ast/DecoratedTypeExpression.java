@@ -89,7 +89,12 @@ public class DecoratedTypeExpression
 
     @Override
     public String toString() {
-        return keyword.getId().TEXT + ' ' + type;
+        return keyword.getId().TEXT + ' ' + type.toOperandString();
+    }
+
+    @Override
+    protected String toOperandString() {
+        return "(" + this + ")";
     }
 
     @Override

@@ -1053,7 +1053,7 @@ class CompilerPlaybook(
         scenario("X1") { data ->
             val editor = open(data.text("file"))
             editor.awaitDiagnostics(emptyList())
-            structure(editor, data.strings("symbolNames"))
+            structure(editor, data.strings("symbolNames") + data.text("signature"))
             awaitUi("native fold regions", HANG_LIMIT) {
                 folds(editor).size >= data.values["minimumFolds"].asInt
             }

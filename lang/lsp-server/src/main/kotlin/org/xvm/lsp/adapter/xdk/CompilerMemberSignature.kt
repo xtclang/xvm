@@ -91,16 +91,18 @@ internal fun memberSignature(
         signature.returns.drop(if (declaration.isConditionalReturn) 1 else 0).map {
             render(it) ?: return null
         }
-    val result =
-        when (returns.size) {
-            0 -> "void"
-            1 -> returns.single()
-            else -> returns.joinToString(", ", "(", ")")
-        }
     val generic = if (typeParameters.isEmpty()) "" else typeParameters.joinToString(", ", "<", "> ")
     val conditional = if (declaration.isConditionalReturn) "conditional " else ""
-    return "$generic$conditional$result ${signature.name}(${parameters.joinToString(", ")})"
+    return "$generic$conditional${returnList(returns)} ${signature.name}(${parameters.joinToString(", ")})"
 }
+
+/** The return types [returns] as a method declares them: `void` for none, and in parentheses for several. */
+internal fun returnList(returns: List<String>): String =
+    when (returns.size) {
+        0 -> "void"
+        1 -> returns.single()
+        else -> returns.joinToString(", ", "(", ")")
+    }
 
 /**
  * Supported type constructors and this method's own formals. Recursive aliases require a proven

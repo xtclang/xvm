@@ -252,7 +252,7 @@ module Navigation {
 
 | # | Action | Expected result |
 |---|--------|-----------------|
-| X1 | Open the saved file; inspect Problems, Outline, folding and Expand Selection inside `return value;`. | No errors. Outline includes the module, class, property and methods; folding follows their blocks; selection grows through enclosing syntax. |
+| X1 | Open the saved file; inspect Problems, Outline, folding and Expand Selection inside `return value;`. | No errors. Outline includes the module, class, property and methods, a method with what it returns and takes and a property with its type; folding follows their blocks; selection grows through enclosing syntax. |
 | X2 | In `read`, change `Int value = 2;` to `String value = 2;`, then undo. Separately change `input` to `missing` in the initializer in `text`. | Real compiler diagnostics identify the type mismatch and unresolved name at their source spans, with compiler codes. Each clears after correction without saving. `// ERROR: test` alone produces no diagnostic. |
 | X3 | Hover `value` in `text`'s `return value;`, then in `return value.toString();`. | The first use has narrowed type `String`; the second has `Object`. Go to Definition from either reaches the same local declaration. |
 | X4 | In `read`, use Go to Definition, Find References and occurrence highlighting on the bare `value` in `return value + this.value;`. Repeat on `this.value`. | The local and property lead to different declarations and separate reference sets despite identical spelling. Highlights stay within the document and distinguish reads from writes; X41 checks an assignment target. |
@@ -3232,7 +3232,7 @@ has more detail.
 | Go to Definition | 4, X4 | Resolved identities across the source graph and the bundled libraries' sources | Enclosing scopes, then the workspace index by name | By spelling |
 | Go to Declaration | X4 | A local's or alias's declaration, or the inherited contract of an override | — | — |
 | Find References | 5, X21, X59 | Resolved identities across the source graph, unopened modules included | The syntax tree and the workspace index | The declaration only |
-| Outline | 6, X1 | The parsed AST, also of a file that doesn't compile | The syntax tree | Regular expressions |
+| Outline | 6, X1 | The parsed AST, also of a file that doesn't compile, with signatures | The syntax tree | Regular expressions |
 | Highlights | 8, X4 | Resolved identities; an assignment's target as a write, a declaration as text | The syntax tree; declarations and assignments as writes | By spelling |
 | Selection ranges | 9, X1 | The parsed AST | The syntax tree | — |
 | Folding | 10, X1 | Blocks, declarations, comment runs and imports | The syntax tree | Braces |

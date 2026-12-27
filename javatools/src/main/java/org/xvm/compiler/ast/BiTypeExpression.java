@@ -115,7 +115,17 @@ public class BiTypeExpression
 
     @Override
     public String toString() {
-        return String.valueOf(type1) + ' ' + operator.getId().TEXT + ' ' + type2;
+        // operands of the same operator are grouped from the left
+        String sType1 = type1 instanceof BiTypeExpression that
+                && that.operator.getId() == operator.getId()
+                ? type1.toString()
+                : type1.toOperandString();
+        return sType1 + ' ' + operator.getId().TEXT + ' ' + type2.toOperandString();
+    }
+
+    @Override
+    protected String toOperandString() {
+        return "(" + this + ")";
     }
 
     @Override
