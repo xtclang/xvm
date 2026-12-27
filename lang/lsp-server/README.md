@@ -185,10 +185,44 @@ Pulls need the compiler adapter and the declared capability. A pull that sends e
 waits until the diagnostics change, or until a timeout (30 seconds by default) passes. To connect
 the server to an editor such as Neovim or Emacs, see [editor setup](editor-setup.md).
 
+### Coding agents over MCP
+
+`--mcp` serves the language server to coding agents, such as Claude Code, Codex or GitHub Copilot, over
+the [Model Context Protocol](https://modelcontextprotocol.io). The folders are the workspace, or the
+working directory when none is given. Add it to Claude Code or Codex from the project's folder:
+
+```bash
+claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
+codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
+```
+
+The tools only read, and their annotations say so:
+
+| Tool | What it answers |
+|---|---|
+| `xtc_status` | The server's version and state, the workspace's folders and its source modules |
+| `xtc_diagnostics` | The problems of the files as they are on disk, by file, and how many files were compiled |
+| `xtc_search` | The declarations of the workspace and its libraries, the XDK's among them, by name |
+| `xtc_describe` | One declaration, by the name that `xtc_search` gives: its signature, its comment and its source |
+| `xtc_references` | The uses in the workspace of one of its declarations, or of a library's |
+| `xtc_outline` | What a file, a folder or a module declares, with the types that each takes and gives |
+
+The agent edits the files itself. Before each call the server looks at what changed on disk, so an
+answer is for the files as they are. An answer names what it could not take into account: modules that
+do not compile, files in no module, module files that share a name, and what a limit cut. Places are
+`path:line:column`, counted from 1.
+
+One stream speaks both protocol eras: 2026-07-28, whose requests each name it, and the 2025-11-25
+handshake, `initialize`. Stdout carries only MCP. Stderr has the startup banner, warnings and errors, and
+the server log, whose path `xtc_status` gives, has everything. Keep the input open until the last answer: a
+call that still runs 10 s after its end is cancelled, with an error. The server then exits with 0, or with 2
+for an argument that is not a folder and for input or output that fails.
+
 ## Command line
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do
-something else and start no server.
+something else and start no server. `--mcp` serves MCP, with a language server in the same process
+(see [Coding agents over MCP](#coding-agents-over-mcp)).
 
 ```bash
 # the language server over stdio; it takes --stdio, and warns of any other argument
@@ -202,6 +236,9 @@ java -jar lsp-server-<version>-all.jar --version
 
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
+
+# an MCP server over stdio, whose tools ask the language server about the folders
+java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
 ```
 
 `--version` prints, for example:
@@ -311,6 +348,10 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   line-based JSON protocol.
 - **Debug adapter** (`DebugSessions`): DAP sessions over the LSP connection. Each session is the
   [`dap-server`](../dap-server/) project's `XtcDebugServer`, launching through the embedded runs.
+- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks the protocol, and `StdioMcpServer` is
+  the mode. `McpWorkspace` holds the language server in the same process and tells it what changed on
+  disk before each call (`FileSnapshot`). Each tool is a `*Tool.kt` file over the language server's own
+  requests; `WorkspaceTools.kt` lists them.
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 

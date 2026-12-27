@@ -109,6 +109,20 @@ internal fun libraryDeclarations(
     }
 }
 
+/**
+ * The lines, 0-based, of the declaration in [text] whose name is at [line] and [column], its annotations' among them, as
+ * the parser finds them, of any source: null when the text does not parse, or no type, method or property has its name
+ * there.
+ */
+internal fun declarationLines(
+    text: String,
+    line: Int,
+    column: Int,
+): IntRange? =
+    SemanticModel.Position(line, column).let { name ->
+        libraryDeclarations(text, "").firstOrNull { it.range.start == name }?.let { it.firstLine..it.lastLine }
+    }
+
 /** What [node], a declaration that [libraryDeclarations] takes, declares, as Go to Symbol lists it. */
 private fun kindOf(node: AstNode): SymbolInfo.SymbolKind =
     when (node) {

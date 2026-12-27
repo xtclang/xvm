@@ -1625,7 +1625,10 @@ class XtcLanguageServer internal constructor(
     private fun <T> CompletableFuture<T>.cancelling(request: CompletableFuture<*>): CompletableFuture<T> =
         also { it.whenComplete { _, _ -> request.cancel(false) } }
 
-    /** The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one it can't read. */
+    /**
+     * The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one that it
+     * can't read.
+     */
     internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
 
     override fun endOfLine(params: TextDocumentIdentifier): CompletableFuture<String?> =

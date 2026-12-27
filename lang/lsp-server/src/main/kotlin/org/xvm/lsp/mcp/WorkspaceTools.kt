@@ -1,0 +1,234 @@
+package org.xvm.lsp.mcp
+
+import com.google.gson.JsonObject
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.ContentModified
+import org.slf4j.LoggerFactory
+import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.protocol.SourceModuleConfiguration
+import org.xvm.lsp.server.XtcLanguageServer
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CompletionException
+import java.util.concurrent.ExecutionException
+
+/** The tools that ask the language server of [workspace], as [info]. */
+internal fun workspaceTools(
+    workspace: McpWorkspace,
+    info: Implementation,
+): List<McpTool> {
+    val roots = Roots(workspace.folders)
+    return listOf(
+        statusTool(workspace, roots, info),
+        diagnosticsTool(workspace, roots),
+        searchTool(workspace, roots),
+        describeTool(workspace, roots),
+        referencesTool(workspace, roots),
+        outlineTool(workspace, roots),
+    )
+}
+
+/** What the model is told of the tools as a whole: a short workflow. */
+internal const val INSTRUCTIONS =
+    "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. They only read. " +
+        "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
+        "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
+        "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
+        "$XTC_OUTLINE. Make edits with your own tools; after each, call $XTC_DIAGNOSTICS, which compiles the files as " +
+        "they are on disk. Places are path:line:column, 1-based, with paths relative to a workspace folder. A long " +
+        "answer is cut, and says so and how to narrow it: `limit`, `paths`, or `detail` concise."
+
+/**
+ * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
+ * language server that could not start; its [message] says what to do. A workspace tool throws it, and its result is
+ * [ToolResult.error] of that message.
+ */
+internal open class ToolError(
+    override val message: String,
+) : Exception(message, null, false, false)
+
+/** A request that a change of the workspace overtook; asked again, the server answers for the workspace as it is. */
+internal class Overtaken(
+    message: String,
+) : ToolError("$message. Call the tool again.")
+
+/** [call]'s answer, made again when a change overtook it, as when a tool called beside it finds another edit on disk. */
+private fun settled(call: () -> ToolResult): ToolResult {
+    repeat(OVERTAKEN_LIMIT) {
+        try {
+            return call()
+        } catch (_: Overtaken) {
+            logger.debug("a change overtook the tool's requests, which it makes again")
+        }
+    }
+    return call()
+}
+
+/** How many times a tool starts again after a change that overtook it. */
+private const val OVERTAKEN_LIMIT = 5
+
+/**
+ * A tool that only reads the workspace, whose [call] reads its [arguments] and may throw [ToolError] for a failure the
+ * model can correct. They are the receiver of [call], so that `call[limit]` is what it gives for the `limit` declared
+ * there. Any other failure, but an interrupt, is an error result too, which says what failed, with its stack
+ * in the server's log: the model reads a result, as it may not read a protocol error.
+ */
+internal fun <A : ToolArguments> workspaceTool(
+    name: String,
+    title: String,
+    description: String,
+    arguments: A,
+    call: A.(ToolCall) -> ToolResult,
+): McpTool =
+    McpTool(name, description, arguments.schema(), title, ToolHints.READ_ONLY) { toolCall ->
+        try {
+            checkArguments(toolCall.arguments, arguments.names)
+            settled { arguments.call(toolCall) }
+        } catch (failure: ToolError) {
+            ToolResult.error(failure.message)
+        } catch (interrupted: InterruptedException) {
+            throw interrupted
+        } catch (failure: Exception) {
+            logger.warn("the tool {} failed", name, failure)
+            val cause = failure.unwrapped()
+            ToolResult.error(
+                "$name failed: ${cause.message ?: cause.javaClass.simpleName}. The server's log has its stack; " +
+                    "$XTC_STATUS says whether the language server still runs.",
+            )
+        }
+    }
+
+/** How much a tool says of each thing it lists: [CONCISE], its place and gist; [FULL], its source lines too. */
+internal enum class Detail { CONCISE, FULL }
+
+/** The failure that this one, a future's, wraps, or this one. */
+private tailrec fun Throwable.unwrapped(): Throwable {
+    val inner = cause
+    return if ((this is ExecutionException || this is CompletionException) && inner != null) inner.unwrapped() else this
+}
+
+/** Whether a request failed with this because a change of the workspace overtook it, as the server's answer says. */
+internal fun Throwable.overtaken(): Boolean = (unwrapped() as? ResponseErrorException)?.responseError?.code == ContentModified.value
+
+private val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.WorkspaceTools")
+
+/**
+ * The language server, once it has started and been told what changed on disk ([McpWorkspace.current]), which a
+ * tool waits for, saying so in its progress. One that could not start is a [ToolError].
+ */
+internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
+    val current = current()
+    if (!server.isDone) call.progress(0.0, message = "The language server starts")
+    return try {
+        current.get()
+    } catch (failure: ExecutionException) {
+        if (!server.isCompletedExceptionally) throw failure
+        val cause = failure.unwrapped()
+        throw ToolError("The language server could not start: ${cause.message ?: cause}. $XTC_STATUS says more.")
+    }
+}
+
+/**
+ * The answer to a request of the language server, once it comes. A cancelled call's interrupt cancels the request, as
+ * an editor's cancel does; a request that the server refuses, with its reason, is a [ToolError].
+ */
+internal fun <T> CompletableFuture<T>.answer(): T =
+    try {
+        get()
+    } catch (interrupted: InterruptedException) {
+        cancel(true)
+        throw interrupted
+    } catch (_: CancellationException) {
+        throw Overtaken("The language server ended the request")
+    } catch (failure: ExecutionException) {
+        throw when (val cause = failure.unwrapped()) {
+            is CancellationException -> Overtaken("The workspace changed")
+            is ResponseErrorException if cause.overtaken() -> Overtaken(cause.responseError.message)
+            is ResponseErrorException -> ToolError(cause.responseError.message)
+            is UnsupportedOperationException -> ToolError("The language server can't: ${cause.message}")
+            else -> failure
+        }
+    }
+
+/**
+ * A [ToolError] when the modules' graph has a problem, such as modules that import each other, with which the server
+ * compiles none of them and answers as if they were empty.
+ */
+internal fun XtcLanguageServer.checkCompiled() {
+    uncompiled().problem?.let { throw ToolError("None of the workspace's modules is compiled until this is put right: $it") }
+}
+
+/**
+ * What an answer about the workspace leaves out, a line each, or nothing: the modules [unasked], whose declarations or
+ * uses it can't know, and the sources that no compiled module has ([Roots.notCompiled]).
+ */
+internal fun XtcLanguageServer.notSearched(
+    unasked: List<String>,
+    roots: Roots,
+): String {
+    val modules =
+        if (unasked.isEmpty()) {
+            ""
+        } else {
+            "Not searched, as each does not compile or imports a module that does not: " +
+                "${unasked.sorted().firstOf(UNASKED_LIMIT)}. $XTC_DIAGNOSTICS says why.\n"
+        }
+    return modules + roots.notCompiled(uncompiled())
+}
+
+/** The first [limit] of these, and how many more there are. */
+private fun List<String>.firstOf(limit: Int): String = take(limit).joinToString() + if (size > limit) " and ${size - limit} more" else ""
+
+/** The most modules that an answer names as not searched. */
+private const val UNASKED_LIMIT = 20
+
+/**
+ * What of the [uncompiled] sources is [asked] for, or nothing: a line for each group of module files that declare one
+ * name, and one for the files that no module has.
+ */
+internal fun Roots.notCompiled(
+    uncompiled: XdkAdapter.Uncompiled,
+    asked: (uri: String) -> Boolean = { true },
+): String {
+    fun named(uris: List<String>) = uris.map { "`${shown(it)}`" }
+    val twins =
+        uncompiled.duplicates.filter { it.any(asked) }.joinToString("") { files ->
+            "Not compiled, as they declare the same module: ${named(files).joinToString()}.\n"
+        }
+    val unowned = uncompiled.unowned.filter(asked)
+    if (unowned.isEmpty()) return twins
+    val them = if (unowned.size == 1) "it" else "them"
+    return "${twins}Not compiled, as no module of the workspace has $them: ${named(unowned).firstOf(UNOWNED_LIMIT)}.\n"
+}
+
+/** The most files that an answer names as in no module. */
+private const val UNOWNED_LIMIT = 10
+
+/** The workspace's source module named [name], as xtc_status lists it; a tool error names its modules. */
+internal fun XtcLanguageServer.sourceModule(name: String): SourceModuleConfiguration {
+    val modules = compilerSourceModules().answer()
+    return modules.firstOrNull { it.name == name }
+        ?: throw ToolError(
+            "No module of the workspace is named `$name`" +
+                if (modules.isEmpty()) "; it has none." else "; its modules: ${modules.map { it.name }.sorted().joinToString()}.",
+        )
+}
+
+/** A tool error unless [arguments] has only those that are [known]. */
+private fun checkArguments(
+    arguments: JsonObject,
+    known: List<String>,
+) {
+    val unknown = arguments.keySet() - known.toSet()
+    if (unknown.isNotEmpty()) {
+        val accepted = if (known.isEmpty()) "it takes none" else "it takes ${known.joinToString { "`$it`" }}"
+        throw ToolError("Unknown arguments ${unknown.joinToString { "`$it`" }}: $accepted")
+    }
+}
+
+/** [count] of [noun], as "1 error" or "2 errors"; [plural] for a noun whose plural is not its name and an s. */
+internal fun counted(
+    count: Int,
+    noun: String,
+    plural: String = "${noun}s",
+): String = "$count ${if (count == 1) noun else plural}"

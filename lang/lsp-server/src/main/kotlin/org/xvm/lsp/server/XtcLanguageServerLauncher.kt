@@ -13,6 +13,7 @@ import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.bundledXdkBuild
 import org.xvm.lsp.cli.debugAdapter
+import org.xvm.lsp.mcp.mcpMode
 import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.XtcProtocol
@@ -28,7 +29,8 @@ import kotlin.system.exitProcess
  * Launcher for the Ecstasy Language Server.
  *
  * Usage: `java -jar lsp-server-<version>-all.jar`, which speaks LSP over stdio. With `--dap [<folder>...]`, the process
- * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); `--version` prints the
+ * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); with `--mcp [<folder>...]`,
+ * it is an MCP server over stdio, whose tools ask the language server in the process ([mcpMode]); `--version` prints the
  * versions that a client of the server gets ([versionText]), and `--help` the usage. Other arguments start the language
  * server as none do: a client adds its own, as vscode-languageclient adds `--stdio`, and one that the server does not
  * know is warned of, so that an editor's setup that passes one keeps working.
@@ -50,7 +52,7 @@ private val logger by lazy { LoggerFactory.getLogger(launcherClass) }
 private val launcherClass: Class<*> = MethodHandles.lookup().lookupClass()
 
 /** The logger of the startup banner, which logback.xml sends to stderr at any threshold. */
-private const val STARTUP_LOGGER = "org.xvm.lsp.startup"
+internal const val STARTUP_LOGGER = "org.xvm.lsp.startup"
 
 // Static initializer runs before any SLF4J initialization to suppress
 // SLF4J's informational messages that would otherwise go to stdout and
@@ -166,9 +168,10 @@ fun main(args: Array<String>) {
     SLF4JBridgeHandler.removeHandlersForRootLogger()
     SLF4JBridgeHandler.install()
 
-    // the command line's other modes, which start no language server
+    // the command line's other modes, which speak no LSP over standard input and output
     when (args.firstOrNull()) {
         "--dap" -> exitProcess(debugAdapter(args.drop(1)))
+        "--mcp" -> exitProcess(mcpMode(args.drop(1), loadBuildProperties().getProperty("lsp.version", "unknown")))
         "--help", "-h" -> exitProcess(0.also { print(USAGE) })
         "--version" -> exitProcess(0.also { print(versionText()) })
     }
@@ -242,6 +245,9 @@ private val USAGE =
     |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
+    |  java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+    |      an MCP server for coding agents, over standard input and output, whose tools ask the language
+    |      server about the folders (the working directory)
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages
     |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...
