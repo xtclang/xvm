@@ -76,7 +76,7 @@ class PackagedToolsTest {
             assertThat(
                 answer(XTC_EVALUATE, """{"debugId": "$id", "expressions": ["items.size"], "run": true}"""),
             ).contains("items.size: Int = 1")
-            assertThat(answer(XTC_DEBUG, """{"debugId": "$id", "action": "stop"}""")).startsWith("`Shop` ended with the exit code ")
+            assertThat(answer(XTC_DEBUG, """{"debugId": "$id", "action": "stop"}""")).startsWith("`Shop` was stopped.\n")
 
             // what writes files
             assertThat(shop).hasContent(source)

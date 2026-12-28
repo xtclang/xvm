@@ -49,6 +49,9 @@ internal class FileSnapshot(
     fun unchangedSince(time: FileTime): FileSnapshot =
         FileSnapshot(files.filterValues { maxOf(it.modified, it.changed ?: it.modified) < time })
 
+    /** Whether [file] is now what this look found, or is none that a look finds. */
+    fun unchanged(file: File): Boolean = file.toPath().let { path -> files[path]?.equals(stat(path)) ?: true }
+
     companion object {
         private val logger = LoggerFactory.getLogger(FileSnapshot::class.java)
 

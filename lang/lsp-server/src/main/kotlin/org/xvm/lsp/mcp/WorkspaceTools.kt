@@ -42,8 +42,8 @@ internal fun workspaceTools(
         add(testTool(workspace, roots))
         add(runTool(workspace, roots))
         if (ToolGroup.DEBUG in groups) {
-            add(debugTool(workspace, roots, workspace.debugged))
-            add(evaluateTool(roots, workspace.debugged))
+            add(debugTool(workspace, roots))
+            add(evaluateTool(workspace, roots))
         }
         if (ToolGroup.PROJECT in groups) {
             add(newProjectTool(workspace, roots))

@@ -57,6 +57,8 @@ import kotlin.time.TimeSource
 internal abstract class McpWorkspace(
     /** The limits of the processes that run the workspace's programs. */
     protected val workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
+    /** The limits of the programs' debug sessions. */
+    debugLimits: XtcDebugServer.Limits = XtcDebugServer.Limits(console = EVALUATION_LIMIT),
 ) : AutoCloseable {
     abstract val folders: List<File>
 
@@ -70,7 +72,7 @@ internal abstract class McpWorkspace(
     val client = ToolsClient(runs)
 
     /** The programs that the tools debug, whichever of the workspace's lists of tools a call came through. */
-    val debugged = Debugged()
+    val debugged = Debugged(debugLimits)
 
     /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
     val stopLimit: Duration = workerLimits.stop + 10.seconds
@@ -179,8 +181,10 @@ internal class OwnWorkspace(
     override val folders: List<File>,
     /** A test lifts them. */
     workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
+    /** A test lifts them too. */
+    debugLimits: XtcDebugServer.Limits = XtcDebugServer.Limits(console = EVALUATION_LIMIT),
     adapter: () -> Adapter,
-) : McpWorkspace(workerLimits) {
+) : McpWorkspace(workerLimits, debugLimits) {
     override val server: CompletableFuture<XtcLanguageServer> =
         CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
 

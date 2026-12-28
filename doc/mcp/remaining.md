@@ -124,12 +124,15 @@ complete before any of it is split into PRs against master.
   the earlier trial called it. What to look for:
   - Whether a host sends defaults that it read in the schema. `xtc_run` and `xtc_debug` take one as not given.
   - Whether a model still finds the defaults that depend on the call, which only a description can say.
+  - Done for `debug`, with #1240 (2026-12-28): Claude Code and Codex both stopped at a conditional breakpoint, read the
+    caller's values, found the exception that ended the program and stepped through a failing test, with no failed call.
+    The task asked for the debugger, so it does not say whether an agent would take it unasked.
 - [ ] **The editors' cases with the generated schemas.** X1 and X367 passed in both editors before the change, and have
   not run since; nor have the texts that changed in the tours' *Coding agents* sections. **Suggested: once, before the
   first PR that has a host's part.**
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
-  read (#1218, merged on 2026-12-28), the tools that edit, build/test/run, debugging, HTTP, and last each host's
-  part.
+  read (#1218, merged on 2026-12-28), the tools that edit (#1236, merged), build/test/run (#1237, merged), debugging
+  (#1240, open), HTTP, and last each host's part.
 
 ## 1. Decisions put off
 
@@ -158,6 +161,17 @@ complete before any of it is split into PRs against master.
   holds it, so two folders' `src/App.x` look alike, and a relative path given to a tool is read in
   the first folder that has it. Fine for one folder, which is the common case.
 - [ ] **The tool prefix** `xtc_` (the plan's D5).
+- [ ] **Console input for a debugged program: should it be solved?** (User, 2026-12-28: for future study; left out of
+  #1240, which names it as a limit.) `xtc_debug` gives a program no input, so one that calls `readLine` waits until it
+  is stopped, and the tool says so. `xtc_run` takes `input`, and `end` to end it.
+  - What there is: the debug server takes input already, as a line typed in an editor's debug console while the
+    program runs (`XtcDebugServer.evaluate` without a frame, then `DebugRuns.input`). It can't end the input, which
+    `EmbeddedRuns.input` can, for `xtc_run`.
+  - To study: whether agents need it at all, as a test reads no console and `method` and `args` often reach the code
+    without it; and whether the debugger can tell a program that waits for input from one that loops, as "still runs"
+    is all that an answer says of either.
+  - **Suggested, if it is needed: `input` and `end` on `xtc_debug`, as `xtc_run` has them**, at the start and with a
+    `debugId`, with an end of the input in `DebugRuns` too.
 - [ ] **An `xtc_bundle` tool**, as `xtc bundle` merges compiled modules into one multi-module `.xtc`,
   in the `project` group. Not made yet: bundling is packaging when something ships, not a step of
   writing code; no Gradle task of the plugin bundles either, and a host with a shell runs
@@ -318,7 +332,7 @@ complete before any of it is split into PRs against master.
   methods and the members of a member, as a property's accessors are
 - [ ] A3.3: `xtc_debug` gives a program no console input, sets no variable, and has no breakpoint on a
   change of a field, though the debug server has all three; it attaches to no program that something
-  else started. A program that reads input waits for it until it is stopped.
+  else started. Whether to solve the input is a question of its own, in section 1.
 - [ ] A3.3: a stop's stack ends at the outermost frame with source in the workspace, and counts the
   frames beyond it, xunit's under a test, which `xtc_evaluate` still reads by number. A value shows
   one level of its fields; the next takes another expression, as `cart.items[1]`.

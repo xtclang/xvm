@@ -7,7 +7,8 @@ None at the moment.
 
 # Open
 
-None at the moment.
+- [#1240](https://github.com/xtclang/xvm/pull/1240), since 2026-12-28: `xtc_debug` and `xtc_evaluate`, off until
+  `--tools=debug`. This branch has its version of the tools; its `--tools` names the groups that are on, of three.
 
 # Merged
 

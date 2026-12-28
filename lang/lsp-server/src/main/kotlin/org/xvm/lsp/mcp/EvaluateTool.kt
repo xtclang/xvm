@@ -6,20 +6,23 @@ import org.eclipse.lsp4j.debug.StackFrame
 import org.eclipse.lsp4j.debug.Variable
 
 /**
- * `xtc_evaluate`: the values of expressions in a frame of a program that `xtc_debug` stopped ([debugged]), or of the
+ * `xtc_evaluate`: the values of expressions in a frame of a program that `xtc_debug` stopped ([DebuggedProgram]), or of the
  * frame's variables when the call gives none, each with its fields or elements. An expression is read without running
  * the program's code, as an editor's watch is, unless `run` lets it run, as a line of an editor's debug console does.
  */
 internal fun evaluateTool(
+    workspace: McpWorkspace,
     roots: Roots,
-    debugged: Debugged,
 ): McpTool =
     workspaceTool(XTC_EVALUATE, "Ecstasy evaluate", DESCRIPTION, EvaluationArguments, ToolHints.RUNS_CODE) { call ->
-        val program = debugged.find(call[debugId])
-        ToolResult.text(debugged.use(program) { values(program, call, roots) })
+        val program = workspace.debugged.find(call[debugId])
+        ToolResult.text(workspace.debugged.use(program) { values(program, call, roots) })
     }
 
-/** The values that [call] asks for in a frame of [program], or all of the frame's variables, with where the frame is. */
+/**
+ * The values that [call] asks for in a frame of [program], or all of the frame's variables, with where the frame is. A
+ * value is asked for only where the answer has room for the longest, so that no expression runs whose value goes unsaid.
+ */
 private fun EvaluationArguments.values(
     program: DebuggedProgram,
     call: ToolCall,
@@ -29,20 +32,35 @@ private fun EvaluationArguments.values(
         program.halted() as? Halt.Stop
             ?: throw ToolError("`${program.module}` is not stopped: $XTC_DEBUG's `action` pause stops it at its next line.")
     val stack = program.stack(call[fiber] ?: stop.fiber)
-    if (stack.isEmpty()) throw ToolError("That fiber has no stack: $XTC_DEBUG's answer lists the fibers that have.")
+    if (stack.isEmpty()) throw ToolError("That fiber has no stack, as it runs or has not started; $XTC_DEBUG's answer lists the others.")
     val frame = stack[call[frame, 1..stack.size] - 1]
     val run = call[run]
     val expressions = call[expressions]
+    if (run && expressions.isEmpty()) throw ToolError("`run` runs `expressions`: give some.")
+    val variables =
+        program.variables(frame)
+            ?: throw ToolError(
+                "Nothing of that frame can be read, as it is not of the fiber that waits where the program stopped, but of one " +
+                    "that called it, say.",
+            )
     val values =
         if (expressions.isEmpty()) {
-            program.variables(frame).asSequence().map { program.whole(it) }
+            variables.map { variable -> variable.name to { program.whole(variable) } }
         } else {
-            expressions.asSequence().map { program.value(frame, it, run) }
+            expressions.map { expression -> expression to { program.value(frame, expression, run) } }
         }
-    val header = "In ${frame.shown(roots)}:\n"
-    val shown = values.fitting(TEXT_LIMIT - header.length, first = true, length = String::length)
-    val none = if (shown.isEmpty()) "The frame has no variables.\n" else ""
-    return header + none + shown.joinToString("")
+    return buildString {
+        append("In ${frame.shown(roots)}:\n")
+        if (values.isEmpty()) append("The frame has no variables.\n")
+        for ((index, value) in values.withIndex()) {
+            if (length > TEXT_LIMIT - VALUE_LIMIT) {
+                val left = values.drop(index).joinToString { (name, _) -> "`$name`" }
+                append("\nNot read, as the answer is long: ${left.cut(DEBUG_LINE_LIMIT)}. Ask for them in another call.\n")
+                break
+            }
+            append(value.second())
+        }
+    }
 }
 
 /** The value of [expression] in [frame], or why it has none. */
@@ -72,7 +90,8 @@ private fun DebuggedProgram.value(
             },
         )
     } catch (refused: ToolError) {
-        "$expression: no value: ${refused.message}" + (if (run) "" else " (`run` runs it as code)") + "\n"
+        "${expression.cut(NAME_LIMIT)}: no value: ${refused.message.cut(DEBUG_LINE_LIMIT)}" +
+            (if (run) "" else " (`run` runs it as code)") + "\n"
     }
 
 /** [variable], and its fields or first elements, each on a line. */
@@ -88,11 +107,14 @@ private fun DebuggedProgram.whole(variable: Variable): String {
 /** The most fields or elements of a value that an answer shows. */
 private const val CHILDREN = 30
 
-private const val DESCRIPTION =
+/** The most characters of a value, with its fields or elements, or of why there is none. */
+private const val VALUE_LIMIT = (CHILDREN + 2) * (DEBUG_LINE_LIMIT + 3)
+
+private val DESCRIPTION =
     "Evaluates `expressions` in a program that $XTC_DEBUG has stopped, such as `point.x + 1` or `items[2]`, in the " +
         "`frame` of its stack where it stopped or another; with none, gives the frame's variables. Each value has its " +
         "type, and its fields or first $CHILDREN elements. Reading runs none of the program's code, so a method call has no " +
-        "value unless `run` is true, which runs the expressions as code, for at most 2 seconds each."
+        "value unless `run` is true, which runs the expressions as code, for at most ${EVALUATION_LIMIT.inWholeSeconds} seconds each."
 
 private object EvaluationArguments : ToolArguments() {
     val debugId by text("The stopped program, as $XTC_DEBUG said it.")

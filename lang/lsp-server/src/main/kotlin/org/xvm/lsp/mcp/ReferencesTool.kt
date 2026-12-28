@@ -71,8 +71,8 @@ internal fun XtcLanguageServer.locationListing(
             .groupBy { it.uri }
             .map { (uri, places) ->
                 val ordered = places.sortedWith(compareBy({ it.range.start.line }, { it.range.start.character }))
-                Places(roots.shown(uri), uri, ordered)
-            }.sortedWith(compareBy(Places::path, Places::uri))
+                FilePlaces(roots.shown(uri), uri, ordered)
+            }.sortedWith(compareBy(FilePlaces::path, FilePlaces::uri))
     val header = "${counted(found.items.size, noun)} $relation $name in ${counted(files.size, "file")}.\n$notSearched"
     val listed =
         files
@@ -99,7 +99,7 @@ internal fun XtcLanguageServer.locationListing(
 }
 
 /** What was found in the file at [uri], which the tools show as [path], in the order of their [places]. */
-private class Places(
+private class FilePlaces(
     val path: String,
     val uri: String,
     val places: List<Location>,
@@ -107,14 +107,14 @@ private class Places(
 
 /** A place in [file], as [text] lists it; the [first] of its file comes with the file's path. */
 private class Entry(
-    val file: Places,
+    val file: FilePlaces,
     val text: String,
     val first: Boolean,
 )
 
 /** Each place in [file] as its line:column, and at full [detail] a line of its own, with its source line. */
 private fun XtcLanguageServer.entries(
-    file: Places,
+    file: FilePlaces,
     detail: Detail,
 ): List<String> {
     val lines = if (detail == Detail.FULL) sourceLines(file.uri) else emptyList()

@@ -1263,7 +1263,7 @@
                 "name": "xtc_debug",
                 "displayName": "Ecstasy debugger",
                 "userDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end.",
-                "modelDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end. By default it stops at an exception that nothing catches. A stop's answer has the source lines, the variables, the stack and what the program printed, and a `debugId`. Call again with that `debugId` and an `action`: continue; over, into or out, to step; wait, for one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` and `exceptions` then replace those before. xtc_evaluate evaluates expressions at a stop. A test's failure is an exception that xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. A program that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
+                "modelDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end. By default it stops at an exception that nothing catches. A stop's answer has the source lines, the variables, the stack and the output, and a `debugId`. Call again with that `debugId` and an `action`: continue; over, into or out, to step; wait, for one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` then replaces the breakpoints before, and `exceptions` the exceptions. xtc_evaluate evaluates expressions at a stop. A test's failure is an exception that xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. The program gets no console input: one that reads it waits until it is stopped. A program that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
                 "toolReferenceName": "xtc_debug",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1289,14 +1289,14 @@
                         "method": {
                             "type": "string",
                             "pattern": "\\S",
-                            "description": "The entry method; without it, `run`."
+                            "description": "The entry method; without it, `run`, or the one that the module's Gradle project runs."
                         },
                         "args": {
                             "type": "array",
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The arguments of the entry method.",
+                            "description": "The arguments of the entry method, which takes them as a String[]; when it is empty, those that the module's Gradle project gives, if any.",
                             "default": []
                         },
                         "stopOnEntry": {
@@ -1349,7 +1349,7 @@
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The exceptions to stop at: `uncaught`, as without it, `all`, or classes, as `OutOfBounds`; [] for none."
+                            "description": "The exceptions to stop at: `uncaught`, as without it, `all`, or classes by their simple names, as `OutOfBounds`, with those that extend them; [] for none."
                         },
                         "debugId": {
                             "type": "string",
@@ -1390,7 +1390,7 @@
                 "name": "xtc_evaluate",
                 "displayName": "Ecstasy evaluate",
                 "userDescription": "Evaluates `expressions` in a program that xtc_debug has stopped, such as `point.x + 1` or `items[2]`, in the `frame` of its stack where it stopped or another; with none, gives the frame's variables.",
-                "modelDescription": "Evaluates `expressions` in a program that xtc_debug has stopped, such as `point.x + 1` or `items[2]`, in the `frame` of its stack where it stopped or another; with none, gives the frame's variables. Each value has its type, and its fields or first 30 elements. Reading runs none of the program's code, so a method call has no value unless `run` is true, which runs the expressions as code, for at most 2 seconds each.",
+                "modelDescription": "Evaluates `expressions` in a program that xtc_debug has stopped, such as `point.x + 1` or `items[2]`, in the `frame` of its stack where it stopped or another; with none, gives the frame's variables. Each value has its type, and its fields or first 30 elements. Reading runs none of the program's code, so a method call has no value unless `run` is true, which runs the expressions as code, for at most 30 seconds each.",
                 "toolReferenceName": "xtc_evaluate",
                 "canBeReferencedInPrompt": true,
                 "tags": [

@@ -245,11 +245,12 @@ With the group `debug` [on](#choose-the-tools), the agent can find a bug by stop
 breakpoint can have a condition or a hit count, or print a message in place of stopping. Each answer
 shows the source around the stop, the variables and the stack. The agent then steps, continues or
 pauses, and evaluates expressions in any frame with `xtc_evaluate`. An expression that calls a method
-runs your code, for two seconds at most, and only when the agent asks for that.
+runs your code, for 30 seconds at most, and only when the agent asks for that.
 
 Without other instructions, a program stops where it throws an exception that nothing catches. A
 failed test's exception is caught by xunit, so the agent names its class, or asks for all exceptions.
-A program that no call asks about for 10 minutes is stopped.
+A debugged program gets no console input, so one that reads it waits until it is stopped. A program that
+no call asks about for 10 minutes is stopped.
 
 Ask for it in your own words: *"Debug the test `averages` in `Shop`, and tell me what `total` and
 `count` are where it fails."*
