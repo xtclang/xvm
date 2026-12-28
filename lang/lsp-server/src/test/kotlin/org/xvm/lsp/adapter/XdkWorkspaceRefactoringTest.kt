@@ -82,6 +82,8 @@ class XdkWorkspaceRefactoringTest {
                             )
                         }
                 assertThat(changed).contains("// Keep this comment 😀", "Buffer make()")
+                // an import that goes takes its line with it
+                assertThat(changed.lines().dropLast(1)).noneMatch(String::isBlank)
                 assertThat(adapter.compile(uri, changed).diagnostics).isEmpty()
             }
         }
