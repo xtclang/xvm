@@ -75,7 +75,7 @@ on:
                 default: false
 
 env:
-    ORG_GRADLE_PROJECT_xtcPluginOverrideVerboseLogging: true
+    ORG_GRADLE_PROJECT_xtcPluginOverrideVerboseLogging: false
     RUN_INTEGRATION_TESTS: true
     # Keep compiler regressions and a complete retention smoke test in every applicable run: the LSP
     # tests' default tier, which leaves out the tests that start processes and the longer repetition
