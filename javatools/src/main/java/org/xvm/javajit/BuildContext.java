@@ -572,12 +572,7 @@ public class BuildContext {
                 break;
             }
 
-            // there are scenarios when Exit or Nop are unreachable (e.g. following LoopEnd or throw);
-            // also we still need to process all scope changing ops
-            if (typeMatrix.isReached(iPC) || op.isEnter() || op.isExit() || op instanceof Nop) {
-                op.computeTypes(this);
-            }
-            // anything else is unreachable code, which needs no types computed for it
+            computeTypes(op);
         }
 
         if (refs == null) {
@@ -614,9 +609,27 @@ public class BuildContext {
         }
 
         // finish the preprocessing phase
-        this.refs       = refs;
-        this.lineNumber = 1;
-        this.scope      = origScope;
+        this.refs  = refs;
+        this.scope = origScope;
+    }
+
+    private void computeTypes(Op op) {
+        // process scope changes even in unreachable code
+        if (typeMatrix.isReached(currOpAddr) || op.isEnter() || op.isExit()) {
+            op.computeTypes(this);
+        }
+    }
+
+    /**
+     * Recompute the types from LOOP at {@code loopAddr} up to, but excluding, LOOP_END at
+     * {@code endAddr}.
+     */
+    public void recomputeLoopTypes(int loopAddr, int endAddr) {
+        Op[] ops = methodStruct.getOps();
+
+        for (currOpAddr = loopAddr; currOpAddr < endAddr; currOpAddr++) {
+            computeTypes(ops[currOpAddr]);
+        }
     }
 
     /**
@@ -4093,6 +4106,6 @@ public class BuildContext {
     @Override
     public String toString() {
         return className + " " + methodStruct.getIdentityConstant().getValueString() +
-            ":" + lineNumber + " #" + currOpAddr;
+            ":" + methodStruct.calculateLineNumber(currOpAddr) + " #" + currOpAddr;
     }
 }

@@ -222,11 +222,12 @@ public abstract class OpVar
     @Override
     public void computeTypes(BuildContext bctx) {
         if (isTypeAware()) {
+            // Var_I and Var_IN override this to allow narrowing based on the initializer
             TypeConstant typeVar = switch (getOpCode()) {
                 case OP_VAR, OP_VAR_N ->
                     new UnassignedTypeConstant(bctx.getTypeConstant(m_nType));
 
-                case OP_VAR_I, OP_VAR_IN, OP_VAR_S, OP_VAR_SN, OP_VAR_T, OP_VAR_TN ->
+                case OP_VAR_S, OP_VAR_SN, OP_VAR_T, OP_VAR_TN ->
                     bctx.getTypeConstant(m_nType);
 
                 case OP_VAR_D, OP_VAR_DN ->

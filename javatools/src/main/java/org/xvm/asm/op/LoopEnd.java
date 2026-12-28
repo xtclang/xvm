@@ -88,10 +88,19 @@ public class LoopEnd
 
     @Override
     public void computeTypes(BuildContext bctx) {
-        bctx.exitScope(null);
+        int endAddr  = getAddress();
+        int loopAddr = endAddr + m_ofJmp;
+        int cTries   = 0;
 
-        // don't propagate anything
-        // TODO: we may need to go over the ops one more time
+        // propagate back to the loop entry until the types stabilize; never fall through
+        bctx.exitScope(null);
+        while (!bctx.typeMatrix.follow(endAddr, loopAddr, -1).isEmpty()) {
+            if (++cTries > 100) {
+                throw new IllegalStateException("Loop types failed to converge at " + bctx);
+            }
+            bctx.recomputeLoopTypes(loopAddr, endAddr);
+            bctx.exitScope(null);
+        }
     }
 
     @Override

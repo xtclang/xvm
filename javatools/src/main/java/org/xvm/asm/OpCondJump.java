@@ -11,6 +11,7 @@ import java.lang.constant.ClassDesc;
 
 import java.util.List;
 
+import org.xvm.asm.constants.CastTypeConstant;
 import org.xvm.asm.constants.ConditionalConstant;
 import org.xvm.asm.constants.TypeConstant;
 
@@ -318,7 +319,11 @@ public abstract class OpCondJump
 
         switch (getOpCode()) {
             case OP_JMP_NULL, OP_JMP_NNULL: {
+                // narrowing Int? to Nullable would lose the Int type on a subsequent non-null branch
                 TypeConstant type = bctx.getArgumentType(m_nArg);
+                if (type instanceof CastTypeConstant typeCast && typeCast.isOnlyNullable()) {
+                    type = typeCast.getBaseType();
+                }
 
                 if (getOpCode() == OP_JMP_NULL) {
                     tmx.assign(nAddrThis, m_nArg, type.removeNullable());
