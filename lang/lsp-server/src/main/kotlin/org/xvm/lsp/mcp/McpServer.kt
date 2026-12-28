@@ -213,8 +213,8 @@ internal class McpServer(
             val log = RequestLog(id, RequestLog.client(meta.objectMember(CLIENT_INFO)) ?: client, method, params)
             try {
                 when {
-                    method == "initialize" -> initialize(id, params)
                     meta.has(PROTOCOL_VERSION) -> served(id, method, params, meta, modernEra(meta), log)
+                    method == "initialize" -> initialize(id, params)
                     method == "ping" -> messages.send(response(id, JsonObject()))
                     opened -> served(id, method, params, meta, Era.Legacy, log)
                     else -> throw McpError(Codes.INVALID_PARAMS, NOT_OPENED)

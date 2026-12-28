@@ -143,7 +143,7 @@ private val PORTS = 0..65535
 /**
  * The JDK's HTTP server waits for a request for ever, and takes any number of connections, unless its properties say
  * otherwise, which it reads once. Any program on this machine can open them, token or not. The first is the seconds that a
- * request may take to arrive, not its answer.
+ * request may take to arrive, not its answer: the JDK 25 documentation has it in milliseconds, but the server in seconds.
  */
 private val HTTP_LIMITS = mapOf("sun.net.httpserver.maxReqTime" to "10", "jdk.httpserver.maxConnections" to "100")
 

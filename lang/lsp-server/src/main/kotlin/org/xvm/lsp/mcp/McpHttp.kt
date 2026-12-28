@@ -102,7 +102,7 @@ internal class McpHttp(
         val modern =
             try {
                 val named = message.objectMember("params").objectMember("_meta").has(PROTOCOL_VERSION)
-                val modern = !initializes && (named || exchange.revision() in MODERN_VERSIONS)
+                val modern = named || (!initializes && exchange.revision() in MODERN_VERSIONS)
                 modern.also {
                     if (it) {
                         checkHeaders(exchange, message)
@@ -116,7 +116,7 @@ internal class McpHttp(
         val call = if (modern || session == null) null else session to id
         val cancelled = CompletableFuture<Unit>()
         if (call != null && running.putIfAbsent(call, cancelled) != null) throw Refusal(400, "The request $id is still running.")
-        val opened = if (initializes) UUID.randomUUID().toString() else null
+        val opened = if (initializes && !modern) UUID.randomUUID().toString() else null
         opened?.let { exchange.responseHeaders[SESSION] = it }
         val reply = Reply(exchange, modern)
         try {

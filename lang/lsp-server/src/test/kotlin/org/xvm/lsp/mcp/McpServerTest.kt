@@ -320,6 +320,8 @@ class McpServerTest {
                 assertAnswer(earlier, 400, "${Codes.HEADER_MISMATCH}")
                 assertAnswer(earlier.with("MCP-Protocol-Version", "1900-01-01"), 400, "${Codes.UNSUPPORTED_PROTOCOL_VERSION}")
                 assertAnswer(request(method = "resources/list"), 404, "${Codes.METHOD_NOT_FOUND}")
+                // the modern revision has no handshake
+                assertAnswer(request(method = "initialize"), 404, "${Codes.METHOD_NOT_FOUND}")
             }
         }
     }
