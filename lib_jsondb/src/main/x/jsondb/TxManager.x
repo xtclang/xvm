@@ -540,10 +540,15 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
     protected/private Int currentlyPreparing = NO_TX;
 
     /**
-     * The count of transactions, if any, that are in the process of terminating after a request
-     * has been made to disable the TxManager.
+     * The pending result of [disable]. The [status] stays `Enabled` while the manager requests
+     * commits and rollbacks. It then changes to `Disabled`, even if the ObjectStores are still
+     * writing committed transactions.
+     *
+     * While `Disabled`, a non-null future means shutdown is still in progress. Once [byWriteId] is
+     * empty, [finalTermination] closes the log and completes the future with success or the error
+     * from [closeLog]. Only after this field is cleared can [enable] reopen the log.
      */
-    protected/private Int remainingTerminating = 0;
+    private Future<Boolean>? pendingDisable = Null;
 
     /**
      * A queue of transactions that are waiting for the "green light" to start preparing. While this
@@ -571,7 +576,7 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
      *
      * @return True iff the TxManager was successfully enabled
      */
-    Boolean enable(Boolean recover=False) {
+    Boolean enable(Boolean recover = False) {
         switch (status) {
         case Initial:
             using (new SynchronizedSection()) {
@@ -587,7 +592,7 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
 
         case Disabled:
             using (new SynchronizedSection()) {
-                if (remainingTerminating == 0 && (openLog() || recover && recoverLog())) {
+                if (pendingDisable == Null && (openLog() || recover && recoverLog())) {
                     status = Enabled;
                     return True;
                 }
@@ -631,13 +636,12 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
 
         case Enabled:
             using (new SynchronizedSection()) {
+                // a rollback can release the last transaction inside the loop below;
+                // keep the status Enabled until all commits and rollbacks have been requested
+                // so that release() cannot close the log too early
+                assert pendingDisable == Null;
                 @Future Boolean result;
-
-                // count down the remaining number of transactions to clean up, but start with
-                // an extra one, to prevent the shut-down from "completing" while we're still
-                // inside the loop below
-                assert remainingTerminating == 0;
-                remainingTerminating = 1;
+                pendingDisable = &result;
 
                 SkiplistMap<Int, TxRecord> commitOrder    = new SkiplistMap();
                 Int                        lastCommitted  = this.lastCommitted;
@@ -682,26 +686,19 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                         // it must be allowed to complete
                         break;
 
+                    case Committed:
+                        // the client has been notified, but the stores are still writing
+                        break;
+
                     case RollingBack:
                         // already in progress to being "done"; no means to front-run it, so
                         // it must be allowed to complete
                         break;
 
-                    case Committed:
                     case RolledBack:
                         // already "done"
                         continue Loop;
                     }
-
-                    ++remainingTerminating;
-
-                    rec.addTermination(() -> {
-                        if (finalTermination()) {
-                            // this is the last transaction to finish terminating; finish
-                            // the disable() call by completing its future result
-                            result = True;
-                        }
-                    });
 
                     if (doCommit) {
                         assert rec.prepareId != NO_TX && commitOrder.putIfAbsent(rec.prepareId, rec);
@@ -721,54 +718,46 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                     }
                 }
 
-                &result.thenDo(closeLog);
                 status = Disabled;
 
-                if (finalTermination()) {
-                    // either there was nothing to close down, or it already finished before we
-                    // could return the future that would close the log; either way, the future
-                    // is now
-                    result = True;
+                // finish shutdown here if there were no transactions or the last one was
+                // released during rollback while the manager was still Enabled
+                if (byWriteId.empty) {
+                    finalTermination();
                 }
-
-                // still some futures that need to finish before the log gets closed
                 return result;
             }
 
         case Disabled:
+            if (Future<Boolean> result ?= pendingDisable) {
+                return result;
+            }
+            return True;
+
         case Closed:
             return True;
         }
     }
 
     /**
-     * Check the transaction wind-down process and reset the transaction manager state after it has
-     * been fully disabled.
-     *
-     * @return True once there are no more transactions to terminate
+     * Reset the transaction manager and close the log once all transactions have been released.
      */
-    protected Boolean finalTermination() {
-        assert remainingTerminating >= 1;
-
-        Boolean last = remainingTerminating == 1;
-        if (last) {
-            // the transactions have already terminated (or there were none to
-            // terminate), so the "shut down" is done; reset the TxManager
-            assert status == Disabled;
+    protected void finalTermination() {
+        assert Future<Boolean> result ?= pendingDisable;
+        try {
+            assert status == Disabled && byWriteId.empty;
             byClientId.clear();
-            byWriteId.clear();
             byReadId.clear();
             pendingPrepare.clear();
             currentlyPreparing = NO_TX;
+
+            closeLog();
+            result.complete(True);
+        } catch (Exception e) {
+            result.completeExceptionally(e);
+        } finally {
+            pendingDisable = Null;
         }
-
-        // only after having done the reset (on the last one) do we decrement the remaining count,
-        // because the remaining count prevents enable() from accidentally proceeding; in other
-        // words, when status==Disabled and remainingTerminating>0, the actual status is "almost
-        // disabled" i.e. "Disabling" but not yet completely "Disabled"
-        --remainingTerminating;
-
-        return last;
     }
 
     @Override
@@ -1717,7 +1706,6 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                 case (True, True):
                     // succeeded; already committed
                     complete(Committed);
-                    release();
                     return status == Committed;
 
                 case (True, False):
@@ -2206,7 +2194,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
         }
 
         /**
-         * Add a callback that will be invoked when the transaction terminates.
+         * Add a callback that will be invoked when the transaction commits or rolls back.
+         * A committed transaction may still have outstanding writes to the ObjectStores.
          *
          * @param callback  the function to call
          */
@@ -2239,8 +2228,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             if (status == Committed || status == RolledBack) {
                 assert pending == Null && terminated == Null;
                 assert (result == Committed) == (status == Committed)
-                        || this.TxManager.remainingTerminating > 0          // shutting down
-                        || this.TxManager.status == Disabled;               // shut down
+                        || this.TxManager.pendingDisable != Null      // shutting down
+                        || this.TxManager.status == Disabled;         // shut down
                 return;
             }
 
@@ -2281,6 +2270,9 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             assert status == Committed || status ==  RolledBack;
 
             byWriteId.remove(writeId);
+            if (this.TxManager.status == Disabled && byWriteId.empty) {
+                finalTermination();
+            }
         }
 
         @Override
@@ -3016,8 +3008,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
      */
     protected void doMaintenance() {
         cancelMaintenance = Null;
-        if (status == Enabled                         // not shut down
-                && remainingTerminating == 0) {       // not shutting down
+        if (status == Enabled                // not shut down
+                && pendingDisable == Null) { // not shutting down
             try {
                 // the database is considered idle if no transactions are in the pipeline, and the
                 // most recent activity occurred sufficiently in the past
@@ -3092,13 +3084,16 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
         Set<Int>   txSet    =  new ArrayOrderedSet<Int>(byReadId.keys.toArray(Constant));
         assert Int oldestTx := txSet.first(); // already checked that byReadId is not empty
 
+        // after a crash, recovery starts at the first transaction after the recorded safepoint
+        oldestTx = oldestTx.notGreaterThan(previousSafepoint + 1);
+
         // ensure the log file archive directory exists under the sys directory
         Directory archiveDir = sysDir.dirFor(LogFileArchiveName).ensure();
 
         // the last element in logInfos is the current log which is never archived.
         Int count = logInfos.size - 1;
-        Int index;
-        for (index : 0 ..< count) {
+        Int index = 0;
+        while (index < count) {
             LogFileInfo info = logInfos[index];
             if (!info.txIds.isBelow(oldestTx)) {
                 // the logInfos array is ordered by oldest tx first, so we can stop as soon as we
@@ -3106,6 +3101,7 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                 break;
             }
             archiveLogfile(info, archiveDir);
+            ++index;
         }
 
         if (index > 0) {
