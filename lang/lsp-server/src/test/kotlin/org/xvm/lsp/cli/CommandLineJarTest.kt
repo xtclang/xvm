@@ -25,6 +25,7 @@ import org.xvm.lsp.server.NoOpLanguageClient
 import org.xvm.lsp.server.PackagedServer
 import org.xvm.testing.awaited
 import java.io.InputStream
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpResponse
@@ -249,7 +250,7 @@ class CommandLineJarTest {
 
                 fun list(token: String): HttpResponse<String> =
                     client.sendAsync(httpRequest(uri, token, "tools/list"), HttpResponse.BodyHandlers.ofString()).awaited("the tools")
-                assertThat(list("guess").statusCode()).isEqualTo(401)
+                assertThat(list("guess").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
                 val tools = list(if (given) "secret" else shown).body()
                 assertThat(tools).contains("\"xtc_status\"")
                 assertThat("\"xtc_debug\"" in tools).isEqualTo(given)

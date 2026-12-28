@@ -3,12 +3,14 @@
 Branches off master that are finished and held back, in the order in which they should merge. The links show each
 branch's diff against master on GitHub, once the branch is pushed. Remove a row when its PR is open.
 
-- `lagergren/mcp-guide`, local only: the user guide's page on coding agents, for what master has.
+None at the moment.
 
 # Open
 
 - [#1241](https://github.com/xtclang/xvm/pull/1241), since 2026-12-29: MCP over HTTP, in both protocol eras, and a log
   line for each tool call. This branch has it too, with resources and prompts, and for the server that an editor hosts.
+  The pull request also has the user guide's page on coding agents, for what master has, and the configuration
+  reference's table of every limit in the MCP server.
 
 # Merged
 

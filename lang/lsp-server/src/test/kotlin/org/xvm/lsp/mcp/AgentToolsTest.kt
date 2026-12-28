@@ -46,6 +46,8 @@ import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.testing.awaited
 import java.net.ConnectException
+import java.net.HttpURLConnection.HTTP_OK
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpResponse
@@ -218,7 +220,7 @@ class AgentToolsTest {
             assertThat(serve(AgentServerParams(token = "secret", groups = listOf("explore")))).isEqualTo(url)
             assertThat(tools(url)).contains(XTC_STATUS, XTC_MEMBERS)
             assertThat(post(url, "tools/list").body()).describedAs("a list that no client keeps").contains(""""ttlMs":0""")
-            assertThat(post(url, "tools/list", token = "guess").statusCode()).isEqualTo(401)
+            assertThat(post(url, "tools/list", token = "guess").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
 
             // these agents too get the editor's text, which nothing saved
             editor.open("Hello.x")
@@ -228,8 +230,8 @@ class AgentToolsTest {
 
             // another token is another endpoint, and the one before ends
             val other = checkNotNull(serve(AgentServerParams(token = "other")))
-            assertThat(post(other, "tools/list").statusCode()).isEqualTo(401)
-            assertThat(post(other, "tools/list", token = "other").statusCode()).isEqualTo(200)
+            assertThat(post(other, "tools/list").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
+            assertThat(post(other, "tools/list", token = "other").statusCode()).isEqualTo(HTTP_OK)
 
             assertThat(serve(AgentServerParams())).isNull()
             assertThatThrownBy { post(other, "tools/list", token = "other") }.isInstanceOf(ConnectException::class.java)

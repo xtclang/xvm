@@ -270,6 +270,11 @@ HTTP, not a pull request yet:
 
 ### What finished steps left
 
+- [ ] #1241: `lang/doc/configuration.md` has a table of every number built into the MCP server on master, *Coding agents:
+  every limit*. Once this branch is rebased onto it, it needs the limits of what only this branch has: its further tools,
+  the resources, the prompts and the server that an editor hosts. Each host's pull request then brings its own rows.
+- [ ] #1241: the MCP server names its HTTP statuses by the JDK's constants. The IntelliJ plugin's own small server,
+  `ServerControlEndpoint.kt`, still has them as bare numbers. **Suggested: with the IntelliJ part.**
 - [x] A1.2: tried in Claude Code and Codex since; the hosts that are left are under A1.9 and A2.7.
 - [ ] A1.2: no Gradle build model; the workspace's modules come from discovery, as in an editor
   without one.
