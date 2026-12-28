@@ -113,9 +113,8 @@ complete before any of it is split into PRs against master.
   - MCP's table of clients (modelcontextprotocol.io/extensions/client-matrix) has none that supports tasks.
   - Take it up when one does. The specification is `specification/2026-07-28/tasks.md` in
     modelcontextprotocol/ext-tasks, and the conformance suite has scenarios for it (`tasks-*`).
-- [ ] **What #1223 lets the tools answer**, once it is on master and this branch is rebased on it:
-  - `xtc_references` lists the names in import statements, as the editors do. #1218 needs the same, as its search
-    reads only `occurrences`: add `importNames` there.
+- [ ] **What #1223 lets the tools answer**, now that it is on master and this branch is rebased on it:
+  - Done (2026-12-28), here and in #1218: `xtc_references` lists the names in import statements, as the editors do.
   - `xtc_hierarchy` answers the callers and callees of a library's method, which it refuses today, by the language
     server's call hierarchy in a library's source.
   - Both say what #1223 leaves out, where it matters to the question; see its limits in section 2.
