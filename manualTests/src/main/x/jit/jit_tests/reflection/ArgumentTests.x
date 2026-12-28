@@ -7,6 +7,7 @@ class ArgumentTests {
     void run() {
         shouldDescribeNamedArgument();
         shouldConstructCharArguments();
+        shouldConstructPrimitiveArgument();
         shouldFormatStrings();
         shouldFormatAnnotationArguments();
     }
@@ -26,6 +27,12 @@ class ArgumentTests {
         val separator = new Argument<Char>('\n', "separator");
         assert separator.name == "separator";
         assert separator.value == '\n';
+    }
+
+    void shouldConstructPrimitiveArgument() {
+        checkFormat(new Argument<String>("hello"), "\"hello\"");
+        checkFormat(new Argument<Char>('a'), "'a'");
+        checkFormat(new Argument<Int>(-42), "-42");
     }
 
     void shouldFormatStrings() {
