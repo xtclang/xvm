@@ -8,6 +8,14 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import java.net.HttpURLConnection.HTTP_ACCEPTED
+import java.net.HttpURLConnection.HTTP_BAD_METHOD
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_ENTITY_TOO_LARGE
+import java.net.HttpURLConnection.HTTP_FORBIDDEN
+import java.net.HttpURLConnection.HTTP_NOT_FOUND
+import java.net.HttpURLConnection.HTTP_OK
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
@@ -84,9 +92,9 @@ internal class McpHttp(
 
     private fun handle(exchange: HttpExchange) {
         admit(exchange)
-        if (exchange.requestMethod != "POST") throw Refusal(405, "The endpoint takes only POST.", mapOf("Allow" to "POST"))
+        if (exchange.requestMethod != "POST") throw Refusal(HTTP_BAD_METHOD, "The endpoint takes only POST.", mapOf("Allow" to "POST"))
         val body = exchange.requestBody.readNBytes(BODY_LIMIT + 1)
-        if (body.size > BODY_LIMIT) throw Refusal(413, "A request has at most $BODY_LIMIT bytes.")
+        if (body.size > BODY_LIMIT) throw Refusal(HTTP_ENTITY_TOO_LARGE, "A request has at most $BODY_LIMIT bytes.")
         val text = body.toString(Charsets.UTF_8)
         val message = parsed(text)
         val session = exchange.requestHeaders.getFirst(SESSION)
@@ -95,7 +103,7 @@ internal class McpHttp(
         if (id == null || (method == null && (message.has("result") || message.has("error")))) {
             // a response is to no request of the server's, which sends none
             if (id == null) notified(message, method, session)
-            exchange.sendResponseHeaders(202, -1)
+            exchange.sendResponseHeaders(HTTP_ACCEPTED, NO_BODY)
             return
         }
         val initializes = method == "initialize"
@@ -111,11 +119,15 @@ internal class McpHttp(
                     }
                 }
             } catch (error: McpError) {
-                throw Refusal(400, error, id.takeIf(JsonElement::isIdentifier))
+                throw Refusal(HTTP_BAD_REQUEST, error, id.takeIf(JsonElement::isIdentifier))
             }
         val call = if (modern || session == null) null else session to id
         val cancelled = CompletableFuture<Unit>()
-        if (call != null && running.putIfAbsent(call, cancelled) != null) throw Refusal(400, "The request $id is still running.")
+        if (call != null &&
+            running.putIfAbsent(call, cancelled) != null
+        ) {
+            throw Refusal(HTTP_BAD_REQUEST, "The request $id is still running.")
+        }
         val opened = if (initializes && !modern) UUID.randomUUID().toString() else null
         opened?.let { exchange.responseHeaders[SESSION] = it }
         val reply = Reply(exchange, modern)
@@ -133,7 +145,7 @@ internal class McpHttp(
         method: String?,
         session: String?,
     ) {
-        if (method?.startsWith("notifications/") != true) throw Refusal(400, NO_ID)
+        if (method?.startsWith("notifications/") != true) throw Refusal(HTTP_BAD_REQUEST, NO_ID)
         if (method == "notifications/cancelled" && session != null) {
             (message["params"] as? JsonObject)?.get("requestId")?.let { running[session to it]?.complete(Unit) }
         }
@@ -146,11 +158,11 @@ internal class McpHttp(
     private fun admit(exchange: HttpExchange) {
         val headers = exchange.requestHeaders
         val host = headers.getFirst("Host")
-        if (!local("http://$host")) throw Refusal(403, "The server answers only as ${LOCAL.joinToString(" or ")}, not as $host.")
-        headers.getFirst("Origin")?.let { if (!local(it)) throw Refusal(403, "The server answers no web page of $it.") }
-        if (exchange.requestURI.path != PATH) throw Refusal(404, "There is nothing here; the endpoint is $PATH.")
+        if (!local("http://$host")) throw Refusal(HTTP_FORBIDDEN, "The server answers only as ${LOCAL.joinToString(" or ")}, not as $host.")
+        headers.getFirst("Origin")?.let { if (!local(it)) throw Refusal(HTTP_FORBIDDEN, "The server answers no web page of $it.") }
+        if (exchange.requestURI.path != PATH) throw Refusal(HTTP_NOT_FOUND, "There is nothing here; the endpoint is $PATH.")
         if (!MessageDigest.isEqual("Bearer $token".toByteArray(), headers.getFirst("Authorization").orEmpty().toByteArray())) {
-            throw Refusal(401, NO_TOKEN, mapOf("WWW-Authenticate" to "Bearer"))
+            throw Refusal(HTTP_UNAUTHORIZED, NO_TOKEN, mapOf("WWW-Authenticate" to "Bearer"))
         }
     }
 
@@ -169,7 +181,7 @@ internal class McpHttp(
             // an error's request may have no ID that it could name
             if (!streams && !message.has("method")) {
                 answered = true
-                return exchange.answer(if (modern) status(message) else 200, message)
+                return exchange.answer(if (modern) status(message) else HTTP_OK, message)
             }
             event("event: message\ndata: ${message.wireText()}\n\n")
         }
@@ -187,21 +199,21 @@ internal class McpHttp(
                 exchange.responseHeaders["Content-Type"] = "text/event-stream"
                 exchange.responseHeaders["Cache-Control"] = "no-store"
                 exchange.responseHeaders["X-Accel-Buffering"] = "no"
-                exchange.sendResponseHeaders(200, 0)
+                exchange.sendResponseHeaders(HTTP_OK, IN_PARTS)
             }
             exchange.responseBody.write(text.toByteArray())
             exchange.responseBody.flush()
         }
 
         /**
-         * The status of a modern answer: a failure that the protocol gives one of its own, or 200. The legacy revisions give
-         * none, and take a 404 for the end of the session.
+         * The status of a modern answer: a failure that the protocol gives one of its own, or [HTTP_OK]. The legacy revisions
+         * give none, and take [HTTP_NOT_FOUND] for the end of the session.
          */
         private fun status(message: JsonObject): Int =
             when ((message["error"] as? JsonObject)?.get("code")?.asInt) {
-                Codes.METHOD_NOT_FOUND -> 404
-                Codes.INVALID_REQUEST -> 400
-                else -> 200
+                Codes.METHOD_NOT_FOUND -> HTTP_NOT_FOUND
+                Codes.INVALID_REQUEST -> HTTP_BAD_REQUEST
+                else -> HTTP_OK
             }
     }
 
@@ -231,6 +243,12 @@ internal class McpHttp(
 
         /** The most bytes of a request: a snippet or an edit is far below it. */
         private const val BODY_LIMIT = 8 shl 20
+
+        /** The length that the JDK's server takes for an answer without a body. */
+        private const val NO_BODY = -1L
+
+        /** The length that the JDK's server takes for an answer whose length isn't known yet, which goes out in chunks. */
+        private const val IN_PARTS = 0L
 
         private const val NO_TOKEN =
             "The request needs the header Authorization: Bearer <token>, with the server's token: that of $TOKEN in the " +
@@ -271,10 +289,10 @@ internal class McpHttp(
                     JsonParser.parseString(text)
                 } catch (failure: JsonParseException) {
                     val error = McpError(Codes.PARSE_ERROR, "Parse error: ${failure.message}")
-                    throw Refusal(400, error)
+                    throw Refusal(HTTP_BAD_REQUEST, error)
                 }
             return message as? JsonObject
-                ?: throw Refusal(400, "The body is not one JSON object")
+                ?: throw Refusal(HTTP_BAD_REQUEST, "The body is not one JSON object")
         }
 
         private fun HttpExchange.revision(): String? = requestHeaders.getFirst("MCP-Protocol-Version")?.trim()

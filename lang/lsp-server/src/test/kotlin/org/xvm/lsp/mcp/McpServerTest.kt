@@ -13,6 +13,13 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.SequenceInputStream
+import java.net.HttpURLConnection.HTTP_ACCEPTED
+import java.net.HttpURLConnection.HTTP_BAD_METHOD
+import java.net.HttpURLConnection.HTTP_BAD_REQUEST
+import java.net.HttpURLConnection.HTTP_FORBIDDEN
+import java.net.HttpURLConnection.HTTP_NOT_FOUND
+import java.net.HttpURLConnection.HTTP_OK
+import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -283,45 +290,45 @@ class McpServerTest {
                     assertThat(answer.body()).contains(body)
                 }
 
-                assertAnswer(request(), 200, "\"hi\"")
-                assertAnswer(request().with("Mcp-Name", "=?base64?ZWNobw==?="), 200, "\"hi\"")
+                assertAnswer(request(), HTTP_OK, "\"hi\"")
+                assertAnswer(request().with("Mcp-Name", "=?base64?ZWNobw==?="), HTTP_OK, "\"hi\"")
 
                 // the same address by a name that is not this machine's, as a rebound DNS name has a browser send
-                assertAnswer(request(URI("http://[::ffff:127.0.0.1]:${http.uri.port}/mcp")), 403, "not as [::ffff:127.0.0.1]:")
-                assertAnswer(request().with("Origin", "http://example.com"), 403, "no web page of http://example.com")
-                assertAnswer(request(http.uri.resolve("/other"), token = "guess"), 404, "the endpoint is /mcp")
-                assertAnswer(request(token = "guess"), 401, "XTC_MCP_TOKEN")
-                assertAnswer(request().with("Authorization", null), 401, "XTC_MCP_TOKEN")
-                assertAnswer(HttpRequest.newBuilder(request()) { _, _ -> true }.GET().build(), 405, "only POST")
+                assertAnswer(request(URI("http://[::ffff:127.0.0.1]:${http.uri.port}/mcp")), HTTP_FORBIDDEN, "not as [::ffff:127.0.0.1]:")
+                assertAnswer(request().with("Origin", "http://example.com"), HTTP_FORBIDDEN, "no web page of http://example.com")
+                assertAnswer(request(http.uri.resolve("/other"), token = "guess"), HTTP_NOT_FOUND, "the endpoint is /mcp")
+                assertAnswer(request(token = "guess"), HTTP_UNAUTHORIZED, "XTC_MCP_TOKEN")
+                assertAnswer(request().with("Authorization", null), HTTP_UNAUTHORIZED, "XTC_MCP_TOKEN")
+                assertAnswer(HttpRequest.newBuilder(request()) { _, _ -> true }.GET().build(), HTTP_BAD_METHOD, "only POST")
 
-                assertAnswer(posting("{x"), 400, "${Codes.PARSE_ERROR}")
-                assertAnswer(posting("[]"), 400, "not one JSON object")
-                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled"}"""), 202, "")
-                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": []}"""), 202, "")
-                assertAnswer(posting("""{"jsonrpc": "2.0", "id": 1, "result": {}}"""), 202, "")
-                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "tools/call"}"""), 400, "The message has no ID")
+                assertAnswer(posting("{x"), HTTP_BAD_REQUEST, "${Codes.PARSE_ERROR}")
+                assertAnswer(posting("[]"), HTTP_BAD_REQUEST, "not one JSON object")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled"}"""), HTTP_ACCEPTED, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": []}"""), HTTP_ACCEPTED, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "id": 1, "result": {}}"""), HTTP_ACCEPTED, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "tools/call"}"""), HTTP_BAD_REQUEST, "The message has no ID")
                 assertAnswer(
                     posting("""{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": []}"""),
-                    400,
+                    HTTP_BAD_REQUEST,
                     "params is not an object",
                 )
                 val unnamed = """{"jsonrpc": "2.0", "id": null, "method": "tools/call", "params": {"name": "echo", "_meta": {$MODERN}}}"""
-                assertAnswer(posting(unnamed), 400, "A request's ID is a string or a number")
+                assertAnswer(posting(unnamed), HTTP_BAD_REQUEST, "A request's ID is a string or a number")
 
-                assertAnswer(request().with("Mcp-Name", "count"), 400, "${Codes.HEADER_MISMATCH}")
-                assertAnswer(request().with("Mcp-Method", null), 400, "${Codes.HEADER_MISMATCH}")
-                assertAnswer(request(meta = "{}"), 400, "names no protocol revision in _meta")
+                assertAnswer(request().with("Mcp-Name", "count"), HTTP_BAD_REQUEST, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(request().with("Mcp-Method", null), HTTP_BAD_REQUEST, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(request(meta = "{}"), HTTP_BAD_REQUEST, "names no protocol revision in _meta")
                 assertAnswer(
                     request(meta = "{}").with("MCP-Protocol-Version", "2024-11-05"),
-                    400,
+                    HTTP_BAD_REQUEST,
                     "the server serves 2026-07-28, 2025-11-25",
                 )
                 val earlier = request(meta = "{$MODERN}".replace("2026-07-28", "1900-01-01"))
-                assertAnswer(earlier, 400, "${Codes.HEADER_MISMATCH}")
-                assertAnswer(earlier.with("MCP-Protocol-Version", "1900-01-01"), 400, "${Codes.UNSUPPORTED_PROTOCOL_VERSION}")
-                assertAnswer(request(method = "resources/list"), 404, "${Codes.METHOD_NOT_FOUND}")
+                assertAnswer(earlier, HTTP_BAD_REQUEST, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(earlier.with("MCP-Protocol-Version", "1900-01-01"), HTTP_BAD_REQUEST, "${Codes.UNSUPPORTED_PROTOCOL_VERSION}")
+                assertAnswer(request(method = "resources/list"), HTTP_NOT_FOUND, "${Codes.METHOD_NOT_FOUND}")
                 // the modern revision has no handshake
-                assertAnswer(request(method = "initialize"), 404, "${Codes.METHOD_NOT_FOUND}")
+                assertAnswer(request(method = "initialize"), HTTP_NOT_FOUND, "${Codes.METHOD_NOT_FOUND}")
             }
         }
     }
@@ -395,12 +402,12 @@ class McpServerTest {
                         val other = open()
                         assertThat(
                             post(""""method": "notifications/initialized"""", session).awaited("the notice").statusCode(),
-                        ).isEqualTo(202)
+                        ).isEqualTo(HTTP_ACCEPTED)
                         val listed = post(""""id": 1, "method": "tools/list"""", session).awaited("the tools").body()
                         assertThat(listed).contains("\"echo\"").doesNotContain("resultType")
-                        // a client takes a 404 for the end of its session
+                        // a client takes "not found" for the end of its session
                         val unknown = post(""""id": 2, "method": "resources/list"""", session).awaited("the refusal")
-                        assertThat(unknown.statusCode()).isEqualTo(200)
+                        assertThat(unknown.statusCode()).isEqualTo(HTTP_OK)
                         assertThat(unknown.body()).contains("${Codes.METHOD_NOT_FOUND}")
 
                         fun cancel(session: String) =
@@ -410,9 +417,9 @@ class McpServerTest {
                             ).awaited("the cancel").statusCode()
                         val waiting = post(""""id": 3, "method": "tools/call", "params": {"name": "wait"}""", session)
                         tools.started.awaited("the call to start")
-                        assertThat(cancel(other)).isEqualTo(202)
+                        assertThat(cancel(other)).isEqualTo(HTTP_ACCEPTED)
                         assertThat(tools.undone.count).isOne()
-                        assertThat(cancel(session)).isEqualTo(202)
+                        assertThat(cancel(session)).isEqualTo(HTTP_ACCEPTED)
                         assertThat(tools.undone.count).isZero()
                         assertThat(waiting.awaited("the end of the cancelled call").body()).isEqualTo(":\n\n")
                         val cancelled = """MCP request: "tools/call wait" client="session $session" id=3 outcome=cancelled in """
