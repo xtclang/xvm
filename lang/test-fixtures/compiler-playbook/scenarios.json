@@ -10915,6 +10915,7 @@
                   "-Dxtc.gradle.origin=playbook",
                   "-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005"
                 ],
+                "jit": true,
                 "modules": {
                   "GradleRuns": {
                     "methodName": "greet",
@@ -10933,6 +10934,7 @@
         "project": ":app",
         "fromGradle": "From Gradle project :app's xtcRun: method greet, arguments [hello world], JVM options [-Dxtc.gradle.origin=playbook].",
         "leftOut": "Left out of Gradle project :app's xtcRun JVM options: -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005 (a Java debugger's agent would hold the run's JVM; Debug debugs the program).",
+        "interpreted": "This run uses the interpreter, although Gradle project :app's xtcRun sets jit = true: embedded runs cannot use the JIT. Gradle mode can, but not under the debugger.",
         "output": "greet 1:hello world",
         "args": [
           "own"

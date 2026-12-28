@@ -127,7 +127,8 @@ internal class XdkBuildModel private constructor(
 
     /**
      * A project's run settings, as its `xtcRun` and `xtcTest` have them: the method and arguments that `xtcRun` runs each
-     * module it names with, by the module's name, the JVM options of each, and what of each the export could not read.
+     * module it names with, by the module's name, the JVM options of each, what of each the export could not read, and
+     * whether each asks for the JIT.
      */
     data class Runs(
         val modules: Map<String, Run>,
@@ -135,6 +136,8 @@ internal class XdkBuildModel private constructor(
         val testJvmArgs: List<String>,
         val problems: List<String> = emptyList(),
         val testProblems: List<String> = emptyList(),
+        val jit: Boolean = false,
+        val testJit: Boolean = false,
     )
 
     /** The [method] and [args] that a project's `xtcRun` runs one of the modules it names with. */
@@ -280,7 +283,17 @@ internal class XdkBuildModel private constructor(
         runs: Runs,
     ): XdkRunSettings {
         val run = runs.modules[module] ?: runs.modules[module.substringBefore('.')]
-        return XdkRunSettings(owner.buildTreePath, run?.method, run?.args, runs.jvmArgs, runs.testJvmArgs, runs.problems, runs.testProblems)
+        return XdkRunSettings(
+            owner.buildTreePath,
+            run?.method,
+            run?.args,
+            runs.jvmArgs,
+            runs.testJvmArgs,
+            runs.problems,
+            runs.testProblems,
+            runs.jit,
+            runs.testJit,
+        )
     }
 
     companion object {
@@ -369,11 +382,12 @@ internal class XdkBuildModel private constructor(
 
         /**
          * A source set's project's run settings, its `run` and `test`: `run` has the JVM options of the project's `xtcRun`,
-         * by module name the method and arguments it runs each module it names with, and what the export could not read;
-         * `test` has `xtcTest`'s JVM options and what of them it could not read. Null where the source set has neither,
-         * as from an older plugin. They are read leniently: a malformed section, module or field of them is left out, which
-         * [notes] says, and never makes the model refused, as the model's sources and paths do not depend on them; [notes]
-         * also has what the export could not read.
+         * its `jit`, by module name the method and arguments it runs each module it names with, and what the export could
+         * not read; `test` has `xtcTest`'s JVM options and `jit`, and what of them it could not read. Null where the source
+         * set has neither, as from an older plugin; `jit` is false where an older plugin's `run` and `test` lack it. They
+         * are read leniently: a malformed section, module or field of them is left out, which [notes] says, and never makes
+         * the model refused, as the model's sources and paths do not depend on them; [notes] also has what the export could
+         * not read.
          */
         private fun runs(
             entry: JsonObject,
@@ -382,6 +396,15 @@ internal class XdkBuildModel private constructor(
         ): Runs? {
             fun warn(what: String) {
                 notes.add("build model: $what of $project is malformed, and left out")
+            }
+
+            fun jit(
+                section: JsonObject?,
+                name: String,
+            ): Boolean {
+                val value = section?.get("jit") ?: return false
+                val read = value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+                return read ?: false.also { warn("$name jit") }
             }
             val run = section(entry["run"], "run", ::warn)
             val test = section(entry["test"], "test", ::warn)
@@ -408,6 +431,8 @@ internal class XdkBuildModel private constructor(
                 test?.let { strings(it["jvmArgs"]) ?: emptyList<String>().also { warn("test jvmArgs") } }.orEmpty(),
                 run?.let { strings(it["problems"]) ?: emptyList<String>().also { warn("run problems") } }.orEmpty(),
                 test?.let { strings(it["problems"]) ?: emptyList<String>().also { warn("test problems") } }.orEmpty(),
+                jit(run, "run"),
+                jit(test, "test"),
             ).also { runs ->
                 (runs.problems + runs.testProblems).forEach { notes.add("build model: the export of $project could not read $it") }
             }

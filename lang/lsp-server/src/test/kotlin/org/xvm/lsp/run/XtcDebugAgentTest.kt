@@ -23,6 +23,7 @@ import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibraries
+import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.DebugTaskParams
 import org.xvm.lsp.protocol.DebugTaskResult
@@ -339,22 +340,39 @@ class XtcDebugAgentTest {
     }
 
     @Test
-    fun `a Gradle launch whose task ends before the program connects fails with the task's exit code`() {
+    fun `a Gradle launch whose task ends before the program connects fails with the task's exit code, and names what asks for the JIT`() {
         val messages = DebugClient()
         val client =
             object : XtcClientProtocol by messages {
                 override fun debugTask(params: DebugTaskParams) = CompletableFuture.completedFuture(DebugTaskResult(3))
             }
-        val runs = EmbeddedRuns(mock(Adapter::class.java), { client }, attachLimit = ATTACH_LIMIT)
+        // the launcher refuses the debugger for a program on the JIT, which Jitted's xtcRun and Looped's xtcTest ask for
+        val jitted = XdkRunSettings(":app", null, null, emptyList(), emptyList(), jit = true)
+        val runs =
+            EmbeddedRuns(
+                mock(Adapter::class.java),
+                { client },
+                attachLimit = ATTACH_LIMIT,
+                runSettings = { mapOf("Jitted" to jitted, "Looped" to jitted.copy(jit = false, testJit = true)) },
+            )
         DebugSessions(runs, { client }).use { sessions ->
-            val id = sessions.start().sessionId
-            sessions.request(id, 1, "initialize", """{"adapterID": "xtc"}""")
-            sessions.request(id, 2, "launch", """{"module": "Looped", "buildMode": "gradle"}""")
-            sessions.request(id, 3, "configurationDone")
-            val launch = messages.until(id) { it.response == "launch" }.last()
-            assertThat(launch["success"].asBoolean).isFalse()
-            assertThat(launch["message"].asString)
-                .isEqualTo("Run failed: Gradle ended with exit code 3 before the program started; its output says why.")
+            fun failure(launch: String): String {
+                val id = sessions.start().sessionId
+                sessions.request(id, 1, "initialize", """{"adapterID": "xtc"}""")
+                sessions.request(id, 2, "launch", launch)
+                sessions.request(id, 3, "configurationDone")
+                val answer = messages.until(id) { it.response == "launch" }.last()
+                assertThat(answer["success"].asBoolean).isFalse()
+                return answer["message"].asString
+            }
+            val ended = "Run failed: Gradle ended with exit code 3 before the program started; its output says why."
+
+            fun refused(setting: String) =
+                "$ended The debugger works only with the interpreter, but Gradle project :app's $setting sets jit = true. To debug, " +
+                    "set it to false and refresh the Gradle model."
+            assertThat(failure("""{"module": "Looped", "buildMode": "gradle"}""")).isEqualTo(ended)
+            assertThat(failure("""{"module": "Looped", "buildMode": "gradle", "tests": []}""")).isEqualTo(refused("xtcTest"))
+            assertThat(failure("""{"module": "Jitted", "buildMode": "gradle"}""")).isEqualTo(refused("xtcRun"))
             assertThat(runs.tracked()).isZero()
         }
     }
@@ -428,7 +446,10 @@ class XtcDebugAgentTest {
             object : XtcClientProtocol by messages {
                 override fun debugTask(params: DebugTaskParams) = CompletableFuture.completedFuture(DebugTaskResult(3))
             }
-        val runs = EmbeddedRuns(mock(Adapter::class.java), { ended }, attachLimit = ATTACH_LIMIT)
+        // xtc takes nothing from the Gradle build, so its failure names no setting of it
+        val jitted = XdkRunSettings(":app", null, null, emptyList(), emptyList(), jit = true)
+        val runs =
+            EmbeddedRuns(mock(Adapter::class.java), { ended }, attachLimit = ATTACH_LIMIT, runSettings = { mapOf("Looped" to jitted) })
         DebugSessions(runs, { ended }).use { sessions ->
             val id = sessions.start().sessionId
             sessions.request(id, 1, "initialize", """{"adapterID": "xtc"}""")

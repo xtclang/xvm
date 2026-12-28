@@ -104,8 +104,10 @@ final class XtcLspModelIntegration {
             task.getRunModuleMethods().set(run.map(XtcLspRunSettings::methods));
             task.getRunModuleArgs().set(run.map(XtcLspRunSettings::arguments));
             task.getRunJvmArgs().set(run.map(XtcLspRunSettings::jvmArgs));
+            task.getRunJit().set(run.map(XtcLspRunSettings::jit));
             task.getRunProblems().set(run.map(XtcLspRunSettings::problems));
             task.getTestJvmArgs().set(test.map(XtcLspRunSettings::jvmArgs));
+            task.getTestJit().set(test.map(XtcLspRunSettings::jit));
             task.getTestProblems().set(test.map(XtcLspRunSettings::problems));
             // The XDK that the project's compileXtc, runXtc and testXtc take, so that a language server can tell whether it
             // is its own. The distribution of one from a repository, or of a file dependency, is read, not extracted, as

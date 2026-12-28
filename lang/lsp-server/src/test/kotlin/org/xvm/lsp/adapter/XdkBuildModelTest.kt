@@ -197,10 +197,11 @@ class XdkBuildModelTest {
                 "run" to
                     mapOf(
                         "jvmArgs" to listOf("-ea", "-Dxvm.origin=gradle"),
+                        "jit" to true,
                         // runXtc may name a qualified module by its first part, as the runner finds it
                         "modules" to mapOf("App" to mapOf("methodName" to "greet", "moduleArgs" to listOf("hello world", "ü"))),
                     ),
-                "test" to mapOf("jvmArgs" to listOf("-Dxvm.origin=test")),
+                "test" to mapOf("jvmArgs" to listOf("-Dxvm.origin=test"), "jit" to false),
             )
         val inputs =
             model(
@@ -208,7 +209,11 @@ class XdkBuildModelTest {
                 entry("app", "test", listOf(tests)).with(runs + ("buildTreePath" to ":app")),
                 // a project whose runXtc names none of its modules, at the root of its build
                 entry("other", "main", listOf(other)).with(
-                    mapOf("run" to mapOf("jvmArgs" to listOf("-ea"), "modules" to emptyMap<String, Any>()), "buildTreePath" to ":"),
+                    mapOf(
+                        "run" to mapOf("jvmArgs" to listOf("-ea"), "modules" to emptyMap<String, Any>()),
+                        "test" to mapOf("jit" to true),
+                        "buildTreePath" to ":",
+                    ),
                 ),
                 // a model from a plugin that does not write them
                 entry("old", "main", listOf(old)),
@@ -217,14 +222,19 @@ class XdkBuildModelTest {
         val test = listOf("-Dxvm.origin=test")
         assertThat(inputs.runs).containsExactlyInAnyOrderEntriesOf(
             mapOf(
-                "App.example.org" to XdkRunSettings(":app", "greet", listOf("hello world", "ü"), gradle, test),
-                "AppTest" to XdkRunSettings(":app", null, null, gradle, test),
-                "Other" to XdkRunSettings(":", null, null, listOf("-ea"), emptyList()),
+                "App.example.org" to XdkRunSettings(":app", "greet", listOf("hello world", "ü"), gradle, test, jit = true),
+                "AppTest" to XdkRunSettings(":app", null, null, gradle, test, jit = true),
+                "Other" to XdkRunSettings(":", null, null, listOf("-ea"), emptyList(), testJit = true),
             ),
         )
         assertThat(inputs.runs.getValue("App.example.org").source("xtcRun")).isEqualTo("Gradle project :app's xtcRun")
         assertThat(inputs.runs.getValue("Other").source("xtcTest")).isEqualTo("the Gradle root project's xtcTest")
         assertThat(XdkRunSettings(null, null, null, emptyList(), emptyList()).source("xtcRun")).isEqualTo("Gradle's xtcRun")
+        // which of the two asks for the JIT, for a run and for a run of tests
+        assertThat(listOf(false, true).map(inputs.runs.getValue("App.example.org")::jitSetBy))
+            .containsExactly("Gradle project :app's xtcRun", null)
+        assertThat(listOf(false, true).map(inputs.runs.getValue("Other")::jitSetBy))
+            .containsExactly(null, "the Gradle root project's xtcTest")
     }
 
     @Test
@@ -234,7 +244,7 @@ class XdkBuildModelTest {
         val none = XdkRunSettings("app", null, null, emptyList(), emptyList())
         listOf(
             mapOf("run" to "not an object") to null,
-            mapOf("run" to mapOf("jvmArgs" to listOf(1), "problems" to "not a list")) to none,
+            mapOf("run" to mapOf("jvmArgs" to listOf(1), "problems" to "not a list", "jit" to "true")) to none,
             mapOf("run" to mapOf("modules" to listOf("Bad"))) to none,
             mapOf("run" to mapOf("modules" to good + mapOf("Bad" to mapOf("moduleArgs" to emptyList<String>())))) to none,
             mapOf("run" to mapOf("modules" to good + mapOf("Bad" to mapOf("methodName" to "", "moduleArgs" to listOf<String>())))) to none,

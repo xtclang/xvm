@@ -113,6 +113,12 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     public abstract ListProperty<String> getRunJvmArgs();
 
     /**
+     * Whether the project's {@code xtcRun} runs its modules on the JIT.
+     */
+    @Input
+    public abstract Property<Boolean> getRunJit();
+
+    /**
      * What of the project's {@code xtcRun} could not be read, and is left out of the model,
      * each with why.
      */
@@ -124,6 +130,12 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
      */
     @Input
     public abstract ListProperty<String> getTestJvmArgs();
+
+    /**
+     * Whether the project's {@code xtcTest} runs its tests on the JIT.
+     */
+    @Input
+    public abstract Property<Boolean> getTestJit();
 
     /**
      * What of the project's {@code xtcTest} could not be read, and is left out of the model,
@@ -220,11 +232,13 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
         });
         final var run = new LinkedHashMap<String, Object>();
         run.put("jvmArgs", getRunJvmArgs().get());
+        run.put("jit", getRunJit().get());
         run.put("modules", modules);
         run.put("problems", getRunProblems().get());
         model.put("run", run);
         final var test = new LinkedHashMap<String, Object>();
         test.put("jvmArgs", getTestJvmArgs().get());
+        test.put("jit", getTestJit().get());
         test.put("problems", getTestProblems().get());
         model.put("test", test);
         // the project's XDK, which its source sets share, as run and test are; none without an XDK dependency, and

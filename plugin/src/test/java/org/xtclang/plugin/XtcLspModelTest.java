@@ -172,6 +172,7 @@ class XtcLspModelTest {
             plugins { id("org.xtclang.xtc-plugin") }
             version = "1.0"
             xtcRun {
+                jit = true
                 jvmArgs.set(listOf("-Dxvm.origin=extension", "%s"))
                 module {
                     moduleName = "App"
@@ -207,7 +208,7 @@ class XtcLspModelTest {
         final var plain = entry(":plain", "main");
         final var defaults = jvmArgs(plain, "test");
         assertTrue(defaults.contains("-ea"), defaults.toString());
-        assertEquals(Map.of("jvmArgs", defaults, "modules", Map.of(), "problems", List.of()), plain.get("run"));
+        assertEquals(Map.of("jvmArgs", defaults, "jit", false, "modules", Map.of(), "problems", List.of()), plain.get("run"));
 
         // the first of a module's runs is the one it has; a blank name is no module, and a blank method the default
         final var main = entry(":app", "main");
@@ -219,9 +220,10 @@ class XtcLspModelTest {
             "Blank", Map.of("methodName", "run", "moduleArgs", List.of()),
             "Other", Map.of("methodName", "run", "moduleArgs", List.of())), run.get("modules"));
         assertEquals(List.of("App", "Blank", "Other"), List.copyOf(((Map<?, ?>) run.get("modules")).keySet()));
+        assertEquals(true, run.get("jit"));
         assertEquals(List.of(), run.get("problems"));
-        assertEquals(Map.of("jvmArgs", XtcLauncherDefaults.allJvmArgs(true, List.of("-Dxvm.origin=test")), "problems", List.of()),
-            main.get("test"));
+        assertEquals(Map.of("jvmArgs", XtcLauncherDefaults.allJvmArgs(true, List.of("-Dxvm.origin=test")), "jit", false,
+            "problems", List.of()), main.get("test"));
         // each source set of the project has the project's settings
         final var tests = entry(":app", "test");
         assertEquals(main.get("run"), tests.get("run"));
@@ -255,6 +257,7 @@ class XtcLspModelTest {
             }
             xtcTest {
                 jvmArgs(provider<List<String>> { error("no test options here") })
+                jit.set(provider<Boolean> { error("no back-end here") })
             }
             """);
         write("src/main/x/App.x", "module App {}");
@@ -269,7 +272,11 @@ class XtcLspModelTest {
         assertTrue(problems.getLast().toString().startsWith("module Thrown's moduleArgs: "), problems.toString());
         final var test = (Map<?, ?>) main.get("test");
         assertEquals(List.of(), test.get("jvmArgs"));
-        assertTrue(((List<?>) test.get("problems")).getFirst().toString().startsWith("jvmArgs: "), test.toString());
+        assertEquals(false, test.get("jit"));
+        final var unread = (List<?>) test.get("problems");
+        assertEquals(2, unread.size(), test.toString());
+        assertTrue(unread.getFirst().toString().startsWith("jvmArgs: "), test.toString());
+        assertTrue(unread.getLast().toString().startsWith("jit: "), test.toString());
 
         // once the build gives the value, the module has it
         run("exportXtcLspModel", "-Pgreeting=hi");

@@ -900,7 +900,7 @@ class EmbeddedExecutionTest {
     }
 
     @Test
-    fun `a run says which of Gradle's settings it takes, not its defaults, which options hold a relative path and what was not read`() {
+    fun `a run says which of Gradle's settings it takes, but for defaults, which paths are relative, and what it does not use or read`() {
         CompilerTestSupport.configure()
         val bare = source("Bare.x", "module Bare { void run() { @Inject Console console; console.print(\"bare\"); } }")
         val client = RunClient()
@@ -913,6 +913,7 @@ class EmbeddedExecutionTest {
                 listOf(ORIGIN, "-Djava.library.path=native"),
                 emptyList(),
                 problems = listOf("module Other's moduleArgs: it has no value"),
+                jit = true,
             )
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
@@ -926,6 +927,8 @@ class EmbeddedExecutionTest {
                         "working directory, not the project's: [-Djava.library.path=native].",
                     "Left out of Gradle project :app's xtcRun, as the Gradle model's export could not read them: " +
                         "module Other's moduleArgs: it has no value.",
+                    "This run uses the interpreter, although Gradle project :app's xtcRun sets jit = true: embedded runs cannot use " +
+                        "the JIT. Gradle mode can, but not under the debugger.",
                 )
                 assertThat(client.output.toString()).contains("bare")
             }

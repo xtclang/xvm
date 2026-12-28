@@ -1375,7 +1375,8 @@ internal fun ParityScenarios.commandLineDebugCases() {
 /**
  * X351, registered after X350 in catalog order: an embedded run in a project whose Gradle model is imported takes the
  * method, arguments and JVM options of the module's xtcRun from the model, says so in its output and leaves out a Java
- * debugger's agent; the run configuration's own arguments win.
+ * debugger's agent; it says that it is on the interpreter, where xtcRun asks for the JIT; the run configuration's own
+ * arguments win.
  */
 internal fun ParityScenarios.gradleRunCases() {
     case("X351") { data ->
@@ -1408,7 +1409,7 @@ internal fun ParityScenarios.gradleRunCases() {
 
                 // no method or arguments of its own: Gradle's, its JVM options but the debugger's agent, as it says
                 val taken = run("", "the embedded run with Gradle's settings finishes")
-                listOf("fromGradle", "leftOut", "output").forEach { check(data.string(it) in taken) { taken } }
+                listOf("fromGradle", "leftOut", "interpreted", "output").forEach { check(data.string(it) in taken) { taken } }
                 // its own arguments win, with Gradle's method
                 val own = run(data.strings("args").joinToString(","), "the embedded run with its own arguments finishes")
                 listOf("ownFromGradle", "ownOutput").forEach { check(data.string(it) in own) { own } }
