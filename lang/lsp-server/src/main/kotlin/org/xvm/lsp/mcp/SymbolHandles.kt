@@ -81,6 +81,9 @@ internal fun List<QualifiedSymbol>.places(roots: Roots): String {
  */
 internal fun XtcLanguageServer.sourceLines(uri: String): List<String> = sourceText(uri)?.reader()?.readLines().orEmpty()
 
+/** The URI of [file], a canonical one, as an editor that has it open spells it, whose text the server then answers for. */
+internal fun XtcLanguageServer.uri(file: File): String = openFiles()[file]?.uri ?: file.toURI().toString()
+
 /** How many near matches a handle that names nothing lists. */
 private const val NEAR_MATCHES = 5
 

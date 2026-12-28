@@ -128,7 +128,7 @@ complete before any of it is split into PRs against master.
   not run since; nor have the texts that changed in the tours' *Coding agents* sections. **Suggested: once, before the
   first PR that has a host's part.**
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
-  read (#1218, a draft since 2026-12-27), the tools that edit, build/test/run, debugging, HTTP, and last each host's
+  read (#1218, merged on 2026-12-28), the tools that edit, build/test/run, debugging, HTTP, and last each host's
   part.
 
 ## 1. Decisions put off
@@ -193,9 +193,8 @@ complete before any of it is split into PRs against master.
     **Suggested, short of #850: a tool lists the uses in the modules that compiled and names the others**, as an agent
     can weigh a partial answer. An editor's list can't say that it is partial, so it stays as it is.
   - #1223's imports go the same way: a module with any error has none, wherever the error is.
-- [ ] A1.4: for a package that imports a module, a type or an import that names it counts as a use of the module, not of
-  the package. The compiler records it so, and Find All References and Rename miss it in the editors too (#1226). The
-  answer for a package says it (2026-12-28); that line goes once #1226 is fixed.
+- [x] A1.4: for a package that imports a module, a type or an import that names it counts as a use of the package, in
+  the editors too (#1229), so the answer for a package no longer says that it leaves them out (2026-12-28).
 - [ ] A1.4: a method's name in an import does not count as a use (#1223), as it can stand for several overloads.
   **Suggested: count it as a use of each of them**, in the language server, as a PR off master.
 - [ ] A1.4: the source of an attached dependency is not compiled, unlike the bundled libraries', so its call hierarchy

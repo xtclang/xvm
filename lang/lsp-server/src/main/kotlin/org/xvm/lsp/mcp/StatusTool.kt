@@ -30,6 +30,12 @@ internal fun statusTool(
                         )
                         appendLine(folders(roots))
                         appendLine("State: ready.")
+                        val unsaved = workspace.unsaved().map(roots::shown).sorted()
+                        if (unsaved.isNotEmpty()) {
+                            appendLine(
+                                "Not saved in the editor: ${unsaved.joinToString()}. The tools answer for the editor's text of them.",
+                            )
+                        }
                         val uncompiled = server.uncompiled()
                         uncompiled.problem?.let { appendLine("Problem: none of the modules is compiled until this is put right: $it") }
                         val jobs = server.busy().answer()["compilerJobs"] as? Int ?: 0

@@ -74,7 +74,7 @@ internal class McpServer(
         cancelLimit: Duration = CANCEL_LIMIT,
     ) {
         val messages =
-            Messages({ logger.warn("the output can't be written, and ends: {}", it.message) }) { message ->
+            Messages { message ->
                 output.write((message.wireText() + "\n").toByteArray(Charsets.UTF_8))
                 output.flush()
             }
@@ -176,7 +176,6 @@ internal class McpServer(
                 if (id == null) {
                     logger.debug("a notification that the server can't take ({}): {}", error.message, line)
                 } else {
-                    logger.debug("a request that the server can't serve ({}): {}", error.message, line)
                     messages.send(errorResponse(id.takeIf(JsonElement::isIdentifier), error))
                 }
             } catch (failure: Exception) {
@@ -241,7 +240,7 @@ internal class McpServer(
         ) {
             when (method) {
                 "server/discover" -> if (era == Era.Modern) answer(id, era, discovery(), cacheable = true) else throw notFound(method)
-                "tools/list" -> answer(id, era, toolList(params), cacheable = true)
+                "tools/list" -> answer(id, era, onePage(params, toolList()), cacheable = true)
                 "tools/call" -> call(id, params, meta, era)
                 "resources/list" -> answer(id, era, onePage(params, resources.list()), cacheable = true)
                 "resources/templates/list" -> answer(id, era, onePage(params, resources.templates()), cacheable = true)
@@ -388,22 +387,13 @@ internal class McpServer(
             /** Sends the call's answer, unless it was cancelled: a failure that is no [McpError] is an internal error. */
             private fun finish(outcome: Result<ToolResult>) {
                 if (!calls.remove(id, this)) return
-                val answer =
+                messages.send(
                     outcome
                         .mapCatching { result -> response(id, era.complete(result.json(), info)) }
                         .getOrElse { failure ->
-                            logger.warn("the call {} failed", id, failure)
-                            errorResponse(id, internalError(failure))
-                        }
-                val sent = messages.locked { write(answer) }
-                if (!sent) made.cancel()
-                log.ended(
-                    when {
-                        !sent -> "unanswered"
-                        outcome.isFailure -> "failed"
-                        outcome.getOrNull()?.isError == true -> "tool-error"
-                        else -> "completed"
-                    },
+                            if (failure !is McpError) logger.warn("the call {} failed", id, failure)
+                            errorResponse(id, failure as? McpError ?: internalError(failure))
+                        },
                 )
             }
         }

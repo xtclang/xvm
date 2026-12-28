@@ -76,16 +76,4 @@ class StdioMcpServerTest {
                     item.map({ full -> full.items.filter { it.severity == DiagnosticSeverity.Error }.map { full.uri } }, { emptyList() })
                 }.mapTo(sortedSetOf()) { it.substringAfterLast('/') }
     }
-
-    private companion object {
-        /** A module [name] with a compile error. */
-        fun broken(name: String) = "module $name {\n    void run() {\n        Int n = \"text\";\n    }\n}\n"
-
-        /** The names of the files that [report] has errors in. */
-        fun errors(report: WorkspaceDiagnosticReport): Set<String> =
-            report.items
-                .flatMap { item ->
-                    item.map({ full -> full.items.filter { it.severity == DiagnosticSeverity.Error }.map { full.uri } }, { emptyList() })
-                }.mapTo(sortedSetOf()) { it.substringAfterLast('/') }
-    }
 }

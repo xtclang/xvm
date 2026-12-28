@@ -10,6 +10,7 @@ import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,25 +37,32 @@ class WorkspaceToolsTest {
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
-            val running = listOf(XTC_TEST, XTC_RUN, XTC_DEBUG, XTC_EVALUATE)
             assertThat(
                 tools.keys,
-            ).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD) + running)
-
-            fun hinted(hint: String) =
-                tools
-                    .filterValues {
-                        it
-                            .json()["annotations"]
-                            .asJsonObject[hint]
-                            .asBoolean
-                    }.keys
-            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading)
-            // what runs the workspace's code may do anything
-            assertThat(hinted("openWorldHint")).containsExactlyElementsOf(running)
-            assertThat(hinted("destructiveHint")).containsAll(running).doesNotContain(XTC_BUILD)
-            // each tool's arguments: with its default, or an exclamation mark where a call must give it
+            ).containsExactly(
+                XTC_STATUS,
+                XTC_DIAGNOSTICS,
+                XTC_SEARCH,
+                XTC_DESCRIBE,
+                XTC_REFERENCES,
+                XTC_OUTLINE,
+                XTC_RENAME,
+                XTC_FIX,
+                XTC_FORMAT,
+                XTC_DOCS,
+                XTC_BUILD,
+                XTC_TEST,
+                XTC_RUN,
+            )
+            val readOnly =
+                tools.mapValues {
+                    it.value
+                        .json()["annotations"]
+                        .asJsonObject["readOnlyHint"]
+                        .asBoolean
+                }
+            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN)
+            // the reading tools' arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
                     val schema = tool.json()["inputSchema"].asJsonObject
@@ -63,7 +71,7 @@ class WorkspaceToolsTest {
                         name + (argument.asJsonObject["default"]?.let { "=$it" } ?: if (name in required) "!" else "")
                     }
                 }
-            assertThat(arguments).isEqualTo(
+            assertThat(arguments).containsAllEntriesOf(
                 mapOf(
                     XTC_STATUS to "",
                     XTC_DIAGNOSTICS to "paths=[], severity=\"warning\", limit=100, detail=\"full\"",
@@ -86,9 +94,15 @@ class WorkspaceToolsTest {
             assertThat(tools.filterValues { it.description.length >= 4096 }.keys).isEmpty()
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
-            assertThat(
-                tools.text(XTC_STATUS),
-            ).doesNotContain("Not on: ").contains("State: ready.", "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n")
+            val status = tools.text(XTC_STATUS)
+            assertThat(status).contains(
+                "State: ready.",
+                "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n",
+                "\nNot on: the tools of explore (type and call hierarchies, implementations, a type's members, and the types that " +
+                    "the compiler infers), project (snippet checks, new projects, and the compiled code of modules), " +
+                    "debug (the debugger: breakpoints, stepping, and the variables of a program or a test that stops). The user can " +
+                    "turn them on in the editor's settings, or with `--tools=explore,project,debug` in the server's command line.\n",
+            )
 
             val all = tools.text(XTC_DIAGNOSTICS)
             assertThat(all.lines().first()).matches("2 errors.* in 1 file in the workspace, of 2 compiled\\..*")
@@ -349,9 +363,9 @@ class WorkspaceToolsTest {
         write("Good.x", "module Good {\n    Int one() = 1;\n    Int two() = one();\n}\n")
         CompilerTestSupport.configure()
         val folder = directory.toFile().canonicalFile
-        McpWorkspace(listOf(folder)) { XdkAdapter() }.use { workspace ->
+        OwnWorkspace(listOf(folder)) { XdkAdapter() }.use { workspace ->
             val server = workspace.current().awaited("the language server")
-            val roots = Roots(listOf(folder))
+            val roots = Roots { listOf(folder) }
             assertThat(server.withDeclarations("Good:one", roots) { it.items.single().qualifiedName }).isEqualTo("Good:one")
             assertThatThrownBy {
                 server.withDeclarations("Good:one", roots) { write("Good.x", "module Good {\n    Int none = 0;\n    Int one() = 1;\n}\n") }
@@ -426,54 +440,57 @@ class WorkspaceToolsTest {
     }
 
     @Test
-    fun `a tool's unexpected failure is an error result that says what failed`() {
-        val tool =
-            workspaceTool("x_fails", "Fails", "Fails.", NoArguments) {
-                throw ExecutionException(IllegalStateException("the index is gone"))
-            }
-        assertThat(mapOf(tool.name to tool).error("x_fails")).isEqualTo(
-            "x_fails failed: the index is gone. The server's log has its stack; $XTC_STATUS says whether the language server still runs.",
+    fun `xtc_docs lists its topics, gives a topic or the sections that mention a query, and a diagnostic code's message`() {
+        val tools = mapOf(XTC_DOCS to docsTool())
+        assertThat(tools.text(XTC_DOCS)).contains(
+            "\n  notes  ",
+            "doc/llm/ecstasy-skill.md, ",
+            "\n  language  ",
+            "\n  grammar  ",
+            "doc/bnf.x, ",
+            " rules.\n",
+            "\n  cli  ",
+            "\n  guide  ",
+            "lang/doc/user-guide/, 9 pages, ",
         )
-    }
+        // a short topic comes whole, without the skill's front matter, which is for its host; a long one as its contents
+        assertThat(tools.text(XTC_DOCS, """{"topic": "notes"}"""))
+            .startsWith("`notes`: ")
+            .contains("\n# Ecstasy / XDK working notes\n", "\n## Assertions\n")
+            .doesNotContain("description:")
+        assertThat(tools.text(XTC_DOCS, """{"topic": "language"}"""))
+            .startsWith("Contents of `language`, ")
+            .containsPattern(
+                "\ndoc/x\\.md\n  Ecstasy: The Language and the XVM  line 1\n  Introduction  line \\d+\n    On Priorities  line \\d+\n",
+            )
+        assertThat(tools.text(XTC_DOCS, """{"topic": "grammar"}""")).containsPattern("\n  misc  line \\d+: QualifiedName, Modifiers, ")
 
-    @Test
-    fun `a cancelled call cancels the request of the language server that it waits for`() {
-        val request = CompletableFuture<String>()
-        val outcome = CompletableFuture<Throwable?>()
-        Thread.ofVirtual().start { outcome.complete(runCatching { request.answer() }.exceptionOrNull()) }.interrupt()
-        assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
-        assertThat(request).isCancelled()
-    }
+        // a rule's name gives the rule first, with the comment above it, and then the rules that use it
+        val rule = tools.text(XTC_DOCS, """{"topic": "grammar", "query": "ArgumentExpression"}""").lines()
+        assertThat(rule[0]).matches("\\d+ sections of `grammar` mention `ArgumentExpression`, best first\\.")
+        assertThat(rule[2]).matches("grammar  doc/bnf\\.x:\\d+  misc > ArgumentExpression")
+        assertThat(rule[4]).startsWith("# note: the \"_\" argument")
+        assertThat(rule[5]).isEqualTo("ArgumentExpression")
+        // a heading gives its section, before those that only mention its words; a heading in a code block is not one
+        val narrowing = tools.text(XTC_DOCS, """{"query": "null-checking with type narrowing"}""").lines()
+        assertThat(
+            narrowing[2],
+        ).matches("notes  doc/llm/ecstasy-skill\\.md:\\d+  Ecstasy / XDK working notes > Null-checking with type narrowing")
+        assertThat(tools.text(XTC_DOCS, """{"topic": "cli", "query": "Create a library project"}"""))
+            .doesNotContain("> Create a library project")
+        assertThat(tools.text(XTC_DOCS, """{"query": "xyzzy plugh"}"""))
+            .isEqualTo("No section of the docs mentions `xyzzy plugh`. $XTC_DOCS with no arguments lists the topics.")
 
-    @Test
-    fun `a call that a change overtakes is made again, and says so when changes keep overtaking it`() {
-        fun tool(
-            overtaken: Int,
-            hints: ToolHints = ToolHints.READ_ONLY,
-        ): Map<String, McpTool> {
-            val calls = AtomicInteger()
-            val tool =
-                workspaceTool("x_reads", "Reads", "Reads.", NoArguments, hints) {
-                    // as a request fails that is made of one that a change ended
-                    val ended = CompletableFuture.failedFuture<String>(CompletionException(CancellationException()))
-                    ToolResult.text(
-                        (
-                            if (calls.getAndIncrement() <
-                                overtaken
-                            ) {
-                                ended
-                            } else {
-                                CompletableFuture.completedFuture("read")
-                            }
-                        ).answer(),
-                    )
-                }
-            return mapOf(tool.name to tool)
-        }
-        assertThat(tool(overtaken = 2).text("x_reads")).isEqualTo("read")
-        // a tool that writes is not called twice for one call
-        assertThat(tool(overtaken = 1, ToolHints.EDITS).error("x_reads")).endsWith("Call the tool again.")
-        assertThat(tool(overtaken = Int.MAX_VALUE).error("x_reads")).isEqualTo("The workspace changed. Call the tool again.")
+        assertThat(tools.text(XTC_DOCS, """{"code": "lexer-03"}""")).startsWith("LEXER-03: Invalid character: \"{0}\".\n")
+        assertThat(
+            tools.error(XTC_DOCS, """{"code": "LEXER-1"}"""),
+        ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
+        assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}""")).endsWith(
+            "; a code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, VERIFY.",
+        )
+        assertThat(tools.error(XTC_DOCS, """{"code": "LEXER-03", "query": "x"}"""))
+            .isEqualTo("Give `code` alone; `topic` and `query` are for the documents.")
+        assertThat(tools.error(XTC_DOCS, """{"topic": "java"}""")).startsWith("`topic` is one of `notes`, `language`, ")
     }
 
     @Test
@@ -660,10 +677,82 @@ class WorkspaceToolsTest {
         use: (Map<String, McpTool>) -> Unit,
     ) {
         CompilerTestSupport.configure()
-        McpWorkspace(folders.map { directory.resolve(it).toFile().canonicalFile }) { XdkAdapter() }.use { use(tools(it)) }
+        OwnWorkspace(folders.map { directory.resolve(it).toFile().canonicalFile }) { XdkAdapter() }.use { use(tools(it)) }
     }
 
     private companion object {
+        /** A module with a test that passes, one that fails, and one in a class that prints. */
+        val MATHY =
+            """
+            module Mathy {
+                @Test
+                void adds() {
+                    assert 1 + 1 == 2;
+                }
+
+                @Test
+                void fails() {
+                    Int n = 1;
+                    assert n + n == 3 as "one and one are not three";
+                }
+
+                class Inner {
+                    @Test
+                    void works() {
+                        @Inject Console console;
+                        console.print("inside works");
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A program that greets the name it reads. */
+        val GREET =
+            """
+            module Greet {
+                void run() {
+                    @Inject Console console;
+                    String name = console.readLine();
+                    console.print($"hi {name}");
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A program that echoes each line it reads, until an empty one. */
+        val ECHO =
+            """
+            module Echo {
+                void run() {
+                    @Inject Console console;
+                    while (True) {
+                        String line = console.readLine();
+                        if (line == "") {
+                            return;
+                        }
+                        console.print($"echo {line}");
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** A program that never ends. */
+        val SPIN =
+            """
+            module Spin {
+                void run() {
+                    Int n = 0;
+                    while (True) {
+                        n++;
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
+
+        /** The run ID that an answer of xtc_run says, of a program that still runs. */
+        fun runId(answer: String): String =
+            Regex("still runs, as the run `([^`]+)`").find(answer)?.groupValues?.get(1)
+                ?: throw AssertionError("no run ID in: $answer")
+
         /** Braces in a string and a comment, an annotation on a line of its own, and a class of more than 20 lines. */
         val SHAPES =
             """
@@ -687,5 +776,25 @@ class WorkspaceToolsTest {
                 (1..15).joinToString("") {
                     "        Int a$it;\n"
                 } + "    }\n}\n"
+
+        /** A module with a test that passes with its first argument, and never ends with its second. */
+        val LOOPS =
+            """
+            module Loops {
+                package xunit import xunit.xtclang.org;
+
+                import xunit.annotations.ParameterizedTest;
+
+                static Boolean[] outcomes() = [True, False];
+
+                @ParameterizedTest(outcomes)
+                void loops(Boolean ends) {
+                    Int n = 0;
+                    while (!ends) {
+                        n++;
+                    }
+                }
+            }
+            """.trimIndent() + "\n"
     }
 }

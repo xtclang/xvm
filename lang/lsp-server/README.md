@@ -187,69 +187,19 @@ Pulls need the compiler adapter and the declared capability. A pull that sends e
 waits until the diagnostics change, or until a timeout (30 seconds by default) passes. To connect
 the server to an editor such as Neovim or Emacs, see [editor setup](editor-setup.md).
 
-### Coding agents over MCP
+### Agents over MCP
 
-`--mcp` serves the language server to coding agents, such as Claude Code, Codex or GitHub Copilot, over
-the [Model Context Protocol](https://modelcontextprotocol.io). The folders are the workspace, or the
-working directory when none is given. Add it to Claude Code or Codex from the project's folder:
+`--mcp` serves the language server to coding agents over the
+[Model Context Protocol](https://modelcontextprotocol.io), on stdio, or over HTTP with `--http`:
 
 ```bash
-claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
-codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
+java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
 ```
 
-The first ten tools only read, and so do `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble`.
-`xtc_rename`, `xtc_fix` and `xtc_format` write the workspace's files, and answer with a diff of what they
-wrote, and `xtc_new_project` writes a new folder. The others build and run the workspace's own code. Each
-tool's annotations say what it may do, so that an agent can ask first:
-
-| Tool | What it answers |
-|---|---|
-| `xtc_status` | The server's version and state, the workspace's folders and its source modules |
-| `xtc_diagnostics` | The problems of the files as they are on disk, by file, and how many files were compiled |
-| `xtc_search` | The declarations of the workspace and its libraries, the XDK's among them, by name |
-| `xtc_describe` | One declaration, by the name that `xtc_search` gives: its signature, its comment and its source |
-| `xtc_references` | The uses in the workspace of one of its declarations, or of a library's |
-| `xtc_outline` | What a file, a folder or a module declares, with the types that each takes and gives |
-| `xtc_hierarchy` | A type's supertypes or subtypes, or a method's callers or callees, as a tree; of a library's, its subtypes or callers in the workspace |
-| `xtc_implementations` | What implements an interface or a method, or extends a class, in the workspace, also of a library's |
-| `xtc_members` | A type's members, the inherited ones too, each with its signature and the type it comes from, as the compiler works them out |
-| `xtc_inferred_types` | The types that the compiler infers for a file's declarations that name none, as `val` and `var`, and lambdas' return types |
-| `xtc_rename` | Renames a declaration and its uses, and moves the file or folder named after it, as an editor's Rename does |
-| `xtc_fix` | The quick fixes and refactorings at a place or a selection, or, given one's title, what applying it changed |
-| `xtc_format` | Formats files or folders, each with its `.editorconfig` settings |
-| `xtc_docs` | Notes on writing Ecstasy, the language's design and grammar, the `xtc` command line and the user guide, by topic or by the sections that mention a query; and the compiler's message for a diagnostic code, or what one of the language server's own codes means |
-| `xtc_check_snippet` | The errors and warnings of a piece of Ecstasy that no file holds, a module or what goes in one, compiled apart from the workspace |
-| `xtc_build` | Whether the modules compile, each by its outcome; it writes `.xtc` files only when asked |
-| `xtc_test` | How many of the modules' xunit tests passed, and each failure with its message, place and the start of its stack |
-| `xtc_run` | What a module printed and how it ended, with console input if given |
-| `xtc_debug` | Where a module, or a test of it, stopped under the debugger, at a breakpoint, an exception or a step: its source lines, variables and stack |
-| `xtc_evaluate` | The values of expressions, or of all variables, in a frame of a program that `xtc_debug` stopped |
-| `xtc_new_project` | A new project in a new folder of the workspace, as the editors' New Project makes one: its files and modules |
-| `xtc_disassemble` | The compiled code of a module's methods, as `xtc disass` prints it, from memory: a workspace module's sources as they are now, or a library's |
-
-The tools come in groups, as an agent's host may put each tool's definition in the model's context, used
-or not: the four after `xtc_outline` are the group `explore`, which is on at first; `xtc_check_snippet`,
-`xtc_new_project` and `xtc_disassemble` the group `project`, also on at first; and the debugger's two
-tools, `xtc_debug` and `xtc_evaluate`, the group `debug`, which is off. `--tools` after `--mcp` names the
-groups that are on, as in `claude mcp add ecstasy -- java -jar … --mcp --tools=explore,project,debug`,
-and `--tools=none` turns all off.
-
-Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
-A rename that would change what another name means is refused, and so is one that it can't check. The
-three that edit write only files inside the folders, and nothing when one of them changed while the edit
-was made. There is no undo: a write that fails part way says what it wrote.
-
-Tests and programs run in a process of their own, with the server's rights: what they do is up to their
-code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A cancelled
-call ends what it started. A program that outlives the `wait` of `xtc_run` or `xtc_debug` runs on under an
-ID, by which later calls go on with it. It is stopped when no call has asked about it for 10 minutes, and
-when the server ends.
-
-The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
-answer is for the files as they are. An answer names what it could not take into account: modules that
-do not compile, files in no module, module files that share a name, and what a limit cut. Places are
-`path:line:column`, counted from 1.
+The folders are the workspace, or the working directory when none is given. `--tools` names the groups
+of tools that are on beside those that always are: `explore`, for type and call hierarchies,
+implementations and inferred types, `project`, for snippet checks, new projects and modules' compiled
+code, and `debug`, for the debugger; or `none`. Without it, `explore` and `project` are on.
 
 One stream speaks both protocol eras: 2026-07-28, whose requests each name it, and the 2025-11-25
 handshake, `initialize`. Stdout carries only MCP. Stderr has the startup banner, warnings and errors, and
@@ -312,6 +262,16 @@ agent's half-made change is an error in every other agent's build.
 Every number here, and every other limit of the tools, is in the configuration reference, under
 [Coding agents: every limit](../doc/configuration.md#coding-agents-every-limit).
 
+With `--http=<port>` the server listens on `http://127.0.0.1:<port>/mcp` until it is stopped, and `0`
+takes any free port. It serves only the 2026-07-28 revision there. A request needs the header
+`Authorization: Bearer <token>`, with the token that `XTC_MCP_TOKEN` gives the server, or else the one
+it makes up and prints on stderr with its address. Requests that name another host, or come from a web
+page of another origin, are refused. The answer to a call that takes over five seconds, or reports
+progress, is an event stream, and a client that closes it cancels the call.
+
+Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
+Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
+
 The agent edits the files itself, or asks a tool to. Before each call the server looks at what changed
 on disk, so an answer is for the files as they are. An answer names what it could not take into account:
 modules that do not compile, files in no module, module files that share a name, and what a limit cut.
@@ -324,7 +284,7 @@ with completion of codes and paths.
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do
 something else and start no server. `--mcp` serves MCP, with a language server in the same process
-(see [Coding agents over MCP](#coding-agents-over-mcp)).
+(see [Agents over MCP](#agents-over-mcp)).
 
 ```bash
 # the language server over stdio; it takes --stdio, and warns of any other argument
@@ -462,10 +422,13 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   line-based JSON protocol.
 - **Debug adapter** (`DebugSessions`): DAP sessions over the LSP connection. Each session is the
   [`dap-server`](../dap-server/) project's `XtcDebugServer`, launching through the embedded runs.
-- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks the protocol, `McpHttp` serves it
-  over HTTP, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same process and tells it what changed on
-  disk before each call (`FileSnapshot`). Each tool is a `*Tool.kt` file over the language server's own
-  requests; `WorkspaceTools.kt` lists them.
+- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks both protocol eras over one
+  stream, `McpHttp` serves the modern one over HTTP, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
+  process and tells it what changed on disk before each call (`FileSnapshot`). Each tool is a
+  `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
+  follows the tests and programs that `xtc_test` and `xtc_run` start. The edit tools write the
+  server's edits themselves, inside the workspace's folders, and answer with a diff (`FileEdits`).
+  `WorkspaceResources.kt` lists what a host can read beside the tools.
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 

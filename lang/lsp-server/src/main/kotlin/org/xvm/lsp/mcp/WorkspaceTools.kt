@@ -8,11 +8,12 @@ import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.protocol.SourceModuleConfiguration
 import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.server.XtcLanguageServer
+import org.xvm.lsp.util.AgentWork
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 
-/** The tools that ask the language server of [workspace], as [info], with those of [groups]. */
+/** The tools that ask the language server of [workspace], whose roots are [roots], as [info], with those of [groups]. */
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
@@ -52,26 +53,40 @@ internal fun workspaceTools(
 }
 
 /**
- * The tools that the user turns on, by group, as most tasks do without them. Each tool is a definition that a host may put
- * in the model's context whether the model calls it or not.
+ * The tools that the user can turn on and off, by group: those that most tasks need are always on. Each tool is a
+ * definition that a host may put in the model's context whether the model calls it or not.
  */
 internal enum class ToolGroup(
-    /** What the group's tools answer, as `xtc_status` and the command line's help name it. */
+    /** What the group's tools answer, as `xtc_status` names it. */
     val gist: String,
+    /** Whether the group is on until the user says which are, in the editor's settings or with `--tools`. */
+    val byDefault: Boolean,
 ) {
-    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops"),
+    EXPLORE("type and call hierarchies, implementations, a type's members, and the types that the compiler infers", true),
+    PROJECT("snippet checks, new projects, and the compiled code of modules", true),
+    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops", false),
     ;
 
     /** The group's name in `--tools`. */
     val flag: String = name.lowercase()
 
     companion object {
-        /** The groups that [names], `--tools`'s comma-separated value, names; null when a name is no group's. */
+        /** The groups that are on until the user says which are. */
+        val DEFAULT: Set<ToolGroup> = entries.filter { it.byDefault }.toSet()
+
+        /** `--tools`'s value that turns every group off. */
+        private const val NONE = "none"
+
+        /** The groups that [names], `--tools`'s comma-separated value or [NONE], names; null when a name is no group's. */
         fun named(names: String): Set<ToolGroup>? =
-            names
-                .split(',')
-                .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
-                .toSet()
+            if (names == NONE) {
+                emptySet()
+            } else {
+                names
+                    .split(',')
+                    .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
+                    .toSet()
+            }
     }
 }
 
@@ -79,15 +94,50 @@ internal enum class ToolGroup(
 internal fun instructions(groups: Set<ToolGroup>): String =
     "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
+        "Ecstasy is not Java: before writing it, read $XTC_DOCS's notes (topic `notes`), and look up how a construct is " +
+        "written with $XTC_DOCS's `query`, and what a diagnostic's code means with its `code`. " +
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
-        "$XTC_OUTLINE. Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
-        "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
-        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Build the modules " +
-        "with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
-        (if (ToolGroup.DEBUG in groups) DEBUGGING else "") +
-        "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
-        "of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
+        "$XTC_OUTLINE. " +
+        (
+            if (ToolGroup.EXPLORE in groups) {
+                "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find " +
+                    "what implements a declaration with $XTC_IMPLEMENTATIONS, a type's members, inherited ones too, with " +
+                    "$XTC_MEMBERS, and the types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
+            } else {
+                ""
+            }
+        ) +
+        "Rename a declaration with $XTC_RENAME, apply a quick fix or refactoring with $XTC_FIX, and format files with " +
+        "$XTC_FORMAT: each writes the files and answers with a diff. Make other edits with your own tools; after each " +
+        "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
+        (
+            if (ToolGroup.PROJECT in
+                groups
+            ) {
+                "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
+            } else {
+                ""
+            }
+        ) +
+        "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
+        (
+            if (ToolGroup.PROJECT in groups) {
+                "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
+            } else {
+                ""
+            }
+        ) +
+        (
+            if (ToolGroup.DEBUG in groups) {
+                "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions " +
+                    "and steps through it, and with $XTC_EVALUATE, which evaluates expressions where it stopped. "
+            } else {
+                ""
+            }
+        ) +
+        "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
+        "says so and how to narrow it: `limit`, `paths`, or `detail` concise."
 
 private const val DEBUGGING =
     "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
@@ -107,8 +157,8 @@ internal class Overtaken(
     message: String,
 ) : ToolError("$message. Call the tool again.")
 
-/** [call]'s answer, made again when a change overtook it, as when a tool called beside it finds another edit on disk. */
-internal fun settled(call: () -> ToolResult): ToolResult {
+/** [call]'s answer, made again when a change overtook it, as when the user types in an editor that shares the server. */
+private fun settled(call: () -> ToolResult): ToolResult {
     repeat(OVERTAKEN_LIMIT) {
         try {
             return call()
@@ -123,10 +173,10 @@ internal fun settled(call: () -> ToolResult): ToolResult {
 private const val OVERTAKEN_LIMIT = 5
 
 /**
- * A tool of the workspace, one that only reads it unless [hints] say otherwise, whose [call] reads its [arguments] and may
- * throw [ToolError] for a failure the model can correct. They are the receiver of [call], so that `call[limit]` is what
- * it gives for the `limit` declared there. Any other failure, but an interrupt, is an error result too, which says what
- * failed, with its stack in the server's log: the model reads a result, as it may not read a protocol error.
+ * A tool of the workspace, read-only unless its [hints] say otherwise, whose [call] reads its [arguments] and may throw
+ * [ToolError] for a failure the model can correct. They are the receiver of [call], so that `call[limit]` is what it gives
+ * for the `limit` declared there. Any other failure, but an interrupt, is an error result too, which says what failed,
+ * with its stack in the server's log: the model reads a result, as it may not read a protocol error.
  */
 internal fun <A : ToolArguments> workspaceTool(
     name: String,
@@ -139,7 +189,7 @@ internal fun <A : ToolArguments> workspaceTool(
     McpTool(name, description, arguments.schema(), title, hints) { toolCall ->
         try {
             checkArguments(toolCall.arguments, arguments.names)
-            if (hints.readOnly) settled { arguments.call(toolCall) } else arguments.call(toolCall)
+            AgentWork.within { if (hints.readOnly) settled { arguments.call(toolCall) } else arguments.call(toolCall) }
         } catch (failure: ToolError) {
             ToolResult.error(failure.message)
         } catch (interrupted: InterruptedException) {
@@ -180,7 +230,7 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
 
 /**
  * The answer to a request of the language server, once it comes. A cancelled call's interrupt cancels the request, as
- * an editor's cancel does; a request that the server refuses, with its reason, is a [ToolError].
+ * an editor's cancel does, which stops a build; a request that the server refuses, with its reason, is a [ToolError].
  */
 internal fun <T> CompletableFuture<T>.answer(): T =
     try {

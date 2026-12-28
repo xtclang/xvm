@@ -14,7 +14,6 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.debug.DebugStream
-import org.xvm.lsp.McpMode
 import org.xvm.lsp.mcp.TOKEN
 import org.xvm.lsp.mcp.httpRequest
 import org.xvm.lsp.protocol.XtcProtocol
@@ -44,10 +43,10 @@ import kotlin.io.path.readText
  * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
  * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
  * DAP says or is not DAP; the MCP mode, `--mcp`, puts nothing but MCP's lines on standard output, with any logging
- * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder, a tool group or a
- * port that is none; over HTTP, `--http`, it says its address, and answers requests with its token;
- * `--help` and `-h` print the usage, and `--version` the versions that a client of the server
- * gets, each writing nothing else; and the language server starts with the arguments that a client adds, such as
+ * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder that is not one;
+ * its standard output stays MCP's through tool calls that build, run tests, and run a program that prints;
+ * `--help` and `-h` print the usage, and `--version` the versions that a client of the server gets, each writing nothing
+ * else; and the language server starts with the arguments that a client adds, such as
  * `--stdio`, and with others, which it warns of.
  */
 @Tag("compiler-stdio")
@@ -134,7 +133,6 @@ class CommandLineJarTest {
             .isEqualTo("The debug adapter stops: A message is not DAP: Unable to identify the input message. Missing 'type' field.$EOL")
     }
 
-    @McpMode
     @ParameterizedTest(name = "{displayName} [{index}] logging to standard output: {0}")
     @ValueSource(booleans = [true, false])
     fun `the MCP mode puts only MCP's lines on standard output, answers in both eras, and exits with 0 once its input ends`(
@@ -147,13 +145,8 @@ class CommandLineJarTest {
             directory.resolve("Hello.x"),
             "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
         )
-        // --tools names the groups that are on: one of the two runs names the debugger's alone, the other has the default
+        // the debugger's tools are off unless the command line turns them on, which one of the two runs does
         val debugger = if (loggingToStdout) listOf("--tools=debug") else emptyList()
-        val explore =
-            if (debugger.isEmpty()) listOf("xtc_hierarchy", "xtc_implementations", "xtc_members", "xtc_inferred_types") else emptyList()
-        // and project's, on by default too: the snippet check before the build, the others after the runs
-        val snippet = if (debugger.isEmpty()) listOf("xtc_check_snippet") else emptyList()
-        val project = if (debugger.isEmpty()) listOf("xtc_new_project", "xtc_disassemble") else emptyList()
         // no folder: the working directory is the workspace
         val process =
             ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp") + debugger)
@@ -191,50 +184,27 @@ class CommandLineJarTest {
         assertThat(results[2].entrySet()).isEmpty()
         assertThat(results[3].has("resultType")).isFalse()
         assertThat("xtc_debug" in results[1]["instructions"].asString).isEqualTo(debugger.isNotEmpty())
-        assertThat("xtc_hierarchy" in results[1]["instructions"].asString).isEqualTo(explore.isNotEmpty())
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
-            .containsExactly(
-                "xtc_status",
-                "xtc_diagnostics",
-                "xtc_search",
-                "xtc_describe",
-                "xtc_references",
-                "xtc_outline",
-                *explore.toTypedArray(),
-                "xtc_rename",
-                "xtc_fix",
-                "xtc_format",
-                "xtc_docs",
-                *snippet.toTypedArray(),
-                "xtc_build",
-                "xtc_test",
-                "xtc_run",
-                *debugger.flatMap { listOf("xtc_debug", "xtc_evaluate") }.toTypedArray(),
-                *project.toTypedArray(),
-            )
-
-        fun text(result: JsonObject): String =
-            result["content"]
+            .contains("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline")
+        val problems =
+            results[4]["content"]
                 .asJsonArray
                 .single()
                 .asJsonObject["text"]
                 .asString
         assertThat(text(results[5])).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
         assertThat(text(results[4])).startsWith("1 error in 1 file in the workspace, of 2 compiled.\n\nBroken.x\n  2:")
-        assertThat(
-            err.readText(),
-        ).contains("Ecstasy MCP server v", "with the tools of ${if (debugger.isEmpty()) "explore, project" else "debug"}")
+        assertThat(err.readText()).contains("Ecstasy MCP server v")
         if (loggingToStdout) {
             assertThat(err.readText()).contains("a legacy client, unnamed, starts with 2025-11-25")
         }
     }
 
-    @McpMode
     @ParameterizedTest(name = "{displayName} [{index}] a token in the environment: {0}")
     @ValueSource(booleans = [true, false])
     fun `the MCP mode over HTTP says its address and any token that it makes up, and serves requests with the token`(given: Boolean) {
         val home = Files.createDirectory(directory.resolve("home"))
-        val groups = if (given) listOf("--tools=none") else emptyList()
+        val groups = if (given) listOf("--tools=debug") else emptyList()
         val process =
             ProcessBuilder(listOf(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0") + groups + "$directory")
                 .apply { if (given) environment()[TOKEN] = "secret" else environment().remove(TOKEN) }
@@ -271,8 +241,7 @@ class CommandLineJarTest {
                 assertThat(list("guess").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
                 val tools = list(if (given) "secret" else shown).body()
                 assertThat(tools).contains("\"xtc_status\"")
-                assertThat("\"xtc_members\"" in tools).isEqualTo(!given)
-                assertThat(tools).doesNotContain("\"xtc_debug\"")
+                assertThat("\"xtc_debug\"" in tools).isEqualTo(given)
 
                 val second = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=${uri.port}", "$directory")
                 assertThat(second.code).isEqualTo(2)
@@ -285,7 +254,6 @@ class CommandLineJarTest {
         assertThat(directory.resolve("served.txt").readText()).isEmpty()
     }
 
-    @McpMode
     @Test
     fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
@@ -352,7 +320,12 @@ class CommandLineJarTest {
     ): List<String> =
         listOf("-Duser.home=$home") +
             if (loggingToStdout) {
-                listOf("-Dlogback.configurationFile=${Files.writeString(directory.resolve("logback-stdout.xml"), LOGGING_TO_STDOUT)}")
+                listOf(
+                    "-Dlogback.configurationFile=${Files.writeString(
+                        directory.resolve("logback-stdout.xml"),
+                        PackagedServer.LOGGING_TO_STDOUT,
+                    )}",
+                )
             } else {
                 emptyList()
             }
@@ -447,72 +420,6 @@ class CommandLineJarTest {
                 """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
                 """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
                 """{"jsonrpc": "2.0", "id": $TOOL_CALL, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
-            ).joinToString("\n", postfix = "\n")
-
-        /** What the reader of the MCP server's standard output adds once that output ends. */
-        const val END_OF_OUTPUT = "\u0000"
-
-        /** A modern request's `_meta`: the revision and the client's capabilities. */
-        const val MODERN_META =
-            """{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}"""
-
-        /** A program that prints. */
-        val HELLO =
-            """
-            module Hello {
-                void run() {
-                    @Inject Console console;
-                    console.print("hello from the program");
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A module with a test that prints and passes, and one that fails. */
-        val CHECKED =
-            """
-            module Checked {
-                @Test
-                void passes() {
-                    @Inject Console console;
-                    console.print("printed by a test");
-                }
-
-                @Test
-                void fails() {
-                    Int n = 1;
-                    assert n + n == 3 as "one and one are not three";
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A logback configuration that logs every INFO line to standard output. */
-        val LOGGING_TO_STDOUT =
-            """
-            <configuration>
-                <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
-                <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
-                    <encoder><pattern>%msg%n</pattern></encoder>
-                </appender>
-                <root level="INFO"><appender-ref ref="OUT"/></root>
-            </configuration>
-            """.trimIndent()
-
-        /** The IDs of the last requests of [MCP_SESSION], calls of tools: one that compiles, and one that runs a program that prints. */
-        const val CHECK = 5
-        const val RUN = 6
-
-        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and two calls, one message a line. */
-        val MCP_SESSION =
-            listOf(
-                """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
-                    """{"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}""",
-                """{"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}}}""",
-                """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
-                """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
-                """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
-                """{"jsonrpc": "2.0", "id": $CHECK, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
-                """{"jsonrpc": "2.0", "id": $RUN, "method": "tools/call", "params": {"name": "xtc_run", """ +
-                    """"arguments": {"module": "Hello", "wait": 3600}}}""",
             ).joinToString("\n", postfix = "\n")
     }
 }

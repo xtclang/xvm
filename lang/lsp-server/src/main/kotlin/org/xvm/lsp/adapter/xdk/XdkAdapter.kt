@@ -3407,9 +3407,9 @@ class XdkAdapter
         /**
          * The libraries' declarations named like [query]: the dependencies' attached sources' first, then the bundled
          * libraries', but those that the workspace's own modules replace, whose declarations the workspace's are, each the
-         * closest matches first, at most [XdkLibrarySources.SYMBOL_LIMIT] of them all, unless [all] are asked for. None for a
-         * query shorter than [XdkLibrarySources.SYMBOL_QUERY], which would take most of the libraries' declarations: Go to
-         * Symbol asks with each letter typed, and needs no library's for the first.
+         * closest matches first, at most [XdkLibrarySources.SYMBOL_LIMIT] of them unless [all] are asked for. None for a query shorter than
+         * [XdkLibrarySources.SYMBOL_QUERY], which would take most of the libraries' declarations: Go to Symbol asks with
+         * each letter typed, and needs no library's for the first.
          */
         override fun findLibrarySymbols(
             query: String,

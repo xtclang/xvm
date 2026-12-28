@@ -13,19 +13,9 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.SequenceInputStream
-import java.net.HttpURLConnection.HTTP_ACCEPTED
-import java.net.HttpURLConnection.HTTP_BAD_METHOD
-import java.net.HttpURLConnection.HTTP_BAD_REQUEST
-import java.net.HttpURLConnection.HTTP_FORBIDDEN
-import java.net.HttpURLConnection.HTTP_NOT_FOUND
-import java.net.HttpURLConnection.HTTP_OK
-import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
-import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse
-import java.net.http.HttpResponse.BodyHandlers
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -38,10 +28,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * modern marks on its answer; a legacy client opens the stream with `initialize`, and its answers have the legacy shape,
  * while a modern request on the same stream is still served as modern. A request that the server can't serve gets an
  * error that says why, and the stream goes on. A cancelled call sends nothing more, and its tool sees the interrupt;
- * progress goes out in increasing order. The end of the input answers the calls read by then, cancels those that still run
- * once their limit has passed, each with an error that says so, and waits for no client that has stopped reading.
- * Over HTTP only a request of this machine's user, with the server's token, is served, and one that is refused is told
- * why; a client that leaves cancels its call, also as its answer goes out, and a legacy client has a session.
+ * progress goes out in increasing order. The workspace's resources are listed, read and completed. The end of the input
+ * answers the calls read by then, cancels those that still run once their limit has passed, each with an error that says
+ * so, and waits for no client that has stopped reading. Over HTTP, a client that leaves cancels its call; MCP's
+ * conformance suite (mcp-checks/conformance.mjs) checks the rest.
  */
 class McpServerTest {
     @Test

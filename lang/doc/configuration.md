@@ -31,7 +31,7 @@ retention defaults and ranges.
 ```bash
 java [JVM options] -jar lsp-server.jar            # LSP over stdin and stdout; also takes --stdio
 java -jar lsp-server.jar --dap [<folder>...]     # a DAP session over stdio, attach only
-java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]  # MCP, for coding agents; always with the compiler
+java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]     # MCP, for coding agents; always with the compiler
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 

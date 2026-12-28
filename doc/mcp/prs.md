@@ -5,7 +5,7 @@ branch's diff against master on GitHub, once the branch is pushed. Remove a row 
 
 None at the moment.
 
-# Open
+# Merged
 
-- [#1218](https://github.com/xtclang/xvm/pull/1218), a draft: the MCP protocol, `--mcp`, and the six tools that only
-  read. Rebased on 2026-12-28 onto #1223, whose imports `xtc_references` lists as uses.
+- [#1218](https://github.com/xtclang/xvm/pull/1218), on 2026-12-28: the MCP protocol, `--mcp`, and the six tools that
+  only read.

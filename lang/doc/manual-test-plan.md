@@ -18,7 +18,7 @@ interactive memory soak.
 3. [Scenarios](#scenarios): X1–X367, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
 4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
 5. [VS Code extension playbook](#vs-code-extension-playbook)
-6. [Coding agents](#coding-agents): the MCP server's tools
+6. [Coding agents](#coding-agents): the MCP tools, from an agent, an IDE or the MCP Inspector
 7. [Server lifecycle, startup and settings](#server-lifecycle-startup-and-settings)
 8. [Client compatibility limits](#client-compatibility-limits) and [Troubleshooting](#troubleshooting)
 9. [Appendix: features by adapter](#appendix-features-by-adapter)
@@ -2855,40 +2855,80 @@ It checks V1 and V2, the file association; the other checks in this section are 
 
 ## Coding agents
 
-The tools of the MCP server, which [its README](../lsp-server/README.md#coding-agents-over-mcp) describes and
-says how to add to an agent. Copy [`Shop.x`](../test-fixtures/coding-agents/Shop.x) into a folder of its own,
-and start the agent there. The *Automated by* column names the test that asks the tool the same, without an agent.
-The tools of `explore` and `project` are on at first, and those of `debug` are off.
+The MCP server's 22 tools, which the [user guide](user-guide/coding-agents.md) describes. An agent
+calls them; no menu or button of an editor does. Of these checks, X367 above is a playbook case; the
+*Automated by* column names the test that covers a tool without an agent.
 
-| ID | Tool | Ask the agent | Expected result | Automated by |
-|---|---|---|---|---|
-| AG1 | `xtc_status` | *What is the state of the Ecstasy server?* | its version, the folder, ready, and the module `Shop` | `WorkspaceToolsTest` |
-| AG2 | `xtc_diagnostics` | Change `items.size` to `items.siez`, save, and ask *Does it compile?* | one error, `COMPILER-36`, at `Shop.x:23:22` with its line; none once it is undone, with nothing restarted | `WorkspaceToolsTest` |
-| AG3 | `xtc_search` | *Where is `total` declared?* | `Shop:total` at `Shop.x:13` first, then the libraries' | `WorkspaceToolsTest` |
-| AG4 | `xtc_describe` | *What does `Shop:total` do?* | its signature, its comment and its source | `WorkspaceToolsTest` |
-| AG5 | `xtc_references` | *Who uses `total`?* | two uses, on lines 22 and 28 | `WorkspaceToolsTest` |
-| AG6 | `xtc_outline` | *Outline `Shop.x`* | the module, `Priced`, `Book` and `Pen` with their properties, and five methods, each with its types | `WorkspaceToolsTest` |
-| AG7 | all | Break `items.size` as in AG2, and ask *Who uses `total`?* | not that nobody does: the answer says that `Shop` was not searched, as it does not compile | `WorkspaceToolsTest` |
-| AG8 | `xtc_rename` | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff, and names the string on line 28 that keeps `total` | `EditToolsTest`, on files of its own |
-| AG9 | `xtc_fix` | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
-| AG10 | `xtc_format` | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
-| AG11 | `xtc_build` | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `RunToolsTest`, on files of its own |
-| AG12 | `xtc_test` | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `RunToolsTest` |
-| AG13 | `xtc_run` | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest` |
-| AG14 | `xtc_run` | *Run it without answering its question*, then *Stop it* | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
-| AG15 | `xtc_run` | Run it again as in AG14, and close the agent while it waits | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
-| AG16 | `xtc_debug` | With the server started with `--tools=explore,project,debug`: *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest`, on a file of its own |
-| AG17 | `xtc_evaluate` | At that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest`, on a file of its own |
-| AG18 | all | Start the server with `--http=7420`, and call it without its token: `curl -i -X POST http://127.0.0.1:7420/mcp`. Then add it to Claude Code and to Codex as the server's README says, and ask each as in AG1 | refused with 401, and the answer names `XTC_MCP_TOKEN`; then as in AG1 | `McpServerTest`, `CommandLineJarTest` |
-| AG19 | `xtc_hierarchy` | *What calls `total`? What are the subtypes of `Priced`?* | `average` and `run`, which call it on lines 22 and 28; `Book` and `Pen` | `ExploreToolsTest`, on a file of its own |
-| AG20 | `xtc_hierarchy` | *Which methods call Ecstasy's `Console.print`?* | `run`, on lines 28 and 29 | `ExploreToolsTest`, for `Closeable.close` |
-| AG21 | `xtc_implementations` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest`, on a file of its own |
-| AG22 | `xtc_members` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, such as `toString` from `Stringable`, each with the type it comes from | `ExploreToolsTest`, on a file of its own |
-| AG23 | `xtc_inferred_types` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest`, on a file of its own |
-| AG24 | `xtc_docs` | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest`, for another code |
-| AG25 | `xtc_check_snippet` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest`, on code of its own |
-| AG26 | `xtc_new_project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest`, in a folder of its own |
-| AG27 | `xtc_disassemble` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest`, on files of its own |
+### Set up an agent
+
+Copy [`Shop.x`](../test-fixtures/coding-agents/Shop.x) into a folder of its own. Its last test fails on
+purpose.
+
+| Where | Setup | Turn on the tool groups |
+|---|---|---|
+| IntelliJ | Settings \| Tools \| MCP Server: enable it, then Auto-Configure the agent, or Copy Config into its settings | Settings \| Languages & Frameworks \| Ecstasy \| Coding Agents |
+| VS Code | Sign in to Copilot and open the chat in agent mode; its tool picker lists the tools under Ecstasy. VS Code asks before each tool that writes files or runs code | `"xtc.agents.toolGroups": ["explore", "project", "debug"]` |
+| Claude Code | The plugin, or `claude mcp add`, as the [user guide](user-guide/coding-agents.md#claude-code) says; `/mcp` lists the server | `ECSTASY_TOOLS=explore,project,debug` in the environment for the plugin; `--tools=explore,project,debug` before the folder without it |
+| Codex | The plugin, or `codex mcp add`, as the [user guide](user-guide/coding-agents.md#codex) says; `/mcp` lists the server | as in Claude Code |
+| No agent | The MCP Inspector, below | in the command |
+
+The Inspector calls one tool with exact arguments, so it tells a fault of a tool from a choice of the
+agent's. From the repository root, with the jar that `:lang:lsp-server:fatJar` builds; without `--cli`
+and what follows it up to `java`, it opens a page in the browser that lists and calls the tools:
+
+```bash
+cd lang/lsp-server/mcp-checks && npm ci
+npx mcp-inspector --cli --method tools/call --tool-name xtc_members --tool-args-json '{"symbol": "Shop:Pen"}' \
+    java -jar ../build/libs/lsp-server-<version>-all.jar --mcp --tools=explore,project,debug /path/to/shop
+```
+
+### Each tool
+
+Undo what a row changed before the next. *Default* tools are always on; at first `explore` and `project` are too, and
+`debug` is off.
+
+| ID | Tool | Group | Ask the agent | Expected result | Automated by |
+|---|---|---|---|---|---|
+| AG1 | `xtc_status` | default | *What is the state of the Ecstasy server?* | its version, the folder, ready, and the module `Shop`; with a group off, which one | `WorkspaceToolsTest`, X367 |
+| AG2 | `xtc_diagnostics` | default | Change `items.size` to `items.siez`, save, and ask *Does it compile?* | one error, `COMPILER-36`, at `Shop.x:23:22` with its line; none once it is undone | `WorkspaceToolsTest`, X367 |
+| AG3 | `xtc_search` | default | *Where is `total` declared?* | `Shop:total` at `Shop.x:13` first, then the libraries' | `WorkspaceToolsTest` |
+| AG4 | `xtc_describe` | default | *What does `Shop:total` do?* | its signature, its comment and its source | `WorkspaceToolsTest` |
+| AG5 | `xtc_references` | default | *Who uses `total`?* | two uses, on lines 22 and 28 | `WorkspaceToolsTest` |
+| AG6 | `xtc_outline` | default | *Outline `Shop.x`* | the module, `Priced`, `Book` and `Pen` with their properties and those' types, and five methods with what each returns and takes | `WorkspaceToolsTest` |
+| AG7 | `xtc_rename` | default | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff and names the string on line 28 that keeps `total` | `EditToolsTest`, X367 |
+| AG8 | `xtc_fix` | default | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest` |
+| AG9 | `xtc_format` | default | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest` |
+| AG10 | `xtc_docs` | default | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest` |
+| AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `WorkspaceToolsTest` |
+| AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, with the values of its assertion and its place | `WorkspaceToolsTest` |
+| AG13 | `xtc_run` | default | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `WorkspaceToolsTest`, X367 |
+| AG14 | `xtc_hierarchy` | `explore` | *What calls `total`? What are the subtypes of `Priced`?* | `average` and `run`; `Book` and `Pen` | `ExploreToolsTest` |
+| AG15 | `xtc_implementations` | `explore` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest` |
+| AG16 | `xtc_members` | `explore` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, each with the type it comes from | `ExploreToolsTest`, X367 |
+| AG17 | `xtc_inferred_types` | `explore` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest` |
+| AG18 | `xtc_check_snippet` | `project` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest` |
+| AG19 | `xtc_new_project` | `project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest` |
+| AG20 | `xtc_disassemble` | `project` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest` |
+| AG21 | `xtc_debug` | `debug` | *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest` |
+| AG22 | `xtc_evaluate` | `debug` | at that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest` |
+
+### What a tool must refuse, and how it ends
+
+| ID | Check | Expected result | Automated by |
+|---|---|---|---|
+| AG23 | Ask to rename `total` to `average` | refused, as it would change what another name means; no file changes | `EditToolsTest` |
+| AG24 | Ask to rename `ecstasy:text.String` | refused: it is not in the workspace | by hand |
+| AG25 | Ask to format a file outside the folder | refused, with the workspace's folders named | `FileEditsTest`, for an edit; the message by hand |
+| AG26 | Run the module without answering it, then ask to stop it | the run goes on under a run ID; stopping it ends it, and no `java` process of it stays | `WorkspaceToolsTest` |
+| AG27 | Change `Shop.x` with another program, then ask for the errors | the answer is for the new text, with nothing restarted | `StdioMcpServerTest`, X367 |
+| AG28 | Close the agent while a program runs | the server and the program end with it | by hand; `StdioMcpServerTest` without a program |
+| AG29 | Start the server with `--http=7420`, and call it without its token, then with it | refused with 401; then it answers | `McpServerTest` |
+| AG30 | In Claude Code, mention `@` and `xtc://code/COMPILER-43` | the text of the code, as a resource | `McpServerTest`, from its own client |
+| AG31 | Turn a tool group off, and on again | the agent's list changes in the open session | X367 |
+| AG32 | In VS Code, turn on `xtc.agents.http`, open a new terminal, and start Claude Code there with the guide's `.mcp.json` | its `xtc_status` names the window's folder, and what is not saved; after **Ecstasy: Restart Language Server** it gets no answer, and an agent in a new terminal does | `agent-server.test.ts` and `AgentToolsTest`, from their own clients |
+| AG33 | Change `items.size` to `items.siez` in `Shop.x`, save, and in Claude Code give `/mcp__ecstasy__fix` | it asks for the errors, reads the code's meaning, corrects the line, and asks again | `McpServerTest`, for the texts |
+| AG34 | Install the plugin in Claude Code or Codex, start the agent in the folder of `Shop.x`, and ask for `xtc_status` | it names that folder; started in another folder, it names that one | `AgentPluginTest`, from the command that the plugin has for each |
+| AG35 | Break `items.size` as in AG2, and ask *Who uses `total`?* | not that nobody does: the answer says that `Shop` was not searched, as it does not compile | `WorkspaceToolsTest` |
 
 ---
 
