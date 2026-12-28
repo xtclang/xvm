@@ -5,29 +5,32 @@ A change that touches only documentation needs no build or tests, unless the doc
 build's output: markdown under a src/main/resources tree, such as the XDK distribution's READMEs,
 is packaged. Otherwise CI runs three kinds of lang checks, each only when the change touches what
 it reads:
-  core      tree-sitter grammar, XDK corpus parse and native libraries; LSP adapter and DSL tests
+  core      tree-sitter native libraries; LSP adapter and DSL tests
   intellij  the main build with the lang composite attached, and the IntelliJ Plugin Verifier
   vscode    the VS Code extension's headless tests and VSIX
 
-Files fall into six groups (a file belongs to the first group that matches it):
+Files fall into these groups (a file belongs to the first group that matches it):
   intellij  the IntelliJ plugin, and the file it syncs from javatools
   vscode    the VS Code extension, and the logo its icons are made from
   docs      documentation: markdown anywhere and the rest of the doc/ tree, the README and license
             that the VSIX bundles included, which change no build output that a check tests
   build     everything else the lang build reads: the rest of lang/, the build-logic it includes,
             the Gradle wrapper and the root build configuration
-  corpus    the XDK sources the core checks parse as test data
-  compiler  compiler, XDK and Gradle plugin inputs exercised by the compiler LSP consumer
+  compiler  compiler, XDK and Gradle plugin inputs exercised by the compiler LSP consumer, with the
+            libraries that it runs programs and tests with
+  libraries the other XDK libraries, which each editor's package holds
 Version catalog entries belong to the group whose sources use them (resolved through version.ref),
 so an entry only one plugin's build uses affects only that plugin.
 
-A build change needs every check, a compiler or corpus change only the core checks, and a plugin change
-only that plugin's checks. Each check's fingerprint hashes the groups it reads, so a pull request
-push that leaves them unchanged (a rebase, a commit elsewhere) can skip a check that passed.
+A build change needs every check, a compiler change only the core checks, and a plugin change only
+that plugin's checks. A change to the other libraries or to manualTests needs none: few of the core
+checks' tests read them, and the nightly runs every test. Each check's fingerprint hashes the groups
+it reads, so a pull request push that leaves them unchanged (a rebase, a commit elsewhere) can skip a
+check that passed.
 
-An editor's package changes with its own sources, the build, and the compiler, which the LSP server
-in each package bundles; a test source changes no package. The nightly publishes an editor's snapshot only when its package changed
-since the last nightly that published.
+An editor's package changes with its own sources, the build, and the compiler and the libraries, which
+the LSP server in each package bundles; a test source changes no package. The nightly
+publishes an editor's snapshot only when its package changed since the last nightly that published.
 
 Usage: ci-changes.py BASE [HEAD]
 Prints GitHub step outputs (key=value lines): docs-only, lang, core, intellij, vscode, reason,
@@ -77,15 +80,16 @@ GROUPS = (
         "javatools_utils/**",
         "javatools_bridge/**",
         "javatools_turtle/**",
-        "lib_*/**",
+        # the libraries that the server's tests read (ecstasy) or that it runs programs and tests with
+        "lib_ecstasy/**",
+        "lib_runner/**",
+        "lib_xunit/**",
+        "lib_xunit_engine/**",
         "xdk/**",
         "plugin/**",
     )),
-    ("corpus", (
-        "lib_*/**.x",
-        "manualTests/src/main/x/**.x",
-        "javatools_bridge/**.x",
-        "tck/**.x",
+    ("libraries", (
+        "lib_*/**",
     )),
 )
 # Documentation that a build packages, so that a change to it needs a build: the XDK's READMEs, for one.
@@ -99,11 +103,11 @@ CATALOG_USERS = {
     "build": ("lang", ":(exclude)lang/intellij-plugin", ":(exclude)lang/vscode-extension",
               "build-logic/settings-plugins", "build-logic/common-plugins"),
 }
-NEEDS = {"build": ("core", "intellij", "vscode"), "corpus": ("core",), "compiler": ("core",), "intellij": ("intellij",), "vscode": ("vscode",),
+NEEDS = {"build": ("core", "intellij", "vscode"), "compiler": ("core",), "libraries": (), "intellij": ("intellij",), "vscode": ("vscode",),
          "docs": ()}
-READS = {"core": ("build", "corpus", "compiler"), "intellij": ("build", "intellij"), "vscode": ("build", "vscode")}
-# The groups that each editor's package is built from: the LSP server in it bundles javatools.
-PACKAGES = {"intellij": ("build", "intellij", "compiler"), "vscode": ("build", "vscode", "compiler")}
+READS = {"core": ("build", "compiler"), "intellij": ("build", "intellij"), "vscode": ("build", "vscode")}
+# The groups that each editor's package is built from: the LSP server in it bundles javatools and the libraries.
+PACKAGES = {"intellij": ("build", "intellij", "compiler", "libraries"), "vscode": ("build", "vscode", "compiler", "libraries")}
 # Build sources only: docs under lang/ show catalog accessors in examples.
 SOURCES = ("**/*.kts", "**/*.kt", "**/*.gradle", "**/*.java")
 ACCESSOR = r'libs\.[A-Za-z0-9_.]+|find(Library|Version|Plugin|Bundle)\("[^"]+"\)'
@@ -202,7 +206,7 @@ def main():
                 packed.add(group)
         groups = sorted(changed)
         reason = ", ".join(f"{group} ({count})" for group, count in sorted(changed.items()) if NEEDS[group])
-        reason = f"changed lang input groups: {reason}" if reason else "nothing lang reads changed"
+        reason = f"changed lang input groups: {reason}" if reason else "nothing that needs a lang check changed"
     else:
         docs_only = False
         groups = [group for group, _ in GROUPS]
