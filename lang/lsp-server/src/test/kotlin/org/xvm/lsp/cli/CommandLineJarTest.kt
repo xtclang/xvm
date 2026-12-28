@@ -138,9 +138,11 @@ class CommandLineJarTest {
             directory.resolve("Hello.x"),
             "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
         )
+        // the debugger's tools are off unless the command line turns them on, which one of the two runs does
+        val debugger = if (loggingToStdout) listOf("--tools=debug") else emptyList()
         // no folder: the working directory is the workspace
         val process =
-            ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp"))
+            ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp") + debugger)
                 .directory(directory.toFile())
                 .redirectError(err.toFile())
                 .start()
@@ -174,6 +176,7 @@ class CommandLineJarTest {
         assertThat(results[1]["protocolVersion"].asString).isEqualTo("2025-11-25")
         assertThat(results[2].entrySet()).isEmpty()
         assertThat(results[3].has("resultType")).isFalse()
+        assertThat("xtc_debug" in results[1]["instructions"].asString).isEqualTo(debugger.isNotEmpty())
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
             .containsExactly(
                 "xtc_status",
@@ -188,6 +191,7 @@ class CommandLineJarTest {
                 "xtc_build",
                 "xtc_test",
                 "xtc_run",
+                *debugger.flatMap { listOf("xtc_debug", "xtc_evaluate") }.toTypedArray(),
             )
 
         fun text(result: JsonObject): String =
@@ -205,13 +209,17 @@ class CommandLineJarTest {
     }
 
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one`() {
+    fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
         assertThat(folder.code).isEqualTo(2)
         assertThat(folder.out).isEmpty()
         assertThat(folder.err).startsWith("Not a folder: ${absent.toFile().canonicalFile}$EOL")
+        val group = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--tools=debug,everything", "$directory")
+        assertThat(group.code).isEqualTo(2)
+        assertThat(group.out).isEmpty()
+        assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=debug,everything$EOL")
     }
 
     @Test
@@ -219,7 +227,9 @@ class CommandLineJarTest {
         val home = Files.createDirectory(directory.resolve("home"))
         val help = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--help")
         assertThat(help.code).isZero()
-        assertThat(help.out).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        assertThat(
+            help.out,
+        ).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
         assertThat(home.listDirectoryEntries()).isEmpty()

@@ -18,6 +18,7 @@ import org.xvm.debug.LaunchTarget
 import org.xvm.debug.ProgramEvents
 import org.xvm.debug.SourceBreakpoints
 import org.xvm.debug.StepKind
+import org.xvm.debug.XtcDebugClient
 import org.xvm.debug.XtcDebugServer
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.protocol.DebugMessageParams
@@ -37,6 +38,17 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.time.Duration
 
+/** A debug session of a client in this process ([DebugSessions.open]). Closing it stops the program that it launched. */
+internal interface DebugSession : AutoCloseable {
+    /**
+     * The answer of the session's debug server to [request], which it handles after those asked before; its cancel is the
+     * request's. It throws [java.util.concurrent.RejectedExecutionException] once the session is closed.
+     */
+    fun <T> ask(request: XtcDebugServer.() -> CompletableFuture<T>): CompletableFuture<T>
+
+    override fun close()
+}
+
 /**
  * Debug Adapter Protocol (DAP) sessions carried by the language server's own connection. A client starts one with
  * `xtc/debugStart`, exchanges DAP messages with it in `xtc/debugMessage` notifications, in both directions, and ends
@@ -47,7 +59,7 @@ import kotlin.time.Duration
  * the connection's reader.
  *
  * Ending a session, or closing the server, stops the program the session launched. Each session has [limits], the
- * debug server's own unless a test lifts them.
+ * debug server's own unless a test lifts them, but for one that a client in this process opens with its own.
  */
 internal class DebugSessions(
     private val runs: EmbeddedRuns,
@@ -56,32 +68,60 @@ internal class DebugSessions(
 ) : Closeable {
     private val sessions = ConcurrentHashMap<String, Session>()
 
-    private inner class Session(
-        val id: String,
-    ) {
+    private open inner class Session(
+        limits: XtcDebugServer.Limits,
+    ) : DebugSession {
+        val id = UUID.randomUUID().toString()
         val messages: ExecutorService =
             Executors.newSingleThreadExecutor { task -> Thread(task, "xtc-debug-$id").apply { isDaemon = true } }
         val server = XtcDebugServer(Launches(runs, id), messages, limits)
-        val endpoint =
-            DebugMessageEndpoint(server) { message ->
-                (client() as? XtcClientProtocol)?.debugMessage(DebugMessageParams(id, JsonParser.parseString(message).asJsonObject))
-            }
 
-        fun close() {
+        override fun <T> ask(request: XtcDebugServer.() -> CompletableFuture<T>): CompletableFuture<T> {
+            val asked = CompletableFuture.supplyAsync({ server.request() }, messages)
+            val answer = asked.thenCompose { it }
+            // thenCompose passes no cancel on
+            answer.whenComplete { _, _ -> if (answer.isCancelled) asked.thenAccept { it.cancel(false) } }
+            return answer
+        }
+
+        /** Stops the program that the session launched; the session is no longer among [sessions]. */
+        override fun close() {
             server.close()
+            if (sessions.remove(id) == null) return
+            logger.info("debug session {} ended", id)
+            // a launch asked for already, which the thread of the messages has yet to take, is stopped once it is taken
+            messages.execute(server::close)
             messages.shutdown()
         }
     }
 
-    fun start(): DebugSessionResponse {
-        val id = UUID.randomUUID().toString()
-        sessions[id] = Session(id)
-        logger.info("debug session {} started", id)
-        return DebugSessionResponse(id)
+    /** A session whose client is the language server's, with which it exchanges DAP messages. */
+    private inner class MessageSession : Session(limits) {
+        val endpoint =
+            DebugMessageEndpoint(server) { message ->
+                (client() as? XtcClientProtocol)?.debugMessage(DebugMessageParams(id, JsonParser.parseString(message).asJsonObject))
+            }
+    }
+
+    fun start(): DebugSessionResponse = DebugSessionResponse(started(MessageSession()).id)
+
+    /**
+     * Starts a session for [client], one in this process: it asks the session's debug server itself, and hears its events
+     * as they are, with no DAP messages between them. The session has [limits].
+     */
+    fun open(
+        client: XtcDebugClient,
+        limits: XtcDebugServer.Limits,
+    ): DebugSession = started(Session(limits)).also { it.server.connect(client) }
+
+    private fun <S : Session> started(session: S): S {
+        sessions[session.id] = session
+        logger.info("debug session {} started", session.id)
+        return session
     }
 
     fun receive(params: DebugMessageParams) {
-        val session = sessions[params.sessionId]
+        val session = sessions[params.sessionId] as? MessageSession
         if (session == null) {
             logger.warn("debug message for unknown session {}", params.sessionId)
             return
@@ -91,16 +131,10 @@ internal class DebugSessions(
     }
 
     fun end(params: DebugSessionParams) {
-        params.sessionId?.let(sessions::remove)?.let { session ->
-            logger.info("debug session {} ended", session.id)
-            session.close()
-        }
+        params.sessionId?.let(sessions::get)?.close()
     }
 
-    override fun close() {
-        sessions.values.snapshot().forEach(Session::close)
-        sessions.clear()
-    }
+    override fun close() = sessions.values.snapshot().forEach(Session::close)
 
     /** Sessions started and not yet ended, for tests. */
     internal fun tracked(): Int = sessions.size

@@ -27,6 +27,7 @@ import org.eclipse.lsp4j.WorkspaceDiagnosticReport
 import org.eclipse.lsp4j.WorkspaceEditCapabilities
 import org.eclipse.lsp4j.WorkspaceFolder
 import org.slf4j.LoggerFactory
+import org.xvm.debug.XtcDebugServer
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
@@ -65,6 +66,8 @@ internal class McpWorkspace(
     val folders: List<File>,
     /** The limits of the processes that run the workspace's programs; a test lifts them. */
     private val workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
+    /** The limits of the programs' debug sessions; a test lifts them too. */
+    debugLimits: XtcDebugServer.Limits = XtcDebugServer.Limits(console = EVALUATION_LIMIT),
     adapter: () -> Adapter,
 ) : AutoCloseable {
     private val started = System.nanoTime()
@@ -74,6 +77,9 @@ internal class McpWorkspace(
 
     /** The runs that the tools started, of which the language server reports to its client. */
     val runs = Runs()
+
+    /** The programs that the tools debug. */
+    val debugged = Debugged(debugLimits)
 
     /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
     val stopLimit: Duration = workerLimits.stop + 10.seconds
@@ -218,7 +224,7 @@ internal class McpWorkspace(
 
         fun initializeParams(folders: List<File>): InitializeParams =
             InitializeParams().apply {
-                clientInfo = ClientInfo("Ecstasy MCP server")
+                clientInfo = ClientInfo(CLIENT_NAME)
                 // how a note of the server, such as one of modules outside the workspace that a rename leaves as they
                 // are, says to include them: an editor's settings name them, the MCP server's command line does here
                 initializationOptions = JsonObject().apply { addProperty("xtcAddConsumers", ADD_CONSUMERS) }
@@ -259,6 +265,9 @@ internal class McpWorkspace(
             }
     }
 }
+
+/** What the tools are called as a client, of the language server and of its debug sessions. */
+internal const val CLIENT_NAME = "Ecstasy MCP server"
 
 /** How the language server's notes say to include modules outside the workspace: `xtcAddConsumers`. */
 private const val ADD_CONSUMERS = "add their folders to the MCP server's command line"

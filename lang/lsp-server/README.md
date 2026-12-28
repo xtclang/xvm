@@ -197,7 +197,7 @@ codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 ```
 
 The first six tools only read. The next three write the workspace's files, and answer with a diff of
-what they wrote. The last three build and run the workspace's own code. Each tool's annotations say what
+what they wrote. The others build and run the workspace's own code. Each tool's annotations say what
 it may do, so that an agent can ask first:
 
 | Tool | What it answers |
@@ -214,6 +214,12 @@ it may do, so that an agent can ask first:
 | `xtc_build` | Whether the modules compile, each by its outcome; it writes `.xtc` files only when asked |
 | `xtc_test` | How many of the modules' xunit tests passed, and each failure with its message, place and the start of its stack |
 | `xtc_run` | What a module printed and how it ended, with console input if given |
+| `xtc_debug` | Where a module, or a test of it, stopped under the debugger, at a breakpoint, an exception or a step: its source lines, variables and stack |
+| `xtc_evaluate` | The values of expressions, or of all variables, in a frame of a program that `xtc_debug` stopped |
+
+The debugger's two tools, `xtc_debug` and `xtc_evaluate`, are off until `--tools=debug` after `--mcp`, as in
+`claude mcp add ecstasy -- java -jar … --mcp --tools=debug`, turns them on: an agent's host may put each
+tool's definition in the model's context, used or not.
 
 Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
 A rename that would change what another name means is refused, and so is one that it can't check. The
@@ -222,9 +228,9 @@ was made. There is no undo: a write that fails part way says what it wrote.
 
 Tests and programs run in a process of their own, with the server's rights: what they do is up to their
 code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A cancelled
-call ends what it started. A program that outlives `xtc_run`'s `wait` runs on under a run ID, by which
-later calls read its output, send it input or stop it. It is stopped when no call has asked about it for
-10 minutes, and when the server ends.
+call ends what it started. A program that outlives the `wait` of `xtc_run` or `xtc_debug` runs on under an
+ID, by which later calls go on with it. It is stopped when no call has asked about it for 10 minutes, and
+when the server ends.
 
 The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
 answer is for the files as they are. An answer names what it could not take into account: modules that
@@ -235,7 +241,7 @@ One stream speaks both protocol eras: 2026-07-28, whose requests each name it, a
 handshake, `initialize`. Stdout carries only MCP. Stderr has the startup banner, warnings and errors, and
 the server log, whose path `xtc_status` gives, has everything. Keep the input open until the last answer: a
 call that still runs 10 s after its end is cancelled, with an error. The server then exits with 0, or with 2
-for an argument that is not a folder and for input or output that fails.
+for an argument that is not a folder or a tool group, and for input or output that fails.
 
 ## Command line
 
@@ -257,7 +263,7 @@ java -jar lsp-server-<version>-all.jar --version
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
 # an MCP server over stdio, whose tools read, edit, build and run the code in the folders
-java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
 ```
 
 `--version` prints, for example:

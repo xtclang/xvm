@@ -33,11 +33,16 @@ class WorkspaceToolsTest {
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
+            assertThat(tools(workspace).keys).doesNotContain(XTC_DEBUG, XTC_EVALUATE)
+            assertThat(
+                tools(workspace).text(XTC_STATUS),
+            ).contains("\nNot on: the debugger: ", " with `--tools=debug` in the server's command line.\n")
+            val tools = tools(workspace, setOf(ToolGroup.DEBUG))
             val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
+            val running = listOf(XTC_TEST, XTC_RUN, XTC_DEBUG, XTC_EVALUATE)
             assertThat(
                 tools.keys,
-            ).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN))
+            ).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD) + running)
 
             fun hinted(hint: String) =
                 tools
@@ -49,8 +54,8 @@ class WorkspaceToolsTest {
                     }.keys
             assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading)
             // what runs the workspace's code may do anything
-            assertThat(hinted("openWorldHint")).containsExactly(XTC_TEST, XTC_RUN)
-            assertThat(hinted("destructiveHint")).contains(XTC_TEST, XTC_RUN).doesNotContain(XTC_BUILD)
+            assertThat(hinted("openWorldHint")).containsExactlyElementsOf(running)
+            assertThat(hinted("destructiveHint")).containsAll(running).doesNotContain(XTC_BUILD)
             // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
@@ -74,13 +79,18 @@ class WorkspaceToolsTest {
                     XTC_BUILD to "module, folder, rebuild=false, write=false",
                     XTC_TEST to "module, tests=[], output=false, wait=600",
                     XTC_RUN to "module, method, args=[], runId, action=\"output\", input, end=false, wait=30",
+                    XTC_DEBUG to
+                        "module, tests, method, args=[], stopOnEntry=false, breakpoints, exceptions, debugId, action=\"continue\", fiber, wait=30",
+                    XTC_EVALUATE to "debugId!, expressions=[], frame=1, fiber, run=false",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters
             assertThat(tools.filterValues { it.description.length >= 4096 }.keys).isEmpty()
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
-            assertThat(tools.text(XTC_STATUS)).contains("State: ready.", "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n")
+            assertThat(
+                tools.text(XTC_STATUS),
+            ).doesNotContain("Not on: ").contains("State: ready.", "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n")
 
             val all = tools.text(XTC_DIAGNOSTICS)
             assertThat(all.lines().first()).matches("2 errors.* in 1 file in the workspace, of 2 compiled\\..*")

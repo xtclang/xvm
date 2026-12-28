@@ -13,7 +13,7 @@ class RunsTest {
         val due = mutableListOf<() -> Unit>()
         val runs =
             Runs { delay, action ->
-                assertThat(delay).isEqualTo(Runs.IDLE_MINUTES.minutes)
+                assertThat(delay).isEqualTo(Programs.IDLE_MINUTES.minutes)
                 due += action
             }
         val run = runs.start("Spin")

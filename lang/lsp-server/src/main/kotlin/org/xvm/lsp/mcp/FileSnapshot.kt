@@ -45,6 +45,9 @@ internal class FileSnapshot(
             }
         } + (files.keys - later.files.keys).map { event(it, FileChangeType.Deleted) }
 
+    /** Whether [file] is now what this look found, or is none that a look finds. */
+    fun unchanged(file: File): Boolean = file.toPath().let { path -> files[path]?.equals(stat(path)) ?: true }
+
     companion object {
         private val logger = LoggerFactory.getLogger(FileSnapshot::class.java)
 

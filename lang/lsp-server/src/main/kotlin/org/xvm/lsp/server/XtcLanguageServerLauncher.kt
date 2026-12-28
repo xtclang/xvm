@@ -13,6 +13,7 @@ import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.bundledXdkBuild
 import org.xvm.lsp.cli.debugAdapter
+import org.xvm.lsp.mcp.ToolGroup
 import org.xvm.lsp.mcp.mcpMode
 import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.protocol.XtcClientProtocol
@@ -245,9 +246,10 @@ private val USAGE =
     |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
-    |  java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
+    |  java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
     |      an MCP server for coding agents, over standard input and output, whose tools read, edit, build
-    |      and run the code in the folders (the working directory)
+    |      and run the code in the folders (the working directory); --tools turns on the tools of
+    ${ToolGroup.entries.joinToString("\n") { "|        ${it.flag}: ${it.gist}" }}
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages
     |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...

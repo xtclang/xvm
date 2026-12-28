@@ -31,11 +31,13 @@ retention defaults and ranges.
 ```bash
 java [JVM options] -jar lsp-server.jar            # LSP over stdin and stdout; also takes --stdio
 java -jar lsp-server.jar --dap [<folder>...]     # a DAP session over stdio, attach only
-java -jar lsp-server.jar --mcp [<folder>...]     # MCP over stdio, for coding agents; always with the compiler
+java -jar lsp-server.jar --mcp [--tools=<group>,...] [<folder>...]  # MCP over stdio, for coding agents; always with the compiler
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 
-Any other argument is ignored with a warning. Stdout carries only the protocol; stderr has the banner and warnings.
+`--mcp --tools=debug` serves the debugger's tools too. The language server ignores any other argument with a warning;
+the MCP mode exits with 2 for one.
+Stdout carries only the protocol; stderr has the banner and warnings.
 
 The editors add these:
 
