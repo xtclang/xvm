@@ -40,6 +40,7 @@ internal class Run(
     private val heard: (TestEvent) -> Unit,
 ) : Program(module) {
     val exit = CompletableFuture<RunExitedParams>()
+    override val running get() = !exit.isDone
     private val events = ConcurrentLinkedQueue<TestEvent>()
 
     fun tested(event: TestEvent) {

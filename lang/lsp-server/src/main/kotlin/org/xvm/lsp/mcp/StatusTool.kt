@@ -8,7 +8,8 @@ import java.util.concurrent.Future
  * `xtc_status`: the language server's version and state, the workspace's folders and modules, and whether the compiler
  * is busy. It never waits for a start that still runs, and says how long it has run; a ready server is told what
  * changed on disk first ([McpWorkspace.ready]), so that the modules are those of the files as they are now. It names
- * the tool groups that are not on, of [ToolGroup], and how to turn them on.
+ * the programs that still run, as a client may have lost the ID that stops one, and the tool groups that are not on, of
+ * [ToolGroup], and how to turn them on.
  */
 internal fun statusTool(
     workspace: McpWorkspace,
@@ -38,6 +39,7 @@ internal fun statusTool(
                         modules.take(MODULE_LIMIT).forEach { appendLine("  ${it.name}  ${roots.shown(it.uri)}") }
                         if (modules.size > MODULE_LIMIT) appendLine("  and ${modules.size - MODULE_LIMIT} more")
                         append(roots.notCompiled(uncompiled))
+                        append(workspace.stillRunning())
                     }
 
                     Future.State.RUNNING -> {
@@ -68,6 +70,14 @@ internal fun statusTool(
         ToolResult.text(text)
     }
 
+/** The programs that the tools started and that still run, each with the ID by which its tool stops it. */
+private fun McpWorkspace.stillRunning(): String {
+    val programs =
+        runs.running().map { "$XTC_RUN with runId ${it.id}" to it } + debugged.running().map { "$XTC_DEBUG with debugId ${it.id}" to it }
+    if (programs.isEmpty()) return ""
+    return "Programs that still run (${programs.size}):\n" + programs.joinToString("") { (call, program) -> "  ${program.module}  $call\n" }
+}
+
 private fun folders(roots: Roots): String = "Workspace folders: ${roots.folders.joinToString()}."
 
 /** The most modules listed by name. */
@@ -76,4 +86,5 @@ private const val MODULE_LIMIT = 100
 private const val DESCRIPTION =
     "The state of the Ecstasy language server and its workspace: its version and the XDK it carries, the workspace's " +
         "folders, whether the server is ready or still starts, whether the compiler is busy, and the source modules " +
-        "found, each with its file. Call it first. Paths are relative to a workspace folder."
+        "found, each with its file. It lists the programs that $XTC_RUN and other tools started and that still run, with the IDs " +
+        "to stop them by. Call it first. Paths are relative to a workspace folder."

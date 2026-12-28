@@ -14,6 +14,8 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.debug.DebugStream
+import org.xvm.lsp.mcp.TOKEN
+import org.xvm.lsp.mcp.httpRequest
 import org.xvm.lsp.protocol.XtcProtocol
 import org.xvm.lsp.run.currentJava
 import org.xvm.lsp.run.event
@@ -23,6 +25,9 @@ import org.xvm.lsp.server.NoOpLanguageClient
 import org.xvm.lsp.server.PackagedServer
 import org.xvm.testing.awaited
 import java.io.InputStream
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -37,7 +42,8 @@ import kotlin.io.path.readText
  * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
  * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
  * DAP says or is not DAP; the MCP mode, `--mcp`, puts nothing but MCP's lines on standard output, with any logging
- * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder that is not one;
+ * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder, a tool group or a
+ * port that is none; over HTTP, `--http`, it says its address, and answers requests with its token;
  * `--help` and `-h` print the usage, and `--version` the versions that a client of the server
  * gets, each writing nothing else; and the language server starts with the arguments that a client adds, such as
  * `--stdio`, and with others, which it warns of.
@@ -204,12 +210,66 @@ class CommandLineJarTest {
         assertThat(text(results[4])).startsWith("1 error in 1 file in the workspace, of 2 compiled.\n\nBroken.x\n  2:")
         assertThat(err.readText()).contains("Ecstasy MCP server v")
         if (loggingToStdout) {
-            assertThat(err.readText()).contains("opens the stream with 2025-11-25")
+            assertThat(err.readText()).contains("a legacy client, unnamed, starts with 2025-11-25")
         }
     }
 
+    @ParameterizedTest(name = "{displayName} [{index}] a token in the environment: {0}")
+    @ValueSource(booleans = [true, false])
+    fun `the MCP mode over HTTP says its address and any token that it makes up, and serves requests with the token`(given: Boolean) {
+        val home = Files.createDirectory(directory.resolve("home"))
+        val groups = if (given) listOf("--tools=debug") else emptyList()
+        val process =
+            ProcessBuilder(listOf(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0") + groups + "$directory")
+                .apply { if (given) environment()[TOKEN] = "secret" else environment().remove(TOKEN) }
+                .redirectOutput(directory.resolve("served.txt").toFile())
+                .start()
+        // closed once the server has ended, as its close waits for the answers to come
+        HttpClient.newHttpClient().use { client ->
+            try {
+                val address = CompletableFuture<String>()
+                Thread.ofVirtual().start {
+                    val err =
+                        process.errorStream
+                            .bufferedReader()
+                            .lineSequence()
+                            .onEach { if (ADDRESS in it) address.complete(it) }
+                            .toList()
+                    address.completeExceptionally(AssertionError("the server says no address: $err"))
+                }
+                val said = address.awaited("the server's address")
+                val uri = URI(said.substringAfter(ADDRESS).substringBefore(","))
+                assertThat(uri.host).isEqualTo("127.0.0.1")
+                val shown = said.substringAfter(", for requests with the header Authorization: Bearer ")
+                // a token that the user gave is not printed
+                if (given) {
+                    assertThat(
+                        shown,
+                    ).isEqualTo("<$TOKEN>")
+                } else {
+                    assertThat(shown).matches("[0-9a-f]{64}").isNotEqualTo("0".repeat(64))
+                }
+
+                fun list(token: String): HttpResponse<String> =
+                    client.sendAsync(httpRequest(uri, token, "tools/list"), HttpResponse.BodyHandlers.ofString()).awaited("the tools")
+                assertThat(list("guess").statusCode()).isEqualTo(401)
+                val tools = list(if (given) "secret" else shown).body()
+                assertThat(tools).contains("\"xtc_status\"")
+                assertThat("\"xtc_debug\"" in tools).isEqualTo(given)
+
+                val second = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=${uri.port}", "$directory")
+                assertThat(second.code).isEqualTo(2)
+                assertThat(second.err).contains("The MCP server stops: port ${uri.port} can't be served (")
+            } finally {
+                process.destroyForcibly()
+            }
+        }
+        assertThat(process.awaited("the server to end")).isTrue()
+        assertThat(directory.resolve("served.txt").readText()).isEmpty()
+    }
+
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
+    fun `the MCP mode exits with 2 for a folder that is not one, for a tool group that is none, and for a port or a token that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
@@ -220,6 +280,15 @@ class CommandLineJarTest {
         assertThat(group.code).isEqualTo(2)
         assertThat(group.out).isEmpty()
         assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=debug,everything$EOL")
+        val port = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=65536", "$directory")
+        assertThat(port.code).isEqualTo(2)
+        assertThat(port.out).isEmpty()
+        assertThat(port.err).startsWith("Not one port: --http=65536$EOL")
+        val spaced = mapOf(TOKEN to "secret ")
+        val token = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0", "$directory", environment = spaced)
+        assertThat(token.code).isEqualTo(2)
+        assertThat(token.out).isEmpty()
+        assertThat(token.err).startsWith("$TOKEN is no token: ").doesNotContain("secret")
     }
 
     @Test
@@ -229,7 +298,9 @@ class CommandLineJarTest {
         assertThat(help.code).isZero()
         assertThat(
             help.out,
-        ).startsWith("Usage:").contains("--dap [<folder>...]", "--mcp [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
+        ).startsWith(
+            "Usage:",
+        ).contains("--dap [<folder>...]", "--mcp [--http=<port>] [--tools=<group>,...] [<folder>...]", "org.xvm.lsp.cli.XtcFormatter")
         assertThat(help.err).isEmpty()
         assertThat(outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "-h")).isEqualTo(help)
         assertThat(home.listDirectoryEntries()).isEmpty()
@@ -281,12 +352,14 @@ class CommandLineJarTest {
     private fun outcome(
         vararg command: String,
         input: Path? = null,
+        environment: Map<String, String> = emptyMap(),
     ): Outcome {
         val out = directory.resolve("out.txt")
         val err = directory.resolve("err.txt")
         val process =
             ProcessBuilder(*command)
                 .apply { if (input != null) redirectInput(input.toFile()) }
+                .apply { environment() += environment }
                 .redirectOutput(out.toFile())
                 .redirectError(err.toFile())
                 .start()
@@ -346,6 +419,9 @@ class CommandLineJarTest {
         }
 
     private companion object {
+        /** What comes before the address of the MCP server over HTTP. */
+        const val ADDRESS = "Ecstasy MCP server at "
+
         /** A frame's header, as the adapter writes it. */
         val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
 

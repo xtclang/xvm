@@ -31,7 +31,7 @@ import kotlin.system.exitProcess
  *
  * Usage: `java -jar lsp-server-<version>-all.jar`, which speaks LSP over stdio. With `--dap [<folder>...]`, the process
  * is the debug adapter instead, which speaks DAP over stdio and only attaches ([debugAdapter]); with `--mcp [<folder>...]`,
- * it is an MCP server over stdio, whose tools ask the language server in the process ([mcpMode]); `--version` prints the
+ * it is an MCP server over stdio or HTTP, whose tools ask the language server in the process ([mcpMode]); `--version` prints the
  * versions that a client of the server gets ([versionText]), and `--help` the usage. Other arguments start the language
  * server as none do: a client adds its own, as vscode-languageclient adds `--stdio`, and one that the server does not
  * know is warned of, so that an editor's setup that passes one keeps working.
@@ -246,9 +246,11 @@ private val USAGE =
     |  java -jar lsp-server-<version>-all.jar --dap [<folder>...]
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
-    |  java -jar lsp-server-<version>-all.jar --mcp [--tools=<group>,...] [<folder>...]
-    |      an MCP server for coding agents, over standard input and output, whose tools read, edit, build
-    |      and run the code in the folders (the working directory); --tools turns on the tools of
+    |  java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
+    |      an MCP server for coding agents, over standard input and output, or over HTTP at
+    |      http://127.0.0.1:<port>/mcp, for requests with the token of XTC_MCP_TOKEN, or with one that it
+    |      prints; its tools read, edit, build and run the code in the folders (the working directory);
+    |      --tools turns on the tools of
     ${ToolGroup.entries.joinToString("\n") { "|        ${it.flag}: ${it.gist}" }}
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages

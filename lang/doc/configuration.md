@@ -31,7 +31,7 @@ retention defaults and ranges.
 ```bash
 java [JVM options] -jar lsp-server.jar            # LSP over stdin and stdout; also takes --stdio
 java -jar lsp-server.jar --dap [<folder>...]     # a DAP session over stdio, attach only
-java -jar lsp-server.jar --mcp [--tools=<group>,...] [<folder>...]  # MCP over stdio, for coding agents; always with the compiler
+java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]  # MCP, for coding agents; always with the compiler
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 
@@ -77,6 +77,7 @@ collector or an `-Xmx` among them overrides the memory policy and the maximum he
 | `xtc.lsp.semanticTokens` | `XTC_LSP_SEMANTIC_TOKENS` | The jar's `lsp.semanticTokens`, `true` | Whether the server offers semantic tokens. |
 | `xtc.lsp.workspacePullSeconds` | | `30` | How long a `workspace/diagnostic` pull with `previousResultIds` waits, at most, for the diagnostics to change. |
 | `xtc.sourceRoots` | `XTC_SOURCE_ROOTS` | none | Extra source roots, split on the platform's path separator. The property, the variable and `xtcSourceRoots` are merged. For clients that cannot send that option, IntelliJ among them. |
+| | `XTC_MCP_TOKEN` | A random one, which the server prints | The token that requests to the MCP server over HTTP (`--mcp --http=<port>`) must carry: visible ASCII characters, without a space. |
 | `xtc.logLevel` | `XTC_LOG_LEVEL` | `INFO` | The level of the server's and the debug adapter's loggers (`org.xvm.lsp`, `org.xvm.debug`) in `server.log`. Other loggers stay at `WARN`, LSP4J's at `ERROR`. |
 | `xtc.logs.directory` | `XTC_LSP_LOG_DIR` | `~/.xtc/logs/lsp` | The log root. |
 | `xtc.logs.historyDays` | | `7` | Days of rolled logs kept, 1 to 90; also the age at which closed sessions are pruned. |

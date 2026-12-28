@@ -185,10 +185,12 @@ class RunToolsTest {
                 // a program that never ends runs on until a call stops it
                 val spin = runId(tools.text(XTC_RUN, """{"module": "Spin", "wait": 0}"""))
                 assertThat(tools.text(XTC_RUN, """{"runId": "$spin", "wait": 0}""")).startsWith("`Spin` still runs, as the run `$spin`.\n")
+                assertThat(tools.text(XTC_STATUS)).contains("\nPrograms that still run (1):\n  Spin  $XTC_RUN with runId $spin\n")
                 assertThat(tools.error(XTC_RUN, """{"runId": "$spin", "input": "x"}"""))
                     .isEqualTo("`input` and `end` go with `action` input.")
                 assertThat(tools.text(XTC_RUN, """{"runId": "$spin", "action": "stop"}"""))
                     .startsWith("`Spin` was stopped, and ended with the exit code 143.\n")
+                assertThat(tools.text(XTC_STATUS)).doesNotContain("still run")
 
                 tools.text(XTC_RUN, """{"module": "Spin", "wait": 0}""")
                 workspace.server.awaited().runWorkerPids()

@@ -87,9 +87,11 @@ internal class McpWorkspace(
     /** Held while a tool edits the workspace's files ([editing]). */
     private val edits = ReentrantLock()
 
-    /** The language server, once it is initialized over [folders]. */
+    /** The language server, once it is initialized over [folders]; a start that fails is logged. */
     val server: CompletableFuture<XtcLanguageServer> =
-        CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
+        CompletableFuture
+            .supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
+            .whenComplete { _, failure -> if (failure != null) logger.warn("the language server could not start", failure.cause) }
 
     /** The workspace's first diagnostics pull, which does not start once [close] has cancelled it. */
     private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
@@ -97,7 +99,7 @@ internal class McpWorkspace(
 
     /**
      * The workspace's first diagnostics, which are pulled once the server is initialized. They fail as its start fails,
-     * which [close] logs, as an edit overtakes them, and as [close] stops the server, none of which is a failure of theirs.
+     * which is logged there, as an edit overtakes them, and as [close] stops the server, none of which is a failure of theirs.
      */
     val firstDiagnostics: CompletableFuture<WorkspaceDiagnosticReport> =
         pull.whenComplete { report, failure ->
@@ -205,8 +207,8 @@ internal class McpWorkspace(
         val running =
             try {
                 server.get(START_LIMIT.inWholeMilliseconds, MILLISECONDS)
-            } catch (failure: ExecutionException) {
-                logger.warn("the language server could not start", failure.cause)
+            } catch (_: ExecutionException) {
+                // it could not start, which is logged
                 null
             } catch (late: TimeoutException) {
                 logger.warn("the language server still starts after {}, and is stopped once it has", START_LIMIT)
