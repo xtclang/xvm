@@ -54,7 +54,8 @@ private fun XtcLanguageServer.listing(
     limit: Int,
     detail: Detail,
     roots: Roots,
-    leavesOut: String = "",
+    note: String = "",
+    ofNone: String = "",
 ): String {
     val name = "`${declaration.qualifiedName}` (${roots.shown(declaration.location)})"
     val notSearched = notSearched(uses.unasked, roots)

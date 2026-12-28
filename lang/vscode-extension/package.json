@@ -462,7 +462,7 @@
                     "properties": {
                         "query": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A name, or a qualified name such as Map.getOrDefault or ecstasy:maps.Map."
                         },
                         "kind": {
@@ -516,12 +516,12 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "detail": {
@@ -544,7 +544,7 @@
                 "name": "xtc_references",
                 "displayName": "Ecstasy references",
                 "userDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line.",
-                "modelDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. Overloads share a name: `at`, a path:line as xtc_search lists it, picks one. `limit` bounds how many it lists; a cut list says what it left out. `detail` concise gives a file's uses on one line, without their source lines. A reference names the declaration: a call by an operator, or by the name of a method that it overrides, is not one.",
+                "modelDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. Overloads share a name: `at`, a path:line as xtc_search lists it, picks one. `limit` bounds how many it lists; a cut list says what it left out. `detail` concise gives a file's uses on one line, without their source lines. A reference names the declaration: a call by an operator, or by the name of a method that it overrides, is not one, nor is a method's name in an import.",
                 "toolReferenceName": "xtc_references",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -556,12 +556,12 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "limit": {
@@ -603,12 +603,12 @@
                     "properties": {
                         "path": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A file or folder of the workspace, relative to a workspace folder or absolute."
                         },
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A module's name, as xtc_status lists it, instead of path."
                         },
                         "depth": {
@@ -637,17 +637,17 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "newName": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The declaration's new name: a name alone, not qualified."
                         },
                         "detail": {
@@ -682,7 +682,7 @@
                     "properties": {
                         "path": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The file, relative to a workspace folder or absolute."
                         },
                         "line": {
@@ -707,7 +707,7 @@
                         },
                         "title": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The title of the action to apply, as listed; without it, the actions are listed."
                         },
                         "detail": {
@@ -791,12 +791,12 @@
                         },
                         "query": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "Words to find in the sections' headings and text, or a section's heading or a grammar rule's name."
                         },
                         "code": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A diagnostic's code, such as COMPILER-01, alone."
                         }
                     },
@@ -818,12 +818,12 @@
                     "properties": {
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A module's name, as xtc_status lists it: it and the modules that it depends on are built."
                         },
                         "folder": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A workspace folder, relative or absolute, whose modules are built, instead of module."
                         },
                         "rebuild": {
@@ -855,7 +855,7 @@
                     "properties": {
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A module's name, as xtc_status lists it, whose tests run; without it, every module's."
                         },
                         "tests": {
@@ -897,12 +897,12 @@
                     "properties": {
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The name of the module to run, as xtc_status lists it."
                         },
                         "method": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The entry method; without it, `run`, or the one that the module's Gradle project runs."
                         },
                         "args": {
@@ -915,7 +915,7 @@
                         },
                         "runId": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A run that still runs, as an earlier call said it, to act on instead of starting one."
                         },
                         "action": {
@@ -966,12 +966,12 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "direction": {
@@ -1017,12 +1017,12 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "limit": {
@@ -1066,12 +1066,12 @@
                     "properties": {
                         "symbol": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A type's qualified name as xtc_search lists it, such as ecstasy:maps.HashMap, or an end of it, such as HashMap."
                         },
                         "at": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "access": {
@@ -1126,7 +1126,7 @@
                     "properties": {
                         "path": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The .x file, relative to a workspace folder or absolute."
                         },
                         "line": {
@@ -1174,7 +1174,7 @@
                     "properties": {
                         "source": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "Ecstasy source: a whole module, or the declarations that go inside one."
                         }
                     },
@@ -1201,7 +1201,7 @@
                     "properties": {
                         "path": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The new project's folder, relative to the first workspace folder or absolute; its name is the module's."
                         },
                         "kind": {
@@ -1244,12 +1244,12 @@
                     "properties": {
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A module's name: the workspace's, as xtc_status lists them, or a library's, as ecstasy.xtclang.org."
                         },
                         "method": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The name of the methods to show; without it, all of the module's."
                         }
                     },
@@ -1276,7 +1276,7 @@
                     "properties": {
                         "module": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The name of the module to debug, as xtc_status lists it."
                         },
                         "tests": {
@@ -1288,7 +1288,7 @@
                         },
                         "method": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The entry method; without it, `run`."
                         },
                         "args": {
@@ -1311,7 +1311,7 @@
                                 "properties": {
                                     "path": {
                                         "type": "string",
-                                        "minLength": 1,
+                                        "pattern": "\\S",
                                         "description": "The source file."
                                     },
                                     "line": {
@@ -1321,22 +1321,22 @@
                                     },
                                     "method": {
                                         "type": "string",
-                                        "minLength": 1,
+                                        "pattern": "\\S",
                                         "description": "In place of path and line: a method's name, as `move` or `Point.move`."
                                     },
                                     "condition": {
                                         "type": "string",
-                                        "minLength": 1,
+                                        "pattern": "\\S",
                                         "description": "Stop only when this expression is True, as `i > 3`."
                                     },
                                     "hits": {
                                         "type": "string",
-                                        "minLength": 1,
+                                        "pattern": "\\S",
                                         "description": "Stop at the Nth hit: `N`, `>= N`, `> N` or `% N`."
                                     },
                                     "log": {
                                         "type": "string",
-                                        "minLength": 1,
+                                        "pattern": "\\S",
                                         "description": "Print this instead of stopping, with each {expression} replaced by its value."
                                     }
                                 },
@@ -1353,7 +1353,7 @@
                         },
                         "debugId": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "A program that is debugged, as an earlier call said it, to act on instead of starting one."
                         },
                         "action": {
@@ -1403,7 +1403,7 @@
                     "properties": {
                         "debugId": {
                             "type": "string",
-                            "minLength": 1,
+                            "pattern": "\\S",
                             "description": "The stopped program, as xtc_debug said it."
                         },
                         "expressions": {

@@ -43,7 +43,7 @@ private const val DESCRIPTION =
         "`limit` bounds how many it lists. `detail` concise gives a file's on one line."
 
 private object ImplementationsArguments : SymbolArguments() {
-    val limit by integer(1..1000, "How many implementations to list at most.").default(100)
+    val limit by integer(LISTED, "How many implementations to list at most.").default(100)
     val detail by choice<Detail>(
         "full gives each one's source line; concise each file's on one line, as line:column.",
     ).default(Detail.FULL)

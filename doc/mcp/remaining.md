@@ -193,6 +193,9 @@ complete before any of it is split into PRs against master.
     **Suggested, short of #850: a tool lists the uses in the modules that compiled and names the others**, as an agent
     can weigh a partial answer. An editor's list can't say that it is partial, so it stays as it is.
   - #1223's imports go the same way: a module with any error has none, wherever the error is.
+- [ ] A1.4: for a package that imports a module, a type or an import that names it counts as a use of the module, not of
+  the package. The compiler records it so, and Find All References and Rename miss it in the editors too (#1226). The
+  answer for a package says it (2026-12-28); that line goes once #1226 is fixed.
 - [ ] A1.4: a method's name in an import does not count as a use (#1223), as it can stand for several overloads.
   **Suggested: count it as a use of each of them**, in the language server, as a PR off master.
 - [ ] A1.4: the source of an attached dependency is not compiled, unlike the bundled libraries', so its call hierarchy
