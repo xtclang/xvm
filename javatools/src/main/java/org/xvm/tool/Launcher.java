@@ -3,6 +3,7 @@ package org.xvm.tool;
 import java.io.File;
 
 import java.io.Serial;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -178,7 +179,8 @@ public abstract class Launcher<T extends LauncherOptions>
      * Helper method for external launchers.
      * Creates a CliConsole for command-line usage.
      *
-     * @param asArg  command line arguments (first arg is the command: build, run, or test)
+     * @param asArg  command line arguments (first arg is the command: build, run, or test), after
+     *               the "-L" options for the XDK's own modules that the launcher script passes
      *
      * @return the result of the corresponding tool "launch" call
      *
@@ -187,18 +189,41 @@ public abstract class Launcher<T extends LauncherOptions>
     public static int launch(String[] asArg) {
         final var console = new Console() {};
 
-        if (asArg.length < 1) {
+        int iCmd = 0;
+        while (iCmd + 1 < asArg.length && "-L".equals(asArg[iCmd])) {
+            iCmd += 2;
+        }
+
+        if (iCmd >= asArg.length) {
             showHelp(console);
             return 0;
         }
 
         return launch(
-                stripDebugPrefix(asArg[0]),
-                Arrays.copyOfRange(asArg, 1, asArg.length),
+                stripDebugPrefix(asArg[iCmd]),
+                commandArgs(asArg, iCmd),
                 console,
                 // the command line has no delegate to forward to: a Launcher is itself an
                 // ErrorListener, and reports through the Console it was given
                 silent(DISCARD));
+    }
+
+    /**
+     * Collect the arguments of a command, with the options that precede the command added to its
+     * own: they come last, so that the module paths that the user gives are searched first, but
+     * before a "--", as nothing after it is an option.
+     *
+     * @param asArg  command line arguments
+     * @param iCmd   the index of the command
+     *
+     * @return the arguments of the command
+     */
+    static String[] commandArgs(String[] asArg, int iCmd) {
+        List<String> listAll  = Arrays.asList(asArg);
+        var          listArgs = new ArrayList<String>(listAll.subList(iCmd + 1, asArg.length));
+        int          iEnd     = listArgs.indexOf("--");
+        listArgs.addAll(iEnd < 0 ? listArgs.size() : iEnd, listAll.subList(0, iCmd));
+        return listArgs.toArray(String[]::new);
     }
 
     /**

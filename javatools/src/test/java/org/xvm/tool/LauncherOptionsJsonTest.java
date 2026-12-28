@@ -3,6 +3,7 @@ package org.xvm.tool;
 import org.junit.jupiter.api.Test;
 
 import java.io.File;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -65,8 +66,12 @@ class LauncherOptionsJsonTest {
                 .addModulePath(new File("/lib"))
                 .addInjection("dbUrl", "jdbc:mysql://localhost/db")
                 .addInjection("apiKey", "secret123")
-                .setTarget(new File("MyApp.xtc"), "arg1", "arg2")
+                .setTarget(new File("MyApp.xtc"), "arg1", "--help", "-n", "--")
+                .addModulePath(new File("/more"))
                 .build();
+        assertEquals(List.of("arg1", "--help", "-n", "--"), original.getMethodArgs());
+        assertEquals(original.getMethodArgs(),
+                LauncherOptions.RunnerOptions.parse(original.toCommandLine()).getMethodArgs());
 
         // Serialize to JSON
         final String json = original.toJson();

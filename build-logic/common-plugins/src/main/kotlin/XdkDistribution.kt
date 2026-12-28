@@ -177,7 +177,8 @@ class XdkDistribution(
          * Configuration cache compatible script modification logic.
          * This static method avoids script object references.
          *
-         * The xtc script invokes Launcher "$@" -L ... -L ...: the user's first argument is the command.
+         * The xtc script invokes Launcher -L ... -L ... "$@": Launcher moves the module paths behind the user's options, but
+         * before a "--", which a script, a Windows one above all, cannot find without parsing the user's arguments.
          */
         fun modifyLauncherScripts(
             outputDir: File,
@@ -203,9 +204,9 @@ class XdkDistribution(
                     val insertMarker = if (isWindows) ":execute" else "APP_HOME=\$( cd -P"
                     content = insertAtMarker(content, insertMarker, templates["xdk_home_delegation"]!!)
 
-                    // For xtc: user args come FIRST (containing command), then -L options
+                    // The -L options come first, then the user args (containing the command)
                     // Replace: "org.xvm.tool.Launcher \" + newline + "        \"$@\""
-                    // With:    "org.xvm.tool.Launcher \"$@\" -L ... -L ..."
+                    // With:    "org.xvm.tool.Launcher -L ... -L ... \"$@\""
                     val modulePaths = generateModulePaths(isWindows)
                     val userArgs = if (isWindows) "%*" else "\"\$@\""
 
@@ -214,7 +215,7 @@ class XdkDistribution(
                     } else {
                         "org.xvm.tool.Launcher \\\n        \"\$@\""
                     }
-                    content = content.replace(originalInvocation, "org.xvm.tool.Launcher $userArgs $modulePaths")
+                    content = content.replace(originalInvocation, "org.xvm.tool.Launcher $modulePaths $userArgs")
 
                     xtcScript.writeText(if (isWindows) content.replace("\n", "\r\n") else content)
                 }

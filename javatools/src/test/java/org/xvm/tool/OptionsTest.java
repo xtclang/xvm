@@ -8,6 +8,7 @@ import org.xvm.tool.LauncherOptions.RunnerOptions;
 import java.io.File;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -532,6 +533,25 @@ class OptionsTest {
 
         assertFalse(opts.isStrict());
         assertTrue(opts.isNoWarn());
+    }
+
+    @Test
+    void testXdkModulePathsFollowTheUsersAndPrecedeTheSeparator() {
+        // each line as typed after "xtc run", then the module path, target and method arguments
+        assertRun(List.of("App", "one", "-L", "lib"), "lib:xdk", "App", List.of("one"));
+        assertRun(List.of("-L", "lib", "App", "one", "--", "two words", "-L", "--"),
+                "lib:xdk", "App", List.of("one", "two words", "-L", "--"));
+        assertRun(List.of("--", "App", "--help"), "xdk", "App", List.of("--help"));
+    }
+
+    private static void assertRun(final List<String> typed, final String modulePath, final String target,
+                                  final List<String> methodArgs) {
+        final var args = new ArrayList<>(List.of("-L", "xdk", "run"));
+        args.addAll(typed);
+        final var opts = RunnerOptions.parse(Launcher.commandArgs(args.toArray(String[]::new), 2));
+        assertEquals(modulePath, String.join(":", opts.getModulePath().stream().map(File::getPath).toList()));
+        assertEquals(Optional.of(new File(target)), opts.getTarget());
+        assertEquals(methodArgs, opts.getMethodArgs());
     }
 
     // Helper

@@ -75,17 +75,17 @@ class LauncherArgumentsTest {
         final var module = task.module(it -> {
             it.getModuleName().set("Example");
             it.getMethodName().set("verify");
-            it.moduleArgs("one", "two");
+            it.moduleArgs("--help", "two");
         });
 
         final var direct = DirectStrategy.createRunRequest(task, module);
         assertEquals("verify", direct.methodName());
-        assertEquals(List.of("one", "two"), direct.moduleArgs());
+        assertEquals(List.of("--help", "two"), direct.moduleArgs());
 
         final var forked = List.of(new ForkedCommandLineBuilder().buildRunnerArgs(task, module));
         assertTrue(forked.contains("-M"), forked.toString());
         assertEquals("verify", forked.get(forked.indexOf("-M") + 1));
-        assertEquals(List.of("Example", "one", "two"), forked.subList(forked.size() - 3, forked.size()));
+        assertEquals(List.of("Example", "--", "--help", "two"), forked.subList(forked.size() - 4, forked.size()));
     }
 
     @Test
