@@ -113,6 +113,21 @@ complete before any of it is split into PRs against master.
   - MCP's table of clients (modelcontextprotocol.io/extensions/client-matrix) has none that supports tasks.
   - Take it up when one does. The specification is `specification/2026-07-28/tasks.md` in
     modelcontextprotocol/ext-tasks, and the conformance suite has scenarios for it (`tasks-*`).
+- [ ] **What #1223 lets the tools answer**, once it is on master and this branch is rebased on it:
+  - `xtc_references` lists the names in import statements, as the editors do. #1218 needs the same, as its search
+    reads only `occurrences`: add `importNames` there.
+  - `xtc_hierarchy` answers the callers and callees of a library's method, which it refuses today, by the language
+    server's call hierarchy in a library's source.
+  - Both say what #1223 leaves out, where it matters to the question; see its limits in section 2.
+- [ ] **A trial of the 16 tools that no agent has called with their generated schemas** (2026-12-28): those that edit,
+  build, test, run and debug, and the `explore` group. **Suggested: Claude Code and Codex, one task for each group,
+  before that group's PR.** A task that needs the debugger also tells whether `debug` is worth its room, as no run of
+  the earlier trial called it. What to look for:
+  - Whether a host sends defaults that it read in the schema. `xtc_run` and `xtc_debug` take one as not given.
+  - Whether a model still finds the defaults that depend on the call, which only a description can say.
+- [ ] **The editors' cases with the generated schemas.** X1 and X367 passed in both editors before the change, and have
+  not run since; nor have the texts that changed in the tours' *Coding agents* sections. **Suggested: once, before the
+  first PR that has a host's part.**
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read (#1218, a draft since 2026-12-27), the tools that edit, build/test/run, debugging, HTTP, and last each host's
   part.
@@ -175,6 +190,19 @@ complete before any of it is split into PRs against master.
 - [ ] A1.4: `xtc_references` knows no uses in a module that fails to compile, or that depends on one that does, and
   names those modules as not searched, as `xtc_search`, `xtc_describe`, `xtc_implementations` and `xtc_hierarchy` do.
   #850, which keeps the last good analysis, would answer then too.
+  - For a library's name every module counts, so one with errors hides the uses in all of them, in the editors too.
+    **Suggested, short of #850: a tool lists the uses in the modules that compiled and names the others**, as an agent
+    can weigh a partial answer. An editor's list can't say that it is partial, so it stays as it is.
+  - #1223's imports go the same way: a module with any error has none, wherever the error is.
+- [ ] A1.4: which names in an import count as uses (#1223). Refinements for the language server, as PRs off master:
+  - `Blade` in `import Blade.Tooth`, where `Blade` is an alias, is left out, with the names before it. **Suggested: look
+    the first name up among the imports before it**, which needs nothing from the compiler.
+  - `Fret` in `import kit.saws.Fret.Tooth`, where it only inherits `Tooth`, is left out, with the names before it. The
+    compiler resolves each name and keeps only the last one's target; it would have to keep the others too.
+  - A method's name in an import is left out, as it can stand for several overloads. **Suggested: count it as a use of
+    each of them.**
+- [ ] A1.4: the source of an attached dependency is not compiled, unlike the bundled libraries', so its call hierarchy
+  and the uses inside it are empty (#1223). **Suggested: measure what compiling one on demand costs**, before deciding.
 - [ ] A1.4: `xtc_references` finds uses by name. A call by an operator, or through a method that is overridden, is not
   one, which an answer without uses says of a method.
 - [ ] A1.4: three of the XDK's methods without a body share their name and their parameters' names with an overload, as
@@ -218,8 +246,8 @@ complete before any of it is split into PRs against master.
   lines make most of their size. `xtc_search` is one line a symbol, and `xtc_outline` has `depth`;
   `xtc_test` has `output`.
 - [ ] A1.6: the schemas have their defaults since 2026-12-28. Claude Code and Codex each took those of the six
-  tools that only read. Both left most arguments with a default out; Codex gave one its default. No other host
-  has been tried, nor the other 16 tools in any
+  tools that only read. Claude Code left the arguments with a default out; Codex left most out, and gave one its
+  default. No other host has been tried; the other 16 tools are in the first section
 - [ ] A1.6: a tool's unexpected failure is an error result that names the failure's message, not
   its type or stack, which the server logs; a message-less failure shows its class's simple name.
 - [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
@@ -263,8 +291,8 @@ complete before any of it is split into PRs against master.
   from its agents (the `when` clause) is seen only there: its API lists every tool that is declared, and the
   extension itself refuses a call to one that is off
 - [ ] A2.3: `xtc_hierarchy` refuses the callers and callees of a library's method, and the supertypes of a library's type;
-  `xtc_references` lists what in the workspace uses either. Once #1223 is on master, the language server's call
-  hierarchy answers in a library's source, with the workspace's callers, and the tool can ask it
+  `xtc_references` lists what in the workspace uses either. The callers and callees come with #1223 (the first
+  section); the supertypes would still have to be asked in the library's source, as the editors do
 - [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
   `detail`); a type's have their handles
 - [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take
