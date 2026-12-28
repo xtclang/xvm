@@ -397,7 +397,7 @@
                 "name": "xtc_diagnostics",
                 "displayName": "Ecstasy diagnostics",
                 "userDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line.",
-                "modelDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line. Files with errors come first. A file that no module has is named as not compiled. A module's later checks run once its earlier errors are gone, so with `paths`, errors elsewhere in a module are named too. Call it after every edit. By default it lists errors and warnings; `severity` lists down to information or hints, or only errors. `paths` narrows it to files or folders, absolute or relative to a workspace folder. `limit` bounds how many it lists (100 by default); a cut list says what it left out. `detail` concise leaves out the source lines.",
+                "modelDescription": "Compiles the workspace's Ecstasy modules from the files as they are on disk now, and lists their problems by file: each with its line:column (1-based), severity, code and message, and the source line. Files with errors come first. A file that no module has is named as not compiled. A module's later checks run once its earlier errors are gone, so with `paths`, errors elsewhere in a module are named too. Call it after every edit. `severity` is the least severe kind that it lists, for information or hints too, or only errors. `paths` narrows it to files or folders, absolute or relative to a workspace folder. `limit` bounds how many it lists; a cut list says what it left out. `detail` concise leaves out the source lines.",
                 "toolReferenceName": "xtc_diagnostics",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -412,7 +412,8 @@
                             "items": {
                                 "type": "string"
                             },
-                            "description": "Files or folders whose problems to list, absolute or relative to a workspace folder; all by default."
+                            "description": "Files or folders whose problems to list, absolute or relative to a workspace folder; all when it is empty.",
+                            "default": []
                         },
                         "severity": {
                             "type": "string",
@@ -422,13 +423,15 @@
                                 "information",
                                 "hint"
                             ],
-                            "description": "The least severe kind to list; warning by default."
+                            "description": "The least severe kind to list.",
+                            "default": "warning"
                         },
                         "limit": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000,
-                            "description": "How many problems to list at most; 100 by default."
+                            "description": "How many problems to list at most.",
+                            "default": 100
                         },
                         "detail": {
                             "type": "string",
@@ -436,7 +439,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives each problem's source line; concise only its line:column, code and message."
+                            "description": "full gives each problem's source line; concise only its line:column, code and message.",
+                            "default": "full"
                         }
                     },
                     "additionalProperties": false
@@ -446,7 +450,7 @@
                 "name": "xtc_search",
                 "displayName": "Ecstasy symbol search",
                 "userDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: packages, types, methods and properties, and the workspace's modules.",
-                "modelDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: packages, types, methods and properties, and the workspace's modules. A name matches the declarations whose names contain it, ignoring case; a qualified name, as `Map.getOrDefault`, also needs the names of what each is in to hold its first parts. Each line gives the declaration's qualified name, which the other tools take as `symbol` (`ecstasy:maps.Map.getOrDefault`: the module, a colon, then the path), its kind, and its path:line (1-based). The workspace's come first, then the libraries', closest first. `kind` and `scope` narrow it; `limit` bounds how many it lists (50 by default).",
+                "modelDescription": "Finds the declarations of the workspace's Ecstasy modules and of their libraries (the XDK's among them) whose names match `query`: packages, types, methods and properties, and the workspace's modules. A name matches the declarations whose names contain it, ignoring case; a qualified name, as `Map.getOrDefault`, also needs the names of what each is in to hold its first parts. Each line gives the declaration's qualified name, which the other tools take as `symbol` (`ecstasy:maps.Map.getOrDefault`: the module, a colon, then the path), its kind, and its path:line (1-based). The workspace's come first, then the libraries', closest first. `kind` and `scope` narrow it; `limit` bounds how many it lists.",
                 "toolReferenceName": "xtc_search",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -470,7 +474,7 @@
                                 "method",
                                 "property"
                             ],
-                            "description": "Only declarations of this kind; any kind by default. module finds only the workspace's modules."
+                            "description": "Only declarations of this kind. module finds only the workspace's modules."
                         },
                         "scope": {
                             "type": "string",
@@ -479,13 +483,15 @@
                                 "libraries",
                                 "all"
                             ],
-                            "description": "The workspace's own declarations, its libraries', or both; both by default."
+                            "description": "The workspace's own declarations, its libraries', or all of them.",
+                            "default": "all"
                         },
                         "limit": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 500,
-                            "description": "How many declarations to list at most; 50 by default."
+                            "description": "How many declarations to list at most.",
+                            "default": 50
                         }
                     },
                     "required": [
@@ -515,6 +521,7 @@
                         },
                         "at": {
                             "type": "string",
+                            "minLength": 1,
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "detail": {
@@ -523,7 +530,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives the declaration's source too; concise its kind, place, signature and documentation."
+                            "description": "full gives the declaration's source too; concise only its kind, place, signature and documentation.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -536,7 +544,7 @@
                 "name": "xtc_references",
                 "displayName": "Ecstasy references",
                 "userDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line.",
-                "modelDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. Overloads share a name: `at`, a path:line as xtc_search lists it, picks one. `limit` bounds how many it lists (100 by default); a cut list says what it left out. `detail` concise gives a file's uses on one line, without their source lines. A reference names the declaration: a call by an operator, or by the name of a method that it overrides, is not one.",
+                "modelDescription": "Lists the uses of the Ecstasy declaration that `symbol` names, in the workspace's modules, by file: each with its line:column (1-based) and its source line. Call it before changing a declaration. `symbol` is a qualified name as xtc_search lists it, `ecstasy:maps.Map.getOrDefault`, or any end of it after a dot or the colon. Overloads share a name: `at`, a path:line as xtc_search lists it, picks one. `limit` bounds how many it lists; a cut list says what it left out. `detail` concise gives a file's uses on one line, without their source lines. A reference names the declaration: a call by an operator, or by the name of a method that it overrides, is not one.",
                 "toolReferenceName": "xtc_references",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -549,17 +557,19 @@
                         "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it."
+                            "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
+                            "minLength": 1,
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "limit": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000,
-                            "description": "How many uses to list at most; 100 by default."
+                            "description": "How many uses to list at most.",
+                            "default": 100
                         },
                         "detail": {
                             "type": "string",
@@ -567,7 +577,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives each use's source line; concise each file's uses on one line, as line:column."
+                            "description": "full gives each use's source line; concise each file's uses on one line, as line:column.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -580,7 +591,7 @@
                 "name": "xtc_outline",
                 "displayName": "Ecstasy outline",
                 "userDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind, its line (1-based), and a method's return type and parameters or a property's type; xtc_describe gives its documentation.",
-                "modelDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind, its line (1-based), and a method's return type and parameters or a property's type; xtc_describe gives its documentation. `depth` bounds the tree (3 by default: a module, its classes, their members); a declaration whose members it leaves out says how many. The outline is of the files as they are on disk.",
+                "modelDescription": "Outlines Ecstasy sources: the declarations of a file, of the files under a folder (`path`), or of a module's files (`module`, a name as xtc_status lists it), as a tree: each with its kind, its line (1-based), and a method's return type and parameters or a property's type; xtc_describe gives its documentation. `depth` bounds the tree; a declaration whose members it leaves out says how many. The outline is of the files as they are on disk.",
                 "toolReferenceName": "xtc_outline",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -604,7 +615,8 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 10,
-                            "description": "How deep the tree goes; 3 by default."
+                            "description": "How deep the tree goes; 3 is a module, its classes and their members.",
+                            "default": 3
                         }
                     },
                     "additionalProperties": false
@@ -626,10 +638,11 @@
                         "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "A qualified name as xtc_search lists it, such as Shapes:Circle.radius, or an end of it."
+                            "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
+                            "minLength": 1,
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "newName": {
@@ -643,7 +656,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives the diff of each file; concise each file's changed lines."
+                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -684,7 +698,7 @@
                         "endLine": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "The last line of a selection; `line` by default."
+                            "description": "The last line of a selection; without it, `line`."
                         },
                         "endColumn": {
                             "type": "integer",
@@ -702,7 +716,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives the diff of each file; concise each file's changed lines."
+                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -739,7 +754,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives the diff of each file; concise each file's changed lines."
+                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -812,11 +828,13 @@
                         },
                         "rebuild": {
                             "type": "boolean",
-                            "description": "Compile every module again, even one whose sources an earlier compile had; false by default."
+                            "description": "Compile every module again, even one whose sources an earlier compile had.",
+                            "default": false
                         },
                         "write": {
                             "type": "boolean",
-                            "description": "Write the modules as .xtc files too, for use outside the server; false by default."
+                            "description": "Write the modules as .xtc files too, for use outside the server.",
+                            "default": false
                         }
                     },
                     "additionalProperties": false
@@ -826,7 +844,7 @@
                 "name": "xtc_test",
                 "displayName": "Ecstasy tests",
                 "userDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line.",
-                "modelDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line. `output` adds the run's output, its head and tail. `module` runs a module's tests, as xtc_status lists it; without it, every module's that has tests. `tests` selects some of the module's tests by their selectors: a test method's (MathTest.adds), a class's (MathTest) or a package's. `wait` bounds the build and the run, in seconds (600 by default): tests that still run then are stopped. It builds and runs the files as they are on disk.",
+                "modelDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line. `output` adds the run's output, its head and tail. `module` runs a module's tests, as xtc_status lists it; without it, every module's that has tests. `tests` selects some of the module's tests by their selectors: a test method's (MathTest.adds), a class's (MathTest) or a package's. `wait` bounds the build and the run, in seconds: tests that still run then are stopped. It builds and runs the files as they are on disk.",
                 "toolReferenceName": "xtc_test",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -838,25 +856,27 @@
                         "module": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "A module's name, as xtc_status lists it, whose tests run."
+                            "description": "A module's name, as xtc_status lists it, whose tests run; without it, every module's."
                         },
                         "tests": {
                             "type": "array",
                             "items": {
-                                "type": "string",
-                                "minLength": 1
+                                "type": "string"
                             },
-                            "description": "The selectors of the module's tests, classes or packages that run, such as MathTest.adds; all of them by default."
+                            "description": "The selectors of the module's tests, classes or packages that run, such as MathTest.adds; all of them when it is empty.",
+                            "default": []
                         },
                         "output": {
                             "type": "boolean",
-                            "description": "Give the run's output too, xunit's report and what the tests print; false by default."
+                            "description": "Give the run's output too, xunit's report and what the tests print.",
+                            "default": false
                         },
                         "wait": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 3600,
-                            "description": "How many seconds the build and the tests may take before the tests are stopped; 600 by default."
+                            "description": "How many seconds the build and the tests may take before the tests are stopped.",
+                            "default": 600
                         }
                     },
                     "additionalProperties": false
@@ -865,8 +885,8 @@
             {
                 "name": "xtc_run",
                 "displayName": "Ecstasy run",
-                "userDescription": "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, with `args`, sends it `input` for its console, and waits up to `wait` seconds (30 by default; 0 answers once it started) for it to end.",
-                "modelDescription": "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, with `args`, sends it `input` for its console, and waits up to `wait` seconds (30 by default; 0 answers once it started) for it to end. It says the exit code or the error, and what the program printed, its head and tail. A program that still runs then runs on under a `runId`: call again with that `runId` and an `action`: output, to read what it printed since; input, to send `input`, and `end` to end its input; stop, to stop it. A run that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
+                "userDescription": "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, with `args`, sends it `input` for its console, and waits up to `wait` seconds (0 answers once it started) for it to end.",
+                "modelDescription": "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, with `args`, sends it `input` for its console, and waits up to `wait` seconds (0 answers once it started) for it to end. It says the exit code or the error, and what the program printed, its head and tail. A program that still runs then runs on under a `runId`: call again with that `runId` and an `action`: output, to read what it printed since; input, to send `input`, and `end` to end its input; stop, to stop it. A run that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
                 "toolReferenceName": "xtc_run",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -883,14 +903,15 @@
                         "method": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "The entry method, `run` by default, or as the module's Gradle project runs it."
+                            "description": "The entry method; without it, `run`, or the one that the module's Gradle project runs."
                         },
                         "args": {
                             "type": "array",
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The arguments of the entry method, as given; none by default, or as the module's Gradle project runs it."
+                            "description": "The arguments of the entry method, as given; when it is empty, those that the module's Gradle project gives, if any.",
+                            "default": []
                         },
                         "runId": {
                             "type": "string",
@@ -904,7 +925,8 @@
                                 "input",
                                 "stop"
                             ],
-                            "description": "With `runId`: read what it printed since (output, the default), send it `input` (input), or stop it (stop)."
+                            "description": "With `runId`: read what it printed since (output), send it `input` (input), or stop it (stop).",
+                            "default": "output"
                         },
                         "input": {
                             "type": "string",
@@ -912,13 +934,15 @@
                         },
                         "end": {
                             "type": "boolean",
-                            "description": "End the program's input after `input`, if any: a program that reads a line then gets an empty one."
+                            "description": "End the program's input after `input`, if any: a program that reads a line then gets an empty one.",
+                            "default": false
                         },
                         "wait": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 3600,
-                            "description": "How many seconds to wait for the program to end, after its build; 30 by default, 0 for not at all."
+                            "description": "How many seconds to wait for the program to end, after its build; 0 for not at all.",
+                            "default": 30
                         }
                     },
                     "additionalProperties": false
@@ -928,7 +952,7 @@
                 "name": "xtc_hierarchy",
                 "displayName": "Ecstasy hierarchy",
                 "userDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace.",
-                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It answers a tree, `depth` levels deep (1 by default, at most 5): each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
+                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It answers a tree, `depth` levels deep: each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
                 "toolReferenceName": "xtc_hierarchy",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -943,10 +967,11 @@
                         "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "A qualified name as xtc_search lists it, such as Shapes:Shape, or an end of it."
+                            "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
+                            "minLength": 1,
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "direction": {
@@ -963,7 +988,8 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 5,
-                            "description": "How many levels of the tree to follow; 1 by default."
+                            "description": "How many levels of the tree to follow.",
+                            "default": 1
                         }
                     },
                     "required": [
@@ -977,7 +1003,7 @@
                 "name": "xtc_implementations",
                 "displayName": "Ecstasy implementations",
                 "userDescription": "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line.",
-                "modelDescription": "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one. `limit` bounds how many it lists (100 by default). `detail` concise gives a file's on one line.",
+                "modelDescription": "Lists what implements the Ecstasy declaration that `symbol` names, a library's too, in the workspace's modules, by file: the methods that implement or override a method, and the types that implement an interface or extend a class, each with its line:column (1-based) and its source line. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one. `limit` bounds how many it lists. `detail` concise gives a file's on one line.",
                 "toolReferenceName": "xtc_implementations",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -992,17 +1018,19 @@
                         "symbol": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "A qualified name as xtc_search lists it, such as Shapes:Shape.area, or an end of it."
+                            "description": "A qualified name as xtc_search lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault."
                         },
                         "at": {
                             "type": "string",
+                            "minLength": 1,
                             "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "limit": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 1000,
-                            "description": "How many implementations to list at most; 100 by default."
+                            "description": "How many implementations to list at most.",
+                            "default": 100
                         },
                         "detail": {
                             "type": "string",
@@ -1010,7 +1038,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives each one's source line; concise each file's on one line, as line:column."
+                            "description": "full gives each one's source line; concise each file's on one line, as line:column.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -1042,7 +1071,8 @@
                         },
                         "at": {
                             "type": "string",
-                            "description": "The path:line of the type's declaration, as xtc_search lists it, when several share the name."
+                            "minLength": 1,
+                            "description": "The path:line of the declaration, as xtc_search lists it, when several share the name."
                         },
                         "access": {
                             "type": "string",
@@ -1050,7 +1080,8 @@
                                 "public",
                                 "private"
                             ],
-                            "description": "public, the default, lists what code outside the type can use; private adds its private and protected members."
+                            "description": "public lists what code outside the type can use; private adds its private and protected members.",
+                            "default": "public"
                         },
                         "scope": {
                             "type": "string",
@@ -1058,7 +1089,8 @@
                                 "all",
                                 "own"
                             ],
-                            "description": "all, the default, lists the inherited members too; own only those that the type declares or overrides."
+                            "description": "all lists the inherited members too; own only those that the type declares or overrides.",
+                            "default": "all"
                         },
                         "detail": {
                             "type": "string",
@@ -1066,7 +1098,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives each member's signature on a line; concise each kind's names on one line."
+                            "description": "full gives each member's signature on a line; concise each kind's names on one line.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -1099,12 +1132,13 @@
                         "line": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "The first line to list the types of, 1-based; the file's first by default."
+                            "description": "The first line to list the types of, 1-based.",
+                            "default": 1
                         },
                         "endLine": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "The last line to list the types of, 1-based and inclusive; the file's last by default."
+                            "description": "The last line to list the types of, 1-based and inclusive; without it, the file's last."
                         },
                         "detail": {
                             "type": "string",
@@ -1112,7 +1146,8 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full, the default, gives each one's source line; concise its place, name and type."
+                            "description": "full gives each one's source line; concise its place, name and type.",
+                            "default": "full"
                         }
                     },
                     "required": [
@@ -1153,7 +1188,7 @@
                 "name": "xtc_new_project",
                 "displayName": "New Ecstasy project",
                 "userDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a test.",
-                "modelDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a test. `kind` is application (the default, with a run method), library or service; `multiModule` makes an application and a library it uses. The folder's name must be a module name: letters, digits and underscores. It answers the files it wrote, and the modules that the language server now finds.",
+                "modelDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a test. `kind` is application (with a run method), library or service; `multiModule` makes an application and a library it uses. The folder's name must be a module name: letters, digits and underscores. It answers the files it wrote, and the modules that the language server now finds.",
                 "toolReferenceName": "xtc_new_project",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1176,11 +1211,13 @@
                                 "library",
                                 "service"
                             ],
-                            "description": "What the module is; application by default."
+                            "description": "What the module is.",
+                            "default": "application"
                         },
                         "multiModule": {
                             "type": "boolean",
-                            "description": "Whether to make an application and a library that it uses; false by default."
+                            "description": "Whether to make an application and a library that it uses.",
+                            "default": false
                         }
                     },
                     "required": [
@@ -1213,7 +1250,7 @@
                         "method": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "The name of the methods to show; all of the module's by default."
+                            "description": "The name of the methods to show; without it, all of the module's."
                         }
                     },
                     "required": [
@@ -1226,7 +1263,7 @@
                 "name": "xtc_debug",
                 "displayName": "Ecstasy debugger",
                 "userDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end.",
-                "modelDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end. By default it stops at an exception that nothing catches. A stop's answer has the source lines, the variables, the stack and what the program printed, and a `debugId`. Call again with that `debugId` and an `action`: continue (the default); over, into or out, to step; wait, for one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` and `exceptions` then replace those before. xtc_evaluate evaluates expressions at a stop. A test's failure is an exception that xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. A program that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
+                "modelDescription": "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and waits up to `wait` seconds for it to stop or end. By default it stops at an exception that nothing catches. A stop's answer has the source lines, the variables, the stack and what the program printed, and a `debugId`. Call again with that `debugId` and an `action`: continue; over, into or out, to step; wait, for one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` and `exceptions` then replace those before. xtc_evaluate evaluates expressions at a stop. A test's failure is an exception that xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. A program that no call asks about for 10 minutes is stopped. It builds and runs the files as they are on disk.",
                 "toolReferenceName": "xtc_debug",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1252,18 +1289,20 @@
                         "method": {
                             "type": "string",
                             "minLength": 1,
-                            "description": "The entry method, `run` by default."
+                            "description": "The entry method; without it, `run`."
                         },
                         "args": {
                             "type": "array",
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The arguments of the entry method."
+                            "description": "The arguments of the entry method.",
+                            "default": []
                         },
                         "stopOnEntry": {
                             "type": "boolean",
-                            "description": "Stop at the program's first line."
+                            "description": "Stop at the program's first line.",
+                            "default": false
                         },
                         "breakpoints": {
                             "type": "array",
@@ -1272,6 +1311,7 @@
                                 "properties": {
                                     "path": {
                                         "type": "string",
+                                        "minLength": 1,
                                         "description": "The source file."
                                     },
                                     "line": {
@@ -1281,18 +1321,22 @@
                                     },
                                     "method": {
                                         "type": "string",
+                                        "minLength": 1,
                                         "description": "In place of path and line: a method's name, as `move` or `Point.move`."
                                     },
                                     "condition": {
                                         "type": "string",
+                                        "minLength": 1,
                                         "description": "Stop only when this expression is True, as `i > 3`."
                                     },
                                     "hits": {
                                         "type": "string",
+                                        "minLength": 1,
                                         "description": "Stop at the Nth hit: `N`, `>= N`, `> N` or `% N`."
                                     },
                                     "log": {
                                         "type": "string",
+                                        "minLength": 1,
                                         "description": "Print this instead of stopping, with each {expression} replaced by its value."
                                     }
                                 },
@@ -1305,7 +1349,7 @@
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The exceptions to stop at: `uncaught` (the default), `all`, or classes, as `OutOfBounds`; [] for none."
+                            "description": "The exceptions to stop at: `uncaught`, as without it, `all`, or classes, as `OutOfBounds`; [] for none."
                         },
                         "debugId": {
                             "type": "string",
@@ -1323,18 +1367,20 @@
                                 "wait",
                                 "stop"
                             ],
-                            "description": "With `debugId`: what to do, continue by default."
+                            "description": "With `debugId`: what to do.",
+                            "default": "continue"
                         },
                         "fiber": {
                             "type": "integer",
                             "minimum": 0,
-                            "description": "With `debugId`: the fiber to step, the one that stopped by default."
+                            "description": "With `debugId`: the fiber to step; without it, the one that stopped."
                         },
                         "wait": {
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 3600,
-                            "description": "How many seconds to wait for the program to stop or end; 30 by default."
+                            "description": "How many seconds to wait for the program to stop or end.",
+                            "default": 30
                         }
                     },
                     "additionalProperties": false
@@ -1365,21 +1411,24 @@
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The expressions to evaluate; none for the frame's variables."
+                            "description": "The expressions to evaluate; when it is empty, the frame's variables.",
+                            "default": []
                         },
                         "frame": {
                             "type": "integer",
                             "minimum": 1,
-                            "description": "The frame, by its number in the stack that xtc_debug gave: 1, where the program stopped, by default."
+                            "description": "The frame, by its number in the stack that xtc_debug gave: 1 is where the program stopped.",
+                            "default": 1
                         },
                         "fiber": {
                             "type": "integer",
                             "minimum": 0,
-                            "description": "The fiber whose stack `frame` is of, the one that stopped by default."
+                            "description": "The fiber whose stack `frame` is of; without it, the one that stopped."
                         },
                         "run": {
                             "type": "boolean",
-                            "description": "Run the expressions as code, as a method call needs, which may change the program's state."
+                            "description": "Run the expressions as code, as a method call needs, which may change the program's state.",
+                            "default": false
                         }
                     },
                     "required": [

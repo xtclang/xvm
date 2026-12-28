@@ -19,24 +19,20 @@ internal fun runTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_RUN, "Ecstasy run", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
-        val arguments = call.arguments
-        val wait = arguments.integer("wait", DEFAULT_WAIT, 0..MAX_WAIT).seconds
-        val text = arguments.get("input")?.let { arguments.string("input") ?: throw ToolError("`input` is text, not $it") }
-        val input = Input(text, arguments.flag("end"))
+    workspaceTool(XTC_RUN, "Ecstasy run", DESCRIPTION, RunArguments, ToolHints.RUNS_CODE) { call ->
+        val input = Input(call[input], call[end])
         val runs = workspace.client.runs
-        val running = Running(workspace.ready(call), workspace.client, call, roots, wait)
+        val running = Running(workspace.ready(call), workspace.client, call, roots, call[wait].seconds)
         val answer =
-            when (val id = arguments.get("runId")?.let { arguments.text("runId") }) {
+            when (val id = call[runId]) {
                 null -> {
-                    if (arguments.has("action")) throw ToolError("`action` acts on a run that started: give its `runId`.")
-                    val method = arguments.get("method")?.let { arguments.text("method") }
-                    running.start(arguments.text("module"), method, arguments.strings("args"), input)
+                    if (call.sets(action)) throw ToolError("`action` acts on a run that started: give its `runId`.")
+                    running.start(call[module] ?: throw missing(module.name), call[method], call[args], input)
                 }
 
                 else -> {
-                    START_ONLY.firstOrNull(arguments::has)?.let { throw ToolError("`$it` goes with a new run, not with `runId`.") }
-                    running.act(runs.find(id), arguments.choice("action", OUTPUT, ACTIONS), input)
+                    startOnly.firstOrNull(call::sets)?.let { throw ToolError("`${it.name}` goes with a new run, not with `runId`.") }
+                    running.act(runs.find(id), call[action], input)
                 }
             }
         ToolResult.text(answer)
@@ -104,7 +100,7 @@ private class Running(
     /** Does [action] to [run], sending it [input] first, if any, and says how it went within [wait]. */
     fun act(
         run: Run,
-        action: String,
+        action: RunAction,
         input: Input,
     ): String = asking(run) { did(run, action, input) }
 
@@ -116,22 +112,24 @@ private class Running(
 
     private fun did(
         run: Run,
-        action: String,
+        action: RunAction,
         input: Input,
     ): String {
-        if (action == INPUT && !input.given) throw ToolError("`action` input sends `input`, or ends the input with `end`: give one.")
-        if (action != INPUT && input.given) throw ToolError("`input` and `end` go with `action` input.")
+        if (action != RunAction.INPUT && input.given) throw ToolError("`input` and `end` go with `action` input.")
         return when (action) {
-            STOP -> {
+            RunAction.STOP -> {
                 val stopped = !run.exit.isDone && server.stopRun(StopRunParams(run.id)).answer()
                 answer(run, run.exit.within(STOP_LIMIT), stopped)
             }
 
-            else -> {
-                if (action == INPUT && run.exit.isDone) throw ToolError("`${run.module}` has ended; it takes no input.")
+            RunAction.INPUT -> {
+                if (!input.given) throw ToolError("`action` input sends `input`, or ends the input with `end`: give one.")
+                if (run.exit.isDone) throw ToolError("`${run.module}` has ended; it takes no input.")
                 send(run, input)
                 answer(run, run.exit.within(wait))
             }
+
+            RunAction.OUTPUT -> answer(run, run.exit.within(wait))
         }
     }
 
@@ -169,77 +167,43 @@ private class Running(
     }
 }
 
-private const val OUTPUT = "output"
-private const val INPUT = "input"
-private const val STOP = "stop"
-private val ACTIONS = listOf(OUTPUT, INPUT, STOP)
-
-/** The arguments that only a call that starts a run gives. */
-private val START_ONLY = listOf("module", "method", "args")
-
-private const val DEFAULT_WAIT = 30
-private const val MAX_WAIT = 3600
-
-/** How long a stopped run's exit is waited for. */
-private val STOP_LIMIT = 10.seconds
-
 private val ON_WITH =
-    "Call $XTC_RUN with this `runId` to read what it prints next (`action` output, the default), send it `input` " +
+    "Call $XTC_RUN with this `runId` to read what it prints next (`action` output), send it `input` " +
         "(`action` input), or stop it (`action` stop). A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped.\n"
 
 private const val DESCRIPTION =
     "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, " +
-        "with `args`, sends it `input` for its console, and waits up to `wait` seconds (30 by default; 0 answers once " +
+        "with `args`, sends it `input` for its console, and waits up to `wait` seconds (0 answers once " +
         "it started) for it to end. It says the exit code or the error, and what the program printed, its head and " +
         "tail. A program that still runs then runs on under a `runId`: call again with that `runId` and an `action`: " +
         "output, to read what it printed since; input, to send `input`, and `end` to end its input; stop, to stop it. " +
         "A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "module": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The name of the module to run, as $XTC_STATUS lists it."
-        },
-        "method": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The entry method, `run` by default, or as the module's Gradle project runs it."
-        },
-        "args": {
-          "type": "array",
-          "items": {"type": "string"},
-          "description": "The arguments of the entry method, as given; none by default, or as the module's Gradle project runs it."
-        },
-        "runId": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A run that still runs, as an earlier call said it, to act on instead of starting one."
-        },
-        "action": {
-          "type": "string",
-          "enum": ["output", "input", "stop"],
-          "description": "With `runId`: read what it printed since (output, the default), send it `input` (input), or stop it (stop)."
-        },
-        "input": {
-          "type": "string",
-          "description": "Text for the program's console, with its line ends, as typed: \"Ada\\n\" answers one readLine."
-        },
-        "end": {
-          "type": "boolean",
-          "description": "End the program's input after `input`, if any: a program that reads a line then gets an empty one."
-        },
-        "wait": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 3600,
-          "description": "How many seconds to wait for the program to end, after its build; 30 by default, 0 for not at all."
-        }
-      },
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object RunArguments : ToolArguments() {
+    val module by text("The name of the module to run, as $XTC_STATUS lists it.").optional()
+    val method by text("The entry method; without it, `run`, or the one that the module's Gradle project runs.").optional()
+    val args by strings(
+        "The arguments of the entry method, as given; when it is empty, those that the module's Gradle project gives, if any.",
+    ).default(emptyList())
+    val runId by text("A run that still runs, as an earlier call said it, to act on instead of starting one.").optional()
+    val action by choice<RunAction>(
+        "With `runId`: read what it printed since (output), send it `input` (input), or stop it (stop).",
+    ).default(RunAction.OUTPUT)
+    val input by text(
+        "Text for the program's console, with its line ends, as typed: \"Ada\\n\" answers one readLine.",
+        blank = true,
+    ).optional()
+    val end by flag(
+        "End the program's input after `input`, if any: a program that reads a line then gets an empty one.",
+    ).default(false)
+    val wait by integer(
+        0..MAX_WAIT,
+        "How many seconds to wait for the program to end, after its build; 0 for not at all.",
+    ).default(30)
+
+    /** The arguments that only a call that starts a run gives. */
+    val startOnly = listOf(module, method, args)
+}
+
+/** What a call does to a run that an earlier one started. */
+private enum class RunAction { OUTPUT, INPUT, STOP }

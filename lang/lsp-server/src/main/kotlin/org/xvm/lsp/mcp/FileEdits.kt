@@ -324,3 +324,6 @@ private class Step(
     val what: String,
     val action: () -> Unit,
 )
+
+/** What `detail` says of a tool that writes files. */
+internal const val DIFF_DETAIL = "full gives the diff of each file; concise each file's changed lines."

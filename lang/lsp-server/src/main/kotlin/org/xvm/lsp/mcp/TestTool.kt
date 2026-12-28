@@ -27,13 +27,12 @@ internal fun testTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_TEST, "Ecstasy tests", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
-        val arguments = call.arguments
-        val module = arguments.get("module")?.let { arguments.text("module") }
-        val selected = arguments.strings("tests")
+    workspaceTool(XTC_TEST, "Ecstasy tests", DESCRIPTION, TestArguments, ToolHints.RUNS_CODE) { call ->
+        val module = call[module]
+        val selected = call[tests]
         if (selected.isNotEmpty() && module == null) throw ToolError("`tests` selects tests of one module: give `module`.")
-        val wait = arguments.integer("wait", DEFAULT_WAIT, 1..MAX_WAIT).seconds
-        val output = arguments.flag("output")
+        val wait = call[wait].seconds
+        val output = call[output]
         val server = workspace.ready(call)
         val chosen =
             when (module) {
@@ -231,12 +230,6 @@ private val STATUSES = listOf(PASSED, FAILED, ABORTED, SKIPPED)
 
 private const val XUNIT_RUNS = "xunit runs a module's methods annotated @Test."
 
-private const val DEFAULT_WAIT = 600
-private const val MAX_WAIT = 3600
-
-/** How long a stopped run's exit is waited for. */
-private val STOP_LIMIT = 10.seconds
-
 private const val SELECTOR_LIMIT = 30
 private const val DETAIL_LINES = 12
 private const val LINE_LIMIT = 200
@@ -250,35 +243,17 @@ private const val DESCRIPTION =
         "test's path:line. `output` adds the run's output, its head and tail. `module` runs a module's tests, as " +
         "$XTC_STATUS lists it; without it, every module's that has tests. `tests` selects some of the module's tests by " +
         "their selectors: a test method's (MathTest.adds), a class's (MathTest) or a package's. `wait` bounds the build " +
-        "and the run, in seconds (600 by default): tests that still run then are stopped. It builds and runs the files " +
+        "and the run, in seconds: tests that still run then are stopped. It builds and runs the files " +
         "as they are on disk."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "module": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A module's name, as $XTC_STATUS lists it, whose tests run."
-        },
-        "tests": {
-          "type": "array",
-          "items": {"type": "string", "minLength": 1},
-          "description": "The selectors of the module's tests, classes or packages that run, such as MathTest.adds; all of them by default."
-        },
-        "output": {
-          "type": "boolean",
-          "description": "Give the run's output too, xunit's report and what the tests print; false by default."
-        },
-        "wait": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 3600,
-          "description": "How many seconds the build and the tests may take before the tests are stopped; 600 by default."
-        }
-      },
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object TestArguments : ToolArguments() {
+    val module by text("A module's name, as $XTC_STATUS lists it, whose tests run; without it, every module's.").optional()
+    val tests by strings(
+        "The selectors of the module's tests, classes or packages that run, such as MathTest.adds; all of them when it is empty.",
+    ).default(emptyList())
+    val output by flag("Give the run's output too, xunit's report and what the tests print.").default(false)
+    val wait by integer(
+        1..MAX_WAIT,
+        "How many seconds the build and the tests may take before the tests are stopped.",
+    ).default(600)
+}

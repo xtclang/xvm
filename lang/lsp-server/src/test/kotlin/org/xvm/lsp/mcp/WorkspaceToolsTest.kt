@@ -585,7 +585,7 @@ class WorkspaceToolsTest {
     @Test
     fun `a tool's unexpected failure is an error result that says what failed`() {
         val tool =
-            workspaceTool("x_fails", "Fails", "Fails.", """{"type": "object", "additionalProperties": false}""") {
+            workspaceTool("x_fails", "Fails", "Fails.", NoArguments) {
                 throw ExecutionException(IllegalStateException("the index is gone"))
             }
         assertThat(mapOf(tool.name to tool).error("x_fails")).isEqualTo(
@@ -607,7 +607,7 @@ class WorkspaceToolsTest {
         fun tool(overtaken: Int): Map<String, McpTool> {
             val calls = AtomicInteger()
             val tool =
-                workspaceTool("x_reads", "Reads", "Reads.", """{"type": "object"}""") {
+                workspaceTool("x_reads", "Reads", "Reads.", NoArguments) {
                     // as a request fails that is made of one that a change ended
                     val ended = CompletableFuture.failedFuture<String>(CompletionException(CancellationException()))
                     ToolResult.text(

@@ -25,12 +25,11 @@ internal fun hierarchyTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_HIERARCHY, "Ecstasy hierarchy", DESCRIPTION, SCHEMA) { call ->
-        val arguments = call.arguments
-        val symbol = arguments.text("symbol")
-        val at = arguments.string("at")
-        val direction = Direction.valueOf(arguments.choice("direction", Direction.entries.map { it.word }).uppercase())
-        val depth = arguments.integer("depth", 1, 1..MAX_DEPTH)
+    workspaceTool(XTC_HIERARCHY, "Ecstasy hierarchy", DESCRIPTION, HierarchyArguments) { call ->
+        val symbol = call[symbol]
+        val at = call[at]
+        val direction = call[direction]
+        val depth = call[depth]
         val server = workspace.ready(call)
         server.withDeclarations(symbol, roots) { found ->
             val declaration = chosen(symbol, at, found.items, roots)
@@ -85,15 +84,17 @@ internal fun hierarchyTool(
 
 /** The way that a hierarchy is followed: up or down a type's, or to a callable's callers or callees. */
 private enum class Direction(
-    val word: String,
     val title: String,
     val types: Boolean,
 ) {
-    SUPERTYPES("supertypes", "Supertypes", true),
-    SUBTYPES("subtypes", "Subtypes", true),
-    CALLERS("callers", "Callers", false),
-    CALLEES("callees", "Callees", false),
+    SUPERTYPES("Supertypes", true),
+    SUBTYPES("Subtypes", true),
+    CALLERS("Callers", false),
+    CALLEES("Callees", false),
     ;
+
+    /** The direction as the argument names it. */
+    val word: String get() = name.lowercase()
 
     /** The types one step from [item] this way. */
     fun types(
@@ -187,8 +188,6 @@ private fun <T> tree(
         }
     }
 
-private const val MAX_DEPTH = 5
-
 /** How many lines of a tree are made at most, each node one request of the server, before they are fitted into the answer. */
 private const val NODE_LIMIT = 500
 
@@ -203,38 +202,12 @@ private const val LIBRARY =
 private const val DESCRIPTION =
     "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, " +
         "or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It " +
-        "answers a tree, `depth` levels deep (1 by default, at most 5): each node with its name, kind and path:line " +
+        "answers a tree, `depth` levels deep: each node with its name, kind and path:line " +
         "(1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its " +
         "calls. `symbol` is a qualified name as $XTC_SEARCH lists it, or any end of it after a dot or the colon; " +
         "overloads share a name, and `at`, a path:line, picks one."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "symbol": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A qualified name as $XTC_SEARCH lists it, such as Shapes:Shape, or an end of it."
-        },
-        "at": {
-          "type": "string",
-          "description": "The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name."
-        },
-        "direction": {
-          "type": "string",
-          "enum": ["supertypes", "subtypes", "callers", "callees"],
-          "description": "supertypes or subtypes of a type; callers or callees of a method or function."
-        },
-        "depth": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 5,
-          "description": "How many levels of the tree to follow; 1 by default."
-        }
-      },
-      "required": ["symbol", "direction"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object HierarchyArguments : SymbolArguments() {
+    val direction by choice<Direction>("supertypes or subtypes of a type; callers or callees of a method or function.")
+    val depth by integer(1..5, "How many levels of the tree to follow.").default(1)
+}

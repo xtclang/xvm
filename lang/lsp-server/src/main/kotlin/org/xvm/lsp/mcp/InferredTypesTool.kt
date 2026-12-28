@@ -16,17 +16,16 @@ internal fun inferredTypesTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_INFERRED_TYPES, "Ecstasy inferred types", DESCRIPTION, SCHEMA) { call ->
-        val arguments = call.arguments
-        val path = arguments.text("path")
-        val detail = arguments.detail()
+    workspaceTool(XTC_INFERRED_TYPES, "Ecstasy inferred types", DESCRIPTION, InferredTypesArguments) { call ->
+        val path = call[path]
+        val detail = call[detail]
         val file = roots.resolve(path)
         if (!file.isFile || file.extension != "x") throw ToolError("`$path` is no Ecstasy (.x) file.")
         val server = workspace.ready(call)
         val uri = server.uri(file)
         val lines = server.sourceLines(uri)
-        val first = arguments.integer("line", 1, 1..maxOf(1, lines.size))
-        val last = arguments.integer("endLine", maxOf(first, lines.size), first..maxOf(first, lines.size))
+        val first = call[line, 1..maxOf(1, lines.size)]
+        val last = call[endLine, first..maxOf(first, lines.size)] ?: maxOf(first, lines.size)
         val hints =
             server.textDocumentService
                 .inlayHint(
@@ -69,13 +68,11 @@ private fun InlayHint.shown(
     val type = (if (label.isLeft) label.left else label.right.joinToString("") { it.value }).trim().removePrefix(":").trim()
     val name = NAME.find(source.take(position.character))?.value
     val line = "${position.line + 1}:${position.character + 1}  ${if (name == null) type else "$name: $type"}"
-    return if (detail == Detail.FULL && source.isNotBlank()) "$line    ${source.trim().cut(LINE_LIMIT)}" else line
+    return if (detail == Detail.FULL && source.isNotBlank()) "$line    ${source.trim().cut(SOURCE_LINE_LIMIT)}" else line
 }
 
 /** The name that ends where a type hint is, after the declaration's name. */
 private val NAME = Regex("[\\w$]+$")
-
-private const val LINE_LIMIT = 160
 
 /** The room kept for the notice of a cut list. */
 private const val NOTICE_ROOM = 100
@@ -86,33 +83,12 @@ private const val DESCRIPTION =
         "`line` and `endLine`, 1-based and inclusive, narrow it to some of the file's lines. A file that does not " +
         "compile has none. `detail` concise leaves out the source lines."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The .x file, relative to a workspace folder or absolute."
-        },
-        "line": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The first line to list the types of, 1-based; the file's first by default."
-        },
-        "endLine": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The last line to list the types of, 1-based and inclusive; the file's last by default."
-        },
-        "detail": {
-          "type": "string",
-          "enum": ["concise", "full"],
-          "description": "full, the default, gives each one's source line; concise its place, name and type."
-        }
-      },
-      "required": ["path"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object InferredTypesArguments : ToolArguments() {
+    val path by text("The .x file, relative to a workspace folder or absolute.")
+    val line by integer(1..Int.MAX_VALUE, "The first line to list the types of, 1-based.").default(1)
+    val endLine by integer(
+        1..Int.MAX_VALUE,
+        "The last line to list the types of, 1-based and inclusive; without it, the file's last.",
+    ).optional()
+    val detail by choice<Detail>("full gives each one's source line; concise its place, name and type.").default(Detail.FULL)
+}

@@ -9,8 +9,8 @@ import org.xvm.lsp.model.Diagnostic
  * tool puts in a module of its own. Each problem is placed in the source as given.
  */
 internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
-    workspaceTool(XTC_CHECK_SNIPPET, "Ecstasy snippet check", DESCRIPTION, SCHEMA) { call ->
-        val source = call.arguments.text("source")
+    workspaceTool(XTC_CHECK_SNIPPET, "Ecstasy snippet check", DESCRIPTION, SnippetArguments) { call ->
+        val source = call[source]
         // a snippet that is no module goes into one, a line above it
         val whole = XdkSources.declaredModule(source, NAME) != null
         val text = if (whole) source else "module $WRAPPER {\n$source\n}\n"
@@ -53,7 +53,7 @@ private fun Diagnostic.shown(
             .getOrNull(line)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-            ?.let { "\n      ${it.cut(LINE_LIMIT)}" }
+            ?.let { "\n      ${it.cut(SOURCE_LINE_LIMIT)}" }
             .orEmpty()
     return "  ${line + 1}:${location.startColumn + 1}  ${severity.name.lowercase()}$code  $message$source\n"
 }
@@ -64,8 +64,6 @@ private const val WRAPPER = "Snippet"
 /** The snippet's name, as its compile calls it. */
 private const val NAME = "snippet.x"
 
-private const val LINE_LIMIT = 160
-
 private const val DESCRIPTION =
     "Compiles a piece of Ecstasy that no file holds and lists its errors and warnings: a whole module (`module Name " +
         "{ ... }`), or what goes inside one, such as a class or a method, which it compiles inside a module of its own. " +
@@ -73,18 +71,6 @@ private const val DESCRIPTION =
         "file or diagnostic of the workspace. Use it to try how a construct is written; each problem has its " +
         "line:column (1-based) in the source as given."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "source": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Ecstasy source: a whole module, or the declarations that go inside one."
-        }
-      },
-      "required": ["source"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object SnippetArguments : ToolArguments() {
+    val source by text("Ecstasy source: a whole module, or the declarations that go inside one.")
+}

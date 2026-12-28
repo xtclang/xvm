@@ -401,6 +401,12 @@ once `xtc_members` exists.
 - **Lines and paths.** Text uses 1-based `line:col`, as compilers print, and paths relative to the
   root. Structured content reuses `xtc build --diagnostics json`'s shape (zero-based ranges, LSP
   severities, #1005), so the CLI and MCP share one JSON shape; A1.4 confirms the two bases.
+- **Arguments** are declared once, in Kotlin (`ToolArguments`), each with its type, limits, default and
+  description. The JSON Schema that a client gets is generated from that, and a call is read and checked
+  by it. Every fixed default is in the schema, as `default`, and no description repeats it; a default that
+  depends on the call, such as a file's last line, is in the description. The spec makes `default` a note
+  for the client, so the server fills it in. A client may also send a default that it read there, so an
+  argument that only goes with another counts as given only when it differs from its default.
 - **Errors** are `isError` results with actionable text ("no symbol `Foo.bar`; near matches: …; use
   `xtc_search`"), never stack traces. Tool order is deterministic; descriptions stay under 4,096
   characters.

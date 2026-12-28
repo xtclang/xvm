@@ -14,13 +14,12 @@ internal fun membersTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_MEMBERS, "Ecstasy type members", DESCRIPTION, SCHEMA) { call ->
-        val arguments = call.arguments
-        val symbol = arguments.text("symbol")
-        val at = arguments.string("at")
-        val private = arguments.choice("access", "public", listOf("public", "private")) == "private"
-        val own = arguments.choice("scope", "all", listOf("all", "own")) == "own"
-        val detail = arguments.detail()
+    workspaceTool(XTC_MEMBERS, "Ecstasy type members", DESCRIPTION, MembersArguments) { call ->
+        val symbol = call[symbol]
+        val at = call[at]
+        val private = call[access] == MemberAccess.PRIVATE
+        val own = call[scope] == MemberScope.OWN
+        val detail = call[detail]
         val server = workspace.ready(call)
         val declarations = server.declarations(symbol, roots).items
         val types = declarations.filter { it.kind in TYPE_KINDS || it.kind == SymbolKind.Module || it.kind == SymbolKind.Package }
@@ -121,37 +120,22 @@ private const val DESCRIPTION =
         "out the inherited ones; `detail` concise gives each kind's names on one line. A workspace type's come " +
         "from its sources as they are now, saved or not."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "symbol": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A type's qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.HashMap, or an end of it, such as HashMap."
-        },
-        "at": {
-          "type": "string",
-          "description": "The path:line of the type's declaration, as $XTC_SEARCH lists it, when several share the name."
-        },
-        "access": {
-          "type": "string",
-          "enum": ["public", "private"],
-          "description": "public, the default, lists what code outside the type can use; private adds its private and protected members."
-        },
-        "scope": {
-          "type": "string",
-          "enum": ["all", "own"],
-          "description": "all, the default, lists the inherited members too; own only those that the type declares or overrides."
-        },
-        "detail": {
-          "type": "string",
-          "enum": ["concise", "full"],
-          "description": "full, the default, gives each member's signature on a line; concise each kind's names on one line."
-        }
-      },
-      "required": ["symbol"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object MembersArguments : SymbolArguments(
+    "A type's qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.HashMap, or an end of it, such as HashMap.",
+) {
+    val access by choice<MemberAccess>(
+        "public lists what code outside the type can use; private adds its private and protected members.",
+    ).default(MemberAccess.PUBLIC)
+    val scope by choice<MemberScope>(
+        "all lists the inherited members too; own only those that the type declares or overrides.",
+    ).default(MemberScope.ALL)
+    val detail by choice<Detail>(
+        "full gives each member's signature on a line; concise each kind's names on one line.",
+    ).default(Detail.FULL)
+}
+
+/** What of a type is listed: what code outside it can use, or its private and protected members too. */
+private enum class MemberAccess { PUBLIC, PRIVATE }
+
+/** Whose members are listed: the inherited too, or only the type's own. */
+private enum class MemberScope { ALL, OWN }

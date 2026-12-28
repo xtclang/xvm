@@ -217,6 +217,9 @@ complete before any of it is split into PRs against master.
 - [ ] A1.6: `detail` is on `xtc_diagnostics`, `xtc_describe` and `xtc_references`, whose source
   lines make most of their size. `xtc_search` is one line a symbol, and `xtc_outline` has `depth`;
   `xtc_test` has `output`.
+- [ ] A1.6: the schemas have their defaults since 2026-12-28. Claude Code and Codex each took those of the six
+  tools that only read. Both left most arguments with a default out; Codex gave one its default. No other host
+  has been tried, nor the other 16 tools in any
 - [ ] A1.6: a tool's unexpected failure is an error result that names the failure's message, not
   its type or stack, which the server logs; a message-less failure shows its class's simple name.
 - [ ] A1.6: the instructions are 968 characters. No host that we know of documents a limit
@@ -260,8 +263,8 @@ complete before any of it is split into PRs against master.
   from its agents (the `when` clause) is seen only there: its API lists every tool that is declared, and the
   extension itself refuses a call to one that is off
 - [ ] A2.3: `xtc_hierarchy` refuses the callers and callees of a library's method, and the supertypes of a library's type;
-  `xtc_references` lists what in the workspace uses either. The language server's call hierarchy would first have to
-  answer in a library's source, #1220, and then with the workspace's callers
+  `xtc_references` lists what in the workspace uses either. Once #1223 is on master, the language server's call
+  hierarchy answers in a library's source, with the workspace's callers, and the tool can ask it
 - [ ] A2.3: a call hierarchy's nodes have names, not qualified handles (the server's call items have no
   `detail`); a type's have their handles
 - [ ] A2.3: which groups the VS Code provider turns on: none, so far; VS Code's tool picker could take

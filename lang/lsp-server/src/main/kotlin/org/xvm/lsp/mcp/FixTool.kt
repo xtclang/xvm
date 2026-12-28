@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonObject
 import org.eclipse.lsp4j.CodeAction
 import org.eclipse.lsp4j.CodeActionContext
 import org.eclipse.lsp4j.CodeActionParams
@@ -20,16 +19,15 @@ internal fun fixTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_FIX, "Ecstasy fix", DESCRIPTION, SCHEMA, ToolHints.EDITS) { call ->
-        val arguments = call.arguments
-        val path = arguments.text("path")
+    workspaceTool(XTC_FIX, "Ecstasy fix", DESCRIPTION, FixArguments, ToolHints.EDITS) { call ->
+        val path = call[path]
         val file = roots.resolve(path)
         if (!file.isFile) throw ToolError("`$path` is a folder; give a file.")
         val server = workspace.ready(call)
         val uri = server.uri(file)
-        val selection = selection(arguments, server.sourceText(uri).orEmpty().lines())
-        val title = arguments.string("title")
-        val detail = arguments.detail()
+        val selection = selection(call, server.sourceText(uri).orEmpty().lines())
+        val title = call[title]
+        val detail = call[detail]
         val place = "${roots.shown(file)}:${selection.shown}"
         val context = CodeActionContext(emptyList()).apply { triggerKind = CodeActionTriggerKind.Invoked }
         val params = CodeActionParams(TextDocumentIdentifier(uri), selection.range, context)
@@ -72,18 +70,18 @@ private data class Selection(
 )
 
 /**
- * The selection that the arguments give of a file of [lines]: `line` and `column`, a place, or with `endLine` and
+ * The selection that [call] gives of a file of [lines]: `line` and `column`, a place, or with `endLine` and
  * `endColumn`, a selection from it; a line without a column stands for all of it, from its start or to its end.
  */
-private fun selection(
-    arguments: JsonObject,
+private fun FixArguments.selection(
+    call: ToolCall,
     lines: List<String>,
 ): Selection {
     fun length(line: Int) = lines.getOrNull(line - 1)?.length ?: 0
-    val line = arguments.integer("line", 1..lines.size)
-    val endLine = if (arguments.has("endLine")) arguments.integer("endLine", line..lines.size) else line
-    val column = if (arguments.has("column")) arguments.integer("column", 1..length(line) + 1) else null
-    val endColumn = if (arguments.has("endColumn")) arguments.integer("endColumn", 1..length(endLine) + 1) else null
+    val line = call[line, 1..lines.size]
+    val endLine = call[endLine, line..lines.size] ?: line
+    val column = call[column, 1..length(line) + 1]
+    val endColumn = call[endColumn, 1..length(endLine) + 1]
     val start = Position(line - 1, (column ?: 1) - 1)
     val end =
         when {
@@ -124,48 +122,15 @@ private const val DESCRIPTION =
         "creating and implementing members, safe delete, extracting and inlining, and documentation comments. " +
         "`detail` concise gives each file's changed lines instead of the diff."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The file, relative to a workspace folder or absolute."
-        },
-        "line": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The line, 1-based; all of it without `column`."
-        },
-        "column": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The column in `line`, 1-based."
-        },
-        "endLine": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The last line of a selection; `line` by default."
-        },
-        "endColumn": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The column in `endLine` where a selection ends, 1-based, after its last character."
-        },
-        "title": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The title of the action to apply, as listed; without it, the actions are listed."
-        },
-        "detail": {
-          "type": "string",
-          "enum": ["concise", "full"],
-          "description": "full, the default, gives the diff of each file; concise each file's changed lines."
-        }
-      },
-      "required": ["path", "line"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object FixArguments : ToolArguments() {
+    val path by text("The file, relative to a workspace folder or absolute.")
+    val line by integer(1..Int.MAX_VALUE, "The line, 1-based; all of it without `column`.")
+    val column by integer(1..Int.MAX_VALUE, "The column in `line`, 1-based.").optional()
+    val endLine by integer(1..Int.MAX_VALUE, "The last line of a selection; without it, `line`.").optional()
+    val endColumn by integer(
+        1..Int.MAX_VALUE,
+        "The column in `endLine` where a selection ends, 1-based, after its last character.",
+    ).optional()
+    val title by text("The title of the action to apply, as listed; without it, the actions are listed.").optional()
+    val detail by choice<Detail>(DIFF_DETAIL).default(Detail.FULL)
+}

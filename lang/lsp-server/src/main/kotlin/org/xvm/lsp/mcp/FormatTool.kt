@@ -13,10 +13,9 @@ internal fun formatTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_FORMAT, "Ecstasy format", DESCRIPTION, SCHEMA, ToolHints.EDITS.copy(idempotent = true)) { call ->
-        val arguments = call.arguments
-        val paths = arguments.strings("paths").ifEmpty { throw ToolError("`paths` is missing: give the files or folders to format.") }
-        val detail = arguments.detail()
+    workspaceTool(XTC_FORMAT, "Ecstasy format", DESCRIPTION, FormatArguments, ToolHints.EDITS.copy(idempotent = true)) { call ->
+        val paths = call[paths]
+        val detail = call[detail]
         val files = paths.flatMap(roots::sources).distinct()
         if (files.isEmpty()) throw ToolError("No .x files in ${paths.joinToString { "`$it`" }}.")
         workspace.ready(call)
@@ -49,24 +48,7 @@ private const val DESCRIPTION =
         "files that it leaves as they are because the formatter refuses them, as one that does not lex. Formatting " +
         "the same files again changes nothing. `detail` concise gives each file's changed lines instead of the diff."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "paths": {
-          "type": "array",
-          "items": { "type": "string" },
-          "minItems": 1,
-          "description": "The files or folders to format, relative to a workspace folder or absolute."
-        },
-        "detail": {
-          "type": "string",
-          "enum": ["concise", "full"],
-          "description": "full, the default, gives the diff of each file; concise each file's changed lines."
-        }
-      },
-      "required": ["paths"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object FormatArguments : ToolArguments() {
+    val paths by strings("The files or folders to format, relative to a workspace folder or absolute.", min = 1)
+    val detail by choice<Detail>(DIFF_DETAIL).default(Detail.FULL)
+}

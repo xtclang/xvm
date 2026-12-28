@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonObject
 import org.eclipse.lsp4j.debug.EvaluateArguments
 import org.eclipse.lsp4j.debug.EvaluateArgumentsContext
 import org.eclipse.lsp4j.debug.StackFrame
@@ -15,26 +14,25 @@ internal fun evaluateTool(
     roots: Roots,
     debugged: Debugged,
 ): McpTool =
-    workspaceTool(XTC_EVALUATE, "Ecstasy evaluate", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
-        val arguments = call.arguments
-        val program = debugged.find(arguments.text("debugId"))
-        ToolResult.text(debugged.use(program) { values(program, arguments, roots) })
+    workspaceTool(XTC_EVALUATE, "Ecstasy evaluate", DESCRIPTION, EvaluationArguments, ToolHints.RUNS_CODE) { call ->
+        val program = debugged.find(call[debugId])
+        ToolResult.text(debugged.use(program) { values(program, call, roots) })
     }
 
-/** The values that [arguments] ask for in a frame of [program], or all of the frame's variables, with where the frame is. */
-private fun values(
+/** The values that [call] asks for in a frame of [program], or all of the frame's variables, with where the frame is. */
+private fun EvaluationArguments.values(
     program: DebuggedProgram,
-    arguments: JsonObject,
+    call: ToolCall,
     roots: Roots,
 ): String {
     val stop =
         program.halted() as? Halt.Stop
             ?: throw ToolError("`${program.module}` is not stopped: $XTC_DEBUG's `action` pause stops it at its next line.")
-    val stack = program.stack(arguments.integer("fiber", stop.fiber, 0..Int.MAX_VALUE))
+    val stack = program.stack(call[fiber] ?: stop.fiber)
     if (stack.isEmpty()) throw ToolError("That fiber has no stack: $XTC_DEBUG's answer lists the fibers that have.")
-    val frame = stack[arguments.integer("frame", 1, 1..stack.size) - 1]
-    val run = arguments.flag("run")
-    val expressions = arguments.strings("expressions")
+    val frame = stack[call[frame, 1..stack.size] - 1]
+    val run = call[run]
+    val expressions = call[expressions]
     val values =
         if (expressions.isEmpty()) {
             program.variables(frame).asSequence().map { program.whole(it) }
@@ -93,40 +91,16 @@ private const val CHILDREN = 30
 private const val DESCRIPTION =
     "Evaluates `expressions` in a program that $XTC_DEBUG has stopped, such as `point.x + 1` or `items[2]`, in the " +
         "`frame` of its stack where it stopped or another; with none, gives the frame's variables. Each value has its " +
-        "type, and its fields or first 30 elements. Reading runs none of the program's code, so a method call has no " +
+        "type, and its fields or first $CHILDREN elements. Reading runs none of the program's code, so a method call has no " +
         "value unless `run` is true, which runs the expressions as code, for at most 2 seconds each."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "debugId": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The stopped program, as $XTC_DEBUG said it."
-        },
-        "expressions": {
-          "type": "array",
-          "items": {"type": "string"},
-          "description": "The expressions to evaluate; none for the frame's variables."
-        },
-        "frame": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "The frame, by its number in the stack that $XTC_DEBUG gave: 1, where the program stopped, by default."
-        },
-        "fiber": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "The fiber whose stack `frame` is of, the one that stopped by default."
-        },
-        "run": {
-          "type": "boolean",
-          "description": "Run the expressions as code, as a method call needs, which may change the program's state."
-        }
-      },
-      "required": ["debugId"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object EvaluationArguments : ToolArguments() {
+    val debugId by text("The stopped program, as $XTC_DEBUG said it.")
+    val expressions by strings("The expressions to evaluate; when it is empty, the frame's variables.").default(emptyList())
+    val frame by integer(
+        1..Int.MAX_VALUE,
+        "The frame, by its number in the stack that $XTC_DEBUG gave: 1 is where the program stopped.",
+    ).default(1)
+    val fiber by integer(0..Int.MAX_VALUE, "The fiber whose stack `frame` is of; without it, the one that stopped.").optional()
+    val run by flag("Run the expressions as code, as a method call needs, which may change the program's state.").default(false)
+}

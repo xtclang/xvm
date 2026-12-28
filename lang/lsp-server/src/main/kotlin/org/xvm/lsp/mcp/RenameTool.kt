@@ -15,12 +15,11 @@ internal fun renameTool(
     workspace: McpWorkspace,
     roots: Roots,
 ): McpTool =
-    workspaceTool(XTC_RENAME, "Ecstasy rename", DESCRIPTION, SCHEMA, ToolHints.EDITS) { call ->
-        val arguments = call.arguments
-        val symbol = arguments.text("symbol")
-        val at = arguments.string("at")
-        val newName = arguments.text("newName")
-        val detail = arguments.detail()
+    workspaceTool(XTC_RENAME, "Ecstasy rename", DESCRIPTION, RenameArguments, ToolHints.EDITS) { call ->
+        val symbol = call[symbol]
+        val at = call[at]
+        val newName = call[newName]
+        val detail = call[detail]
         val server = workspace.ready(call)
         val declaration = chosen(symbol, at, server.declarations(symbol, roots).items, roots)
         val uri = declaration.location.uri
@@ -76,32 +75,7 @@ private const val DESCRIPTION =
         "workspace that may use the name, and comments and strings that spell it. Call $XTC_REFERENCES first to see " +
         "the uses. `detail` concise gives each file's changed lines instead of the diff."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "symbol": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A qualified name as $XTC_SEARCH lists it, such as Shapes:Circle.radius, or an end of it."
-        },
-        "at": {
-          "type": "string",
-          "description": "The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name."
-        },
-        "newName": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The declaration's new name: a name alone, not qualified."
-        },
-        "detail": {
-          "type": "string",
-          "enum": ["concise", "full"],
-          "description": "full, the default, gives the diff of each file; concise each file's changed lines."
-        }
-      },
-      "required": ["symbol", "newName"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object RenameArguments : SymbolArguments() {
+    val newName by text("The declaration's new name: a name alone, not qualified.")
+    val detail by choice<Detail>(DIFF_DETAIL).default(Detail.FULL)
+}

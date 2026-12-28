@@ -1,7 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
 import org.eclipse.lsp4j.debug.ContinueArguments
 import org.eclipse.lsp4j.debug.ExceptionFilterOptions
 import org.eclipse.lsp4j.debug.FunctionBreakpoint
@@ -35,23 +33,20 @@ internal fun debugTool(
     roots: Roots,
     debugged: Debugged,
 ): McpTool =
-    workspaceTool(XTC_DEBUG, "Ecstasy debugger", DESCRIPTION, SCHEMA, ToolHints.RUNS_CODE) { call ->
-        val arguments = call.arguments
-        val wait = arguments.integer("wait", DEFAULT_WAIT, 0..MAX_WAIT).seconds
-        val debugging = Debugging(roots, debugged, wait)
+    workspaceTool(XTC_DEBUG, "Ecstasy debugger", DESCRIPTION, DebugArguments, ToolHints.RUNS_CODE) { call ->
+        val debugging = Debugging(roots, debugged, call[wait].seconds)
         val answer =
-            when (val id = arguments.get("debugId")?.let { arguments.text("debugId") }) {
+            when (val id = call[debugId]) {
                 null -> {
-                    ACT_ONLY
-                        .firstOrNull(
-                            arguments::has,
-                        )?.let { throw ToolError("`$it` goes with a program that is debugged: give its `debugId`.") }
+                    actOnly
+                        .firstOrNull(call::sets)
+                        ?.let { throw ToolError("`${it.name}` goes with a program that is debugged: give its `debugId`.") }
                     debugging.start(workspace, call)
                 }
 
                 else -> {
-                    START_ONLY.firstOrNull(arguments::has)?.let { throw ToolError("`$it` goes with a new program, not with `debugId`.") }
-                    debugged.find(id).let { program -> debugged.use(program) { debugging.act(program, arguments) } }
+                    startOnly.firstOrNull(call::sets)?.let { throw ToolError("`${it.name}` goes with a new program, not with `debugId`.") }
+                    debugged.find(id).let { program -> debugged.use(program) { debugging.act(program, call) } }
                 }
             }
         ToolResult.text(answer)
@@ -68,20 +63,19 @@ private class Debugging(
         workspace: McpWorkspace,
         call: ToolCall,
     ): String {
-        val arguments = call.arguments
-        val module = arguments.text("module")
-        val stops = stops(arguments)
+        val module = call[DebugArguments.module] ?: throw missing(DebugArguments.module.name)
+        val stops = stops(call)
         val server = workspace.ready(call)
         server.sourceModule(module)
         val launch =
             buildMap<String, Any> {
                 put("module", module)
-                put("args", arguments.strings("args"))
-                put("stopOnEntry", arguments.flag("stopOnEntry"))
-                if (arguments.has("method")) put("method", arguments.text("method"))
-                if (arguments.has("tests")) {
+                put("args", call[DebugArguments.args])
+                put("stopOnEntry", call[DebugArguments.stopOnEntry])
+                call[DebugArguments.method]?.let { put("method", it) }
+                call[DebugArguments.tests]?.let { selectors ->
                     val tests = server.moduleTests(module)
-                    val selected = arguments.strings("tests").map { selector(tests, it) }
+                    val selected = selectors.map { selector(tests, it) }
                     put("tests", selected.map { mapOf("selector" to it.selector, "kind" to it.kind) })
                 }
             }
@@ -108,24 +102,24 @@ private class Debugging(
         }
     }
 
-    /** Does what [arguments] ask to [program], after setting its stops if they give some, and says where it halts. */
+    /** Does what [call] asks to [program], after setting its stops if they give some, and says where it halts. */
     fun act(
         program: DebuggedProgram,
-        arguments: JsonObject,
+        call: ToolCall,
     ): String {
-        val action = arguments.choice("action", CONTINUE, ACTIONS)
-        if (STOPS.any(arguments::has)) program.stopAt(stops(arguments))
-        if (action == STOP) return answer(program, program.end(STOP_LIMIT) ?: Halt.End(null))
-        if (action == PAUSE) {
+        val action = call[DebugArguments.action]
+        if (DebugArguments.stops.any(call::sets)) program.stopAt(stops(call))
+        if (action == DebugAction.STOP) return answer(program, program.end(STOP_LIMIT) ?: Halt.End(null))
+        if (action == DebugAction.PAUSE) {
             if (program.halted() == null) program.answer { pause(PauseArguments()) }
-        } else if (program.halted() !is Halt.End && action != WAIT) {
+        } else if (program.halted() !is Halt.End && action != DebugAction.WAIT) {
             val stop = program.halted() as? Halt.Stop
-            val fiber = arguments.integer("fiber", stop?.fiber ?: 0, 0..Int.MAX_VALUE)
+            val fiber = call[DebugArguments.fiber] ?: stop?.fiber ?: 0
             program.go {
                 when (action) {
-                    OVER -> next(NextArguments().apply { threadId = fiber })
-                    INTO -> stepIn(StepInArguments().apply { threadId = fiber })
-                    OUT -> stepOut(StepOutArguments().apply { threadId = fiber })
+                    DebugAction.OVER -> next(NextArguments().apply { threadId = fiber })
+                    DebugAction.INTO -> stepIn(StepInArguments().apply { threadId = fiber })
+                    DebugAction.OUT -> stepOut(StepOutArguments().apply { threadId = fiber })
                     else -> continue_(ContinueArguments().apply { threadId = fiber })
                 }
             }
@@ -239,36 +233,33 @@ private class Debugging(
         }
     }
 
-    /** Where the call's [arguments] have the program stop: at an exception that nothing catches when they name none. */
-    private fun stops(arguments: JsonObject): Stops {
-        val given = arguments.get("breakpoints") ?: JsonArray()
-        val items =
-            (given as? JsonArray)?.map { it as? JsonObject ?: throw ToolError("A breakpoint is an object, not $it") }
-                ?: throw ToolError("`breakpoints` is a list of breakpoints, not $given")
-        items.forEach { item ->
-            (item.keySet() - BREAKPOINT).firstOrNull()?.let { throw ToolError("A breakpoint has no `$it`: it takes $BREAKPOINT_MEMBERS.") }
-            if (item.has("method") == item.has("path")) throw ToolError("A breakpoint is at a `path` and `line`, or in a `method`: $item")
+    /** Where the [call] has the program stop: at an exception that nothing catches when it names none. */
+    private fun stops(call: ToolCall): Stops {
+        val at = BreakpointArguments
+        val items = call[DebugArguments.breakpoints].orEmpty()
+        items.firstOrNull { (it[at.method] == null) == (it[at.path] == null) }?.let {
+            throw ToolError("A breakpoint is at a `path` and `line`, or in a `method`: $it")
         }
-        val (methods, lines) = items.partition { it.has("method") }
-        val exceptions = if (arguments.has("exceptions")) arguments.strings("exceptions") else listOf(XtcDebugServer.UNCAUGHT_EXCEPTIONS)
+        val (methods, lines) = items.partition { it[at.method] != null }
+        val exceptions = call[DebugArguments.exceptions] ?: listOf(XtcDebugServer.UNCAUGHT_EXCEPTIONS)
         val (kinds, classes) = exceptions.partition { it in KINDS }
         return Stops(
             lines =
-                lines.groupBy({ roots.resolve(it.text("path")) }) { item ->
+                lines.groupBy({ roots.resolve(it[at.path] ?: throw missing(at.path.name)) }) { item ->
                     SourceBreakpoint().apply {
-                        line = item.integer("line", 1..Int.MAX_VALUE)
-                        condition = item.optional("condition")
-                        hitCondition = item.optional("hits")
-                        logMessage = item.optional("log")
+                        line = item[at.line] ?: throw missing(at.line.name)
+                        condition = item[at.condition]
+                        hitCondition = item[at.hits]
+                        logMessage = item[at.log]
                     }
                 },
             methods =
                 methods.map { item ->
-                    if (item.has("log")) throw ToolError("A breakpoint in a `method` takes no `log`: give its `path` and `line`.")
+                    if (item[at.log] != null) throw ToolError("A breakpoint in a `method` takes no `log`: give its `path` and `line`.")
                     FunctionBreakpoint().apply {
-                        name = item.text("method")
-                        condition = item.optional("condition")
-                        hitCondition = item.optional("hits")
+                        name = item[at.method]
+                        condition = item[at.condition]
+                        hitCondition = item[at.hits]
                     }
                 },
             exceptions =
@@ -285,8 +276,6 @@ private class Debugging(
                 },
         )
     }
-
-    private fun JsonObject.optional(name: String): String? = if (has(name)) text(name) else null
 }
 
 /** The stack of the stopped fiber [fiber], innermost frame first. */
@@ -327,31 +316,8 @@ private fun StackFrame.library(): String? = source?.path?.let { XdkLibrarySource
 /** The variable as the tools show it: its name, its type and its value. */
 internal fun Variable.shown(): String = "$name: ${type?.let { "$it = " }.orEmpty()}$value".cut(LINE_LIMIT)
 
-private const val CONTINUE = "continue"
-private const val OVER = "over"
-private const val INTO = "into"
-private const val OUT = "out"
-private const val PAUSE = "pause"
-private const val WAIT = "wait"
-private const val STOP = "stop"
-private val ACTIONS = listOf(CONTINUE, OVER, INTO, OUT, PAUSE, WAIT, STOP)
-
-/** The arguments that say where a program stops, which a new one and one that is debugged both take. */
-private val STOPS = listOf("breakpoints", "exceptions")
-private val START_ONLY = listOf("module", "method", "args", "tests", "stopOnEntry")
-private val ACT_ONLY = listOf("action", "fiber")
-
-private val BREAKPOINT = setOf("path", "line", "method", "condition", "hits", "log")
-private val BREAKPOINT_MEMBERS = BREAKPOINT.joinToString { "`$it`" }
-
 /** The exceptions that `exceptions` names by kind, not by class. */
 private val KINDS = setOf(XtcDebugServer.UNCAUGHT_EXCEPTIONS, XtcDebugServer.ALL_EXCEPTIONS)
-
-private const val DEFAULT_WAIT = 30
-private const val MAX_WAIT = 3600
-
-/** How long the end of a program that a call stops is waited for. */
-private val STOP_LIMIT = 10.seconds
 
 /** How many lines an answer shows before and after the one where the program stopped. */
 private const val AROUND = 3
@@ -366,84 +332,48 @@ private const val DESCRIPTION =
     "Runs a module of the workspace, or its `tests`, under the debugger: builds it, starts it with `breakpoints`, and " +
         "waits up to `wait` seconds for it to stop or end. By default it stops at an exception that nothing catches. A " +
         "stop's answer has the source lines, the variables, the stack and what the program printed, and a `debugId`. " +
-        "Call again with that `debugId` and an `action`: continue (the default); over, into or out, to step; wait, for " +
+        "Call again with that `debugId` and an `action`: continue; over, into or out, to step; wait, for " +
         "one that still runs; pause, to stop it at its next line; stop, to end it. `breakpoints` and `exceptions` then " +
         "replace those before. $XTC_EVALUATE evaluates expressions at a stop. A test's failure is an exception that " +
         "xunit catches: name its class in `exceptions`, or give `all`, to stop where it is thrown. A program that no " +
         "call asks about for ${Programs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "module": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The name of the module to debug, as $XTC_STATUS lists it."
-        },
-        "tests": {
-          "type": "array",
-          "items": {"type": "string"},
-          "description": "Debug these tests of the module, by selector as $XTC_TEST takes them, not its entry method; [] for all."
-        },
-        "method": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The entry method, `run` by default."
-        },
-        "args": {
-          "type": "array",
-          "items": {"type": "string"},
-          "description": "The arguments of the entry method."
-        },
-        "stopOnEntry": {
-          "type": "boolean",
-          "description": "Stop at the program's first line."
-        },
-        "breakpoints": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "path": {"type": "string", "description": "The source file."},
-              "line": {"type": "integer", "minimum": 1, "description": "The 1-based line."},
-              "method": {"type": "string", "description": "In place of path and line: a method's name, as `move` or `Point.move`."},
-              "condition": {"type": "string", "description": "Stop only when this expression is True, as `i > 3`."},
-              "hits": {"type": "string", "description": "Stop at the Nth hit: `N`, `>= N`, `> N` or `% N`."},
-              "log": {"type": "string", "description": "Print this instead of stopping, with each {expression} replaced by its value."}
-            },
-            "additionalProperties": false
-          },
-          "description": "Where to stop; with `debugId`, in place of all breakpoints before."
-        },
-        "exceptions": {
-          "type": "array",
-          "items": {"type": "string"},
-          "description": "The exceptions to stop at: `uncaught` (the default), `all`, or classes, as `OutOfBounds`; [] for none."
-        },
-        "debugId": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A program that is debugged, as an earlier call said it, to act on instead of starting one."
-        },
-        "action": {
-          "type": "string",
-          "enum": ["continue", "over", "into", "out", "pause", "wait", "stop"],
-          "description": "With `debugId`: what to do, continue by default."
-        },
-        "fiber": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "With `debugId`: the fiber to step, the one that stopped by default."
-        },
-        "wait": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 3600,
-          "description": "How many seconds to wait for the program to stop or end; 30 by default."
-        }
-      },
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object DebugArguments : ToolArguments() {
+    val module by text("The name of the module to debug, as $XTC_STATUS lists it.").optional()
+    val tests by strings(
+        "Debug these tests of the module, by selector as $XTC_TEST takes them, not its entry method; [] for all.",
+    ).optional()
+    val method by text("The entry method; without it, `run`.").optional()
+    val args by strings("The arguments of the entry method.").default(emptyList())
+    val stopOnEntry by flag("Stop at the program's first line.").default(false)
+    val breakpoints by objects(
+        BreakpointArguments,
+        "Where to stop; with `debugId`, in place of all breakpoints before.",
+    ).optional()
+    val exceptions by strings(
+        "The exceptions to stop at: `${XtcDebugServer.UNCAUGHT_EXCEPTIONS}`, as without it, " +
+            "`${XtcDebugServer.ALL_EXCEPTIONS}`, or classes, as `OutOfBounds`; [] for none.",
+    ).optional()
+    val debugId by text("A program that is debugged, as an earlier call said it, to act on instead of starting one.").optional()
+    val action by choice<DebugAction>("With `debugId`: what to do.").default(DebugAction.CONTINUE)
+    val fiber by integer(0..Int.MAX_VALUE, "With `debugId`: the fiber to step; without it, the one that stopped.").optional()
+    val wait by integer(0..MAX_WAIT, "How many seconds to wait for the program to stop or end.").default(30)
+
+    /** The arguments that say where a program stops, which a new one and one that is debugged both take. */
+    val stops = listOf(breakpoints, exceptions)
+    val startOnly = listOf(module, method, args, tests, stopOnEntry)
+    val actOnly = listOf(action, fiber)
+}
+
+/** What each of `breakpoints` has: a place, or a method, and what else decides whether it stops. */
+private object BreakpointArguments : ToolArguments() {
+    val path by text("The source file.").optional()
+    val line by integer(1..Int.MAX_VALUE, "The 1-based line.").optional()
+    val method by text("In place of path and line: a method's name, as `move` or `Point.move`.").optional()
+    val condition by text("Stop only when this expression is True, as `i > 3`.").optional()
+    val hits by text("Stop at the Nth hit: `N`, `>= N`, `> N` or `% N`.").optional()
+    val log by text("Print this instead of stopping, with each {expression} replaced by its value.").optional()
+}
+
+/** What a call does to a program that an earlier one started. */
+private enum class DebugAction { CONTINUE, OVER, INTO, OUT, PAUSE, WAIT, STOP }

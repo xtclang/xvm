@@ -98,7 +98,7 @@ class DebugToolsTest {
             assertThat(refused("""{"module": "Shop", "breakpoints": [{"path": "Shop.x"}]}""")).isEqualTo("`line` is missing")
             assertThat(refused("""{"module": "Shop", "breakpoints": [{"path": "No.x", "line": 1}]}""")).startsWith("`No.x` is no file")
             assertThat(refused("""{"module": "Shop", "breakpoints": [{"path": "Shop.x", "line": 1, "column": 2}]}"""))
-                .startsWith("A breakpoint has no `column`: ")
+                .startsWith("Unknown arguments `column`: it takes `path`, `line`, ")
             assertThat(refused("""{"module": "Shop", "breakpoints": [{"line": 1}]}"""))
                 .startsWith("A breakpoint is at a `path` and `line`, or in a `method`: ")
             assertThat(tools.error(XTC_EVALUATE, """{"debugId": "x"}""")).startsWith("No debug session has the ID `x`: ")

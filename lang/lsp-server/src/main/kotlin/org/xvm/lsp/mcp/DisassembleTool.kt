@@ -11,10 +11,9 @@ import org.xvm.lsp.model.Diagnostic
  * of its sources as they are now, a library's or binary dependency's from its module. It reads and writes no file.
  */
 internal fun disassembleTool(workspace: McpWorkspace): McpTool =
-    workspaceTool(XTC_DISASSEMBLE, "Ecstasy disassembly", DESCRIPTION, SCHEMA) { call ->
-        val arguments = call.arguments
-        val name = arguments.text("module")
-        val method = arguments.string("method")
+    workspaceTool(XTC_DISASSEMBLE, "Ecstasy disassembly", DESCRIPTION, DisassembleArguments) { call ->
+        val name = call[module]
+        val method = call[method]
         val server = workspace.ready(call)
         val code =
             (server.compiledCode(name, method) ?: throw ToolError("The language server's adapter does not compile."))
@@ -94,23 +93,7 @@ private const val DESCRIPTION =
         "name, as $XTC_STATUS lists the workspace's; `method` narrows it to the methods of that name, which a large " +
         "module needs. For what the compiler made of the code, such as how a construct compiles."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "module": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A module's name: the workspace's, as $XTC_STATUS lists them, or a library's, as ecstasy.xtclang.org."
-        },
-        "method": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The name of the methods to show; all of the module's by default."
-        }
-      },
-      "required": ["module"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object DisassembleArguments : ToolArguments() {
+    val module by text("A module's name: the workspace's, as $XTC_STATUS lists them, or a library's, as ecstasy.xtclang.org.")
+    val method by text("The name of the methods to show; without it, all of the module's.").optional()
+}

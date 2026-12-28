@@ -12,12 +12,11 @@ import java.util.Locale
  */
 internal fun docsTool(): McpTool {
     val documents by lazy { TOPICS.map(Topic::load) }
-    return workspaceTool(XTC_DOCS, "Ecstasy docs", DESCRIPTION, SCHEMA) { call ->
-        val arguments = call.arguments
-        val topic = arguments.get("topic")?.let { arguments.choice("topic", "", TOPICS.map(Topic::name)) }
-        val query = arguments.get("query")?.let { arguments.text("query").trim() }
-        val code = arguments.get("code")?.let { arguments.text("code").trim() }
-        val chosen = documents.filter { topic == null || it.topic.name == topic }
+    return workspaceTool(XTC_DOCS, "Ecstasy docs", DESCRIPTION, DocsArguments) { call ->
+        val topic = call[topic]
+        val query = call[query]?.trim()
+        val code = call[code]?.trim()
+        val chosen = documents.filter { topic == null || it.topic == topic }
         ToolResult.text(
             when {
                 code != null && (topic != null || query != null) ->
@@ -25,7 +24,7 @@ internal fun docsTool(): McpTool {
 
                 code != null -> codeMessage(code)
 
-                query != null -> search(chosen, topic, query)
+                query != null -> search(chosen, topic?.name, query)
 
                 topic != null -> contents(chosen.single())
 
@@ -326,27 +325,10 @@ private const val DESCRIPTION =
         "such as COMPILER-01, gives the compiler's message for it. For a declaration of the XDK, use $XTC_SEARCH and " +
         "$XTC_DESCRIBE."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "topic": {
-          "type": "string",
-          "enum": [${TOPICS.joinToString { "\"${it.name}\"" }}],
-          "description": "A topic, as $XTC_DOCS with no arguments lists them."
-        },
-        "query": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Words to find in the sections' headings and text, or a section's heading or a grammar rule's name."
-        },
-        "code": {
-          "type": "string",
-          "minLength": 1,
-          "description": "A diagnostic's code, such as COMPILER-01, alone."
-        }
-      },
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object DocsArguments : ToolArguments() {
+    val topic by choice(TOPICS.associateBy(Topic::name), "A topic, as $XTC_DOCS with no arguments lists them.").optional()
+    val query by text(
+        "Words to find in the sections' headings and text, or a section's heading or a grammar rule's name.",
+    ).optional()
+    val code by text("A diagnostic's code, such as COMPILER-01, alone.").optional()
+}

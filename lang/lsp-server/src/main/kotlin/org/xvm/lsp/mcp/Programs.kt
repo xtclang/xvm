@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * A program of [module] that a tool started and that may outlive its call: the [id] by which later calls name it, its
@@ -123,3 +124,9 @@ internal fun <T> CompletableFuture<T>.within(limit: Duration): T? =
     } catch (_: TimeoutException) {
         null
     }
+
+/** The most seconds that a call may wait for a program. */
+internal const val MAX_WAIT = 3600
+
+/** How long the end of a program that a call stops is waited for. */
+internal val STOP_LIMIT = 10.seconds

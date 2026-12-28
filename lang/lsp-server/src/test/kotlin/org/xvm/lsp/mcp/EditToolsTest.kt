@@ -113,7 +113,7 @@ class EditToolsTest {
             assertThat(read("Messy.x")).isEqualTo("module Messy {\n    void run() {\n    }\n}\n")
             assertThat(tools.text(XTC_FORMAT, """{"paths": ["Messy.x", "Tidy.x"]}""")).isEqualTo("2 files formatted already.\n")
             assertThat(tools.error(XTC_FORMAT, """{"paths": ["notes.txt"]}""")).isEqualTo("`notes.txt` is no Ecstasy (.x) file.")
-            assertThat(tools.error(XTC_FORMAT)).isEqualTo("`paths` is missing: give the files or folders to format.")
+            assertThat(tools.error(XTC_FORMAT)).isEqualTo("`paths` is missing")
             assertThat(
                 tools
                     .getValue(XTC_FORMAT)

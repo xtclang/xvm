@@ -4,6 +4,7 @@ import org.eclipse.lsp4j.FileChangeType
 import org.eclipse.lsp4j.FileEvent
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.tool.XtcProjectCreator
+import org.xvm.tool.XtcProjectCreator.ProjectType
 import java.io.File
 
 /**
@@ -19,13 +20,12 @@ internal fun newProjectTool(
         XTC_NEW_PROJECT,
         "New Ecstasy project",
         DESCRIPTION,
-        SCHEMA,
+        NewProjectArguments,
         ToolHints(destructive = false, idempotent = false, openWorld = false),
     ) { call ->
-        val arguments = call.arguments
-        val path = arguments.text("path")
-        val kind = arguments.choice("kind", "application", KINDS)
-        val multiModule = arguments.flag("multiModule")
+        val path = call[path]
+        val kind = call[kind]
+        val multiModule = call[multiModule]
         val given = File(path)
         val folder = (if (given.isAbsolute) given else File(roots.folders.first(), path)).canonicalFile
         if (!roots.holds(folder) || roots.folders.any { it == folder }) {
@@ -34,7 +34,7 @@ internal fun newProjectTool(
         val server = workspace.ready(call)
         workspace.editing {
             val created =
-                XtcProjectCreator(folder.toPath(), XtcProjectCreator.ProjectType.fromString(kind), multiModule).create()
+                XtcProjectCreator(folder.toPath(), kind, multiModule).create()
             if (!created.success) throw ToolError(created.message)
             val files =
                 folder
@@ -47,7 +47,7 @@ internal fun newProjectTool(
                 server.compilerSourceModules().answer().filter { XdkSources.file(it.uri)?.canonicalFile?.startsWith(folder) == true }
             ToolResult.text(
                 buildString {
-                    append("Created the ${if (multiModule) "multi-module " else ""}$kind project `${roots.shown(folder)}`, ")
+                    append("Created the ${if (multiModule) "multi-module " else ""}${kind.getName()} project `${roots.shown(folder)}`, ")
                     append("a Gradle build with the XTC plugin: ${counted(files.size, "file")}.\n")
                     if (modules.isNotEmpty()) {
                         append("\nModules:\n")
@@ -60,36 +60,15 @@ internal fun newProjectTool(
         }
     }
 
-private val KINDS = listOf("application", "library", "service")
-
 private const val DESCRIPTION =
     "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as " +
         "the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a " +
-        "test. `kind` is application (the default, with a run method), library or service; `multiModule` makes an " +
+        "test. `kind` is application (with a run method), library or service; `multiModule` makes an " +
         "application and a library it uses. The folder's name must be a module name: letters, digits and underscores. " +
         "It answers the files it wrote, and the modules that the language server now finds."
 
-private val SCHEMA =
-    """
-    {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The new project's folder, relative to the first workspace folder or absolute; its name is the module's."
-        },
-        "kind": {
-          "type": "string",
-          "enum": ["application", "library", "service"],
-          "description": "What the module is; application by default."
-        },
-        "multiModule": {
-          "type": "boolean",
-          "description": "Whether to make an application and a library that it uses; false by default."
-        }
-      },
-      "required": ["path"],
-      "additionalProperties": false
-    }
-    """.trimIndent()
+private object NewProjectArguments : ToolArguments() {
+    val path by text("The new project's folder, relative to the first workspace folder or absolute; its name is the module's.")
+    val kind by choice<ProjectType>("What the module is.").default(ProjectType.APPLICATION)
+    val multiModule by flag("Whether to make an application and a library that it uses.").default(false)
+}
