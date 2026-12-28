@@ -16,6 +16,7 @@ import org.eclipse.lsp4j.debug.Variable
 import org.eclipse.lsp4j.debug.VariablesArguments
 import org.xvm.debug.XtcDebugServer
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.lsp.run.TESTS_STOPPED
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
 import kotlin.time.Duration
@@ -199,6 +200,7 @@ private class Debugging(
         val name = program.module
         val how =
             when {
+                stopped && end.problem == TESTS_STOPPED -> "`$name` was stopped.\n"
                 end.problem != null -> "`$name` ended: ${end.problem}\n"
                 stopped -> "`$name` was stopped, and ended with the exit code ${end.exitCode}.\n"
                 else -> "`$name` ended with the exit code ${end.exitCode}.\n"

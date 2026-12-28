@@ -100,6 +100,16 @@ class DebugToolsTest {
                 .startsWith("`Shop` ended with the exit code 1.\n\nTests of `Shop`: 1 failed, in ")
                 .contains("\n✗ averages  Shop.x:30\n")
 
+            // tests that a call stops did not break off by themselves
+            val stopped =
+                tools.text(
+                    XTC_DEBUG,
+                    """{"module": "Shop", "tests": [], "breakpoints": [{"path": "Shop.x", "line": 33}], "wait": $MAX_WAIT}""",
+                )
+            assertThat(tools.text(XTC_DEBUG, """{"debugId": "${debugId(stopped)}", "action": "stop"}"""))
+                .startsWith("`Shop` was stopped.\n")
+                .contains("\n… averages  Shop.x:30\n    had not finished when the run ended\n")
+
             Files.writeString(directory.resolve("Spin.x"), SPIN)
             val spinning = """{"module": "Spin", "breakpoints": [{"path": "Spin.x", "line": 5}], "wait": $MAX_WAIT}"""
             val id = debugId(tools.text(XTC_DEBUG, spinning))
