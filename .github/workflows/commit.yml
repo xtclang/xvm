@@ -150,12 +150,13 @@ jobs:
     #     releases, takes its success. Manual runs always build.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
     #       - core (tree-sitter native libraries; LSP adapter and DSL tests)
+    #       - MCP server (its tests and its tools')
     #       - IntelliJ plugin (main build with the lang composite attached, Plugin Verifier)
     #       - VS Code extension (headless tests, VSIX)
     #     Their inputs live inside lang/ and outside it (build-logic, the Gradle wrapper, the compiler
     #     and the libraries the LSP server runs with, files the plugins bundle, and the version catalog
     #     entries each part of the lang build uses). A change to the shared lang build needs every
-    #     check; a plugin change only that plugin's; a compiler change only the core checks; a change
+    #     check but the MCP server's; a change to that or to a plugin only its own; a compiler change only the core checks; a change
     #     to another library or to manualTests none, which nightly.yml's tests cover. So a VS Code-only
     #     change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ
     #     plugin with the two IntelliJ distributions (~3 GB) that downloads, and an XDK-only bump that
@@ -167,10 +168,12 @@ jobs:
             docs-only: ${{ steps.classify.outputs.docs-only }}
             lang: ${{ steps.classify.outputs.lang }}
             core: ${{ steps.classify.outputs.core }}
+            mcp: ${{ steps.classify.outputs.mcp }}
             intellij: ${{ steps.classify.outputs.intellij }}
             vscode: ${{ steps.classify.outputs.vscode }}
             reason: ${{ steps.classify.outputs.reason }}
             core-fingerprint: ${{ steps.classify.outputs.core-fingerprint }}
+            mcp-fingerprint: ${{ steps.classify.outputs.mcp-fingerprint }}
             intellij-fingerprint: ${{ steps.classify.outputs.intellij-fingerprint }}
             vscode-fingerprint: ${{ steps.classify.outputs.vscode-fingerprint }}
             lang-runner: ${{ steps.runner.outputs.lang-runner }}
@@ -194,7 +197,7 @@ jobs:
                   esac
                   python3 .github/scripts/ci-changes.py "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
 
-            # Where lang and lsp-tests run: on our own runners (.github/runner/runners.sh, labeled xvm-self-hosted) when
+            # Where lang, lsp-tests and mcp-tests run: on our own runners (.github/runner/runners.sh, labeled xvm-self-hosted) when
             # one is online, else on GitHub's. They use no secrets; build-and-test, whose build gets the signing key and
             # Maven Central's credentials, stays on GitHub's, and so does a lang job that builds a plugin for publishing
             # (its runs-on says why). Listing runners needs "Administration: read", which GITHUB_TOKEN can't have: the
@@ -243,6 +246,7 @@ jobs:
             verify-intellij: ${{ steps.flags.outputs.verify-intellij }}
             verify-intellij-reason: ${{ steps.flags.outputs.verify-intellij-reason }}
             validate-core: ${{ steps.flags.outputs.validate-core }}
+            validate-mcp: ${{ steps.flags.outputs.validate-mcp }}
             validate-vscode: ${{ steps.flags.outputs.validate-vscode }}
             validate-lang: ${{ steps.flags.outputs.validate-lang }}
             validate-lang-reason: ${{ steps.flags.outputs.validate-lang-reason }}
@@ -259,6 +263,15 @@ jobs:
               with:
                   path: ${{ runner.temp }}/lang-ci-marker
                   key: lang-core-passed-${{ needs.changes.outputs.core-fingerprint }}
+                  lookup-only: true
+
+            - name: Look up MCP server marker
+              id: mcp-marker
+              if: github.event_name == 'pull_request' && needs.changes.outputs.mcp == 'true'
+              uses: actions/cache/restore@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-mcp-passed-${{ needs.changes.outputs.mcp-fingerprint }}
                   lookup-only: true
 
             - name: Look up IntelliJ plugin marker
@@ -323,6 +336,8 @@ jobs:
 
                   IFS=$'\t' read -r VALIDATE_CORE CORE_REASON < <(check "lang core" \
                       "${{ needs.changes.outputs.core }}" "${{ steps.core-marker.outputs.cache-hit }}")
+                  IFS=$'\t' read -r VALIDATE_MCP MCP_REASON < <(check "MCP server" \
+                      "${{ needs.changes.outputs.mcp }}" "${{ steps.mcp-marker.outputs.cache-hit }}")
                   IFS=$'\t' read -r VERIFY_INTELLIJ VERIFY_REASON < <(plugin "IntelliJ plugin" \
                       "${{ needs.changes.outputs.intellij }}" "${{ steps.intellij-marker.outputs.cache-hit }}")
                   IFS=$'\t' read -r VALIDATE_VSCODE VSCODE_REASON < <(plugin "VS Code extension" \
@@ -337,6 +352,7 @@ jobs:
                       echo "verify-intellij=$VERIFY_INTELLIJ"
                       echo "verify-intellij-reason=$VERIFY_REASON"
                       echo "validate-core=$VALIDATE_CORE"
+                      echo "validate-mcp=$VALIDATE_MCP"
                       echo "validate-vscode=$VALIDATE_VSCODE"
                       echo "validate-lang=$VALIDATE_LANG"
                       echo "validate-lang-reason=lang core: $CORE_REASON; VS Code extension: $VSCODE_REASON"
@@ -350,10 +366,11 @@ jobs:
                   echo ""
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
                   echo "🌳 lang changed: ${{ needs.changes.outputs.lang }} (${{ needs.changes.outputs.reason }})"
-                  echo "  📋 fingerprints: core ${{ needs.changes.outputs.core-fingerprint }}, IntelliJ plugin ${{ needs.changes.outputs.intellij-fingerprint }}, VS Code extension ${{ needs.changes.outputs.vscode-fingerprint }}"
+                  echo "  📋 fingerprints: core ${{ needs.changes.outputs.core-fingerprint }}, MCP server ${{ needs.changes.outputs.mcp-fingerprint }}, IntelliJ plugin ${{ needs.changes.outputs.intellij-fingerprint }}, VS Code extension ${{ needs.changes.outputs.vscode-fingerprint }}"
                   echo "  📋 event: $EVENT_NAME on $REF; lang checks run in the lang job, on ubuntu-latest"
                   echo "  📋 override: ${OVERRIDE:-<none>}"
                   show "$VALIDATE_CORE" "Lang core checks (tree-sitter, LSP adapter and DSL tests)" "$CORE_REASON"
+                  show "$VALIDATE_MCP" "MCP server checks (its tests, in the mcp-tests job)" "$MCP_REASON"
                   show "$VERIFY_INTELLIJ" "IntelliJ plugin checks (lang build, Plugin Verifier)" "$VERIFY_REASON"
                   show "$VALIDATE_VSCODE" "VS Code extension checks (headless tests, VSIX)" "$VSCODE_REASON"
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -1128,7 +1145,8 @@ jobs:
     # four for every test and case (a dispatch with lsp-heavy-tests). The slow classes go to the parts
     # by how long they took in CI, the durations that .github/scripts/lsp-test-durations.py writes from a run's results,
     # and every other test method by a hash of its name (lsp-server's -PlspTestPart, its test sources' TestParts), so the
-    # parts take about as long each. Each part builds the XDK and the server itself.
+    # parts take about as long each. Each part builds the XDK and the server itself. The MCP server's tests are left out:
+    # mcp-tests runs them.
     lsp-tests:
         name: LSP server tests (part ${{ matrix.part }} of ${{ strategy.job-total }})
         needs: [changes, lang-plan]
@@ -1176,7 +1194,8 @@ jobs:
                   GRADLE_OPTIONS="${{ steps.versions.outputs.gradle-options }}"
                   # the lang build, and the same packaged default as the lang job's
                   ./gradlew $GRADLE_OPTIONS -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler \
-                      -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} -PlspTestProgress=true :lang:lsp-server:test
+                      -PlspTestPart=${{ matrix.part }}/${{ strategy.job-total }} -PlspTestProgress=true -PlspMcpTests=false \
+                      :lang:lsp-server:test
 
             - name: Summarize LSP test timings
               if: always()
@@ -1204,6 +1223,75 @@ jobs:
                   path: lang/lsp-server/build/reports
                   if-no-files-found: ignore
                   retention-days: 7
+
+    # The tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its own tests,
+    # for a change to the MCP server, which nothing else in the server uses. A change to the rest of the server can break
+    # them too: nightly.yml, which runs every test, finds that.
+    mcp-tests:
+        name: MCP server tests
+        needs: [changes, lang-plan]
+        if: |
+            github.event.inputs.platforms != 'windows-latest' &&
+            needs.lang-plan.outputs.validate-mcp == 'true'
+        runs-on: ${{ fromJSON(needs.changes.outputs.lang-runner) }}
+        timeout-minutes: 30
+        env:
+            # the Gradle cache of lsp-tests, which builds the same
+            GRADLE_BUILD_ACTION_CACHE_KEY_JOB: lsp-tests
+        steps:
+            - name: Fetch Sources
+              uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0  # Full history for git version details (palantir git-version in javatools)
+                  show-progress: true
+                  persist-credentials: false
+
+            - name: Setup XVM Project
+              id: versions
+              uses: ./.github/actions/setup-xvm-project
+              with:
+                  setup-build: true
+                  cache-read-only: true
+                  enable-debug: false
+
+            - name: Run the MCP server's tests
+              shell: bash
+              env:
+                  GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+              run: |
+                  ./gradlew ${{ steps.versions.outputs.gradle-options }} -PincludeBuildLang=true -PincludeBuildAttachLang=true \
+                      -Plsp.adapter=compiler -PlspTests=all :lang:lsp-server:mcpTest :lang:lsp-server:check -x :lang:lsp-server:test
+
+            - name: Upload MCP test results
+              if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: mcp-test-results-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/test-results/mcpTest/*.xml
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            - name: Upload MCP test reports and server logs
+              if: failure()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: mcp-test-reports-${{ env.ARTIFACT_SHA }}
+                  path: lang/lsp-server/build/reports
+                  if-no-files-found: ignore
+                  retention-days: 7
+
+            # Later runs of this pull request on the same inputs skip these checks (lang-plan looks the marker up).
+            - name: Prepare the MCP server's marker
+              if: github.event_name == 'pull_request'
+              shell: bash
+              run: echo "$GITHUB_SHA" > "$RUNNER_TEMP/lang-ci-marker"
+
+            - name: Record MCP server checks pass
+              if: github.event_name == 'pull_request'
+              uses: actions/cache/save@v6
+              with:
+                  path: ${{ runner.temp }}/lang-ci-marker
+                  key: lang-mcp-passed-${{ needs.changes.outputs.mcp-fingerprint }}
 
     # After the lang job and every part of the LSP server's tests: the suites that drive the compiler ran, across the
     # parts, and the checks that passed are recorded, so that later runs of a pull request on the same inputs skip them
@@ -1278,7 +1366,7 @@ jobs:
 
     build-complete:
         name: All builds complete
-        needs: [changes, lang-plan, build-and-test, lang, lsp-tests, lang-complete, integration-test]
+        needs: [changes, lang-plan, build-and-test, lang, lsp-tests, mcp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
         if: always()
         steps:
@@ -1289,6 +1377,7 @@ jobs:
                   BUILD_RESULT="${{ needs.build-and-test.result }}"
                   LANG_RESULT="${{ needs.lang.result }}"
                   LSP_TESTS_RESULT="${{ needs.lsp-tests.result }}"
+                  MCP_TESTS_RESULT="${{ needs.mcp-tests.result }}"
                   LANG_COMPLETE_RESULT="${{ needs.lang-complete.result }}"
                   INTEGRATION_RESULT="${{ needs.integration-test.result }}"
                   echo "changes           : $CHANGES_RESULT (docs-only: ${{ needs.changes.outputs.docs-only }})"
@@ -1296,6 +1385,7 @@ jobs:
                   echo "build-and-test    : $BUILD_RESULT"
                   echo "lang              : $LANG_RESULT"
                   echo "lsp-tests         : $LSP_TESTS_RESULT"
+                  echo "mcp-tests         : $MCP_TESTS_RESULT"
                   echo "lang-complete     : $LANG_COMPLETE_RESULT"
                   echo "integration-test  : $INTEGRATION_RESULT"
                   if [ "$CHANGES_RESULT" != "success" ]; then
@@ -1322,6 +1412,10 @@ jobs:
                   fi
                   if [ "$LSP_TESTS_RESULT" != "success" ] && [ "$LSP_TESTS_RESULT" != "skipped" ]; then
                     echo "❌ the LSP server's tests failed or were cancelled"
+                    exit 1
+                  fi
+                  if [ "$MCP_TESTS_RESULT" != "success" ] && [ "$MCP_TESTS_RESULT" != "skipped" ]; then
+                    echo "❌ the MCP server's tests failed or were cancelled"
                     exit 1
                   fi
                   if [ "$LANG_COMPLETE_RESULT" != "success" ] && [ "$LANG_COMPLETE_RESULT" != "skipped" ]; then
@@ -1460,7 +1554,7 @@ jobs:
     # Dependabot merges are skipped to avoid permission issues
     trigger-publishing:
         name: Trigger snapshot publishing workflows
-        needs: [build-and-test, lang, lsp-tests, lang-complete, integration-test]
+        needs: [build-and-test, lang, lsp-tests, mcp-tests, lang-complete, integration-test]
         runs-on: ubuntu-latest
         # the lang jobs are skipped when the change needs no lang check, which must not stop the snapshots;
         # a documentation-only push builds nothing, so it publishes nothing
@@ -1470,6 +1564,7 @@ jobs:
             needs.integration-test.result == 'success' &&
             (needs.lang.result == 'success' || needs.lang.result == 'skipped') &&
             (needs.lsp-tests.result == 'success' || needs.lsp-tests.result == 'skipped') &&
+            (needs.mcp-tests.result == 'success' || needs.mcp-tests.result == 'skipped') &&
             (needs.lang-complete.result == 'success' || needs.lang-complete.result == 'skipped') &&
             github.actor != 'dependabot[bot]' &&
             (

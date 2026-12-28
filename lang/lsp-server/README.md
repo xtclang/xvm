@@ -317,6 +317,8 @@ ships the same jar as `bin/xtc-lsp-server.jar`, the VS Code extension as `server
 - **Tiers.** By default `test` leaves out tests tagged `slow` (they start processes) and `heavy`
   (long repetition workloads). It also runs only the first case of each parameterized test.
   `-PlspTests=all` runs everything. Any other value is a JUnit tag expression, such as `slow`.
+- **MCP.** `:lang:lsp-server:mcpTest` runs only the MCP server's tests; `-PlspMcpTests=false` leaves them out of `test`.
+  A pull request runs them only when it changes the MCP server.
 - **Tree-sitter.** The Tree-sitter adapter's own tests run only with `-PlspTreeSitterTests=true`.
 - **Parallelism.** Tests run in several JVMs: half the cores, at most eight. Use `-PlspTestForks=1`
   on a machine short of memory.

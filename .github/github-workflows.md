@@ -34,8 +34,8 @@ commit.yml (Verify Commit)                          nightly.yml (Nightly)
 │    → xdk-dist, consumer-maven-repo,               ├─ intellij: the plugin's tests, its release-grade
 │      snapshot-maven-repo                          │    build, the Plugin Verifier → intellij-plugin-dist
 ├─ integration-test: the Gradle plugin, consumed    ├─ vscode: tests and VSIXs → vscode-extension,
-├─ lang, lsp-tests: the lang checks a change needs  │    vscode-pre-release
-│    → vscode-extension                             ├─ playbooks: both editors', every case, on our
+├─ lang, lsp-tests, mcp-tests: the lang checks a    │    vscode-pre-release
+│    change needs → vscode-extension                ├─ playbooks: both editors', every case, on our
 └─ trigger-publishing: a master push, or a dispatch │    runner or GitHub's
    with publish-snapshots                           └─ publish: a scheduled run, or a dispatch on
         │                                                master with publish
@@ -92,11 +92,11 @@ the commit the run built, all 40 characters: for a pull request its head, not th
 | `lsp-server-jar-<commit>` | `nightly.yml`'s `intellij`, once it is the jar that the plugin's ZIP bundles | `lsp-server-<version>-all.jar`, the language server's self-contained jar | `publish-snapshot.yml`'s language server job; `nightly.yml`'s `server-jar` | 10 days |
 | `lsp-test-results-part-<n>-<commit>` | `commit.yml`'s and `nightly.yml`'s `lsp-tests` | the part's JUnit XML and timings | `commit.yml`'s `lang-complete`, `nightly.yml`'s `lsp-results`: the required suites ran and passed | 7 days |
 
-The other artifacts are for people, and no workflow reads them: `lsp-stdio-test-results-<commit>` (7 days),
-`plugin-verifier-reports-<commit>` (14 days), `manual-tests-logs-<commit>` (10 days), `editor-playbooks.yml`'s
-`<editor>-playbook-reports` (14 days), and, after a failure, `lsp-test-reports-part-<n>-<commit>`,
-`ci-diagnostics-<commit>`, `ci-diagnostics-lang-<commit>`, `intellij-reports-<commit>` and `vscode-reports-<commit>`
-(7 days each).
+The other artifacts are for people, and no workflow reads them: `lsp-stdio-test-results-<commit>` and
+`mcp-test-results-<commit>` (7 days each), `plugin-verifier-reports-<commit>` (14 days), `manual-tests-logs-<commit>`
+(10 days), `editor-playbooks.yml`'s `<editor>-playbook-reports` (14 days), and, after a failure,
+`lsp-test-reports-part-<n>-<commit>`, `mcp-test-reports-<commit>`, `ci-diagnostics-<commit>`,
+`ci-diagnostics-lang-<commit>`, `intellij-reports-<commit>` and `vscode-reports-<commit>` (7 days each).
 
 A publishing workflow downloads an artifact from the run it was given:
 
@@ -261,12 +261,13 @@ it built, full or its first characters. Each workflow's inputs are in its sectio
 
 ## Lang Checks & Plugin Gating
 
-The lang composite build (`lang/`) is gated separately from the rest of the XDK build, because resolving it (the IntelliJ plugin in particular) makes Gradle noticeably slower. `commit.yml` runs three kinds of lang checks, each only when a change needs it, and on a master push only the lang core checks: the plugins' are `nightly.yml`'s (see [Plugin publishing](#plugin-publishing)):
+The lang composite build (`lang/`) is gated separately from the rest of the XDK build, because resolving it (the IntelliJ plugin in particular) makes Gradle noticeably slower. `commit.yml` runs four kinds of lang checks, each only when a change needs it, and on a master push only the lang core and the MCP server's checks: the plugins' are `nightly.yml`'s (see [Plugin publishing](#plugin-publishing)):
 
 | Check | Runs | Where |
 |-------|------|-------|
 | **Lang core** | native libraries, DSL tests, the packaged server's stdio tests; with `tree-sitter-tests`, the grammar and the XDK corpus parse | the `lang` job's Gradle step |
 | **LSP server tests** | the server's own tests, for the core and IntelliJ checks: the default set in 2 parts, every test in 4 parts with `lsp-heavy-tests` (`nightly.yml` runs every test each night) | the `lsp-tests` job, beside `lang` |
+| **MCP server** | the tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its other tests; only for a change to the MCP server (`nightly.yml` runs its tests each night) | the `mcp-tests` job, beside `lang` |
 | **IntelliJ plugin** | lang's check, which leaves out the plugin's own tests (only `nightly.yml` runs them), and the Plugin Verifier; not on master pushes | the `lang` job's Gradle step |
 | **VS Code extension** | headless tests, the VSIX and the pre-release VSIX; not on master pushes | the `lang` job's Gradle step |
 
@@ -280,13 +281,14 @@ The lang composite build (`lang/`) is gated separately from the rest of the XDK 
 | `docs` | any `*.md`, the VSIX's `README.md` and `LICENSE.md` included, and the rest of the `doc/` tree | nothing |
 | `intellij` | `lang/intellij-plugin/**`, `XtcProjectCreator.java` (synced into the plugin) | IntelliJ plugin |
 | `vscode` | `lang/vscode-extension/**` | VS Code extension |
-| `build` | the rest of `lang/**`, `build-logic/settings-plugins/**`, `build-logic/common-plugins/**`, the Gradle wrapper, root `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `version.properties`, `gradle/gradle-daemon-jvm.properties` | all three |
+| `mcp` | `org/xvm/lsp/mcp/**` in the LSP server's main and test sources | MCP server |
+| `build` | the rest of `lang/**`, `build-logic/settings-plugins/**`, `build-logic/common-plugins/**`, the Gradle wrapper, root `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `version.properties`, `gradle/gradle-daemon-jvm.properties` | all but the MCP server |
 | `compiler` | `javatools/**`, `javatools_utils/**`, `javatools_bridge/**`, `javatools_turtle/**`, `lib_ecstasy/**`, `lib_runner/**`, `lib_xunit/**`, `lib_xunit_engine/**`, `xdk/**`, `plugin/**` | lang core |
 | `libraries` | the other `lib_*/**` (bundled in both plugins, so the nightly publishes them) | nothing |
 
 Version catalog entries belong to the group whose sources use them, found from the `libs.…` accessors and resolved through `version.ref`: `lang-intellij-ide` is an `intellij` entry, `lang-node` a `vscode` entry, and `junit`, used by the lang build and the build-logic it includes, a `build` entry. A catalog entry nothing in lang uses (such as `gson`) needs no lang check.
 
-So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, and a compiler change, or one to a library that the LSP server runs programs and tests with, runs only the core checks. A change to another library or to `manualTests` alone runs no lang check: few of the core checks' tests read those files, and `nightly.yml`, which runs every test, finds one that such a change breaks.
+So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, a change to the MCP server alone runs neither the LSP server's other tests nor a plugin's checks, and a compiler change, or one to a library that the LSP server runs programs and tests with, runs only the core checks. A change to another library or to `manualTests` alone runs no lang check: few of the core checks' tests read those files, and `nightly.yml`, which runs every test, finds one that such a change breaks. It also finds an MCP tool that a change to the rest of the LSP server breaks.
 
 ### Documentation-only changes
 
@@ -361,7 +363,7 @@ those who switched to them.
 3. Run manual tests inline (configurable)
 4. Upload `xdk-dist-{commit}`, `consumer-maven-repo-{commit}` and, when it publishes, `snapshot-maven-repo-{commit}`
    (Ubuntu only)
-5. The plugin integration test, the lang checks (`lang`, `lsp-tests`, `lang-complete`), and `trigger-publishing`
+5. The plugin integration test, the lang checks (`lang`, `lsp-tests`, `mcp-tests`, `lang-complete`), and `trigger-publishing`
 
 **Manual Trigger Inputs**:
 - `publish-snapshots`: Trigger snapshot, Docker, and Homebrew publishing after build (default: false)

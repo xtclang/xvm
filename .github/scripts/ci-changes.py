@@ -3,9 +3,10 @@
 
 A change that touches only documentation needs no build or tests, unless the documentation is in a
 build's output: markdown under a src/main/resources tree, such as the XDK distribution's READMEs,
-is packaged. Otherwise CI runs three kinds of lang checks, each only when the change touches what
+is packaged. Otherwise CI runs four kinds of lang checks, each only when the change touches what
 it reads:
   core      tree-sitter native libraries; LSP adapter and DSL tests
+  mcp       the tests of the LSP server's MCP server and its tools
   intellij  the main build with the lang composite attached, and the IntelliJ Plugin Verifier
   vscode    the VS Code extension's headless tests and VSIX
 
@@ -14,6 +15,7 @@ Files fall into these groups (a file belongs to the first group that matches it)
   vscode    the VS Code extension, and the logo its icons are made from
   docs      documentation: markdown anywhere and the rest of the doc/ tree, the README and license
             that the VSIX bundles included, which change no build output that a check tests
+  mcp       the LSP server's MCP server and its tools, and their tests, which no other lang code uses
   build     everything else the lang build reads: the rest of lang/, the build-logic it includes,
             the Gradle wrapper and the root build configuration
   compiler  compiler, XDK and Gradle plugin inputs exercised by the compiler LSP consumer, with the
@@ -22,19 +24,21 @@ Files fall into these groups (a file belongs to the first group that matches it)
 Version catalog entries belong to the group whose sources use them (resolved through version.ref),
 so an entry only one plugin's build uses affects only that plugin.
 
-A build change needs every check, a compiler change only the core checks, and a plugin change only
-that plugin's checks. A change to the other libraries or to manualTests needs none: few of the core
-checks' tests read them, and the nightly runs every test. Each check's fingerprint hashes the groups
-it reads, so a pull request push that leaves them unchanged (a rebase, a commit elsewhere) can skip a
-check that passed.
+A build change needs every check but the MCP tests, a compiler change only the core checks, a plugin
+change only that plugin's checks, and an MCP change only the MCP tests: they also read the rest of
+the server, but a change to that leaves them to the nightly. A change to the other libraries or to
+manualTests needs none: few of the core checks' tests read them, and the nightly runs every test.
+Each check's fingerprint hashes the groups it reads, so a pull request push that leaves them
+unchanged (a rebase, a commit elsewhere) can skip a check that passed.
 
 An editor's package changes with its own sources, the build, and the compiler and the libraries, which
 the LSP server in each package bundles; a test source changes no package. The nightly
 publishes an editor's snapshot only when its package changed since the last nightly that published.
 
 Usage: ci-changes.py BASE [HEAD]
-Prints GitHub step outputs (key=value lines): docs-only, lang, core, intellij, vscode, reason,
-core-fingerprint, intellij-fingerprint, vscode-fingerprint, and intellij-package, vscode-package.
+Prints GitHub step outputs (key=value lines): docs-only, lang, core, mcp, intellij, vscode, reason,
+core-fingerprint, mcp-fingerprint, intellij-fingerprint, vscode-fingerprint, and intellij-package,
+vscode-package.
 When BASE is empty or not a commit, everything is needed and every package changed.
 """
 
@@ -60,6 +64,10 @@ GROUPS = (
     )),
     ("vscode", (
         "lang/vscode-extension/**",
+    )),
+    ("mcp", (
+        "lang/lsp-server/src/main/kotlin/org/xvm/lsp/mcp/**",
+        "lang/lsp-server/src/test/kotlin/org/xvm/lsp/mcp/**",
     )),
     ("build", (
         "lang/**",
@@ -104,10 +112,13 @@ CATALOG_USERS = {
               "build-logic/settings-plugins", "build-logic/common-plugins"),
 }
 NEEDS = {"build": ("core", "intellij", "vscode"), "compiler": ("core",), "libraries": (), "intellij": ("intellij",), "vscode": ("vscode",),
-         "docs": ()}
-READS = {"core": ("build", "compiler"), "intellij": ("build", "intellij"), "vscode": ("build", "vscode")}
-# The groups that each editor's package is built from: the LSP server in it bundles javatools and the libraries.
-PACKAGES = {"intellij": ("build", "intellij", "compiler", "libraries"), "vscode": ("build", "vscode", "compiler", "libraries")}
+         "mcp": ("mcp",), "docs": ()}
+READS = {"core": ("build", "compiler"), "mcp": ("mcp", "build", "compiler"), "intellij": ("build", "intellij"),
+         "vscode": ("build", "vscode")}
+# The groups that each editor's package is built from: the LSP server in it holds the MCP server, and bundles javatools and
+# the libraries.
+PACKAGES = {"intellij": ("mcp", "build", "intellij", "compiler", "libraries"),
+            "vscode": ("mcp", "build", "vscode", "compiler", "libraries")}
 # Build sources only: docs under lang/ show catalog accessors in examples.
 SOURCES = ("**/*.kts", "**/*.kt", "**/*.gradle", "**/*.java")
 ACCESSOR = r'libs\.[A-Za-z0-9_.]+|find(Library|Version|Plugin|Bundle)\("[^"]+"\)'
