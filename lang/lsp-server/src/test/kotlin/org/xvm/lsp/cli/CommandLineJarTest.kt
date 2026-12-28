@@ -170,7 +170,17 @@ class CommandLineJarTest {
         assertThat(results[2].entrySet()).isEmpty()
         assertThat(results[3].has("resultType")).isFalse()
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
-            .containsExactly("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline")
+            .containsExactly(
+                "xtc_status",
+                "xtc_diagnostics",
+                "xtc_search",
+                "xtc_describe",
+                "xtc_references",
+                "xtc_outline",
+                "xtc_rename",
+                "xtc_fix",
+                "xtc_format",
+            )
         val problems =
             results[4]["content"]
                 .asJsonArray

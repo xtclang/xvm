@@ -196,7 +196,8 @@ claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 ```
 
-The tools only read, and their annotations say so:
+The first six tools only read. The last three write the workspace's files, and answer with a diff of
+what they wrote. Each tool's annotations say which it is, so that an agent can ask before it writes:
 
 | Tool | What it answers |
 |---|---|
@@ -206,8 +207,16 @@ The tools only read, and their annotations say so:
 | `xtc_describe` | One declaration, by the name that `xtc_search` gives: its signature, its comment and its source |
 | `xtc_references` | The uses in the workspace of one of its declarations, or of a library's |
 | `xtc_outline` | What a file, a folder or a module declares, with the types that each takes and gives |
+| `xtc_rename` | Renames a declaration and its uses, and moves the file or folder named after it, as an editor's Rename does |
+| `xtc_fix` | The quick fixes and refactorings at a place or a selection, or, given one's title, what applying it changed |
+| `xtc_format` | Formats files or folders, each with its `.editorconfig` settings |
 
-The agent edits the files itself. Before each call the server looks at what changed on disk, so an
+Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
+A rename that would change what another name means is refused, and so is one that it can't check. The
+tools write only files inside the folders, and nothing when one of them changed while the edit was made.
+There is no undo: a write that fails part way says what it wrote.
+
+The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
 answer is for the files as they are. An answer names what it could not take into account: modules that
 do not compile, files in no module, module files that share a name, and what a limit cut. Places are
 `path:line:column`, counted from 1.

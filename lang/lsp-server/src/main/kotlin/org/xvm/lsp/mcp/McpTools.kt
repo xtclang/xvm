@@ -67,6 +67,12 @@ internal data class ToolHints(
     companion object {
         /** A tool that only reads the workspace. */
         val READ_ONLY = ToolHints(readOnly = true, destructive = false, idempotent = true, openWorld = false)
+
+        /**
+         * A tool that rewrites files of the workspace, and only those ([FileEdits]): it changes what is there, so it is
+         * destructive, and once it has, the same call finds something else, or nothing, to change.
+         */
+        val EDITS = ToolHints(destructive = true, idempotent = false, openWorld = false)
     }
 }
 

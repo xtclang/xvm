@@ -81,7 +81,7 @@ private enum class Mode(
  * A source file, its text, and the text that formatting gives it; where formatting refuses the file, its own text, and
  * [refusal] says why.
  */
-private data class FormattedFile(
+internal data class FormattedFile(
     val file: Path,
     val text: String,
     val formatted: String,
@@ -212,7 +212,7 @@ private fun formattedFile(file: Path): FormattedFile {
  * file has other hard links, which a new file would not have. A file that may not be written fails, although its folder
  * would let another take its place.
  */
-private fun rewrite(
+internal fun rewrite(
     file: Path,
     text: String,
 ) {
@@ -293,7 +293,7 @@ private fun <T> attempt(
     }
 
 /** Why [failure] happened, in a few words, with the file it names where [what] does not end with it. */
-private fun reason(
+internal fun reason(
     failure: Exception,
     what: String,
 ): String =
@@ -318,7 +318,7 @@ private fun reason(
  * `willSaveWaitUntil` does without the editor's settings: with its `.editorconfig` files' settings over the defaults,
  * and their `end_of_line`. Text that the formatter refuses stays as it is, with why.
  */
-private fun formatted(
+internal fun formatted(
     file: Path,
     text: String,
 ): FormattedFile {

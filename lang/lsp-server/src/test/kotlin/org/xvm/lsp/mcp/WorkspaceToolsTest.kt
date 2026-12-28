@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
@@ -35,8 +34,8 @@ class WorkspaceToolsTest {
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(tools.keys)
-                .containsExactly(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
+            val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
+            assertThat(tools.keys).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT))
             val readOnly =
                 tools.mapValues {
                     it.value
@@ -44,7 +43,7 @@ class WorkspaceToolsTest {
                         .asJsonObject["readOnlyHint"]
                         .asBoolean
                 }
-            assertThat(readOnly.values).containsOnly(true)
+            assertThat(readOnly.filterValues { it }.keys).containsExactlyElementsOf(reading)
             // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
@@ -62,6 +61,9 @@ class WorkspaceToolsTest {
                     XTC_DESCRIBE to "symbol!, at, detail=\"full\"",
                     XTC_REFERENCES to "symbol!, at, limit=100, detail=\"full\"",
                     XTC_OUTLINE to "path, module, depth=3",
+                    XTC_RENAME to "symbol!, at, newName!, detail=\"full\"",
+                    XTC_FIX to "path!, line!, column, endLine, endColumn, title, detail=\"full\"",
+                    XTC_FORMAT to "paths!, detail=\"full\"",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters
@@ -404,10 +406,13 @@ class WorkspaceToolsTest {
 
     @Test
     fun `a call that a change overtakes is made again, and says so when changes keep overtaking it`() {
-        fun tool(overtaken: Int): Map<String, McpTool> {
+        fun tool(
+            overtaken: Int,
+            hints: ToolHints = ToolHints.READ_ONLY,
+        ): Map<String, McpTool> {
             val calls = AtomicInteger()
             val tool =
-                workspaceTool("x_reads", "Reads", "Reads.", NoArguments) {
+                workspaceTool("x_reads", "Reads", "Reads.", NoArguments, hints) {
                     // as a request fails that is made of one that a change ended
                     val ended = CompletableFuture.failedFuture<String>(CompletionException(CancellationException()))
                     ToolResult.text(
@@ -425,6 +430,8 @@ class WorkspaceToolsTest {
             return mapOf(tool.name to tool)
         }
         assertThat(tool(overtaken = 2).text("x_reads")).isEqualTo("read")
+        // a tool that writes is not called twice for one call
+        assertThat(tool(overtaken = 1, ToolHints.EDITS).error("x_reads")).endsWith("Call the tool again.")
         assertThat(tool(overtaken = Int.MAX_VALUE).error("x_reads")).isEqualTo("The workspace changed. Call the tool again.")
     }
 
@@ -487,28 +494,5 @@ class WorkspaceToolsTest {
                 (1..15).joinToString("") {
                     "        Int a$it;\n"
                 } + "    }\n}\n"
-
-        /** The workspace's tools, by name. */
-        fun tools(workspace: McpWorkspace): Map<String, McpTool> =
-            workspaceTools(workspace, Implementation(SERVER_NAME, "1")).associateBy { it.name }
-
-        fun Map<String, McpTool>.result(
-            name: String,
-            arguments: String,
-        ): ToolResult = getValue(name).call(ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, _ -> })
-
-        fun ToolResult.text(): String = content.filterIsInstance<Content.Text>().single().text
-
-        /** The text of a call of [name] that succeeds. */
-        fun Map<String, McpTool>.text(
-            name: String,
-            arguments: String = "{}",
-        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isFalse() }.text()
-
-        /** The text of a call of [name] that is a tool error. */
-        fun Map<String, McpTool>.error(
-            name: String,
-            arguments: String = "{}",
-        ): String = result(name, arguments).also { assertThat(it.isError).describedAs(it.text()).isTrue() }.text()
     }
 }

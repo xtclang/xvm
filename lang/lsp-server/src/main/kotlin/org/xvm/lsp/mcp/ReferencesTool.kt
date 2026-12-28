@@ -23,17 +23,25 @@ internal fun referencesTool(
         val detail = call[detail]
         val server = workspace.ready(call)
         server.withDeclarations(symbol, roots) { (named) ->
-            val declaration =
-                at?.let { named.at(it, symbol, roots) }
-                    ?: named.singleOrNull()
-                    ?: throw ToolError(
-                        "${named.size} declarations are named `$symbol`, as overloads are; give `at`, one of these places:\n" +
-                            named.places(roots),
-                    )
+            val declaration = chosen(symbol, at, named, roots)
             val uses = server.uses(declaration.location.uri, declaration.location.range.start).answer()
             ToolResult.text(server.listing(declaration, uses, limit, detail, roots))
         }
     }
+
+/** The one of [declarations], all named [symbol], that [at] picks, or the only one; a tool error lists their places. */
+internal fun chosen(
+    symbol: String,
+    at: String?,
+    declarations: List<QualifiedSymbol>,
+    roots: Roots,
+): QualifiedSymbol =
+    at?.let { declarations.at(it, symbol, roots) }
+        ?: declarations.singleOrNull()
+        ?: throw ToolError(
+            "${declarations.size} declarations are named `$symbol`, as overloads are; give `at`, one of these places:\n" +
+                declarations.places(roots),
+        )
 
 /**
  * The [uses] of [declaration] by file, at most [limit] of them, under a header that counts them: each with its

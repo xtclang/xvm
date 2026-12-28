@@ -90,6 +90,22 @@ class DocumentSynchronizationTest {
     }
 
     @Test
+    fun `edits apply by line and character, in any line breaks, and inserts at one place in their order`() {
+        val text = DocumentText("one\r\ntwo\rthree\nfour")
+
+        fun edit(
+            line: Int,
+            from: Int,
+            to: Int,
+            newText: String,
+        ) = TextEdit(Range(Position(line, from), Position(line, to)), newText)
+        // a character past a line's end is its end
+        assertThat(text.edited(listOf(edit(1, 0, 3, "TWO"), edit(3, 4, 4, "!"), edit(3, 4, 4, "?"), edit(0, 99, 99, ";"))))
+            .isEqualTo("one;\r\nTWO\rthree\nfour!?")
+        assertThatThrownBy { text.edited(listOf(edit(0, 0, 3, "a"), edit(0, 1, 2, "b"))) }.hasMessage("Overlapping edits")
+    }
+
+    @Test
     fun `invalid patches and overlapping formatter edits fail safely`() {
         val text = DocumentText("a😀b\r\nline")
         listOf(

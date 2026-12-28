@@ -52,6 +52,20 @@ internal class DocumentText(
             }
         }
 
+    /** The text with [edits], whose ranges are of it and never overlap; inserts at one place go in the edits' order. */
+    fun edited(edits: List<TextEdit>): String {
+        val ordered = edits.map { it.newText to bounds(it.range) }.sortedBy { (_, bounds) -> bounds.first }
+        return buildString {
+            val end =
+                ordered.fold(0) { from, (newText, bounds) ->
+                    require(bounds.first >= from) { "Overlapping edits" }
+                    append(text, from, bounds.first).append(newText)
+                    bounds.second
+                }
+            append(text, end, text.length)
+        }
+    }
+
     /**
      * Range formatters may expand to whole lines; deduplicate identical edits, refuse conflicts.
      */

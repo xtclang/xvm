@@ -48,31 +48,37 @@ internal abstract class ToolArguments {
             value.string()?.takeIf { it.isNotBlank() }
         }
 
-    /** A list of strings. */
-    protected fun strings(description: String): RequiredKind<List<String>> =
+    /** A list of strings, of at least [min] of them. */
+    protected fun strings(
+        description: String,
+        min: Int = 0,
+    ): RequiredKind<List<String>> =
         kind(
             type = "array",
-            takes = "a list of strings",
+            takes = if (min == 0) "a list of strings" else "a list of at least ${counted(min, "string")}",
             description,
             write = { it.json() },
-            limits = { add("items", JsonObject().apply { addProperty("type", "string") }) },
+            limits = {
+                add("items", JsonObject().apply { addProperty("type", "string") })
+                if (min > 0) addProperty("minItems", min)
+            },
         ) { value ->
-            (value as? JsonArray)?.map { it.string() ?: return@kind null }
+            (value as? JsonArray)?.map { it.string() ?: return@kind null }?.takeIf { it.size >= min }
         }
 
-    /** An integer from [range]. */
+    /** An integer from [range], which ends with [Int.MAX_VALUE] for no maximum. */
     protected fun integer(
         range: IntRange,
         description: String,
     ): RequiredKind<Int> =
         kind(
             type = "integer",
-            takes = "an integer from ${range.first} to ${range.last}",
+            takes = range.words(),
             description,
             write = ::JsonPrimitive,
             limits = {
                 addProperty("minimum", range.first)
-                addProperty("maximum", range.last)
+                if (range.last < Int.MAX_VALUE) addProperty("maximum", range.last)
             },
         ) { value ->
             // a fraction, or a number past an Int's range, is none
@@ -174,3 +180,11 @@ internal class Argument<T>(
 /** What this call gives for [argument]; a null is taken for an argument that it does not give. */
 internal operator fun <T> ToolCall.get(argument: Argument<T>): T =
     argument.kind.read(argument.name, arguments.get(argument.name)?.takeUnless { it.isJsonNull })
+
+/** What this call gives for [argument], from [range], which is known only in the call, as the lines of its file are. */
+internal operator fun <T : Int?> ToolCall.get(
+    argument: Argument<T>,
+    range: IntRange,
+): T = this[argument].also { if (it != null && it !in range) throw ToolError("`${argument.name}` is ${range.words()}, not $it") }
+
+private fun IntRange.words(): String = if (last == Int.MAX_VALUE) "an integer of $first or more" else "an integer from $first to $last"

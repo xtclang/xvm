@@ -2860,6 +2860,9 @@ and start the agent there. The *Automated by* column names the test that asks th
 | AG5 | `xtc_references` | *Who uses `total`?* | two uses, on lines 22 and 28 | `WorkspaceToolsTest` |
 | AG6 | `xtc_outline` | *Outline `Shop.x`* | the module, `Priced`, `Book` and `Pen` with their properties, and five methods, each with its types | `WorkspaceToolsTest` |
 | AG7 | all | Break `items.size` as in AG2, and ask *Who uses `total`?* | not that nobody does: the answer says that `Shop` was not searched, as it does not compile | `WorkspaceToolsTest` |
+| AG8 | `xtc_rename` | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff, and names the string on line 28 that keeps `total` | `EditToolsTest`, on files of its own |
+| AG9 | `xtc_fix` | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
+| AG10 | `xtc_format` | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
 
 ---
 
