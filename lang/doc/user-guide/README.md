@@ -17,6 +17,9 @@ Both editors use the same two servers, which ship with the plugin and the extens
 So the features behave the same in both editors. Where they differ, it is in the editor's own
 interface, and the guide says where.
 
+A coding agent, such as Codex or Claude Code, can use the language server too, with or without an editor:
+see [Coding agents](coding-agents.md).
+
 **Start here:** [Getting started](getting-started.md) installs the plugin or extension, opens a first
 project and walks through your first five minutes.
 
@@ -34,7 +37,9 @@ project and walks through your first five minutes.
    results, and tests in each build mode.
 6. [The debugger](debugging.md): starting and attaching, breakpoints, stepping, the program's state,
    evaluating expressions and running code.
-7. [Settings, troubleshooting and limitations](settings-and-troubleshooting.md): the settings that
+7. [Coding agents](coding-agents.md): the language server's tools for Codex, Claude Code and other agents,
+   what they add, and how to set them up.
+8. [Settings, troubleshooting and limitations](settings-and-troubleshooting.md): the settings that
    matter, what to do when something doesn't work, and the known limitations.
 
 ## Index
@@ -96,6 +101,14 @@ Every page of the guide with its sections, and the areas of the lookup pages:
   - [Step through the program](debugging.md#step-through-the-program)
   - [Look at the program's state](debugging.md#look-at-the-programs-state)
   - [Evaluate expressions and run code](debugging.md#evaluate-expressions-and-run-code)
+- [Coding agents](coding-agents.md)
+  - [What it adds](coding-agents.md#what-it-adds)
+    - [What it changes in practice](coding-agents.md#what-it-changes-in-practice)
+  - [Set it up](coding-agents.md#set-it-up)
+  - [Try it](coding-agents.md#try-it)
+  - [The tools](coding-agents.md#the-tools)
+  - [Several agents](coding-agents.md#several-agents)
+  - [When something doesn't work](coding-agents.md#when-something-doesnt-work)
 - [Settings, troubleshooting and limitations](settings-and-troubleshooting.md)
   - [Settings that matter](settings-and-troubleshooting.md#settings-that-matter)
   - [Troubleshooting](settings-and-troubleshooting.md#troubleshooting)

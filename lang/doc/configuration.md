@@ -335,6 +335,81 @@ options that print and exit, and argument files; the run's output names them. A 
 against the worker's working directory, not the project's; the run's output names those too. What the worker's JVM
 writes itself, as `-Xlog` does, goes to the run's output.
 
+## Coding agents: every limit
+
+The numbers built into the MCP server (`--mcp`), which the [user guide](user-guide/coding-agents.md) and the
+[server's README](../lsp-server/README.md#coding-agents-over-mcp) explain in use. No setting changes them. Where an
+argument of a tool does, for one call, the table names it. An answer that leaves something out says so. The names in the
+last column are those in the code, under `lang/lsp-server/src/main/kotlin/org/xvm/lsp/mcp` unless another file is
+named; change a value here when you change it there. The room that an answer keeps for one of its parts is not listed.
+
+### Programs and tests
+
+The [fixed limits](#fixed-limits) of runs and debugging above hold too.
+
+| Limit | Value | What happens there | In the code |
+|-------|-------|--------------------|-------------|
+| Programs, test runs and debugged programs at once, of all agents together | 4 | The next one is refused, until one ends or is stopped. | `Limits.running` in `run/RunWorkerProcess.kt` |
+| How long `xtc_run` and `xtc_debug` wait for a program | 30 seconds; `wait`, 0 to 3,600 | The call answers, and the program goes on under its ID. | `MAX_WAIT` for the most |
+| How long `xtc_test` takes, builds and tests together | 600 seconds; `wait`, 1 to 3,600 | The tests are stopped, and those that ended are reported. | `MAX_WAIT` for the most |
+| A program that no call asks about | 10 minutes | It is stopped, so that none outlives the agent's interest in it. | `IDLE_MINUTES` |
+| How long a call waits for a program that it stops | 20 seconds | It answers without the end. The program's process is ended after 10 seconds. | `stopLimit` |
+| Code that `xtc_evaluate` runs, for each expression | 30 seconds | The code is ended. An editor's console has 2 seconds, as a person waits there. | `EVALUATION_LIMIT` |
+
+### How much an answer holds
+
+An agent's host puts each answer in the model's context, and may cut or warn of a long one.
+
+| Limit | Value | What happens there | In the code |
+|-------|-------|--------------------|-------------|
+| An answer | 20,000 characters | A list ends early. A diff leaves out files, which it names. `xtc_evaluate` reads no further expression, and names those left. | `TEXT_LIMIT` |
+| Problems that `xtc_diagnostics` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
+| Uses that `xtc_references` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
+| Declarations that `xtc_search` lists | 50; `limit`, 1 to 500 | The rest are counted. | `LIMITS` |
+| Levels of the tree that `xtc_outline` shows | 3; `depth`, 1 to 10 | A declaration says how many members it has below. | `depth` |
+| Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
+| Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
+| Problems of a failed build | 20 | The rest are counted; `xtc_diagnostics` has them all. | `PROBLEM_LINES` |
+| A program's output | its first 2,000 and last 4,000 characters | A line says how many are left out between them. | `HEAD`, `TAIL` |
+| What a debugged test run reports | 10,000 characters | The report ends early. | `TESTS_LIMIT` |
+| Lines of a failed test's stack | 12 | The rest are left out. | `DETAIL_LINES` |
+| Source lines around a stop of the debugger | 3 before and 3 after | | `AROUND` |
+| Variables, stack frames and fibers at a stop | 40, 15 and 10 | The rest are counted, or shown as `…`. | `VARIABLES`, `FRAMES`, `FIBERS` |
+| Fields or elements of a value that `xtc_evaluate` shows | 30 | The rest are counted. | `CHILDREN` |
+| Lines that a diff removes and adds in one file | 1,000 | The diff shows one block of all the lines from the first change to the last, as a shorter one takes too long to find. | `MAX_CHANGED` |
+
+Lines and names are cut, with a `…`, so that one of them can't fill the answer:
+
+| Limit | Value | In the code |
+|-------|-------|-------------|
+| A source line beside a problem or a use | 160 characters | `SOURCE_LINE_LIMIT` |
+| A compiler's message | 300 characters | `MESSAGE_LIMIT` |
+| A line of a diff, and of the debugger's answers | 300 characters | `LINE_LIMIT`, `DEBUG_LINE_LIMIT` |
+| A line of a failed test's report | 200 characters | `LINE_LIMIT` |
+| An expression before its value | 100 characters | `NAME_LIMIT` |
+| Modules that `xtc_status` lists | 100 | `MODULE_LIMIT` |
+| Places of declarations that share a name | 50 | `PLACE_LIMIT` |
+| Names close to one that no declaration has | 5 | `NEAR_MATCHES` |
+| Tests named when none has the name asked for | 30 | `SELECTOR_LIMIT` |
+| Modules that a search left out, as they don't compile | 20 | `UNASKED_LIMIT` |
+| Files that are in no module | 10 | `UNOWNED_LIMIT` |
+| Modules over which a rename was proved | 10 | `MODULES_NAMED` |
+| Files that `xtc_format` could not format | 20 | `REFUSED_LISTED` |
+
+### The server and its connections
+
+| Limit | Value | What happens there | In the code |
+|-------|-------|--------------------|-------------|
+| Connections over HTTP at once | 100 | A further one is closed without an answer. | `HTTP_LIMITS` |
+| How long a request over HTTP takes to arrive | 10 seconds | Its connection is closed. The time of the answer doesn't count. | `HTTP_LIMITS` |
+| A request over HTTP | 8 MiB | It is refused with 413. | `BODY_LIMIT` |
+| How often a client that waits is written to | every second | The server sees only then that a client left, and cancels its call. | `KEEP_ALIVE` |
+| A token that the server makes up | 32 random bytes, as 64 hex digits | | `TOKEN_BYTES` |
+| A call that a change of the files overtakes | 5 new tries | The agent is told to call again. | `OVERTAKEN_LIMIT` |
+| Calls that still run when standard input ends | 10 seconds | They are cancelled, with an error, and have 10 more to stop. | `ANSWER_LIMIT`, `CANCEL_LIMIT` |
+| A language server that still starts when the MCP server ends | 30 seconds | The process no longer waits for it. | `START_LIMIT` |
+| How long a client may keep the list of tools | 1 hour | It asks again. The list is the same while the server runs. | `CACHE_TTL` |
+
 ## Editor settings
 
 ### VS Code

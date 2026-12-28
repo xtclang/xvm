@@ -82,6 +82,8 @@ The repository's documentation is organized as follows:
 
 ### Tools & CLI
 - **[Ecstasy CLI Reference](doc/xtc-cli.md)** - Command-line tools: `xtc init`, `xtc build`, `xtc run`, `xtc test`
+- **[Editors](lang/doc/user-guide/README.md)** - The Ecstasy plugin for IntelliJ IDEA and extension for VS Code
+- **[Coding agents](lang/doc/user-guide/coding-agents.md)** - Ecstasy's compiler, tests and refactorings as tools for Codex, Claude Code and others (MCP)
 - **[Docker Guide](docker/README.md)** - Container development, build instructions, and CI integration
 - **[GitHub Actions](/.github/github-workflows.md)** - CI/CD pipeline, workflows, and automation documentation
 

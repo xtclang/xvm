@@ -295,6 +295,9 @@ agent's half-made change is an error in every other agent's build.
 - **Connections.** The server takes 100 at once, more than a few agents need, and closes those beyond.
 - **The log** says which agent called what: see [Following an agent](#following-an-agent).
 
+Every number here, and every other limit of the tools, is in the configuration reference, under
+[Coding agents: every limit](../doc/configuration.md#coding-agents-every-limit).
+
 ## Command line
 
 Without arguments, the jar starts the language server. `--help`, `--version` and `--dap` do
