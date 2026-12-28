@@ -14,9 +14,10 @@ import java.io.OutputStream
 
 /**
  * The MCP mode, `java -jar lsp-server-<version>-all.jar --mcp [<folder>...]`: an MCP server over standard input and
- * output, in MCP's stdio framing, whose tools ask the language server about the folders given, the working directory
- * when none is ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. Any MCP client starts
- * it with this one command line, its workspace as the arguments: the server reads no host's settings.
+ * output, in MCP's stdio framing, whose tools have the language server read, edit, build and run the code in the folders
+ * given, the working directory when none is ([McpWorkspace]), always with the compiler, as the tools' answers are its
+ * answers. Any MCP client starts it with this one command line, its workspace as the arguments: the server reads no host's
+ * settings.
  *
  * Standard output carries MCP alone: whatever else prints there goes to standard error, as the startup banner, warnings
  * and errors of the log do; the server log has all of it.
@@ -63,7 +64,7 @@ internal fun serveMcp(
     input: InputStream,
     output: OutputStream,
 ) {
-    McpWorkspace(folders, adapter).use { workspace ->
+    McpWorkspace(folders, adapter = adapter).use { workspace ->
         McpServer(info, workspaceTools(workspace, info), INSTRUCTIONS).serve(input, output)
     }
 }

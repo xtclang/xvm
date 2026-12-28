@@ -246,8 +246,8 @@ private val USAGE =
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
     |  java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
-    |      an MCP server for coding agents, over standard input and output, whose tools ask the language
-    |      server about the folders (the working directory)
+    |      an MCP server for coding agents, over standard input and output, whose tools read, edit, build
+    |      and run the code in the folders (the working directory)
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages
     |  java -cp lsp-server-<version>-all.jar org.xvm.lsp.cli.XtcFormatter [--check | --write] <file or folder>...

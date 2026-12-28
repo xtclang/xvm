@@ -196,8 +196,9 @@ claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 ```
 
-The first six tools only read. The last three write the workspace's files, and answer with a diff of
-what they wrote. Each tool's annotations say which it is, so that an agent can ask before it writes:
+The first six tools only read. The next three write the workspace's files, and answer with a diff of
+what they wrote. The last three build and run the workspace's own code. Each tool's annotations say what
+it may do, so that an agent can ask first:
 
 | Tool | What it answers |
 |---|---|
@@ -210,11 +211,20 @@ what they wrote. Each tool's annotations say which it is, so that an agent can a
 | `xtc_rename` | Renames a declaration and its uses, and moves the file or folder named after it, as an editor's Rename does |
 | `xtc_fix` | The quick fixes and refactorings at a place or a selection, or, given one's title, what applying it changed |
 | `xtc_format` | Formats files or folders, each with its `.editorconfig` settings |
+| `xtc_build` | Whether the modules compile, each by its outcome; it writes `.xtc` files only when asked |
+| `xtc_test` | How many of the modules' xunit tests passed, and each failure with its message, place and the start of its stack |
+| `xtc_run` | What a module printed and how it ended, with console input if given |
 
 Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
 A rename that would change what another name means is refused, and so is one that it can't check. The
-tools write only files inside the folders, and nothing when one of them changed while the edit was made.
-There is no undo: a write that fails part way says what it wrote.
+three that edit write only files inside the folders, and nothing when one of them changed while the edit
+was made. There is no undo: a write that fails part way says what it wrote.
+
+Tests and programs run in a process of their own, with the server's rights: what they do is up to their
+code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A cancelled
+call ends what it started. A program that outlives `xtc_run`'s `wait` runs on under a run ID, by which
+later calls read its output, send it input or stop it. It is stopped when no call has asked about it for
+10 minutes, and when the server ends.
 
 The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
 answer is for the files as they are. An answer names what it could not take into account: modules that
@@ -246,7 +256,7 @@ java -jar lsp-server-<version>-all.jar --version
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
-# an MCP server over stdio, whose tools ask the language server about the folders
+# an MCP server over stdio, whose tools read, edit, build and run the code in the folders
 java -jar lsp-server-<version>-all.jar --mcp [<folder>...]
 ```
 

@@ -249,7 +249,7 @@ internal class McpServer(
                 .locked { calls.remove(id)?.also { answer?.let(::write) } }
                 ?.let { call ->
                     logger.debug("the call {} is cancelled", id)
-                    call.task.cancel(true)
+                    call.cancel()
                 }
         }
 
@@ -292,7 +292,15 @@ internal class McpServer(
             /** The last progress sent, under the lock of [lines]. */
             private var progressed = Double.NEGATIVE_INFINITY
 
-            val task = FutureTask { finish(runCatching { tool.call(ToolCall(arguments, ::progress)) }) }
+            private val made = ToolCall(arguments, ::progress)
+
+            val task = FutureTask { finish(runCatching { tool.call(made) }) }
+
+            /** Interrupts the call, and undoes what it started, if it has its result already: it left [calls] without an answer. */
+            fun cancel() {
+                task.cancel(true)
+                made.cancel()
+            }
 
             private fun progress(
                 done: Double,

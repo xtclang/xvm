@@ -2,6 +2,7 @@ package org.xvm.lsp.mcp
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import java.util.concurrent.CompletableFuture
 
 /**
  * A tool that the server offers: what `tools/list` says of it, its [name], [title], [description], the JSON Schema of
@@ -68,6 +69,9 @@ internal data class ToolHints(
         /** A tool that only reads the workspace. */
         val READ_ONLY = ToolHints(readOnly = true, destructive = false, idempotent = true, openWorld = false)
 
+        /** A tool that runs the workspace's code, which may do anything. */
+        val RUNS_CODE = ToolHints()
+
         /**
          * A tool that rewrites files of the workspace, and only those ([FileEdits]): it changes what is there, so it is
          * destructive, and once it has, the same call finds something else, or nothing, to change.
@@ -94,6 +98,21 @@ internal class ToolCall(
         total: Double? = null,
         message: String = "",
     ) = report(done, total, message)
+
+    private val cancelled = CompletableFuture<Unit>()
+
+    /**
+     * Does [action] once the call is cancelled, even if its tool has its result by then, which goes nowhere: for what the
+     * call started that only its answer tells the client of. The interrupt of the call's thread comes besides.
+     */
+    fun onCancel(action: () -> Unit) {
+        cancelled.thenRun(action)
+    }
+
+    /** The call is cancelled, and has no answer. */
+    fun cancel() {
+        cancelled.complete(Unit)
+    }
 }
 
 /** What a tool call gives: its [content], and whether it failed in a way that the model can correct ([isError]). */
