@@ -194,13 +194,8 @@ complete before any of it is split into PRs against master.
     **Suggested, short of #850: a tool lists the uses in the modules that compiled and names the others**, as an agent
     can weigh a partial answer. An editor's list can't say that it is partial, so it stays as it is.
   - #1223's imports go the same way: a module with any error has none, wherever the error is.
-- [ ] A1.4: which names in an import count as uses (#1223). Refinements for the language server, as PRs off master:
-  - `Blade` in `import Blade.Tooth`, where `Blade` is an alias, is left out, with the names before it. **Suggested: look
-    the first name up among the imports before it**, which needs nothing from the compiler.
-  - `Fret` in `import kit.saws.Fret.Tooth`, where it only inherits `Tooth`, is left out, with the names before it. The
-    compiler resolves each name and keeps only the last one's target; it would have to keep the others too.
-  - A method's name in an import is left out, as it can stand for several overloads. **Suggested: count it as a use of
-    each of them.**
+- [ ] A1.4: a method's name in an import does not count as a use (#1223), as it can stand for several overloads.
+  **Suggested: count it as a use of each of them**, in the language server, as a PR off master.
 - [ ] A1.4: the source of an attached dependency is not compiled, unlike the bundled libraries', so its call hierarchy
   and the uses inside it are empty (#1223). **Suggested: measure what compiling one on demand costs**, before deciding.
 - [ ] A1.4: `xtc_references` finds uses by name. A call by an operator, or through a method that is overridden, is not
