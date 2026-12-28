@@ -325,7 +325,7 @@ class XtcLspModelTest {
             plugins { id("org.xtclang.xtc-plugin") }
             version = "1.0"
             dependencies { add("xdkDistribution", files("%s")) }
-            """.formatted(released));
+            """.formatted(released.toUri()));
         write("plain/build.gradle.kts", "plugins { id(\"org.xtclang.xtc-plugin\") }\nversion = \"1.0\"\n");
         for (final var project : projects) {
             if (!project.equals("built")) {
