@@ -114,6 +114,11 @@ public class Var_IN
     // ----- JIT support ---------------------------------------------------------------------------
 
     @Override
+    public void computeTypes(BuildContext bctx) {
+        bctx.typeMatrix.declare(getAddress(), m_nVar, bctx.getTypeConstant(m_nType), m_nValueId);
+    }
+
+    @Override
     public int build(BuildContext bctx, CodeBuilder code) {
         bctx.introduceRegister(code, m_nVar, m_nType, m_nNameId);
         bctx.moveRegister(code, m_nValueId, m_nVar);
