@@ -46,7 +46,7 @@ internal fun statusTool(
                         appendLine("Ecstasy language server ${info.version}.")
                         appendLine(folders(roots))
                         appendLine(
-                            "State: starting, for ${workspace.elapsed().inWholeMilliseconds / 1000.0} s; a tool that needs it waits for it.",
+                            "State: starting, for ${workspace.elapsed().rounded()}; a tool that needs it waits for it.",
                         )
                     }
 

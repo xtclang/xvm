@@ -483,7 +483,7 @@ At `DEBUG`, the trace also records each query's phases and what each diagnostic 
 With `--mcp`, `server.log` has a line for each tool call of an agent, once it ends:
 
 ```
-MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=completed in 0.9s
+MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=completed in 912ms
 ```
 
 The outcome is `completed`, `tool-error` for an answer that tells the agent what to correct, `refused`,

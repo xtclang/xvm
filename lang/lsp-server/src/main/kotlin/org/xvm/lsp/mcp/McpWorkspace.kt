@@ -42,8 +42,8 @@ import java.util.concurrent.TimeUnit.MILLISECONDS
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * The workspace that the tools work on: an [XtcLanguageServer] over [folders], in this process, whose adapter [adapter]
@@ -70,7 +70,7 @@ internal class McpWorkspace(
     debugLimits: XtcDebugServer.Limits = XtcDebugServer.Limits(console = EVALUATION_LIMIT),
     adapter: () -> Adapter,
 ) : AutoCloseable {
-    private val started = System.nanoTime()
+    private val started = TimeSource.Monotonic.markNow()
 
     /** The files in [folders] as the last look found them; under this object's lock. */
     private var seen = FileSnapshot()
@@ -121,7 +121,7 @@ internal class McpWorkspace(
         }
 
     /** How long since the workspace was made, which its start began with. */
-    fun elapsed(): Duration = (System.nanoTime() - started).nanoseconds
+    fun elapsed(): Duration = started.elapsedNow()
 
     /**
      * The language server, once it has been told what changed on disk since the last look ([FileSnapshot]), and has

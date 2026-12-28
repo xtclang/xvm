@@ -48,14 +48,16 @@ internal fun mcpMode(
         val folders = paths.ifEmpty { listOf(".") }.map { File(it).canonicalFile }
         val missing = folders.filterNot(File::isDirectory)
         val token = System.getenv(TOKEN)?.takeIf { http.isNotEmpty() }
-        if (unknown.isNotEmpty()) {
-            2.also { System.err.println("Not an option of the MCP mode, or no tool group's name: ${unknown.joinToString(" ")}\n$USAGE") }
-        } else if (null in ports || ports.size > 1) {
-            2.also { System.err.println("Not one port: ${http.joinToString(" ")}\n$USAGE") }
-        } else if (token != null && !token.matches(VISIBLE)) {
-            2.also { System.err.println("$TOKEN is no token: it is empty, or has a space, a line end or a character beyond ASCII") }
-        } else if (missing.isNotEmpty()) {
-            2.also { System.err.println("Not a folder: ${missing.joinToString(" ")}\n$USAGE") }
+        val refusal =
+            when {
+                unknown.isNotEmpty() -> "Not an option of the MCP mode, or no tool group's name: ${unknown.joinToString(" ")}\n$USAGE"
+                null in ports || ports.size > 1 -> "Not one port: ${http.joinToString(" ")}\n$USAGE"
+                token?.matches(VISIBLE) == false -> "$TOKEN is no token: it is empty, or has a space, a line end or a non-ASCII character"
+                missing.isNotEmpty() -> "Not a folder: ${missing.joinToString(" ")}\n$USAGE"
+                else -> null
+            }
+        if (refusal != null) {
+            failed(refusal)
         } else {
             val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
             val port = ports.singleOrNull()
@@ -78,9 +80,12 @@ internal fun mcpMode(
             0
         }
     } catch (failure: IOException) {
-        2.also { System.err.println("The MCP server stops: ${failure.message ?: failure}") }
+        failed("The MCP server stops: ${failure.message ?: failure}")
     }
 }
+
+/** The exit code of a server that could not serve, once standard error has said [why]. */
+private fun failed(why: String): Int = 2.also { System.err.println(why) }
 
 /**
  * Serves MCP over [input] and [output] as [info], until [input] ends ([McpServer.serve]), with the language server over

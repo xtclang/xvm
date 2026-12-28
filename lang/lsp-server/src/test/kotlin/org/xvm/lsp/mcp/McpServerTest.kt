@@ -85,36 +85,41 @@ class McpServerTest {
 
     @Test
     fun `a legacy client opens the stream with initialize, and its answers have the legacy shape`() {
-        client(server()).use { client ->
-            client.legacy(1, "initialize", """{"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "old"}}""")
-            val opened = client.next().result()
-            assertThat(opened["protocolVersion"].asString).isEqualTo("2025-06-18")
-            assertThat(opened["serverInfo"].asJsonObject["name"].asString).isEqualTo("xtc-test")
-            assertThat(opened["capabilities"].asJsonObject.has("tools")).isTrue()
-            assertThat(opened["instructions"].asString).isEqualTo(INSTRUCTIONS)
-            client.send("""{"jsonrpc": "2.0", "method": "notifications/initialized"}""")
+        val lines = CopyOnWriteArrayList<String>()
+        logged(lines) {
+            client(server()).use { client ->
+                client.legacy(1, "initialize", """{"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "old"}}""")
+                val opened = client.next().result()
+                assertThat(opened["protocolVersion"].asString).isEqualTo("2025-06-18")
+                assertThat(opened["serverInfo"].asJsonObject["name"].asString).isEqualTo("xtc-test")
+                assertThat(opened["capabilities"].asJsonObject.has("tools")).isTrue()
+                assertThat(opened["instructions"].asString).isEqualTo(INSTRUCTIONS)
+                client.send("""{"jsonrpc": "2.0", "method": "notifications/initialized"}""")
 
-            client.legacy(2, "ping")
-            assertThat(client.next().result().entrySet()).isEmpty()
+                client.legacy(2, "ping")
+                assertThat(client.next().result().entrySet()).isEmpty()
 
-            client.legacy(3, "tools/list")
-            val listed = client.next().result()
-            assertThat(listed["tools"].asJsonArray).hasSize(4)
-            assertThat(listed.keySet()).containsExactly("tools")
+                client.legacy(3, "tools/list")
+                val listed = client.next().result()
+                assertThat(listed["tools"].asJsonArray).hasSize(4)
+                assertThat(listed.keySet()).containsExactly("tools")
 
-            client.legacy(4, "tools/call", """{"name": "echo", "arguments": {"text": "old"}}""")
-            val called = client.next().result()
-            assertThat(called.text()).isEqualTo("old")
-            assertThat(called.keySet()).containsExactlyInAnyOrder("content", "isError")
+                client.legacy(4, "tools/call", """{"name": "echo", "arguments": {"text": "old"}}""")
+                val called = client.next().result()
+                assertThat(called.text()).isEqualTo("old")
+                assertThat(called.keySet()).containsExactlyInAnyOrder("content", "isError")
 
-            // a modern request on the same stream is still served as modern
-            client.request(5, "tools/call", """"name": "echo", "arguments": {"text": "new"}""")
-            assertModern(client.next().result(), cacheable = false)
+                // a modern request on the same stream is still served as modern
+                client.request(5, "tools/call", """"name": "echo", "arguments": {"text": "new"}""")
+                assertModern(client.next().result(), cacheable = false)
 
-            // a revision that the server doesn't know gets the newest, for the client to take or leave
-            client.legacy(6, "initialize", """{"protocolVersion": "2024-11-05", "capabilities": {}}""")
-            assertThat(client.next().result()["protocolVersion"].asString).isEqualTo("2025-11-25")
+                // a revision that the server doesn't know gets the newest, for the client to take or leave
+                client.legacy(6, "initialize", """{"protocolVersion": "2024-11-05", "capabilities": {}}""")
+                assertThat(client.next().result()["protocolVersion"].asString).isEqualTo("2025-11-25")
+            }
         }
+        // each call has the name that the client gave as it opened the stream
+        assertThat(lines).anyMatch { it.startsWith("""MCP request: "tools/call echo" client="old" id=4 outcome=completed in """) }
     }
 
     @Test
@@ -429,9 +434,9 @@ class McpServerTest {
             }
         }
         val requests =
-            trace.entries.filter { it["kind"].asString == "mcp-request" }.groupBy(
-                { it["event"].asString },
-            ) { it["operation"].asString }
+            trace.entries
+                .filter { it["kind"].asString == "mcp-request" }
+                .groupBy(keySelector = { it["event"].asString }, valueTransform = { it["operation"].asString })
         assertThat(requests["end"]).contains("initialize", "tools/list", "tools/call wait").hasSameSizeAs(requests["start"])
     }
 

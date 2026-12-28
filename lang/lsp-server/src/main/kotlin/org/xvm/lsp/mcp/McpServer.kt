@@ -8,13 +8,12 @@ import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.util.ExecutionTrace
-import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -95,17 +94,16 @@ internal class McpServer(
         client: String = UNNAMED,
     ) {
         val messages = Messages({ logger.info("the client left before its answer, which cancels its call: {}", it.message) }, send)
-        Session(messages, client, opened = true).exchange(message, interval, idle, cancelled)
+        Session(messages, legacy = client).exchange(message, interval, idle, cancelled)
     }
 
     /**
-     * The state of one stream: its calls still to be answered, and, which only the thread that reads the input sees,
-     * whether `initialize` has [opened] it for a legacy client, and how the log names that [client].
+     * The state of one stream: its calls still to be answered, and how the log names the [legacy] client that it is of, null
+     * until `initialize` has opened it for one, which only the thread that reads the input sees.
      */
     private inner class Session(
         private val messages: Messages,
-        private var client: String = UNNAMED,
-        private var opened: Boolean = false,
+        private var legacy: String? = null,
     ) {
         /** The tool calls whose answers are still to be sent, by their requests' IDs. */
         private val calls = ConcurrentHashMap<JsonElement, Call>()
@@ -118,7 +116,8 @@ internal class McpServer(
             cancelLimit: Duration,
         ) {
             try {
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8))
+                input
+                    .bufferedReader()
                     .lineSequence()
                     .filter(String::isNotBlank)
                     .forEach(::receive)
@@ -137,7 +136,7 @@ internal class McpServer(
                 receive(message)
                 cancelled.thenRun(::cancelAll)
                 executor.shutdown()
-                while (messages.failure == null && !executor.awaitTermination(interval.inWholeMilliseconds, MILLISECONDS)) {
+                while (messages.failure == null && !executor.awaitTermination(interval)) {
                     // a call leaves [calls] before its answer goes out, so nothing follows the answer
                     messages.locked { if (calls.isNotEmpty()) attempt(idle) }
                 }
@@ -210,13 +209,13 @@ internal class McpServer(
             params: JsonObject,
         ) {
             val meta = params.objectMember("_meta")
-            val log = RequestLog(id, RequestLog.client(meta.objectMember(CLIENT_INFO)) ?: client, method, params)
+            val log = RequestLog(id, RequestLog.client(meta.objectMember(CLIENT_INFO)) ?: legacy ?: UNNAMED, method, params)
             try {
                 when {
                     meta.has(PROTOCOL_VERSION) -> served(id, method, params, meta, modernEra(meta), log)
                     method == "initialize" -> initialize(id, params)
                     method == "ping" -> messages.send(response(id, JsonObject()))
-                    opened -> served(id, method, params, meta, Era.Legacy, log)
+                    legacy != null -> served(id, method, params, meta, Era.Legacy, log)
                     else -> throw McpError(Codes.INVALID_PARAMS, NOT_OPENED)
                 }
                 // a tool call goes on, and says itself how it ends
@@ -232,7 +231,8 @@ internal class McpServer(
             params: JsonObject,
         ) {
             val version = legacyVersion(params.string("protocolVersion"))
-            opened = true
+            val client = legacy ?: (params["clientInfo"] as? JsonObject)?.let { RequestLog.client(it) } ?: UNNAMED
+            legacy = client
             logger.info("a legacy client, {}, starts with {}, as client={}", params["clientInfo"] ?: UNNAMED, version, client)
             messages.send(
                 response(
@@ -320,7 +320,7 @@ internal class McpServer(
         ) {
             try {
                 executor.shutdown()
-                if (!executor.awaitTermination(answerLimit.inWholeMilliseconds, MILLISECONDS)) {
+                if (!executor.awaitTermination(answerLimit)) {
                     logger.warn("the input has ended, and {} tool calls still run after {}: they are cancelled", calls.size, answerLimit)
                     val late =
                         McpError(
@@ -333,7 +333,7 @@ internal class McpServer(
                         .name("xtc-mcp-end")
                         .start { calls.keys.toList().forEach { cancel(it, errorResponse(it, late)) } }
                         .join(cancelLimit.toJavaDuration())
-                    if (!executor.awaitTermination(cancelLimit.inWholeMilliseconds, MILLISECONDS)) {
+                    if (!executor.awaitTermination(cancelLimit)) {
                         logger.warn("tool calls still run {} after their cancel", cancelLimit)
                     }
                 }
@@ -479,6 +479,9 @@ private fun capabilities(): JsonObject = JsonObject().apply { add("tools", JsonO
 private fun notFound(method: String) = McpError(Codes.METHOD_NOT_FOUND, "Method not found: $method")
 
 private fun internalError(failure: Throwable) = McpError(Codes.INTERNAL_ERROR, "Internal error: ${failure.message ?: failure}")
+
+/** Waits up to [limit] for the last of these tasks to end, and says whether it did. */
+private fun ExecutorService.awaitTermination(limit: Duration): Boolean = awaitTermination(limit.inWholeMilliseconds, MILLISECONDS)
 
 /** How the log names a client that has not said its name. */
 private const val UNNAMED = "unnamed"

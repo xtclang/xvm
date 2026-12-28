@@ -6,8 +6,7 @@ import com.google.gson.JsonPrimitive
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
 import org.xvm.lsp.util.ExecutionTrace
-import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.DurationUnit.SECONDS
+import kotlin.time.TimeSource
 
 /**
  * One request of [client] in the server log and the execution trace, from its arrival until it [ended]. The log has a line
@@ -25,6 +24,7 @@ internal class RequestLog(
 
     /** What the trace has the request's work under. */
     val span = ExecutionTrace.span("mcp-request", operation)
+    private val arrived = TimeSource.Monotonic.markNow()
 
     init {
         ExecutionTrace.event(span, "start", mapOf("rpcId" to id.asString, "client" to client))
@@ -40,13 +40,11 @@ internal class RequestLog(
         why: String? = null,
     ) {
         ExecutionTrace.event(span, "end", mapOf("rpcId" to id.asString, "client" to client, "outcome" to outcome))
-        val took = (System.nanoTime() - span.created).nanoseconds.toString(SECONDS, 1)
-        val level = if (tool == null) Level.DEBUG else Level.INFO
+        val took = arrived.elapsedNow().rounded()
         val reason = why?.let { ": ${it.take(MESSAGE_LIMIT)}" }.orEmpty()
         logger
-            .atLevel(
-                level,
-            ).log("MCP request: {} client={} id={} outcome={} in {}{}", quoted(operation), quoted(client), id, outcome, took, reason)
+            .atLevel(if (tool == null) Level.DEBUG else Level.INFO)
+            .log("MCP request: {} client={} id={} outcome={} in {}{}", quoted(operation), quoted(client), id, outcome, took, reason)
     }
 
     companion object {

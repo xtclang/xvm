@@ -55,8 +55,8 @@ internal class McpHttp(
 ) : AutoCloseable {
     private val executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("xtc-mcp-http-", 0).factory())
 
-    /** The calls of legacy clients that run, by their session's ID and their request's; to complete one cancels the call. */
-    private val running = ConcurrentHashMap<Pair<String, JsonElement>, CompletableFuture<Unit>>()
+    /** The calls of legacy clients that run; to complete one cancels the call. */
+    private val running = ConcurrentHashMap<LegacyCall, CompletableFuture<Unit>>()
     private val http = HttpServer.create(InetSocketAddress(InetAddress.getByName(LOOPBACK), port), 0)
 
     /** The endpoint, with the port that the system chose when none was asked for. */
@@ -69,14 +69,13 @@ internal class McpHttp(
                 try {
                     handle(exchange)
                 } catch (refused: Refusal) {
-                    val (method, path) = exchange.requestMethod to exchange.requestURI.rawPath
-                    logger.info("the request {} {} is refused with {}: {}", method, path, refused.status, refused.message)
+                    logger.info("the request {} is refused with {}: {}", exchange.asked(), refused.status, refused.message)
                     refused.headers.forEach(exchange.responseHeaders::set)
                     exchange.answer(refused.status, errorResponse(refused.id, refused.error))
                 } catch (left: IOException) {
                     logger.info("a request did not arrive whole, as its client left or took too long: {}", left.message)
                 } catch (failure: Exception) {
-                    logger.warn("the request {} {} failed", exchange.requestMethod, exchange.requestURI.rawPath, failure)
+                    logger.warn("the request {} failed", exchange.asked(), failure)
                     throw failure
                 }
             }
@@ -107,30 +106,19 @@ internal class McpHttp(
             return
         }
         val initializes = method == "initialize"
-        val modern =
+        val era =
             try {
-                val named = message.objectMember("params").objectMember("_meta").has(PROTOCOL_VERSION)
-                val modern = named || (!initializes && exchange.revision() in MODERN_VERSIONS)
-                modern.also {
-                    if (it) {
-                        checkHeaders(exchange, message)
-                    } else if (!initializes) {
-                        checkLegacy(exchange)
-                    }
-                }
+                era(exchange, message, initializes)
             } catch (error: McpError) {
                 throw Refusal(HTTP_BAD_REQUEST, error, id.takeIf(JsonElement::isIdentifier))
             }
-        val call = if (modern || session == null) null else session to id
+        val call = session?.takeIf { era == Era.Legacy }?.let { LegacyCall(it, id) }
         val cancelled = CompletableFuture<Unit>()
-        if (call != null &&
-            running.putIfAbsent(call, cancelled) != null
-        ) {
-            throw Refusal(HTTP_BAD_REQUEST, "The request $id is still running.")
-        }
-        val opened = if (initializes && !modern) UUID.randomUUID().toString() else null
+        val twin = call?.let { running.putIfAbsent(it, cancelled) }
+        if (twin != null) throw Refusal(HTTP_BAD_REQUEST, "The request $id is still running.")
+        val opened = if (initializes && era == Era.Legacy) UUID.randomUUID().toString() else null
         opened?.let { exchange.responseHeaders[SESSION] = it }
-        val reply = Reply(exchange, modern)
+        val reply = Reply(exchange, era)
         try {
             server.exchange(text, keepAlive, reply::send, reply::idle, cancelled, client = "session ${opened ?: session ?: "none"}")
         } finally {
@@ -147,7 +135,7 @@ internal class McpHttp(
     ) {
         if (method?.startsWith("notifications/") != true) throw Refusal(HTTP_BAD_REQUEST, NO_ID)
         if (method == "notifications/cancelled" && session != null) {
-            (message["params"] as? JsonObject)?.get("requestId")?.let { running[session to it]?.complete(Unit) }
+            (message["params"] as? JsonObject)?.get("requestId")?.let { running[LegacyCall(session, it)]?.complete(Unit) }
         }
     }
 
@@ -166,43 +154,49 @@ internal class McpHttp(
         }
     }
 
+    /** A call of a legacy client: its session's ID, and its request's, which other clients' requests may have too. */
+    private data class LegacyCall(
+        val session: String,
+        val id: JsonElement,
+    )
+
     /**
-     * The answer to one request, of the [modern] era or a legacy one: the message that is its answer alone, or a stream of
-     * events once one goes before it.
+     * The answer to one request of [era]: the message that is its answer alone, or a stream of events once one goes before
+     * it. Which of them it is, if any yet, is the state of [exchange] and [stream] alone.
      */
     private class Reply(
         private val exchange: HttpExchange,
-        private val modern: Boolean,
+        private val era: Era,
     ) {
-        private var answered = false
-        private var streams = false
+        /** Where the events go; the first of them makes the answer a stream. */
+        private val stream =
+            lazy {
+                exchange.responseHeaders["Content-Type"] = "text/event-stream"
+                exchange.responseHeaders["Cache-Control"] = "no-store"
+                exchange.responseHeaders["X-Accel-Buffering"] = "no"
+                exchange.sendResponseHeaders(HTTP_OK, IN_PARTS)
+                exchange.responseBody
+            }
 
         fun send(message: JsonObject) {
             // an error's request may have no ID that it could name
-            if (!streams && !message.has("method")) {
-                answered = true
-                return exchange.answer(if (modern) status(message) else HTTP_OK, message)
+            if (stream.isInitialized() || message.has("method")) {
+                event("event: message\ndata: ${message.wireText()}\n\n")
+            } else {
+                exchange.answer(if (era == Era.Modern) status(message) else HTTP_OK, message)
             }
-            event("event: message\ndata: ${message.wireText()}\n\n")
         }
 
         fun idle() = event(":\n\n")
 
         /** Ends the answer: a call that its client cancelled has none, and its stream ends without one. */
         fun end() {
-            if (!answered && !streams) idle()
+            if (exchange.responseCode == UNANSWERED) idle()
         }
 
         private fun event(text: String) {
-            if (!streams) {
-                streams = true
-                exchange.responseHeaders["Content-Type"] = "text/event-stream"
-                exchange.responseHeaders["Cache-Control"] = "no-store"
-                exchange.responseHeaders["X-Accel-Buffering"] = "no"
-                exchange.sendResponseHeaders(HTTP_OK, IN_PARTS)
-            }
-            exchange.responseBody.write(text.toByteArray())
-            exchange.responseBody.flush()
+            stream.value.write(text.toByteArray())
+            stream.value.flush()
         }
 
         /**
@@ -243,6 +237,9 @@ internal class McpHttp(
 
         /** The most bytes of a request: a snippet or an edit is far below it. */
         private const val BODY_LIMIT = 8 shl 20
+
+        /** The status that the JDK's server gives for a request that has no answer yet. */
+        private const val UNANSWERED = -1
 
         /** The length that the JDK's server takes for an answer without a body. */
         private const val NO_BODY = -1L
@@ -293,6 +290,26 @@ internal class McpHttp(
                 }
             return message as? JsonObject
                 ?: throw Refusal(HTTP_BAD_REQUEST, "The body is not one JSON object")
+        }
+
+        /** The method and the path of the request, as the log has them. */
+        private fun HttpExchange.asked(): String = "$requestMethod ${requestURI.rawPath}"
+
+        /**
+         * The era of the request [message], once its headers fit it. It is modern when its `_meta` names a revision,
+         * whatever its method, or when its header names a modern one, unless it [initializes], as only a legacy client does.
+         */
+        private fun era(
+            exchange: HttpExchange,
+            message: JsonObject,
+            initializes: Boolean,
+        ): Era {
+            val named = message.objectMember("params").objectMember("_meta").has(PROTOCOL_VERSION)
+            return when {
+                named || (!initializes && exchange.revision() in MODERN_VERSIONS) -> Era.Modern.also { checkHeaders(exchange, message) }
+                initializes -> Era.Legacy
+                else -> Era.Legacy.also { checkLegacy(exchange) }
+            }
         }
 
         private fun HttpExchange.revision(): String? = requestHeaders.getFirst("MCP-Protocol-Version")?.trim()
