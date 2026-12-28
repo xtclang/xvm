@@ -49,6 +49,7 @@ import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.TestSelector
 import org.xvm.lsp.protocol.WholeLines
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.run.AttachedProgram
 import org.xvm.lsp.run.JvmOptions
 import org.xvm.lsp.run.RunDebugClient
@@ -62,7 +63,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -258,7 +258,7 @@ internal class EmbeddedRuns(
         events: ProgramEvents,
     ): CompletableFuture<RunResponse> {
         val stopped = synchronized(inputLock) { waiting[runId]?.stopped == true && building.isCancelled && waiting.remove(runId) != null }
-        if (!stopped) return CompletableFuture.failedFuture((failure as? CompletionException)?.cause ?: failure)
+        if (!stopped) return CompletableFuture.failedFuture(failure.unwrapped())
         logger.info("run stopped while it built: run={}", runId)
         events.exited(null, STOPPED_BEFORE_START)
         return CompletableFuture.completedFuture(RunResponse(runId, BuildResponse(cancelled = true)))

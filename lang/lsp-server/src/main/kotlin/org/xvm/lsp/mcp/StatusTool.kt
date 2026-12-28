@@ -1,7 +1,7 @@
 package org.xvm.lsp.mcp
 
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.util.ServerLogs
-import java.util.concurrent.CompletionException
 import java.util.concurrent.Future
 
 /**
@@ -49,7 +49,7 @@ internal fun statusTool(
                     }
 
                     Future.State.FAILED -> {
-                        val failure = start.exceptionNow().let { (it as? CompletionException)?.cause ?: it }
+                        val failure = start.exceptionNow().unwrapped()
                         appendLine("Ecstasy language server ${info.version}.")
                         appendLine(folders(roots))
                         appendLine("State: could not start: ${failure.message ?: failure}. The log says more.")

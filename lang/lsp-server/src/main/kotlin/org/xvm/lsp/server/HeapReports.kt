@@ -10,6 +10,7 @@ import org.xvm.lsp.heap.HeapReport
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.heap.HeapWalk
 import org.xvm.lsp.protocol.HeapReportResponse
+import org.xvm.lsp.protocol.unwrapped
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -19,8 +20,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
-import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.nanoseconds
@@ -122,7 +121,7 @@ internal class HeapReports(
                 dumps.release(file, keep = response != null && keepDump)
                 synchronized(lock) { dumping = false }
             }.exceptionallyCompose { failure ->
-                val cause = unwrapped(failure)
+                val cause = failure.unwrapped()
                 CompletableFuture.failedFuture(if (cause is HeapDumps.Refused) refusal(cause.message.orEmpty()) else cause)
             }
     }
@@ -210,11 +209,8 @@ internal class HeapReports(
 
         private fun <T> refused(message: String): CompletableFuture<T> = CompletableFuture.failedFuture(refusal(message))
 
-        private fun unwrapped(failure: Throwable): Throwable =
-            if (failure is CompletionException || failure is ExecutionException) failure.cause ?: failure else failure
-
         /** Why [failure] happened, as a report says it: its message, or its kind where it has none. */
-        private fun reason(failure: Throwable): String = unwrapped(failure).let { it.message ?: it.javaClass.simpleName }
+        private fun reason(failure: Throwable): String = failure.unwrapped().let { it.message ?: it.javaClass.simpleName }
 
         /** The start of a report's file name, which the log directory's cleanup recognizes, as a dump's ([org.xvm.lsp.util.ServerLogs]). */
         private const val PREFIX = "heap-report-"

@@ -3,8 +3,8 @@ package org.xvm.lsp.adapter
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
+import org.xvm.lsp.protocol.unwrapped
 import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletionException
 
 /**
  * A rename that an adapter refuses for a reason the client should show, instead of answering it with no edit after
@@ -33,7 +33,7 @@ class RenameRefused(
             failure: Throwable,
             operation: String = "rename",
         ): Throwable =
-            when (val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.last()) {
+            when (val cause = failure.unwrapped()) {
                 is RenameRefused ->
                     ResponseErrorException(
                         ResponseError(ResponseErrorCode.RequestFailed, cause.message, UNPROVEN.takeIf { cause.unproven }),

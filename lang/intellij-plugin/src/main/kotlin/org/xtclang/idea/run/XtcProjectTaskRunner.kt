@@ -35,9 +35,9 @@ import org.xtclang.idea.XtcFileType
 import org.xtclang.idea.lsp.ProjectErrors
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
+import org.xvm.lsp.protocol.unwrapped
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 
 /**
  * Build and Rebuild Project in embedded mode: the language server's compiler builds every source module
@@ -145,8 +145,7 @@ internal class EmbeddedBuild(
             .handle { response, failure ->
                 val result =
                     if (failure != null) {
-                        val cause = if (failure is CompletionException) failure.cause else failure
-                        window.output("Build failed: ${cause?.message}\n", ProcessOutputType.STDERR)
+                        window.output("Build failed: ${failure.unwrapped().message}\n", ProcessOutputType.STDERR)
                         EmbeddedBuildResult.FAILURE
                     } else {
                         report(window, response)

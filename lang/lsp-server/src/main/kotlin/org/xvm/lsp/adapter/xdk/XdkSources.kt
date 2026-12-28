@@ -213,6 +213,10 @@ internal class XdkSources
                     }
                 }.getOrNull()
 
+            /** The text of each of the open [documents] that has a file, by its file. */
+            fun texts(documents: Map<String, String>): Map<File, String> =
+                documents.mapNotNull { (uri, text) -> file(uri)?.let { it to text } }.toMap()
+
             fun moduleRoot(
                 uri: String,
                 overlays: Map<String, String>,

@@ -3,8 +3,8 @@ package org.xvm.lsp.server
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.slf4j.Logger
+import org.xvm.lsp.protocol.unwrapped
 import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletionException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -30,7 +30,7 @@ internal object RequestLog {
      * or [FAILED] with an internal error.
      */
     fun outcome(failure: Throwable?): String {
-        val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
+        val cause = failure?.unwrapped()
         return when {
             cause == null -> "completed"
             cause is CancellationException -> "canceled"

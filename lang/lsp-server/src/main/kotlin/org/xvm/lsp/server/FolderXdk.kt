@@ -7,10 +7,10 @@ import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.lsp.protocol.ServerOptions
+import org.xvm.lsp.protocol.unwrapped
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 
 /**
  * The XDK that the workspace folders without a Gradle build compile with, as `xtc build` does with the XDK that runs it,
@@ -40,7 +40,7 @@ internal class FolderXdk(
             CompletableFuture
                 .supplyAsync<Named?> { readSetting(text) }
                 .exceptionally { failure ->
-                    val cause = (failure as? CompletionException)?.cause ?: failure
+                    val cause = failure.unwrapped()
                     unusable(text, "the XDK in $text cannot be read ($cause)", cause)
                 }
         } ?: CompletableFuture.completedFuture(null)

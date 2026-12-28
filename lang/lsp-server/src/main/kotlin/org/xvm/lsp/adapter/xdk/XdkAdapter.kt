@@ -1010,10 +1010,7 @@ class XdkAdapter
         ): Set<String> =
             synchronized(lifecycle) {
                 val file = XdkSources.file(uri)
-                val openSources =
-                    overlays
-                        .mapNotNull { (uri, text) -> XdkSources.file(uri)?.let { it to text } }
-                        .toMap()
+                val openSources = XdkSources.texts(overlays)
                 val changed =
                     inputScopes(uri).filter { scope ->
                         val module = project.modules.values.firstOrNull { it.uri == scope }
@@ -1076,10 +1073,7 @@ class XdkAdapter
                     val turn = (unwatchedTurns++ % candidates.size).toInt()
                     candidates.drop(turn) + candidates.take(turn)
                 }
-            val openSources =
-                synchronized(lifecycle) { overlays.toMap() }
-                    .mapNotNull { (uri, text) -> XdkSources.file(uri)?.let { it to text } }
-                    .toMap()
+            val openSources = XdkSources.texts(synchronized(lifecycle) { overlays.toMap() })
             val budget = XdkFileChanges.ReadBudget()
             return analyzed
                 .flatMap { (scope, inputs) ->

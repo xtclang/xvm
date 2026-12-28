@@ -7,7 +7,6 @@ import org.xvm.asm.ErrorListener
 import org.xvm.compiler.CompilerException
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
-import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.CompositionNode
 import org.xvm.compiler.ast.NamedTypeExpression
 import org.xvm.lsp.util.ExecutionTrace
@@ -351,7 +350,7 @@ internal object XdkWorkspaceDiscovery {
             cancelled: () -> Boolean,
         ): Catalog =
             traced("walk") {
-                val buffers = buffers(overlays)
+                val buffers = XdkSources.texts(overlays)
                 val sources =
                     folders
                         .flatMap { folder ->
@@ -383,7 +382,7 @@ internal object XdkWorkspaceDiscovery {
             cancelled: () -> Boolean,
         ): Catalog =
             traced("file-events") {
-                val buffers = buffers(overlays)
+                val buffers = XdkSources.texts(overlays)
                 val sources = files.toMutableMap()
                 val before = files.toMap()
                 for (path in paths) {
@@ -423,11 +422,6 @@ internal object XdkWorkspaceDiscovery {
         val onDisk = sources.filterKeys { it !in buffers || it.isFile }.values.mapTo(mutableSetOf()) { it.text }
         return sources.filter { (file, header) -> file !in buffers || file.isFile || header.text !in onDisk }
     }
-
-    private fun buffers(overlays: Map<String, String>): Map<File, String> =
-        overlays
-            .mapNotNull { (uri, text) -> XdkSources.file(uri)?.let { it to text } }
-            .toMap()
 
     /** The source files under [directory] that a walk of the workspace [folders] finds, without what [exclusions] leave out. */
     private fun walk(
@@ -640,7 +634,7 @@ internal object XdkWorkspaceDiscovery {
         checkCurrent(cancelled)
         val imports =
             tree
-                ?.let(::nodes)
+                ?.descendants()
                 .orEmpty()
                 .filterIsInstance<CompositionNode.Import>()
                 .mapNotNull { (it.type as? NamedTypeExpression)?.name }
@@ -652,6 +646,4 @@ internal object XdkWorkspaceDiscovery {
     private fun checkCurrent(cancelled: () -> Boolean) {
         if (cancelled()) throw CancellationException()
     }
-
-    private fun nodes(node: AstNode): List<AstNode> = listOf(node) + node.childNodes().flatMap(::nodes)
 }

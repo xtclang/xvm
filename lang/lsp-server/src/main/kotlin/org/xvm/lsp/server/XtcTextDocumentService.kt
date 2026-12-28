@@ -134,6 +134,7 @@ import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.RenameScope
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceGraphReplacement
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
 import java.io.File
@@ -550,7 +551,7 @@ class XtcTextDocumentService(
         // A JSON-RPC cancellation can complete this future under the transport's request lock.
         // Release that thread before entering either the document or compiler lifecycle.
         result.whenCompleteAsync { _, failure ->
-            val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
+            val cause = failure?.unwrapped()
             val outcome = RequestLog.outcome(cause)
             if (outcome == RequestLog.FAILED) logger.error("$method: request failed for $uri", cause)
             ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome) + phases.fields() + answer.get())
@@ -600,10 +601,7 @@ class XtcTextDocumentService(
                                 query.overtaken() -> result.completeExceptionally(contentModified(query.reason()))
 
                                 failure != null -> {
-                                    val cause =
-                                        generateSequence(failure) {
-                                            (it as? CompletionException)?.cause
-                                        }.last()
+                                    val cause = failure.unwrapped()
                                     if (cause is CancellationException) {
                                         retired()
                                     } else {
@@ -774,8 +772,7 @@ class XtcTextDocumentService(
     }
 
     /** Whether [failure] is a cancellation, also in the completions that carry it. */
-    private fun cancellation(failure: Throwable): Boolean =
-        generateSequence(failure) { (it as? CompletionException)?.cause }.last() is CancellationException
+    private fun cancellation(failure: Throwable): Boolean = failure.unwrapped() is CancellationException
 
     /**
      * Whether a document, [now], no longer answers for what a query started with, [then]: it was opened, closed or
@@ -1914,7 +1911,7 @@ class XtcTextDocumentService(
             val attempt = query(first)
             answer.whenComplete { _, _ -> attempt.cancel(false) }
             attempt.whenCompleteAsync { value, failure ->
-                val cause = generateSequence(failure) { (it as? CompletionException)?.cause }.lastOrNull()
+                val cause = failure?.unwrapped()
                 // a cancellation is the client's, as its Cancel of the attempt's progress, which ends the request
                 val ended = cause is ResponseErrorException && cause.responseError.code == ResponseErrorCode.ContentModified.value
                 when {
@@ -2529,7 +2526,7 @@ class XtcTextDocumentService(
         failure: Throwable?,
         compiles: CodeActionCompiles?,
     ) {
-        val cause = failure?.let { generateSequence(it) { thrown -> (thrown as? CompletionException)?.cause }.last() }
+        val cause = failure?.unwrapped()
         val range = params.range
         logger.info(
             "code actions: uri={} range={} trigger={} only={} outcome={} actions={} compiles={} cached-base={}",

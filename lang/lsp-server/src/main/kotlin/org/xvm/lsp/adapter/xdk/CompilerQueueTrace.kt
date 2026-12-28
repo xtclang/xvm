@@ -27,10 +27,9 @@ internal class CompilerQueueTrace {
         RUNNING,
     }
 
-    /** Trace span, submission order and current scheduling phase for one request, and when it entered that phase. */
+    /** Trace span and current scheduling phase for one request, and when it entered that phase. */
     private data class Job(
         val span: ExecutionTrace.Span,
-        val submission: Long,
         val phase: Phase,
         val entered: Long = System.nanoTime(),
     )
@@ -62,7 +61,8 @@ internal class CompilerQueueTrace {
 
             init {
                 synchronized(lock) {
-                    jobs[span.id] = Job(span, submitted.incrementAndGet(), Phase.DEBOUNCING)
+                    submitted.incrementAndGet()
+                    jobs[span.id] = Job(span, Phase.DEBOUNCING)
                     log(span, "submitted")
                 }
                 result.whenComplete { _, failure ->
@@ -111,7 +111,7 @@ internal class CompilerQueueTrace {
             fun requeued(): Work =
                 apply {
                     synchronized(lock) {
-                        jobs[span.id] = Job(span, submitted.get(), Phase.QUEUED)
+                        jobs[span.id] = Job(span, Phase.QUEUED)
                         readyOrder += span.id
                         log(span, "requeued", mapOf("enqueueOrder" to enqueued.incrementAndGet()))
                     }
