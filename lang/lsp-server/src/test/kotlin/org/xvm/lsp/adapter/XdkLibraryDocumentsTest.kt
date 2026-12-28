@@ -115,7 +115,8 @@ class XdkLibraryDocumentsTest {
     ) {
         Files.writeString(
             workspace.resolve("App.x"),
-            "module App { class Shout implements Closeable { @Override void close(Exception? cause = Null) {} } }",
+            "module App { class Shout implements Closeable { @Override void close(Exception? cause = Null) {} } " +
+                "void shut(Closeable c) { c.close(); } String loud(String s) = s.toUppercase(); }",
         )
         val string = copy("ecstasy/text/String.x")
         val text = Files.readString(Path.of(URI(string)))
@@ -143,6 +144,19 @@ class XdkLibraryDocumentsTest {
             for (uri in names(string)) {
                 val type = adapter.prepareTypeHierarchy(uri, declared, "const ".length).single().copy(uri = uri)
                 assertThat(adapter.getSupertypes(type).map { it.name }).describedAs(uri).contains("Stringable", "Destringable")
+                // the calls in the library, then the workspace's
+                val upper = lines.indexOfFirst { it.contains(" toUppercase()") }
+                val method = adapter.prepareCallHierarchy(uri, upper, lines[upper].indexOf("toUppercase")).single().copy(uri = uri)
+                assertThat(method.name).describedAs(uri).isEqualTo("toUppercase")
+                val called = adapter.getOutgoingCalls(method).map { it.to }.single { it.name == "makeImmutable" }
+                for (named in names(called.uri)) {
+                    assertThat(
+                        adapter.getIncomingCalls(called.copy(uri = named)).map { it.from.name },
+                    ).describedAs(named).contains("toUppercase")
+                }
+                val caller = adapter.getIncomingCalls(method).last().from
+                assertThat(caller.name to caller.uri.substringAfterLast('/')).describedAs(uri).isEqualTo("loud" to "App.x")
+                assertThat(adapter.getOutgoingCalls(caller)).describedAs(uri).isEmpty()
             }
             // the library's own subtypes, then the workspace's
             val closeable = adapter.findLibrarySymbols("Closeable").first().location

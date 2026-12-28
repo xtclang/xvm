@@ -19,7 +19,7 @@ internal class XdkCalls(
     private val calls =
         this.views.values
             .flatMap { it.calls }
-            .filter { it.caller != null && it.caller in callables && it.method in callables }
+            .filter { it.caller != null && it.caller in callables }
 
     fun prepare(
         uri: String,
@@ -41,15 +41,19 @@ internal class XdkCalls(
 
     fun incoming(item: CallHierarchyItem): List<CallHierarchyIncomingCall> {
         val id = resolve(item) ?: return emptyList()
-        return calls
-            .filter { it.method == id }
+        return incoming(listOf(id))
+    }
+
+    /** The calls of [methods], which no source of these views needs to declare, as a library's. */
+    fun incoming(methods: List<SemanticModel.SymbolId>): List<CallHierarchyIncomingCall> =
+        calls
+            .filter { it.method in methods }
             .groupBy { it.caller }
             .mapNotNull { (caller, calls) ->
                 caller?.let(::item)?.let { from ->
                     CallHierarchyIncomingCall(from, calls.map { it.callee.toRange() }.distinct())
                 }
             }
-    }
 
     fun outgoing(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> {
         val id = resolve(item) ?: return emptyList()

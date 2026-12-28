@@ -2131,6 +2131,15 @@ class XdkAdapter
                 column: Int,
             ): List<TypeHierarchyItem> = documentUri(uri)?.let { hierarchy.prepare(it, line, column) }.orEmpty()
 
+            fun callables(
+                uri: String,
+                line: Int,
+                column: Int,
+            ): List<CallHierarchyItem> = documentUri(uri)?.let { calls.prepare(it, line, column) }.orEmpty()
+
+            /** [item] as [calls] gave it: a client may hand it back with its own name of the document. */
+            fun own(item: CallHierarchyItem): CallHierarchyItem = item.copy(uri = documentUri(item.uri) ?: item.uri)
+
             /** [item] as [hierarchy] gave it: a client may hand it back with its own name of the document. */
             fun own(item: TypeHierarchyItem): TypeHierarchyItem = item.copy(uri = documentUri(item.uri) ?: item.uri)
 
@@ -4087,21 +4096,23 @@ class XdkAdapter
             if (hasProject(uri)) {
                 workspaceNavigation(uri)?.prepareCalls(uri, line, column).orEmpty()
             } else {
-                module(uri)?.calls?.prepare(uri, line, column).orEmpty()
+                module(uri)?.callables(uri, line, column).orEmpty()
             }
 
         override fun getIncomingCalls(item: CallHierarchyItem): List<CallHierarchyIncomingCall> =
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.incoming(item).orEmpty()
             } else {
-                module(item.uri)?.calls?.incoming(item).orEmpty()
+                val name = item.selectionRange.start
+                module(item.uri)?.let { it.calls.incoming(it.own(item)) }.orEmpty() +
+                    ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
             }
 
         override fun getOutgoingCalls(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.outgoing(item).orEmpty()
             } else {
-                module(item.uri)?.calls?.outgoing(item).orEmpty()
+                module(item.uri)?.let { it.calls.outgoing(it.own(item)) }.orEmpty()
             }
 
         private fun SemanticModel.Range.toRange(): Range = Range(Position(start.line, start.column), Position(end.line, end.column))

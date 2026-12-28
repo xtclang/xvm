@@ -250,6 +250,10 @@ internal class XdkWorkspaceNavigation(
     fun librarySubtypes(declaration: Location): List<TypeHierarchyItem> =
         hierarchy.subtypes(librarySymbols(declaration).map { it.id }).map { it.copy(data = revision) }
 
+    /** The workspace's calls of the method that a library's source declares at [declaration]. */
+    fun libraryCallers(declaration: Location): List<CallHierarchyIncomingCall> =
+        bound(calls.incoming(librarySymbols(declaration).map { it.id }))
+
     /**
      * The graph's symbols of what a library's source declares under the name at [declaration]'s start: normally one, as the
      * graph joins its modules' symbols of a declaration, and none when no module names, extends or implements it.
@@ -283,10 +287,10 @@ internal class XdkWorkspaceNavigation(
         column: Int,
     ): List<CallHierarchyItem> = calls.prepare(sourceUri(uri), line, column).map { it.copy(data = revision) }
 
-    fun incoming(item: CallHierarchyItem): List<CallHierarchyIncomingCall> =
-        current(item)?.let(calls::incoming).orEmpty().map {
-            it.copy(from = it.from.copy(data = revision))
-        }
+    fun incoming(item: CallHierarchyItem): List<CallHierarchyIncomingCall> = bound(current(item)?.let(calls::incoming).orEmpty())
+
+    private fun bound(calls: List<CallHierarchyIncomingCall>): List<CallHierarchyIncomingCall> =
+        calls.map { it.copy(from = it.from.copy(data = revision)) }
 
     fun outgoing(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =
         current(item)?.let(calls::outgoing).orEmpty().map {
