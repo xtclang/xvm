@@ -5,7 +5,10 @@ import org.xvm.asm.Constant
 import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.Constants.X_PKG_IMPORT
 import org.xvm.asm.PackageStructure
+import org.xvm.asm.constants.IdentityConstant
+import org.xvm.asm.constants.MultiMethodConstant
 import org.xvm.compiler.Source
+import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
 import org.xvm.compiler.ast.NameExpression
@@ -76,6 +79,30 @@ internal fun compilerImportAliases(
             )
         }
 }
+
+/**
+ * What the names that each source's import statements write refer to: the imported name, the alias, and the types, packages
+ * and module before them, each as the compiler resolved it. The name of a method is left out, as it can stand for several.
+ */
+internal fun compilerImportNames(
+    nodes: List<AstNode>,
+    symbol: (IdentityConstant) -> SemanticModel.SymbolId?,
+): Map<String?, List<SemanticModel.Occurrence>> =
+    nodes
+        .filterIsInstance<ImportStatement>()
+        .flatMap { statement ->
+            val names = statement.qualifiedNameTokens.filter { it.id == Token.Id.IDENTIFIER }
+            val alias = statement.aliasToken?.takeIf { it !== statement.qualifiedNameTokens.lastOrNull() }
+            (names.zip(statement.nameResolver.resolvedNames) + listOfNotNull(alias?.to(statement.importedIdentity)))
+                .mapNotNull { (name, target) ->
+                    fun position(at: Long) = SemanticModel.Position(Source.calculateLine(at), Source.calculateOffset(at))
+                    (target as? IdentityConstant)?.takeUnless { it is MultiMethodConstant }?.let(symbol)?.let {
+                        val range = SemanticModel.Range(position(name.startPosition), position(name.endPosition))
+                        statement.source?.fileName to
+                            SemanticModel.Occurrence(range, name.valueText, SemanticModel.Role.REFERENCE, it, type = null)
+                    }
+                }
+        }.groupBy({ it.first }, { it.second })
 
 /** The language's implicit module name, independent of the configured module path. */
 internal val implicitModuleAliases: Map<String, String> = mapOf(ECSTASY_MODULE to X_PKG_IMPORT)

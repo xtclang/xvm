@@ -12,6 +12,7 @@ import org.xvm.testing.awaited
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -115,7 +116,8 @@ class XdkLibraryDocumentsTest {
     ) {
         Files.writeString(
             workspace.resolve("App.x"),
-            "module App { class Shout implements Closeable { @Override void close(Exception? cause = Null) {} } }",
+            "module App { class Shout implements Closeable { @Override void close(Exception? cause = Null) {} } " +
+                "void shut(Closeable c) { c.close(); } String loud(String s) = same(s.toUppercase()); String same(String s) = s; Object day() = TimeOfDay.PicosPerDay; }",
         )
         val string = copy("ecstasy/text/String.x")
         val text = Files.readString(Path.of(URI(string)))
@@ -143,6 +145,19 @@ class XdkLibraryDocumentsTest {
             for (uri in names(string)) {
                 val type = adapter.prepareTypeHierarchy(uri, declared, "const ".length).single().copy(uri = uri)
                 assertThat(adapter.getSupertypes(type).map { it.name }).describedAs(uri).contains("Stringable", "Destringable")
+                // the calls in the library, then the workspace's
+                val upper = lines.indexOfFirst { it.contains(" toUppercase()") }
+                val method = adapter.prepareCallHierarchy(uri, upper, lines[upper].indexOf("toUppercase")).single().copy(uri = uri)
+                assertThat(method.name).describedAs(uri).isEqualTo("toUppercase")
+                val called = adapter.getOutgoingCalls(method).map { it.to }.single { it.name == "makeImmutable" }
+                for (named in names(called.uri)) {
+                    assertThat(
+                        adapter.getIncomingCalls(called.copy(uri = named)).map { it.from.name },
+                    ).describedAs(named).contains("toUppercase")
+                }
+                val caller = adapter.getIncomingCalls(method).last().from
+                assertThat(caller.name to caller.uri.substringAfterLast('/')).describedAs(uri).isEqualTo("loud" to "App.x")
+                assertThat(adapter.getOutgoingCalls(caller).map { it.to.name }).describedAs(uri).containsExactly("same")
             }
             // the library's own subtypes, then the workspace's
             val closeable = adapter.findLibrarySymbols("Closeable").first().location
@@ -154,7 +169,38 @@ class XdkLibraryDocumentsTest {
                     .endsWith("Shout")
                 val implementation = adapter.findImplementation(uri, closeable.startLine, closeable.startColumn).single()
                 assertThat(implementation.uri).describedAs(uri).endsWith("/App.x")
+                for (declaration in listOf(true, false)) {
+                    val uses = adapter.findReferences(uri, closeable.startLine, closeable.startColumn, declaration)
+                    val files = uses.map { it.uri.substringAfterLast('/') }
+                    assertThat(files).describedAs(uri).contains("Reader.x", "Channel.x").endsWith("App.x", "App.x")
+                    assertThat(files.count { it == "App.x" }).describedAs(uri).isEqualTo(2)
+                    assertThat(files.count { it == "Closeable.x" }).describedAs(uri).isEqualTo(if (declaration) 1 else 0)
+                }
             }
+            // asked on an import in the library, which is a use too
+            val zone = copy("ecstasy/temporal/TimeZone.x")
+            val source = Files.readAllLines(Path.of(URI(zone)))
+            val imported = source.indexOfFirst { "import TimeOfDay.PicosPerDay;" in it }
+            val days = adapter.findReferences(zone, imported, source[imported].indexOf("PicosPerDay"), false)
+            assertThat(
+                days.map { it.uri.substringAfterLast('/') to it.startLine },
+            ).contains("TimeZone.x" to imported).endsWith("App.x" to 0)
+            // the server asks under its document lock, so the question must not wait for the compiler's worker, also where
+            // the analysis has no name
+            val busy = CountDownLatch(1)
+            try {
+                adapter.onCompilerWorker("busy") { busy.await() }
+                val asked = CompletableFuture.supplyAsync { adapter.findReferencesAsync(zone, imported, 0, false) }.awaited()
+                assertThat(asked).isNotDone()
+                busy.countDown()
+                assertThat(asked.awaited()).isEmpty()
+            } finally {
+                busy.countDown()
+            }
+            // while a module has errors, the library's own uses are all that is known
+            Files.writeString(workspace.resolve("App.x"), "module App { Missing broken; void shut(Closeable c) {} }")
+            val own = adapter.findReferences(closeable.uri, closeable.startLine, closeable.startColumn, false)
+            assertThat(own.map { it.uri.substringAfterLast('/') }).contains("Reader.x").doesNotContain("App.x")
         }
         // with the setting off, each copy is compiled on its own
         compilingAlone().use { adapter -> assertThat(adapter.analysisScope(string)).endsWith("/ecstasy/text/String.x") }

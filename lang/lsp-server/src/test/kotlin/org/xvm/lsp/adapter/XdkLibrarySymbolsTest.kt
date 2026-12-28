@@ -96,6 +96,9 @@ class XdkLibrarySymbolsTest {
                     val found = adapter.findImplementation(asked, 0, at).single()
                     assertThat(Path.of(URI(found.uri)).toRealPath()).isEqualTo(app.toRealPath())
                     assertThat(oak.substring(found.startColumn, found.endColumn)).isEqualTo(name)
+                    // an attached source is not compiled: its own uses are not known, the workspace's are
+                    val uses = adapter.findReferences(asked, 0, at, true).map { oak.substring(it.startColumn, it.endColumn) }
+                    assertThat(uses).isEqualTo(if (name == "Oak") listOf("Shelf") else emptyList<String>())
                 }
                 for (at in listOf(shelf, shelf + 2)) {
                     val type = adapter.prepareTypeHierarchy(asked, 0, at).single().copy(uri = asked)

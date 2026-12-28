@@ -102,8 +102,8 @@ export function navigationCases(): void {
 /**
  * X350, registered after X349 in catalog order: in a bundled library's source, which Go to Definition opened, Go to
  * Definition on a call goes to the method another source of the library declares, which only the library's whole
- * compile resolves. On a library's interface, Go to Implementation and the type hierarchy find the workspace's class,
- * which the library's own compile does not have.
+ * compile resolves. On a library's interface and its method, Go to Implementation, the references and the type and call
+ * hierarchies find the workspace's class, uses and caller, which the library's own compile does not have.
  */
 export function libraryNavigationCases(): void {
     playbook('X350', async (workspace, data) => {
@@ -149,6 +149,16 @@ export function libraryNavigationCases(): void {
         assert.deepStrictEqual(subtypes.filter(item => item.uri.toString() === document.uri.toString()).map(item => item.name), [data.implementation]);
         assert.ok(subtypes.some(item => item.name === data.librarySubtype && item.uri.scheme === 'ecstasy-library'),
             `The library's own subtypes: ${subtypes.map(item => `${item.name} ${item.uri}`)}`);
+
+        // who uses it, the library's sources and then the workspace's, and who calls its method
+        const uses = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', declaring.uri, declaration) ?? [];
+        assert.ok(uses.some(use => use.uri.scheme === 'ecstasy-library' && use.uri.path.endsWith(`/${data.libraryUser}`)),
+            `The library's own uses: ${uses.map(use => use.uri)}`);
+        assert.deepStrictEqual(uses.filter(use => use.uri.toString() === document.uri.toString()).map(use => use.range.start.line), data.useLines);
+        const called = await vscode.commands.executeCommand<vscode.CallHierarchyItem[]>('vscode.prepareCallHierarchy', declaring.uri, method);
+        assert.deepStrictEqual(called.map(item => item.name), [data.implementationMethod]);
+        const callers = await vscode.commands.executeCommand<vscode.CallHierarchyIncomingCall[]>('vscode.provideIncomingCalls', called[0]);
+        assert.deepStrictEqual(callers.filter(call => call.from.uri.toString() === document.uri.toString()).map(call => call.from.name), [data.caller]);
     });
 }
 

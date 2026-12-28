@@ -766,9 +766,10 @@ It preserves indentation and line endings, derives method parameter/return entri
 compiler signature, and leaves existing comments intact. The edit participates in normal Undo/Redo.
 
 Reference CodeLens shows source type, method and property usage counts across the complete configured
-source graph, including unopened consumers. Counts exclude declarations and are omitted while the
-graph cannot be resolved. Clicking a count opens the editor's native references view. External
-consumers outside the configured graph are not counted. Run lenses remain independent.
+source graph, including unopened consumers. Counts include the names in import statements, exclude
+declarations, and are omitted while the graph cannot be resolved. Clicking a count opens the editor's
+native references view. External consumers outside the configured graph are not counted. Run lenses
+remain independent.
 
 Set `xtc.codeLens.references` (default `true`) to toggle counts live. The native `editor.codeLens`
 setting still controls whether VS Code renders lenses.

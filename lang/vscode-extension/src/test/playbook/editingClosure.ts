@@ -25,6 +25,12 @@ export function editingClosureCases(ids: readonly ('X158' | 'X243' | 'X244')[] =
             });
             assert.deepStrictEqual(result.ranges.map(range => document.offsetAt(new vscode.Position(range.start.line, range.start.character))),
                 data.aliasUses.map(anchor => data.source.indexOf(anchor)));
+            // asked on Box in the import: Box and its alias there, the alias's uses and the declaration in the library
+            const references = await vscode.commands.executeCommand<vscode.Location[]>(
+                'vscode.executeReferenceProvider', document.uri, position(document, data.imported)) ?? [];
+            const own = references.filter(item => item.uri.toString() === document.uri.toString());
+            assert.deepStrictEqual(own.map(item => document.offsetAt(item.range.start)), data.references.map(anchor => data.source.indexOf(anchor)));
+            assert.deepStrictEqual(references.filter(item => !own.includes(item)).map(item => item.uri.fsPath), [workspace.uri(data.libraryFile).fsPath]);
         }
         if (links?.length) {
             const library = await vscode.workspace.openTextDocument(links[0].target!);

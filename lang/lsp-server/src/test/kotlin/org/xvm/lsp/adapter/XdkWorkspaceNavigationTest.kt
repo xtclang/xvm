@@ -11,8 +11,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Checks implementations, subtype relationships and call hierarchy across unopened consumers, and the implementations
- * and subtypes of a library's declarations. Closed-file changes must expire old hierarchy handles even without timely
+ * Checks implementations, subtype relationships and call hierarchy across unopened consumers, and the implementations,
+ * subtypes and uses of a library's declarations. Closed-file changes must expire old hierarchy handles even without timely
  * watcher delivery.
  */
 class XdkWorkspaceNavigationTest {
@@ -97,6 +97,72 @@ class XdkWorkspaceNavigationTest {
     }
 
     @Test
+    fun `the names in an import are uses, in the reference list and the reference lens, and references can be asked on them`() {
+        val tools = "module Tools { package saws { class Saw { static class Tooth {} static void cut() {} } class Fret extends Saw {} } }"
+        directory.source("Tools", tools)
+        val text =
+            """
+            module Shop {
+                package kit import Tools;
+                import kit.saws.Saw;
+                import kit.saws.Saw as Blade;
+                import kit.saws.*;
+                import kit.saws.Saw.Tooth;
+                import kit.saws.Fret.Tooth as Point;
+                Saw? one = Null;
+                Blade? two = Null;
+                Tooth? three = Null;
+                import kit.saws.Saw.cut;
+                import Blade.Tooth as Edge;
+            }
+            """.trimIndent()
+        val shop = directory.source("Shop", text)
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+
+            // the uses as line:name, of the name written on this line
+            fun uses(
+                line: Int,
+                name: String,
+            ) = adapter.findReferences(shop, line, text.lines()[line].lastIndexOf(name) + 1, false).filter { it.uri == shop }.map {
+                "${it.startLine}:${text.lines()[it.startLine].substring(it.startColumn, it.endColumn)}"
+            }
+            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade", "10:Saw", "11:Blade")
+            for ((line, name) in listOf(
+                2 to "Saw",
+                3 to "Saw",
+                3 to "Blade",
+                5 to "Saw",
+                7 to "Saw",
+                8 to "Blade",
+                10 to "Saw",
+                11 to "Blade",
+            )) {
+                assertThat(uses(line, name)).describedAs("$line:$name").isEqualTo(saw)
+            }
+            assertThat(uses(4, "saws")).isEqualTo((2..6).map { "$it:saws" } + "10:saws")
+            assertThat(uses(2, "kit")).isEqualTo(listOf("1:Tools") + (2..6).map { "$it:kit" } + "10:kit")
+            assertThat(uses(9, "Tooth")).isEqualTo(listOf("5:Tooth", "6:Tooth", "6:Point", "9:Tooth", "11:Tooth", "11:Edge"))
+            // Fret inherits Tooth from Saw
+            assertThat(uses(6, "Fret")).isEqualTo(listOf("6:Fret"))
+            // an import of a method names all of that name
+            assertThat(uses(10, "cut")).isEmpty()
+
+            val library =
+                directory
+                    .resolve("Tools.x")
+                    .toFile()
+                    .canonicalFile
+                    .toURI()
+                    .toString()
+            adapter.compile(library, tools)
+            val lens = adapter.getCodeLenses(library).first { it.range.start.column == tools.indexOf("Saw {") }
+            // and the one in Tools itself, of Fret's extends
+            assertThat(lens.command?.title).isEqualTo("${saw.size + 1} references")
+        }
+    }
+
+    @Test
     fun `a library's type and method lead to what the workspace has of them, also a type that no source names`() {
         val text =
             """
@@ -174,7 +240,16 @@ class XdkWorkspaceNavigationTest {
             val unknown = shown(closeable).uri + "x"
             val name = vault.selectionRange.start
             assertThat(adapter.findImplementation(unknown, name.line, name.column)).isEmpty()
+            assertThat(adapter.findReferences(unknown, name.line, name.column, true)).isEmpty()
             assertThat(adapter.prepareTypeHierarchy(unknown, name.line, name.column)).isEmpty()
+
+            // the uses, which are listed only while every module that may have one compiles
+            for (at in listOf(provider, shown(provider))) {
+                assertThat(names(adapter.findReferences(at.uri, at.startLine, at.startColumn, true)))
+                    .containsExactly("import ecstasy.mgmt.ResourceProvider;", "service Vault implements ResourceProvider {")
+            }
+            directory.source("App", text.replace("Int n", "Missing n"))
+            assertThat(adapter.findReferences(provider.uri, provider.startLine, provider.startColumn, true)).isEmpty()
         }
     }
 }

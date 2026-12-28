@@ -107,13 +107,27 @@ internal class XdkWorkspaceNavigation(
         column: Int,
         includeDeclaration: Boolean,
     ): List<Location> {
-        val target = views[sourceUri(uri)]?.symbolAt(line, column)?.id ?: return emptyList()
+        val target = views[sourceUri(uri)]?.referencedAt(line, column) ?: return emptyList()
         if (!whole(target)) return emptyList()
-        return views
+        return occurrences(setOf(target), includeDeclaration)
+    }
+
+    /**
+     * The workspace's uses of what a library's source declares at [declaration]; none unless every module compiled, as any
+     * module can use it ([whole]).
+     */
+    fun libraryReferences(declaration: Location): List<Location> =
+        occurrences(librarySymbols(declaration).map { it.id }.filterTo(hashSetOf(), ::whole), includeDeclaration = false)
+
+    private fun occurrences(
+        symbols: Set<SemanticModel.SymbolId>,
+        includeDeclaration: Boolean,
+    ): List<Location> =
+        views
             .flatMap { (source, model) ->
-                model.occurrences
+                (model.occurrences + model.importNames)
                     .filter {
-                        it.symbol == target &&
+                        it.symbol in symbols &&
                             (includeDeclaration || it.role != SemanticModel.Role.DECLARATION)
                     }.map {
                         Location(
@@ -126,7 +140,6 @@ internal class XdkWorkspaceNavigation(
                     }
             }.distinct()
             .sortedWith(compareBy(Location::uri, Location::startLine, Location::startColumn))
-    }
 
     /**
      * Whether this index holds every use of [symbol]: its declaring module and the modules that depend on that one, the
@@ -140,14 +153,14 @@ internal class XdkWorkspaceNavigation(
         return if (declaring.isEmpty()) complete else closed.containsAll(declaring)
     }
 
-    /** One pass over occurrences, not one full reference search per declaration; the file's when its uses are [whole]. */
+    /** One pass over the uses, imports' too, not one full reference search per declaration; the file's when its uses are [whole]. */
     fun referenceLenses(uri: String): List<CodeLens> {
         if (sourceUri(uri) !in closed) return emptyList()
         val model = views[sourceUri(uri)] ?: return emptyList()
         val references =
             views
                 .flatMap { (source, view) ->
-                    view.occurrences
+                    (view.occurrences + view.importNames)
                         .filter { it.role != SemanticModel.Role.DECLARATION && it.symbol != null }
                         .map { occurrence ->
                             occurrence.symbol to
@@ -250,6 +263,10 @@ internal class XdkWorkspaceNavigation(
     fun librarySubtypes(declaration: Location): List<TypeHierarchyItem> =
         hierarchy.subtypes(librarySymbols(declaration).map { it.id }).map { it.copy(data = revision) }
 
+    /** The workspace's calls of the method that a library's source declares at [declaration]. */
+    fun libraryCallers(declaration: Location): List<CallHierarchyIncomingCall> =
+        bound(calls.incoming(librarySymbols(declaration).map { it.id }))
+
     /**
      * The graph's symbols of what a library's source declares under the name at [declaration]'s start: normally one, as the
      * graph joins its modules' symbols of a declaration, and none when no module names, extends or implements it.
@@ -283,10 +300,10 @@ internal class XdkWorkspaceNavigation(
         column: Int,
     ): List<CallHierarchyItem> = calls.prepare(sourceUri(uri), line, column).map { it.copy(data = revision) }
 
-    fun incoming(item: CallHierarchyItem): List<CallHierarchyIncomingCall> =
-        current(item)?.let(calls::incoming).orEmpty().map {
-            it.copy(from = it.from.copy(data = revision))
-        }
+    fun incoming(item: CallHierarchyItem): List<CallHierarchyIncomingCall> = bound(current(item)?.let(calls::incoming).orEmpty())
+
+    private fun bound(calls: List<CallHierarchyIncomingCall>): List<CallHierarchyIncomingCall> =
+        calls.map { it.copy(from = it.from.copy(data = revision)) }
 
     fun outgoing(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =
         current(item)?.let(calls::outgoing).orEmpty().map {
