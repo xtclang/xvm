@@ -185,9 +185,23 @@ class CommandLineJarTest {
         assertThat(results[3].has("resultType")).isFalse()
         assertThat("xtc_debug" in results[1]["instructions"].asString).isEqualTo(debugger.isNotEmpty())
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
-            .contains("xtc_status", "xtc_diagnostics", "xtc_search", "xtc_describe", "xtc_references", "xtc_outline")
-        val problems =
-            results[4]["content"]
+            .contains(
+                "xtc_status",
+                "xtc_diagnostics",
+                "xtc_search",
+                "xtc_describe",
+                "xtc_references",
+                "xtc_outline",
+                "xtc_rename",
+                "xtc_fix",
+                "xtc_format",
+                "xtc_build",
+                "xtc_test",
+                "xtc_run",
+            )
+
+        fun text(result: JsonObject): String =
+            result["content"]
                 .asJsonArray
                 .single()
                 .asJsonObject["text"]
@@ -407,10 +421,23 @@ class CommandLineJarTest {
         /** A frame's header, as the adapter writes it. */
         val FRAME = Regex("Content-Length: (\\d+)\r\n\r\n")
 
-        /** The ID of the last request of [MCP_SESSION], a tool's call. */
-        const val TOOL_CALL = 5
+        /** A logback configuration that logs every INFO line to standard output. */
+        val LOGGING_TO_STDOUT =
+            """
+            <configuration>
+                <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+                <appender name="OUT" class="ch.qos.logback.core.ConsoleAppender">
+                    <encoder><pattern>%msg%n</pattern></encoder>
+                </appender>
+                <root level="INFO"><appender-ref ref="OUT"/></root>
+            </configuration>
+            """.trimIndent()
 
-        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and a call, one message a line. */
+        /** The IDs of the last requests of [MCP_SESSION], calls of tools: one that compiles, and one that runs a program that prints. */
+        const val CHECK = 5
+        const val RUN = 6
+
+        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and two calls, one message a line. */
         val MCP_SESSION =
             listOf(
                 """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
@@ -419,7 +446,9 @@ class CommandLineJarTest {
                 """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
                 """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
                 """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
-                """{"jsonrpc": "2.0", "id": $TOOL_CALL, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
+                """{"jsonrpc": "2.0", "id": $CHECK, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
+                """{"jsonrpc": "2.0", "id": $RUN, "method": "tools/call", "params": {"name": "xtc_run", """ +
+                    """"arguments": {"module": "Hello", "wait": 3600}}}""",
             ).joinToString("\n", postfix = "\n")
     }
 }

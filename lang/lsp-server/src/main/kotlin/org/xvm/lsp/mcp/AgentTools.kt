@@ -42,11 +42,12 @@ internal class AgentTools(
     /** The answer of the tool that [params] name; the client's cancellation interrupts the call, as an MCP client's does. */
     fun call(params: AgentToolParams): CompletableFuture<AgentToolResult> {
         val answer = CompletableFuture<AgentToolResult>()
+        val toolCall = ToolCall(params.arguments ?: JsonObject()) { _, _, _ -> }
         val call =
             Thread.ofVirtual().name("xtc-agent-tool").unstarted {
                 try {
                     val tool = tools[params.name] ?: throw unknown(params.name)
-                    val result = tool.call(ToolCall(params.arguments ?: JsonObject()) { _, _, _ -> })
+                    val result = tool.call(toolCall)
                     answer.complete(
                         AgentToolResult(result.content.filterIsInstance<Content.Text>().joinToString("\n") { it.text }, result.isError),
                     )
@@ -54,7 +55,12 @@ internal class AgentTools(
                     answer.completeExceptionally(failure)
                 }
             }
-        answer.whenComplete { _, _ -> if (answer.isCancelled) call.interrupt() }
+        answer.whenComplete { _, _ ->
+            if (answer.isCancelled) {
+                call.interrupt()
+                toolCall.cancel()
+            }
+        }
         call.start()
         return answer
     }

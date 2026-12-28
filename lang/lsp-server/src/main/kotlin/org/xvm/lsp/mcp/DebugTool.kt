@@ -34,14 +34,14 @@ internal fun debugTool(
     debugged: Debugged,
 ): McpTool =
     workspaceTool(XTC_DEBUG, "Ecstasy debugger", DESCRIPTION, DebugArguments, ToolHints.RUNS_CODE) { call ->
-        val debugging = Debugging(roots, debugged, call[wait].seconds)
+        val debugging = Debugging(workspace, roots, debugged, call[wait].seconds)
         val answer =
             when (val id = call[debugId]) {
                 null -> {
                     actOnly
                         .firstOrNull(call::sets)
                         ?.let { throw ToolError("`${it.name}` goes with a program that is debugged: give its `debugId`.") }
-                    debugging.start(workspace, call)
+                    debugging.start(call)
                 }
 
                 else -> {
@@ -52,17 +52,15 @@ internal fun debugTool(
         ToolResult.text(answer)
     }
 
-/** One call's start of a debugged program, or its action on one; it waits up to [wait] for the program to halt. */
+/** One call's start of a debugged program of the [workspace], or its action on one; it waits up to [wait] for the program to halt. */
 private class Debugging(
+    val workspace: McpWorkspace,
     val roots: Roots,
     val debugged: Debugged,
     val wait: Duration,
 ) {
     /** Builds and starts the module that the [call] names, and says where it halts. */
-    fun start(
-        workspace: McpWorkspace,
-        call: ToolCall,
-    ): String {
+    fun start(call: ToolCall): String {
         val module = call[DebugArguments.module] ?: throw missing(DebugArguments.module.name)
         val stops = stops(call)
         val server = workspace.ready(call)
@@ -74,12 +72,14 @@ private class Debugging(
                 put("stopOnEntry", call[DebugArguments.stopOnEntry])
                 call[DebugArguments.method]?.let { put("method", it) }
                 call[DebugArguments.tests]?.let { selectors ->
-                    val tests = server.moduleTests(module)
+                    val tests = server.moduleTests(module, roots)
                     val selected = selectors.map { selector(tests, it) }
                     put("tests", selected.map { mapOf("selector" to it.selector, "kind" to it.kind) })
                 }
             }
         val program = debugged.open(server, module)
+        // the client of a cancelled call never hears of the program
+        call.onCancel { debugged.forget(program) }
         return debugged.use(program) { launch(program, launch, stops, call) }
     }
 
@@ -109,7 +109,7 @@ private class Debugging(
     ): String {
         val action = call[DebugArguments.action]
         if (DebugArguments.stops.any(call::sets)) program.stopAt(stops(call))
-        if (action == DebugAction.STOP) return answer(program, program.end(STOP_LIMIT) ?: Halt.End(null))
+        if (action == DebugAction.STOP) return answer(program, program.end(workspace.stopLimit) ?: Halt.End(null))
         if (action == DebugAction.PAUSE) {
             if (program.halted() == null) program.answer { pause(PauseArguments()) }
         } else if (program.halted() !is Halt.End && action != DebugAction.WAIT) {

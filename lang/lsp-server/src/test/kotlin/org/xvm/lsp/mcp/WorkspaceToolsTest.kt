@@ -37,31 +37,22 @@ class WorkspaceToolsTest {
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
-            assertThat(
-                tools.keys,
-            ).containsExactly(
-                XTC_STATUS,
-                XTC_DIAGNOSTICS,
-                XTC_SEARCH,
-                XTC_DESCRIBE,
-                XTC_REFERENCES,
-                XTC_OUTLINE,
-                XTC_RENAME,
-                XTC_FIX,
-                XTC_FORMAT,
-                XTC_DOCS,
-                XTC_BUILD,
-                XTC_TEST,
-                XTC_RUN,
-            )
-            val readOnly =
-                tools.mapValues {
-                    it.value
-                        .json()["annotations"]
-                        .asJsonObject["readOnlyHint"]
-                        .asBoolean
-                }
-            assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN)
+            val asking = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
+            val edits = listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT)
+            assertThat(tools.keys).containsExactlyElementsOf(asking + edits + listOf(XTC_DOCS, XTC_BUILD, XTC_TEST, XTC_RUN))
+
+            fun hinted(hint: String) =
+                tools
+                    .filterValues {
+                        it
+                            .json()["annotations"]
+                            .asJsonObject[hint]
+                            .asBoolean
+                    }.keys
+            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(asking + XTC_DOCS)
+            // what runs the workspace's code may do anything
+            assertThat(hinted("openWorldHint")).containsExactly(XTC_TEST, XTC_RUN)
+            assertThat(hinted("destructiveHint")).contains(XTC_TEST, XTC_RUN).doesNotContain(XTC_BUILD)
             // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
@@ -199,29 +190,6 @@ class WorkspaceToolsTest {
                     "$XTC_SEARCH finds declarations by name, and lists each by the name that `symbol` takes.\n" +
                     "Not searched, as each does not compile or imports a module that does not: Broken. $XTC_DIAGNOSTICS says why.",
             )
-
-            // a module builds alone, into memory, compiled again with rebuild, and else reused from the compile before,
-            // and written to a file with write; the workspace fails with Broken's errors, one line each
-            assertThat(tools.text(XTC_BUILD, """{"module": "Good", "rebuild": true}"""))
-                .isEqualTo("The build succeeded: 1 module.\n  ✓ Good\n")
-            assertThat(directory.resolve("build/xtc/embedded")).doesNotExist()
-            assertThat(tools.text(XTC_BUILD, """{"module": "Good", "write": true}"""))
-                .isEqualTo(
-                    "The build succeeded: 1 module.\n  ✓ Good  build/xtc/embedded/lib/Good.xtc, reused: an earlier compile had the same sources\n",
-                )
-            assertThat(directory.resolve("build/xtc/embedded/lib/Good.xtc")).isRegularFile()
-            assertThat(tools.text(XTC_BUILD))
-                .startsWith("The build failed: 1 of 2 modules did not compile.\n  ✗ Broken\n  ✓ Good, reused: ")
-                .contains("\n2 errors:\n  Broken.x:3:17 error ", "\n  Broken.x:4:20 error ")
-                .endsWith("\n$XTC_DIAGNOSTICS lists the problems with their source lines.\n")
-            assertThat(tools.text(XTC_BUILD, """{"folder": "."}""")).startsWith("The build failed: 1 of 2 modules did not compile.\n")
-            assertThat(
-                tools.error(XTC_BUILD, """{"module": "Bad"}"""),
-            ).isEqualTo("No module of the workspace is named `Bad`; its modules: Broken, Good.")
-            assertThat(tools.error(XTC_BUILD, """{"folder": "lib"}""")).startsWith("`lib` is no workspace folder; they are ")
-            assertThat(tools.error(XTC_BUILD, """{"module": "Good", "folder": "."}"""))
-                .isEqualTo("Give `module` or `folder`, or neither for every module.")
-            assertThat(tools.error(XTC_BUILD, """{"rebuild": "yes"}""")).isEqualTo("`rebuild` is true or false, not \"yes\"")
         }
     }
 
@@ -494,112 +462,6 @@ class WorkspaceToolsTest {
     }
 
     @Test
-    @Slow
-    fun `xtc_test runs a module's tests, or those that its selectors select, and says each failure with its message and place`() {
-        CompilerTestSupport.configure()
-        // the message names xunit, as a user's may, which hides no frame
-        write("Mathy.x", MATHY.replace("one and one are not three", "not three, says xunit"))
-        write("App.x", "module App {\n    void run() {}\n}\n")
-        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            // every module's that has tests; a failure has its message, its place and its stack down to the test
-            assertThat(tools.text(XTC_TEST))
-                .startsWith("Tests of `Mathy`: 2 passed, 1 failed, in ")
-                .contains("\n✗ fails  Mathy.x:8\n    not three, says xunit\n", "\n    at fails() (Mathy.x:10)\n\nThe run's output, ")
-                .doesNotContain("executor.", "inside works")
-            assertThat(tools.text(XTC_TEST, """{"module": "Mathy", "tests": ["adds", "Inner"], "output": true}"""))
-                .startsWith("Tests of `Mathy`: 2 passed, in ")
-                .contains("\nOutput:\n", "inside works")
-            // a test that never ends is stopped once `wait` runs out, whether it started by then or not
-            write("Loops.x", LOOPS)
-            assertThat(tools.text(XTC_TEST, """{"module": "Loops", "wait": 1}""")).contains("`wait`, 1 s, ran out")
-
-            // a cancel, as when the client is gone, ends the call and the program whose test still runs
-            val server = workspace.server.awaited()
-            val finished = CompletableFuture<Unit>()
-            val outcome = CompletableFuture<Throwable?>()
-            val arguments = JsonParser.parseString("""{"module": "Loops"}""").asJsonObject
-            val call = ToolCall(arguments) { _, _, message -> if (message.startsWith("loops")) finished.complete(Unit) }
-            val caller =
-                Thread.ofVirtual().start {
-                    outcome.complete(
-                        runCatching { tools.getValue(XTC_TEST).call(call) }.exceptionOrNull(),
-                    )
-                }
-            finished.awaited("the first test to finish")
-            val workers = server.runWorkerPids()
-            caller.interrupt()
-            assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
-            awaitUntil("the program's process ends") { !server.runWorkerPids().containsAll(workers) }
-        }
-    }
-
-    @Test
-    @Slow
-    fun `xtc_run runs a module with input, keeps one that still runs under its run ID, and stops it`() {
-        CompilerTestSupport.configure()
-        write(
-            "Hello.x",
-            "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
-        )
-        write("Greet.x", GREET)
-        write("Echo.x", ECHO)
-        write("Spin.x", SPIN)
-        write("Broken.x", "module Broken {\n    void run() {\n        Int x = \"nope\";\n    }\n}\n")
-        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            assertThat(tools.text(XTC_RUN, """{"module": "Hello"}""")).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
-            assertThat(tools.text(XTC_RUN, """{"module": "Greet", "input": "Ada\n"}""")).endsWith("\nOutput:\nhi Ada\n")
-            assertThat(tools.text(XTC_RUN, """{"module": "Broken"}"""))
-                .startsWith("`Broken` did not run: its build failed.\nThe build failed: 1 of 1 module did not compile.\n")
-                .contains("Broken.x:3:17 error ")
-
-            // a program that waits for input runs on under its run ID, which input and its end then reach
-            val echo = runId(tools.text(XTC_RUN, """{"module": "Echo", "wait": 0}"""))
-            assertThat(tools.text(XTC_RUN, """{"runId": "$echo", "action": "input", "input": "a\n", "end": true}"""))
-                .startsWith("`Echo` ended with the exit code 0.\n")
-                .contains("echo a\n")
-            assertThat(tools.error(XTC_RUN, """{"runId": "$echo"}""")).startsWith("No run has the ID `$echo`: ")
-
-            // a program that never ends runs on until a call stops it
-            val spin = runId(tools.text(XTC_RUN, """{"module": "Spin", "wait": 0}"""))
-            assertThat(tools.text(XTC_RUN, """{"runId": "$spin", "wait": 0}""")).startsWith("`Spin` still runs, as the run `$spin`.\n")
-            assertThat(tools.error(XTC_RUN, """{"runId": "$spin", "input": "x"}""")).isEqualTo("`input` and `end` go with `action` input.")
-            assertThat(
-                tools.text(XTC_RUN, """{"runId": "$spin", "action": "stop"}"""),
-            ).startsWith("`Spin` was stopped, and ended with the exit code 143.\n")
-        }
-    }
-
-    // what a default run checks of xtc_test and xtc_run: the answers that come before a build or a process starts
-    @Test
-    fun `xtc_test and xtc_run refuse the arguments that they cannot take, before anything builds or starts`() {
-        CompilerTestSupport.configure()
-        write("Mathy.x", MATHY)
-        write("App.x", "module App {\n    void run() {}\n}\n")
-        OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            assertThat(tools.error(XTC_TEST, """{"tests": ["adds"]}""")).isEqualTo("`tests` selects tests of one module: give `module`.")
-            assertThat(tools.error(XTC_TEST, """{"module": "Mathy", "tests": ["nope"]}"""))
-                .isEqualTo("No test of `Mathy` has the selector `nope`; its selectors: adds, fails, Inner, Inner.works.")
-            assertThat(tools.error(XTC_TEST, """{"module": "App"}"""))
-                .isEqualTo("The module `App` has no tests: xunit runs a module's methods annotated @Test.")
-            assertThat(tools.error(XTC_TEST, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
-
-            assertThat(tools.error(XTC_RUN, "{}")).isEqualTo("`module` is missing")
-            assertThat(tools.error(XTC_RUN, """{"action": "stop"}""")).isEqualTo("`action` acts on a run that started: give its `runId`.")
-            assertThat(
-                tools.error(XTC_RUN, """{"runId": "x", "module": "App"}"""),
-            ).isEqualTo("`module` goes with a new run, not with `runId`.")
-            assertThat(tools.error(XTC_RUN, """{"runId": "x"}""")).startsWith("No run has the ID `x`: ")
-            assertThat(tools.error(XTC_RUN, """{"module": "Nope"}""")).startsWith("No module of the workspace is named `Nope`")
-        }
-    }
-
-    @Test
     fun `a tool's unexpected failure is an error result that says what failed`() {
         val tool =
             workspaceTool("x_fails", "Fails", "Fails.", NoArguments) {
@@ -653,13 +515,13 @@ class WorkspaceToolsTest {
     @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
-        OwnWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
+        OwnWorkspace(listOf(directory.toFile()), adapter = held::make).use { workspace ->
             held.asked.awaited("the language server to start making its adapter")
             assertThat(tools(workspace).text(XTC_STATUS)).contains("State: starting, for ")
             held.release.countDown()
         }
         val failing: () -> Adapter = { throw IllegalStateException("no adapter in this test") }
-        OwnWorkspace(listOf(directory.toFile()), failing).use { workspace ->
+        OwnWorkspace(listOf(directory.toFile()), adapter = failing).use { workspace ->
             val tools = tools(workspace)
             // the start fails on its own thread; until then the server still starts
             workspace.server.handle { _, _ -> }.awaited("the language server's start to fail")
@@ -686,78 +548,6 @@ class WorkspaceToolsTest {
     }
 
     private companion object {
-        /** A module with a test that passes, one that fails, and one in a class that prints. */
-        val MATHY =
-            """
-            module Mathy {
-                @Test
-                void adds() {
-                    assert 1 + 1 == 2;
-                }
-
-                @Test
-                void fails() {
-                    Int n = 1;
-                    assert n + n == 3 as "one and one are not three";
-                }
-
-                class Inner {
-                    @Test
-                    void works() {
-                        @Inject Console console;
-                        console.print("inside works");
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A program that greets the name it reads. */
-        val GREET =
-            """
-            module Greet {
-                void run() {
-                    @Inject Console console;
-                    String name = console.readLine();
-                    console.print($"hi {name}");
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A program that echoes each line it reads, until an empty one. */
-        val ECHO =
-            """
-            module Echo {
-                void run() {
-                    @Inject Console console;
-                    while (True) {
-                        String line = console.readLine();
-                        if (line == "") {
-                            return;
-                        }
-                        console.print($"echo {line}");
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A program that never ends. */
-        val SPIN =
-            """
-            module Spin {
-                void run() {
-                    Int n = 0;
-                    while (True) {
-                        n++;
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** The run ID that an answer of xtc_run says, of a program that still runs. */
-        fun runId(answer: String): String =
-            Regex("still runs, as the run `([^`]+)`").find(answer)?.groupValues?.get(1)
-                ?: throw AssertionError("no run ID in: $answer")
-
         /** Braces in a string and a comment, an annotation on a line of its own, and a class of more than 20 lines. */
         val SHAPES =
             """
@@ -781,25 +571,5 @@ class WorkspaceToolsTest {
                 (1..15).joinToString("") {
                     "        Int a$it;\n"
                 } + "    }\n}\n"
-
-        /** A module with a test that passes with its first argument, and never ends with its second. */
-        val LOOPS =
-            """
-            module Loops {
-                package xunit import xunit.xtclang.org;
-
-                import xunit.annotations.ParameterizedTest;
-
-                static Boolean[] outcomes() = [True, False];
-
-                @ParameterizedTest(outcomes)
-                void loops(Boolean ends) {
-                    Int n = 0;
-                    while (!ends) {
-                        n++;
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
     }
 }

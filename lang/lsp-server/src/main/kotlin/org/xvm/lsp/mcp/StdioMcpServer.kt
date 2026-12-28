@@ -17,8 +17,8 @@ import kotlin.time.Duration
 /**
  * The MCP mode, `java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]`: an
  * MCP server over standard input and output, in MCP's stdio framing, or with `--http` over HTTP ([McpHttp]), whose tools
- * ask the language server about the folders given, the working directory when none is ([McpWorkspace]), always with the
- * compiler, as the tools' answers are its answers. `--tools` names the groups of tools ([ToolGroup]) that are on beside
+ * have the language server read, edit, build and run the code in the folders given, the working directory when none is
+ * ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. `--tools` names the groups of tools ([ToolGroup]) that are on beside
  * those that always are, or `none`; without it they are [ToolGroup.DEFAULT]. Any MCP client starts the server with this
  * one command line, its workspace as the arguments: the server reads no host's settings.
  *
@@ -78,7 +78,7 @@ internal fun mcpMode(
                 if (port.isEmpty()) {
                     serveMcp(folders, info, ::XdkAdapter, System.`in`, protocol, groups = on)
                 } else {
-                    OwnWorkspace(folders, ::XdkAdapter).use {
+                    OwnWorkspace(folders, adapter = ::XdkAdapter).use {
                         serveHttp(
                             mcpServer(workspaceTools(it, info, on), info, on),
                             port.single() ?: 0,
@@ -111,7 +111,10 @@ internal fun serveMcp(
     answerLimit: Duration = ANSWER_LIMIT,
     groups: Set<ToolGroup> = ToolGroup.DEFAULT,
 ) {
-    OwnWorkspace(folders, adapter).use { mcpServer(workspaceTools(it, info, groups), info, groups).serve(input, output, answerLimit) }
+    OwnWorkspace(
+        folders,
+        adapter = adapter,
+    ).use { mcpServer(workspaceTools(it, info, groups), info, groups).serve(input, output, answerLimit) }
 }
 
 /** The server of [tools], a workspace's with those of [groups], as [info], whose lists a client may keep for [ttl]. */

@@ -6,17 +6,20 @@ import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestEventParams
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.time.Duration
 
 /**
  * The runs that the tools started: what the language server reports of each to its client, its output, its test events
  * and its exit, goes to its [Run]. A report of a run that no tool started, or has forgotten, is dropped.
  */
-internal class Runs : Programs<Run>("run") {
-    /** A new run of [module]; [finished] hears each test that finishes, by its `started` and `finished` event. */
+internal class Runs(
+    later: (delay: Duration, action: () -> Unit) -> Unit = ::later,
+) : Programs<Run>("run", later) {
+    /** A new run of [module]; [heard] gets each of its test events as it comes. */
     fun start(
         module: String,
-        finished: (TestEvent, TestEvent) -> Unit = { _, _ -> },
-    ): Run = add(Run(module, finished))
+        heard: (TestEvent) -> Unit = {},
+    ): Run = add(Run(module, heard))
 
     fun output(params: RunOutputParams) {
         reported(params.runId)?.output?.append(params.text)
@@ -31,29 +34,22 @@ internal class Runs : Programs<Run>("run") {
     }
 }
 
-/** A run of a module: its test events, and its [exit], which completes once it has ended. */
+/** A run of a module: its test events, and its [exit], which completes once its program has ended. */
 internal class Run(
     module: String,
-    private val heard: (TestEvent, TestEvent) -> Unit,
+    private val heard: (TestEvent) -> Unit,
 ) : Program(module) {
     val exit = CompletableFuture<RunExitedParams>()
     override val running get() = !exit.isDone
     private val events = ConcurrentLinkedQueue<TestEvent>()
 
+    fun tested(event: TestEvent) {
+        events += event
+        heard(event)
+    }
+
     /** The test events so far, in the order they came. */
     fun events(): List<TestEvent> = events.toList()
-
-    override fun tested(event: TestEvent) {
-        events += event
-        super.tested(event)
-    }
-
-    override fun finished(
-        start: TestEvent?,
-        finished: TestEvent,
-    ) {
-        if (start?.container == false) heard(start, finished)
-    }
 }
 
 /**
@@ -84,8 +80,8 @@ internal class Output {
     fun shown(): String = after(0).text
 
     /**
-     * The output kept from the character [offset] on, with a line where it leaves some out, as whole lines; and where
-     * the output ends.
+     * The output kept from the character [offset] on, and where the output ends. Where it leaves some out, a line says how
+     * much, and it goes on at the start of the next line, if the rest has one.
      */
     @Synchronized
     fun after(offset: Long): Slice {
@@ -94,12 +90,10 @@ internal class Output {
         val from = maxOf(offset, head.length.toLong())
         val left = tailStart - from
         val fromTail = tail.substring((maxOf(from, tailStart) - tailStart).toInt())
-        val text =
-            when {
-                left <= 0 -> fromHead + fromTail
-                else -> "$fromHead\n… ${counted(left.toInt(), "character")} left out …\n${fromTail.substringAfter('\n')}"
-            }
-        return Slice(text, total)
+        if (left <= 0) return Slice(fromHead + fromTail, total)
+        val lines = fromTail.substringAfter('\n').ifEmpty { fromTail }
+        val out = left + fromTail.length - lines.length
+        return Slice("$fromHead\n… $out characters left out …\n$lines", total)
     }
 
     /** The output that no call has read yet, which this one now has. */

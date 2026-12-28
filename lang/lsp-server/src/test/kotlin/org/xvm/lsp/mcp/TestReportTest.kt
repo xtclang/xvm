@@ -62,7 +62,7 @@ class TestReportTest {
         exit: RunExitedParams,
     ) = TestRun(tests, events, exit).report(roots(), ROOM)
 
-    private fun roots() = Roots(listOf(directory))
+    private fun roots() = Roots { listOf(directory) }
 
     private fun started(
         id: String,

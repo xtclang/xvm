@@ -278,6 +278,12 @@ tools that edit write only files inside the folders, and nothing when one of the
 was made, or has text in an editor that is not saved. There is no undo: a write that fails part way says
 what it wrote.
 
+Tests and programs run in a process of their own, with the server's rights: what they do is up to their
+code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A cancelled
+call ends what it started. A program that outlives the `wait` of `xtc_run` or `xtc_debug` runs on under an
+ID, by which later calls go on with it. It is stopped when no call has asked about it for 10 minutes, and
+when the server ends.
+
 The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
 answer is for the files as they are. An answer names what it could not take into account: modules that
 do not compile, files in no module, module files that share a name, and what a limit cut.
@@ -305,7 +311,7 @@ java -jar lsp-server-<version>-all.jar --version
 # a Debug Adapter Protocol session over stdio, attach only
 java -jar lsp-server-<version>-all.jar --dap [<folder>...]
 
-# an MCP server over stdio or HTTP, whose tools ask the language server about the folders
+# an MCP server over stdio or HTTP, whose tools read, edit, build and run the code in the folders
 java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
 ```
 

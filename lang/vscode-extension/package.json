@@ -807,7 +807,7 @@
                 "name": "xtc_build",
                 "displayName": "Ecstasy build",
                 "userDescription": "Builds the workspace's Ecstasy modules: compiles them with the XDK that the language server bundles, into the server's memory, which xtc_run and xtc_test reuse, and says each module's outcome and the build's errors and warnings.",
-                "modelDescription": "Builds the workspace's Ecstasy modules: compiles them with the XDK that the language server bundles, into the server's memory, which xtc_run and xtc_test reuse, and says each module's outcome and the build's errors and warnings. `write` also writes them as .xtc files to each workspace folder's build folder, as an editor's Build does, for use outside the server, and names each file. `module` builds a module, as xtc_status lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they are on disk. A folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is refused, with the reason: build it with Gradle.",
+                "modelDescription": "Builds the workspace's Ecstasy modules: compiles them with the XDK that the language server bundles, into the server's memory, which xtc_run and xtc_test reuse, and says each module's outcome and the build's errors and warnings. `write` also writes them as .xtc files to a workspace folder's build folder, as an editor's Build does, for use outside the server, and names each file. `module` builds a module, as xtc_status lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose sources and dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they are on disk. A module of a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is refused, with the reason, and so is a build that includes one: build it with Gradle.",
                 "toolReferenceName": "xtc_build",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -844,7 +844,7 @@
                 "name": "xtc_test",
                 "displayName": "Ecstasy tests",
                 "userDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line.",
-                "modelDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line. `output` adds the run's output, its head and tail. `module` runs a module's tests, as xtc_status lists it; without it, every module's that has tests. `tests` selects some of the module's tests by their selectors: a test method's (MathTest.adds), a class's (MathTest) or a package's. `wait` bounds the build and the run, in seconds: tests that still run then are stopped. It builds and runs the files as they are on disk.",
+                "modelDescription": "Runs the workspace's xunit tests, as an editor's Run Tests does: builds the module, runs its tests, and says how many passed, failed and were skipped, and each failure with its message, the start of its stack and its test's path:line. `output` adds the run's output, its head and tail. `module` runs a module's tests, as xtc_status lists it; without it, every module's that has tests. `tests` selects some of the module's tests by their selectors: a test method's (MathTest.adds), a class's (MathTest) or a package's. `wait` is how many seconds the builds and the tests may take together: tests that still run then are stopped, and a build is not cut short. It builds and runs the files as they are on disk.",
                 "toolReferenceName": "xtc_test",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -875,7 +875,7 @@
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 3600,
-                            "description": "How many seconds the build and the tests may take before the tests are stopped.",
+                            "description": "How many seconds the builds and the tests may take together before the tests are stopped; a build is not cut short.",
                             "default": 600
                         }
                     },
@@ -910,7 +910,7 @@
                             "items": {
                                 "type": "string"
                             },
-                            "description": "The arguments of the entry method, as given; when it is empty, those that the module's Gradle project gives, if any.",
+                            "description": "The arguments of the entry method, which takes them as a String[]; when it is empty, those that the module's Gradle project gives, if any.",
                             "default": []
                         },
                         "runId": {
@@ -941,7 +941,7 @@
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 3600,
-                            "description": "How many seconds to wait for the program to end, after its build; 0 for not at all.",
+                            "description": "How many seconds to wait for the program to end, after its build; 0 for not at all. A program that runs on, such as one that waits for more input, takes them all: give it a few.",
                             "default": 30
                         }
                     },

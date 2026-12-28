@@ -358,7 +358,15 @@ internal class McpServer(
             /** The last progress sent, under the lock of [messages]. */
             private var progressed = Double.NEGATIVE_INFINITY
 
-            val task = FutureTask { finish(runCatching { tool.call(ToolCall(arguments, capabilities, ::progress)) }) }
+            private val made = ToolCall(arguments, capabilities, ::progress)
+
+            val task = FutureTask { finish(runCatching { tool.call(made) }) }
+
+            /** Interrupts the call, and undoes what it started, if it has its result already: it left [calls] without an answer. */
+            fun cancel() {
+                task.cancel(true)
+                made.cancel()
+            }
 
             private fun progress(
                 done: Double,

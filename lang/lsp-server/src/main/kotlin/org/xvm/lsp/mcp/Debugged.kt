@@ -93,6 +93,8 @@ internal class DebuggedProgram(
     /** The files that have breakpoints. */
     private var files: Set<File> = emptySet()
 
+    /** The selectors of the tests that have started, by their IDs, and those of the tests that failed, with their messages. */
+    private val selectors = ConcurrentHashMap<String, String>()
     private val failures = ConcurrentLinkedQueue<Pair<String, String>>()
 
     /** The answer of the session's debug server to [request]. */
@@ -206,14 +208,11 @@ internal class DebuggedProgram(
         if (!halt.get().complete(end)) halt.set(CompletableFuture.completedFuture(end))
     }
 
-    override fun xtcTest(event: TestEvent) = tested(event)
-
-    override fun finished(
-        start: TestEvent?,
-        finished: TestEvent,
-    ) {
-        if (finished.status in FAILED) {
-            failures += (start?.selector ?: finished.selector ?: finished.id.orEmpty()) to finished.message.orEmpty()
+    override fun xtcTest(event: TestEvent) {
+        val id = event.id.orEmpty()
+        if (event.event == TestEvent.STARTED) event.selector?.let { selectors[id] = it }
+        if (event.event == TestEvent.FINISHED && event.status in FAILED) {
+            failures += (event.selector ?: selectors[id] ?: id) to event.message.orEmpty()
         }
     }
 

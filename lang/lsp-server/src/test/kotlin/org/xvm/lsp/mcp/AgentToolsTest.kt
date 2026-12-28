@@ -270,7 +270,7 @@ class AgentToolsTest {
         CompilerTestSupport.configure()
         val runs = ConcurrentLinkedQueue<String>()
         val client =
-            object : XtcClientProtocol by ToolsClient() {
+            object : XtcClientProtocol by ToolsClient(Runs()) {
                 override fun runOutput(params: RunOutputParams) {
                     runs += params.text
                 }

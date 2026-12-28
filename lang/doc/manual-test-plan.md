@@ -2899,9 +2899,9 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG8 | `xtc_fix` | default | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
 | AG9 | `xtc_format` | default | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
 | AG10 | `xtc_docs` | default | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest` |
-| AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `WorkspaceToolsTest` |
-| AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, with the values of its assertion and its place | `WorkspaceToolsTest` |
-| AG13 | `xtc_run` | default | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `WorkspaceToolsTest`, X367 |
+| AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `RunToolsTest`, on files of its own |
+| AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `RunToolsTest` |
+| AG13 | `xtc_run` | default | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest`, X367 |
 | AG14 | `xtc_hierarchy` | `explore` | *What calls `total`? What are the subtypes of `Priced`?* | `average` and `run`; `Book` and `Pen` | `ExploreToolsTest` |
 | AG15 | `xtc_implementations` | `explore` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest` |
 | AG16 | `xtc_members` | `explore` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, each with the type it comes from | `ExploreToolsTest`, X367 |
@@ -2919,9 +2919,9 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG23 | Ask to rename `total` to `average` | refused, as it would change what another name means; no file changes | `EditToolsTest` |
 | AG24 | Ask to rename `ecstasy:text.String` | refused: it is not in the workspace | by hand |
 | AG25 | Ask to format a file outside the folder | refused, with the workspace's folders named | `FileEditsTest`, for an edit; the message by hand |
-| AG26 | Run the module without answering it, then ask to stop it | the run goes on under a run ID; stopping it ends it, and no `java` process of it stays | `WorkspaceToolsTest` |
+| AG26 | Run the module without answering it, then ask to stop it | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
 | AG27 | Change `Shop.x` with another program, then ask for the errors | the answer is for the new text, with nothing restarted | `StdioMcpServerTest`, X367 |
-| AG28 | Close the agent while a program runs | the server and the program end with it | by hand; `StdioMcpServerTest` without a program |
+| AG28 | Close the agent while a program runs | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
 | AG29 | Start the server with `--http=7420`, and call it without its token, then with it | refused with 401; then it answers | `McpServerTest` |
 | AG30 | In Claude Code, mention `@` and `xtc://code/COMPILER-43` | the text of the code, as a resource | `McpServerTest`, from its own client |
 | AG31 | Turn a tool group off, and on again | the agent's list changes in the open session | X367 |

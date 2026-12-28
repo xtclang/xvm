@@ -230,9 +230,9 @@ complete before any of it is split into PRs against master.
 - [ ] A1.5: `xtc_test` shows a failure's stack down to xunit's own frames, at most 12 lines, and only
   counts the run's output unless `output` asks for it; the output keeps its first 2,000 characters
   and its last 4,000.
-- [x] A1.5: a cancelled `xtc_test` stops its run, and `WorkspaceToolsTest` checks that the run's process ends.
+- [x] A1.5: a cancelled `xtc_test` stops its run, and `RunToolsTest` checks that the run's process ends.
 - [ ] A1.5: `xtc_run` keeps any number of runs at once. It stops one that no call asks about for 10 minutes, which
-  `ProgramsTest` checks with a shorter time.
+  `RunsTest` checks with a made-up time.
 - [ ] A1.5: `xtc_run`'s `wait` counts from the program's start: the call waits for the build in any
   case, as there is no run to name before it.
 - [ ] A1.5: a run's output keeps its first 2,000 characters and its last 4,000; a call reads on from
@@ -343,7 +343,7 @@ complete before any of it is split into PRs against master.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
-- [ ] CI: once #1238 is on master, a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job.
+- [ ] CI: a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job (#1238).
   When the editors' parts come, their generated tool lists (`checkAgentTools`) read the tools' declarations, so that
   such a change then needs the editors' checks too: add them to `ci-changes.py`'s `NEEDS` in the same PR.
 - [ ] Master, not started: let the client choose the embedded build's folder. It is `build/xtc/embedded` in the

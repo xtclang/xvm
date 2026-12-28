@@ -66,7 +66,7 @@ class RunToolsTest {
 
     @Test
     fun `a build that stops before it has modules says why, and one that was cancelled that it was`() {
-        val roots = Roots(listOf(directory.toFile()))
+        val roots = Roots { listOf(directory.toFile()) }
         val changed = BuildDiagnostic(severity = BuildDiagnostic.ERROR, code = "CHANGED", message = "CHANGED: files changed on disk")
         val stopped = BuildResponse(cancelled = true, diagnostics = listOf(DocumentDiagnostics("urn:app", listOf(changed))))
         assertThat(buildReport(stopped, roots))
@@ -229,7 +229,7 @@ class RunToolsTest {
         test: (McpWorkspace, Map<String, McpTool>) -> T,
     ): T {
         CompilerTestSupport.configure()
-        return McpWorkspace(listOf(directory.toFile().canonicalFile), limits) { XdkAdapter() }.use { workspace ->
+        return OwnWorkspace(listOf(directory.toFile().canonicalFile), limits) { XdkAdapter() }.use { workspace ->
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
             test(workspace, tools(workspace, setOf(ToolGroup.DEBUG)))
         }

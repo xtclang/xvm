@@ -54,31 +54,31 @@ import kotlin.time.TimeSource
  * asks the server through [current], which first looks at the disk and tells the server what changed since the look
  * before, as a watcher would have ([FileSnapshot]).
  */
-internal abstract class McpWorkspace : AutoCloseable {
+internal abstract class McpWorkspace(
+    /** The limits of the processes that run the workspace's programs. */
+    protected val workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
+) : AutoCloseable {
     abstract val folders: List<File>
 
     /** The language server, once it is initialized over [folders]. */
     abstract val server: CompletableFuture<XtcLanguageServer>
 
-    /** The client that hears of the runs that a tool starts. */
-    val client = ToolsClient()
+    /** The runs that the tools started. */
+    val runs = Runs()
+
+    /** The client that hears of the [runs]. */
+    val client = ToolsClient(runs)
 
     /** The programs that the tools debug, whichever of the workspace's lists of tools a call came through. */
     val debugged = Debugged()
+
+    /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
+    val stopLimit: Duration = workerLimits.stop + 10.seconds
 
     private val started = System.nanoTime()
 
     /** The files in [folders] as the last look found them; under this object's lock. */
     private var seen = FileSnapshot()
-
-    /** The runs that the tools started, of which the language server reports to its client. */
-    val runs = Runs()
-
-    /** The programs that the tools debug. */
-    val debugged = Debugged(debugLimits)
-
-    /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
-    val stopLimit: Duration = workerLimits.stop + 10.seconds
 
     /** Held while a tool edits the workspace's files ([editing]). */
     private val edits = ReentrantLock()
@@ -177,8 +177,10 @@ internal abstract class McpWorkspace : AutoCloseable {
  */
 internal class OwnWorkspace(
     override val folders: List<File>,
+    /** A test lifts them. */
+    workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
     adapter: () -> Adapter,
-) : McpWorkspace() {
+) : McpWorkspace(workerLimits) {
     override val server: CompletableFuture<XtcLanguageServer> =
         CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
 
@@ -309,13 +311,13 @@ private const val ADD_CONSUMERS = "add their folders to the MCP server's command
 internal const val CLIENT_NAME = "Ecstasy MCP server"
 
 /**
- * The client of the in-process language server ([McpWorkspace]). The reports of a run go to the tool that started it
- * ([runs]), and the server's messages to the log. The tools pull the diagnostics, and what the server asks, the client
+ * The client of the in-process language server ([McpWorkspace]). What it reports of a run goes to [runs], for the tool
+ * that started it, and its messages go to the log. The tools pull the diagnostics, and what the server asks, the client
  * answers as a user who chooses nothing.
  */
-internal class ToolsClient : XtcClientProtocol {
-    val runs = Runs()
-
+internal class ToolsClient(
+    private val runs: Runs,
+) : XtcClientProtocol {
     override fun publishDiagnostics(params: PublishDiagnosticsParams) = Unit
 
     override fun showMessage(params: MessageParams) = logger.info("the language server shows: {}", params.message)
