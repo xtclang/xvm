@@ -281,11 +281,12 @@ The lang composite build (`lang/`) is gated separately from the rest of the XDK 
 | `intellij` | `lang/intellij-plugin/**`, `XtcProjectCreator.java` (synced into the plugin) | IntelliJ plugin |
 | `vscode` | `lang/vscode-extension/**` | VS Code extension |
 | `build` | the rest of `lang/**`, `build-logic/settings-plugins/**`, `build-logic/common-plugins/**`, the Gradle wrapper, root `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `version.properties`, `gradle/gradle-daemon-jvm.properties` | all three |
-| `corpus` | `lib_*/**/*.x`, `manualTests/src/main/x/**/*.x` (parsed by the core checks) | lang core |
+| `compiler` | `javatools/**`, `javatools_utils/**`, `javatools_bridge/**`, `javatools_turtle/**`, `lib_ecstasy/**`, `lib_runner/**`, `lib_xunit/**`, `lib_xunit_engine/**`, `xdk/**`, `plugin/**` | lang core |
+| `libraries` | the other `lib_*/**` (bundled in both plugins, so the nightly publishes them) | nothing |
 
 Version catalog entries belong to the group whose sources use them, found from the `libs.…` accessors and resolved through `version.ref`: `lang-intellij-ide` is an `intellij` entry, `lang-node` a `vscode` entry, and `junit`, used by the lang build and the build-logic it includes, a `build` entry. A catalog entry nothing in lang uses (such as `gson`) needs no lang check.
 
-So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, and an XDK change runs only the core checks, and only when it touches `.x` sources.
+So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, and a compiler change, or one to a library that the LSP server runs programs and tests with, runs only the core checks. A change to another library or to `manualTests` alone runs no lang check: few of the core checks' tests read those files, and `nightly.yml`, which runs every test, finds one that such a change breaks.
 
 ### Documentation-only changes
 

@@ -149,13 +149,14 @@ jobs:
     #     "All builds complete" check still reports, and release.yml, which builds and tests what it
     #     releases, takes its success. Manual runs always build.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
-    #       - core (tree-sitter grammar, XDK corpus, native libraries; LSP adapter and DSL tests)
+    #       - core (tree-sitter native libraries; LSP adapter and DSL tests)
     #       - IntelliJ plugin (main build with the lang composite attached, Plugin Verifier)
     #       - VS Code extension (headless tests, VSIX)
-    #     Their inputs live inside lang/ and outside it (build-logic, the Gradle wrapper, XDK sources
-    #     the core checks parse, files the plugins bundle, and the version catalog entries each part
-    #     of the lang build uses). A change to the shared lang build needs every check; a plugin
-    #     change only that plugin's; an XDK source change only the core checks. So a VS Code-only
+    #     Their inputs live inside lang/ and outside it (build-logic, the Gradle wrapper, the compiler
+    #     and the libraries the LSP server runs with, files the plugins bundle, and the version catalog
+    #     entries each part of the lang build uses). A change to the shared lang build needs every
+    #     check; a plugin change only that plugin's; a compiler change only the core checks; a change
+    #     to another library or to manualTests none, which nightly.yml's tests cover. So a VS Code-only
     #     change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ
     #     plugin with the two IntelliJ distributions (~3 GB) that downloads, and an XDK-only bump that
     #     lang does not use runs no lang check.
@@ -352,7 +353,7 @@ jobs:
                   echo "  📋 fingerprints: core ${{ needs.changes.outputs.core-fingerprint }}, IntelliJ plugin ${{ needs.changes.outputs.intellij-fingerprint }}, VS Code extension ${{ needs.changes.outputs.vscode-fingerprint }}"
                   echo "  📋 event: $EVENT_NAME on $REF; lang checks run in the lang job, on ubuntu-latest"
                   echo "  📋 override: ${OVERRIDE:-<none>}"
-                  show "$VALIDATE_CORE" "Lang core checks (tree-sitter, XDK corpus, LSP adapter and DSL tests)" "$CORE_REASON"
+                  show "$VALIDATE_CORE" "Lang core checks (tree-sitter, LSP adapter and DSL tests)" "$CORE_REASON"
                   show "$VERIFY_INTELLIJ" "IntelliJ plugin checks (lang build, Plugin Verifier)" "$VERIFY_REASON"
                   show "$VALIDATE_VSCODE" "VS Code extension checks (headless tests, VSIX)" "$VSCODE_REASON"
                   echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
