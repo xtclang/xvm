@@ -34,7 +34,7 @@ class XdkLauncherScriptsTest {
                     .joinToString(" ") { "-L \"$home$sep$it\"" }
                 val script = File(directory, "xtc$suffix")
                 val content = script.readText().replace("\r\n", "\n")
-                assertTrue(content.contains("org.xvm.tool.Launcher $userArgs $paths"))
+                assertTrue(content.contains("org.xvm.tool.Launcher $paths $userArgs"))
                 assertTrue(content.contains("$home${sep}javatools${sep}javatools.jar"))
                 if (windows) {
                     assertFalse(content.contains("\\\n"), "Batch commands must not use Unix line continuations")

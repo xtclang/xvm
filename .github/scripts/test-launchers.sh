@@ -97,7 +97,7 @@ cat > "$work/src dir/hello.x" << 'EOF'
 module LaunchCheck {
     void run(String[] args = []) {
         @Inject Console console;
-        console.print($"launch-check args={args.size}");
+        console.print($"launch-check args={args.size} {args}");
         for (String arg : args) {
             console.print($"arg=[{arg}]");
         }
@@ -122,6 +122,14 @@ expect 0 "Usage"       "xtc --help"        -- launch -- "$xtc" --help
 expect 0 ""                  "xtc build compiles a module"          -- launch -- "$xtc" build -o "$out" "$src"
 expect 0 "arg=[two words]"   "xtc run passes arguments intact"      -- launch -- "$xtc" run -L "$out" LaunchCheck one "two words"
 expect 0 "launch-check args" "xtc run runs a compiled module file"  -- launch -- "$xtc" run "$(native "$work/out dir/hello.xtc")"
+expect 0 "args=2 [-not-a-key, --help]"      "xtc run passes on what follows --"        -- \
+    launch -- "$xtc" run "$(native "$work/out dir/hello.xtc")" -- -not-a-key --help
+expect 0 "args=4 [one, two words, -L, --]"  "xtc run keeps the order and a second --"  -- \
+    launch -- "$xtc" run -L "$out" LaunchCheck one -- "two words" -L --
+expect 0 "args=1 [--help]"                  "xtc run takes the module after --"        -- \
+    launch -- "$xtc" run -L "$out" -- LaunchCheck --help
+expect 0 "args=0 []"                        "xtc run takes options after the module"   -- \
+    launch -- "$xtc" run LaunchCheck -L "$out"
 
 # ----- failures reach the exit code ---------------------------------------------------------------
 
