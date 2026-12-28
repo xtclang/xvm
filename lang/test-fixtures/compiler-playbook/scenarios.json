@@ -8123,14 +8123,14 @@
       }
     },
     "X249": {
-      "title": "format continuation, switches and standalone comment margins without changing literals",
+      "title": "format clauses, continuations, switches and standalone comment margins without changing literals",
       "manual": [
         "Run Format Document, inspect the shared expected layout, repeat to check stability, then Undo/Redo/Undo. Literal contents must stay unchanged."
       ],
       "values": {
         "file": "Layout.x",
-        "source": "module Layout {\nInt run() {\nString literal = \"two  spaces\";\nInt value =\n1 +\n2;\n/* comment\n * keep relative layout and { braces }\n */\nswitch (value) {\ncase 3:\nvalue = 4;\nbreak;\ndefault:\nbreak;\n}\nreturn switch (value) {\ncase 4: 1;\ndefault: 0;\n};\n}\n}\n",
-        "expected": "module Layout {\n    Int run() {\n        String literal = \"two  spaces\";\n        Int value =\n                1 +\n                2;\n        /* comment\n         * keep relative layout and { braces }\n         */\n        switch (value) {\n        case 3:\n            value = 4;\n            break;\n        default:\n            break;\n        }\n        return switch (value) {\n            case 4: 1;\n            default: 0;\n        };\n    }\n}\n"
+        "source": "module Layout {\nconst Point(Int x)\nimplements Hashable\nimplements Orderable {\n}\nInt run() {\nString literal = \"two  spaces\";\nInt value =\n1 +\n2;\n/* comment\n * keep relative layout and { braces }\n */\nswitch (value) {\ncase 3:\nvalue = 4;\nbreak;\ncase 9:\nTODO\ndefault:\nbreak;\n}\nInt into = value > 3\n? value\n: 3\n+ 1;\ninto = into\n- 1;\nreturn switch (into) {\ncase 4: 1;\ncase 5:\n-1;\ndefault: 0;\n};\n}\n}\n",
+        "expected": "module Layout {\n    const Point(Int x)\n            implements Hashable\n            implements Orderable {\n    }\n    Int run() {\n        String literal = \"two  spaces\";\n        Int value =\n                1 +\n                2;\n        /* comment\n         * keep relative layout and { braces }\n         */\n        switch (value) {\n        case 3:\n            value = 4;\n            break;\n        case 9:\n            TODO\n        default:\n            break;\n        }\n        Int into = value > 3\n                ? value\n                : 3\n                + 1;\n        into = into\n                - 1;\n        return switch (into) {\n            case 4: 1;\n            case 5:\n            -1;\n            default: 0;\n        };\n    }\n}\n"
       },
       "intellij": {
         "coverage": "full",
