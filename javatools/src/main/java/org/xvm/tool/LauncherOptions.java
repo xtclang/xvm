@@ -1086,8 +1086,8 @@ public abstract class LauncherOptions {
          * Complete a command line with the arguments of the method, after a "--", as none of them is
          * an option of the launcher.
          */
-        private static String[] withMethodArgs(final List<String> args, final List<String> methodArgs) {
-            final var line = new ArrayList<>(args);
+        private static String[] withMethodArgs(List<String> args, List<String> methodArgs) {
+            var line = new ArrayList<String>(args);
             if (!methodArgs.isEmpty()) {
                 line.add("--");
                 line.addAll(methodArgs);

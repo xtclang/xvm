@@ -219,11 +219,11 @@ public abstract class Launcher<T extends LauncherOptions>
      * @return the arguments of the command
      */
     static String[] commandArgs(String[] asArg, int iCmd) {
-        final var preceding = Arrays.asList(asArg).subList(0, iCmd);
-        final var args      = new ArrayList<>(Arrays.asList(asArg).subList(iCmd + 1, asArg.length));
-        final int iEnd      = args.indexOf("--");
-        args.addAll(iEnd < 0 ? args.size() : iEnd, preceding);
-        return args.toArray(String[]::new);
+        List<String> listAll  = Arrays.asList(asArg);
+        var          listArgs = new ArrayList<String>(listAll.subList(iCmd + 1, asArg.length));
+        int          iEnd     = listArgs.indexOf("--");
+        listArgs.addAll(iEnd < 0 ? listArgs.size() : iEnd, listAll.subList(0, iCmd));
+        return listArgs.toArray(String[]::new);
     }
 
     /**
