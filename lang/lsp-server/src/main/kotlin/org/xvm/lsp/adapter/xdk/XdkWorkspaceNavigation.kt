@@ -107,7 +107,7 @@ internal class XdkWorkspaceNavigation(
         column: Int,
         includeDeclaration: Boolean,
     ): List<Location> {
-        val target = views[sourceUri(uri)]?.symbolAt(line, column)?.id ?: return emptyList()
+        val target = views[sourceUri(uri)]?.referencedAt(line, column) ?: return emptyList()
         if (!whole(target)) return emptyList()
         return occurrences(setOf(target), includeDeclaration)
     }
@@ -125,7 +125,7 @@ internal class XdkWorkspaceNavigation(
     ): List<Location> =
         views
             .flatMap { (source, model) ->
-                model.occurrences
+                (model.occurrences + model.importNames)
                     .filter {
                         it.symbol in symbols &&
                             (includeDeclaration || it.role != SemanticModel.Role.DECLARATION)
@@ -160,7 +160,7 @@ internal class XdkWorkspaceNavigation(
         val references =
             views
                 .flatMap { (source, view) ->
-                    view.occurrences
+                    (view.occurrences + view.importNames)
                         .filter { it.role != SemanticModel.Role.DECLARATION && it.symbol != null }
                         .map { occurrence ->
                             occurrence.symbol to

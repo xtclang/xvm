@@ -97,6 +97,58 @@ class XdkWorkspaceNavigationTest {
     }
 
     @Test
+    fun `an import is a use of each name it writes, in the reference list and the reference lens, and asks for them too`() {
+        val tools = "module Tools { package saws { class Saw { static class Tooth {} } class Fret extends Saw {} } }"
+        directory.source("Tools", tools)
+        val text =
+            """
+            module Shop {
+                package kit import Tools;
+                import kit.saws.Saw;
+                import kit.saws.Saw as Blade;
+                import kit.saws.*;
+                import kit.saws.Saw.Tooth;
+                import kit.saws.Fret.Tooth as Point;
+                Saw? one = Null;
+                Blade? two = Null;
+                Tooth? three = Null;
+            }
+            """.trimIndent()
+        val shop = directory.source("Shop", text)
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+
+            // the uses as line:name, of the name written on this line
+            fun uses(
+                line: Int,
+                name: String,
+            ) = adapter.findReferences(shop, line, text.lines()[line].lastIndexOf(name) + 1, false).filter { it.uri == shop }.map {
+                "${it.startLine}:${text.lines()[it.startLine].substring(it.startColumn, it.endColumn)}"
+            }
+            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade")
+            for ((line, name) in listOf(2 to "Saw", 3 to "Saw", 3 to "Blade", 5 to "Saw", 7 to "Saw", 8 to "Blade")) {
+                assertThat(uses(line, name)).describedAs("$line:$name").isEqualTo(saw)
+            }
+            // Fret inherits Tooth from Saw, so what line 6 writes before Tooth is not known
+            assertThat(uses(4, "saws")).isEqualTo((2..5).map { "$it:saws" })
+            assertThat(uses(9, "Tooth")).isEqualTo(listOf("5:Tooth", "6:Tooth", "6:Point", "9:Tooth"))
+            assertThat(uses(6, "Fret")).isEmpty()
+
+            val library =
+                directory
+                    .resolve("Tools.x")
+                    .toFile()
+                    .canonicalFile
+                    .toURI()
+                    .toString()
+            adapter.compile(library, tools)
+            val lens = adapter.getCodeLenses(library).first { it.range.start.column == tools.indexOf("Saw {") }
+            // and the one in Tools itself, of Fret's extends
+            assertThat(lens.command?.title).isEqualTo("${saw.size + 1} references")
+        }
+    }
+
+    @Test
     fun `a library's type and method lead to what the workspace has of them, also a type that no source names`() {
         val text =
             """
@@ -180,7 +232,7 @@ class XdkWorkspaceNavigationTest {
             // the uses, which are listed only while every module that may have one compiles
             for (at in listOf(provider, shown(provider))) {
                 assertThat(names(adapter.findReferences(at.uri, at.startLine, at.startColumn, true)))
-                    .containsExactly("service Vault implements ResourceProvider {")
+                    .containsExactly("import ecstasy.mgmt.ResourceProvider;", "service Vault implements ResourceProvider {")
             }
             directory.source("App", text.replace("Int n", "Missing n"))
             assertThat(adapter.findReferences(provider.uri, provider.startLine, provider.startColumn, true)).isEmpty()

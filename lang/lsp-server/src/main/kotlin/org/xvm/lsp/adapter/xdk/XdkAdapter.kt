@@ -3401,14 +3401,14 @@ class XdkAdapter
             includeDeclaration: Boolean,
         ): List<Location> {
             val module = module(uri) ?: return emptyList()
-            val symbol = module.document(uri)?.semantics?.symbolAt(line, column) ?: return emptyList()
+            val symbol = module.document(uri)?.semantics?.referencedAt(line, column) ?: return emptyList()
             return module.documents
                 .flatMap { (sourceUri, document) ->
                     document.semantics
-                        ?.occurrences
+                        ?.let { it.occurrences + it.importNames }
                         .orEmpty()
                         .filter {
-                            it.symbol == symbol.id &&
+                            it.symbol == symbol &&
                                 (includeDeclaration || it.role != SemanticModel.Role.DECLARATION)
                         }.map { locationOf(sourceUri, it.range.toRange()) }
                 }.distinct()

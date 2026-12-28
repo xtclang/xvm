@@ -891,6 +891,12 @@ private class SemanticModelBuilder(
             } else {
                 emptyMap()
             }
+        val importNames =
+            if (complete) {
+                compilerImportNames(nodes) { identity -> symbol(identity, identity.name, kind(identity)) }
+            } else {
+                emptyMap()
+            }
         val parameterSlots =
             parameters.entries
                 .filter { it.key.second >= 0 }
@@ -977,6 +983,7 @@ private class SemanticModelBuilder(
                                 emptyList()
                             },
                         sourceLinks = sourceLinks[source].orEmpty(),
+                        importNames = importNames[source].orEmpty(),
                     )
                 },
         )

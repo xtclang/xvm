@@ -5,7 +5,12 @@ import org.xvm.asm.Constant
 import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.Constants.X_PKG_IMPORT
 import org.xvm.asm.PackageStructure
+import org.xvm.asm.constants.IdentityConstant
+import org.xvm.asm.constants.ModuleConstant
+import org.xvm.asm.constants.MultiMethodConstant
+import org.xvm.asm.constants.PackageConstant
 import org.xvm.compiler.Source
+import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
 import org.xvm.compiler.ast.NameExpression
@@ -76,6 +81,36 @@ internal fun compilerImportAliases(
             )
         }
 }
+
+/**
+ * What the names that each source's import statements write refer to: the alias, the imported name and the packages and
+ * types it is in. The compiler gives only the import's own target: a type that only inherits it, and the names before
+ * that one, are left out, and so is a method, as its name can be several.
+ */
+internal fun compilerImportNames(
+    nodes: List<AstNode>,
+    symbol: (IdentityConstant) -> SemanticModel.SymbolId?,
+): Map<String?, List<SemanticModel.Occurrence>> =
+    nodes
+        .filterIsInstance<ImportStatement>()
+        .flatMap { statement ->
+            val names = statement.qualifiedNameTokens.filter { it.id == Token.Id.IDENTIFIER }
+            val imported = statement.importedIdentity?.takeUnless { it is MultiMethodConstant } ?: return@flatMap emptyList()
+            // what a module or a package has is its own, by whatever name the module was imported
+            val path =
+                names.asReversed().zip(generateSequence(imported) { it.parentConstant }.asIterable()).takeWhile { (name, target) ->
+                    target === imported || target is ModuleConstant || target is PackageConstant || target.name == name.valueText
+                }
+            val alias = statement.aliasToken?.takeIf { it !== statement.qualifiedNameTokens.lastOrNull() }?.let { it to imported }
+            (path + listOfNotNull(alias)).mapNotNull { (name, target) ->
+                fun position(at: Long) = SemanticModel.Position(Source.calculateLine(at), Source.calculateOffset(at))
+                symbol(target)?.let {
+                    val range = SemanticModel.Range(position(name.startPosition), position(name.endPosition))
+                    statement.source?.fileName to
+                        SemanticModel.Occurrence(range, name.valueText, SemanticModel.Role.REFERENCE, it, type = null)
+                }
+            }
+        }.groupBy({ it.first }, { it.second })
 
 /** The language's implicit module name, independent of the configured module path. */
 internal val implicitModuleAliases: Map<String, String> = mapOf(ECSTASY_MODULE to X_PKG_IMPORT)

@@ -23,6 +23,7 @@ class SemanticModel
         imports: List<ImportAlias> = emptyList(),
         lambdas: List<LambdaSite> = emptyList(),
         sourceLinks: List<SourceLink> = emptyList(),
+        importNames: List<Occurrence> = emptyList(),
     ) {
         /** How much semantic information this compilation snapshot could establish. */
         enum class Status {
@@ -320,6 +321,12 @@ class SemanticModel
         val symbols: List<Symbol> = facts.symbols
         val types: List<Type> = facts.types
         val occurrences: List<Occurrence> = immutableList(occurrences)
+
+        /**
+         * The names that import statements write, as uses of what they name. [occurrences] has none of them, as what edits
+         * those, a rename for one, treats an import in its own way.
+         */
+        val importNames: List<Occurrence> = immutableList(importNames)
         val expressions: List<ExpressionType> = immutableList(expressions)
         val calls: List<CallSite> = immutableList(calls)
         val functionCalls: List<FunctionCallSite> = immutableList(functionCalls)
@@ -371,6 +378,14 @@ class SemanticModel
             line: Int,
             column: Int,
         ): Symbol? = occurrenceAt(line, column)?.symbol?.let(::symbol)
+
+        /** The symbol whose references a client asks for here: [symbolAt], or what a name in an import statement names. */
+        fun referencedAt(
+            line: Int,
+            column: Int,
+        ): SymbolId? =
+            occurrenceAt(line, column)?.symbol
+                ?: importNames.firstOrNull { Position(line, column) in it.range }?.symbol
 
         /** An unresolved written name must not borrow an enclosing call's type. */
         fun typeAt(
@@ -558,6 +573,7 @@ class SemanticModel
                         model.imports,
                         lambdas = model.lambdas,
                         sourceLinks = model.sourceLinks,
+                        importNames = model.importNames.map { it.copy(symbol = it.symbol?.let(::canonical)) },
                     )
                 }
             }

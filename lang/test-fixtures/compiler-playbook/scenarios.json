@@ -5239,7 +5239,7 @@
       }
     },
     "X158": {
-      "title": "resolve import source links and link only explicit alias names",
+      "title": "resolve import source links, link only explicit alias names, and find the references of an imported type from its import",
       "manual": [
         "Modifier-click the displayed import link to inspect its target in the editor."
       ],
@@ -5256,6 +5256,13 @@
           "Crate"
         ],
         "aliasUses": [
+          "Crate;",
+          "Crate value",
+          "Crate()"
+        ],
+        "imported": "Box as",
+        "references": [
+          "Box as",
           "Crate;",
           "Crate value",
           "Crate()"
@@ -7917,7 +7924,9 @@
           "LinkLibrary",
           "lib.tools"
         ],
-        "aliasUses": []
+        "aliasUses": [],
+        "imported": "",
+        "references": []
       },
       "intellij": {
         "coverage": "full",
@@ -7940,7 +7949,9 @@
         "library": "module LinkLibrary { package tools { class Box {} } }",
         "alias": "",
         "linkNames": [],
-        "aliasUses": []
+        "aliasUses": [],
+        "imported": "",
+        "references": []
       },
       "intellij": {
         "coverage": "full",
