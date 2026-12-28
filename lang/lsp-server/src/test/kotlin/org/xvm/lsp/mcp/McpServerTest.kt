@@ -567,9 +567,9 @@ class McpServerTest {
             }
         }
         val requests =
-            trace.entries.filter { it["kind"].asString == "mcp-request" }.groupBy(
-                { it["event"].asString },
-            ) { it["operation"].asString }
+            trace.entries
+                .filter { it["kind"].asString == "mcp-request" }
+                .groupBy(keySelector = { it["event"].asString }, valueTransform = { it["operation"].asString })
         assertThat(requests["end"]).contains("initialize", "tools/list", "tools/call wait").hasSameSizeAs(requests["start"])
     }
 

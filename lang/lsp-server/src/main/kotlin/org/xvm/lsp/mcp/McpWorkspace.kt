@@ -77,7 +77,7 @@ internal abstract class McpWorkspace(
     /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
     val stopLimit: Duration = workerLimits.stop + 10.seconds
 
-    private val started = System.nanoTime()
+    private val started = TimeSource.Monotonic.markNow()
 
     /** The files in [folders] as the last look found them; under this object's lock. */
     private var seen = FileSnapshot()

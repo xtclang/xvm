@@ -49,48 +49,36 @@ internal fun mcpMode(
         val folders = paths.ifEmpty { listOf(".") }.map { File(it).canonicalFile }
         val missing = folders.filterNot(File::isDirectory)
         val token = System.getenv(TOKEN)?.takeIf { http.isNotEmpty() }
-        when {
-            null in groups -> {
-                val unknown = options.filterIndexed { index, _ -> groups[index] == null }
-                2.also {
-                    System.err.println(
-                        "Not an option of the MCP mode, or no tool group's name: ${unknown.joinToString(" ")}\n$USAGE",
-                    )
+        val unknown = options.filterIndexed { index, _ -> groups[index] == null }
+        val refusal =
+            when {
+                unknown.isNotEmpty() -> "Not an option of the MCP mode, or no tool group's name: ${unknown.joinToString(" ")}\n$USAGE"
+                null in ports || ports.size > 1 -> "Not one port: ${http.joinToString(" ")}\n$USAGE"
+                token?.matches(VISIBLE) == false -> "$TOKEN is no token: it is empty, or has a space, a line end or a non-ASCII character"
+                missing.isNotEmpty() -> "Not a folder: ${missing.joinToString(" ")}\n$USAGE"
+                else -> null
+            }
+        if (refusal != null) {
+            failed(refusal)
+        } else {
+            val on = if (groups.isEmpty()) ToolGroup.DEFAULT else groups.filterNotNull().flatten().toSet()
+            val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
+            val port = ports.singleOrNull()
+            val transport = if (port == null) "standard input and output" else "HTTP"
+            startup.info("Ecstasy MCP server v{}, over {}, for {}", version, transport, folders.joinToString(" "))
+            if (on.isNotEmpty()) startup.info("with the tools of {}", on.joinToString { it.flag })
+            startup.info("log file: {}", ServerLogs.directory.resolve("server.log").toUri())
+            // an agent's host starts many a server, and each has its folder of logs
+            runCatching { ServerLogs.prune() }.onFailure { startup.warn("Could not prune inactive Ecstasy log sessions", it) }
+            val info = Implementation(SERVER_NAME, version)
+            if (port == null) {
+                serveMcp(folders, info, ::XdkAdapter, System.`in`, protocol, groups = on)
+            } else {
+                OwnWorkspace(folders, adapter = ::XdkAdapter).use {
+                    serveHttp(mcpServer(workspaceTools(it, info, on), info, on), port, token)
                 }
             }
-
-            null in ports || ports.size > 1 -> {
-                2.also { System.err.println("Not one port: ${http.joinToString(" ")}\n$USAGE") }
-            }
-
-            token != null && !token.matches(VISIBLE) -> {
-                2.also { System.err.println("$TOKEN is no token: it is empty, or has a space, a line end or a character beyond ASCII") }
-            }
-
-            missing.isNotEmpty() -> {
-                2.also { System.err.println("Not a folder: ${missing.joinToString(" ")}\n$USAGE") }
-            }
-
-            else -> {
-                val on = if (groups.isEmpty()) ToolGroup.DEFAULT else groups.filterNotNull().flatten().toSet()
-                val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
-                val port = ports.singleOrNull()
-                val transport = if (port == null) "standard input and output" else "HTTP"
-                startup.info("Ecstasy MCP server v{}, over {}, for {}", version, transport, folders.joinToString(" "))
-                if (on.isNotEmpty()) startup.info("with the tools of {}", on.joinToString { it.flag })
-                startup.info("log file: {}", ServerLogs.directory.resolve("server.log").toUri())
-                // an agent's host starts many a server, and each has its folder of logs
-                runCatching { ServerLogs.prune() }.onFailure { startup.warn("Could not prune inactive Ecstasy log sessions", it) }
-                val info = Implementation(SERVER_NAME, version)
-                if (port == null) {
-                    serveMcp(folders, info, ::XdkAdapter, System.`in`, protocol, groups = on)
-                } else {
-                    OwnWorkspace(folders, adapter = ::XdkAdapter).use {
-                        serveHttp(mcpServer(workspaceTools(it, info, on), info, on), port, token)
-                    }
-                }
-                0
-            }
+            0
         }
     } catch (failure: IOException) {
         failed("The MCP server stops: ${failure.message ?: failure}")
