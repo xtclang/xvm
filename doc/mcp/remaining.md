@@ -267,6 +267,10 @@ complete before any of it is split into PRs against master.
 - [ ] A2.2: the edit tools have no preview. A call writes, then answers with the diff; a dry run that
   answers the diff without writing would let an agent show it first, and `xtc_format` has no check
   mode like the formatter command's `--check`
+- [ ] A2.2: an unreadable `.editorconfig` is only in the server's log. `xtc_format` then formats with the
+  default settings and does not say so (`EditorConfig`).
+- [ ] A2.2: a scripted Codex run (`codex exec`) refuses every tool that writes unless the server's
+  `default_tools_approval_mode` is `approve`; it then edits by hand. Say so in the Codex plugin's README.
 - [ ] A2.2: `xtc_fix` applies one action at a time, by its exact title; no "fix all" of a kind in a
   file, and it lists actions without the diagnostics that each resolves
 - [ ] A2.2: an edit that creates or deletes a file, or has a snippet, is refused; none of the
