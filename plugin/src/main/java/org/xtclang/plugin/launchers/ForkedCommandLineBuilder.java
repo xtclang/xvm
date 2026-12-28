@@ -77,8 +77,7 @@ public final class ForkedCommandLineBuilder {
         task.injectionsOf(module).forEach(injection -> args.addAll(List.of("-I", injection)));
         addDebugOption(args, task);
         args.add("--no-recompile");
-        args.add(module.getModuleName().get());
-        args.addAll(module.getModuleArgs().get());
+        addModule(args, module);
         return args.toArray(String[]::new);
     }
 
@@ -102,9 +101,20 @@ public final class ForkedCommandLineBuilder {
         task.injectionsOf(module).forEach(injection -> args.addAll(List.of("-I", injection)));
         addDebugOption(args, task);
         args.add("--no-recompile");
-        args.add(module.getModuleName().get());
-        args.addAll(module.getModuleArgs().get());
+        addModule(args, module);
         return args.toArray(String[]::new);
+    }
+
+    /**
+     * Adds the module and its arguments, which follow a {@code --}, as none of them is an option of the launcher.
+     */
+    private static void addModule(final List<String> args, final XtcRunModule module) {
+        args.add(module.getModuleName().get());
+        final var moduleArgs = module.getModuleArgs().get();
+        if (!moduleArgs.isEmpty()) {
+            args.add("--");
+            args.addAll(moduleArgs);
+        }
     }
 
     /**

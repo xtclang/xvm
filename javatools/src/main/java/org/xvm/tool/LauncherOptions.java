@@ -389,8 +389,9 @@ public abstract class LauncherOptions {
             }
         }
 
-        // Add trailing args
+        // Add trailing args, none of which is an option
         if (json.has("args")) {
+            args.add("--");
             for (final JsonElement elem : json.getAsJsonArray("args")) {
                 args.add(elem.getAsString());
             }
@@ -1078,8 +1079,20 @@ public abstract class LauncherOptions {
 
             // Add target file and method args
             getTarget().ifPresent(target -> args.add(target.getPath()));
-            args.addAll(getMethodArgs());
-            return args.toArray(String[]::new);
+            return withMethodArgs(args, getMethodArgs());
+        }
+
+        /**
+         * Complete a command line with the arguments of the method, after a "--", as none of them is
+         * an option of the launcher.
+         */
+        private static String[] withMethodArgs(final List<String> args, final List<String> methodArgs) {
+            final var line = new ArrayList<>(args);
+            if (!methodArgs.isEmpty()) {
+                line.add("--");
+                line.addAll(methodArgs);
+            }
+            return line.toArray(String[]::new);
         }
 
         /**
@@ -1110,6 +1123,8 @@ public abstract class LauncherOptions {
          * Builds a synthetic command-line array and parses it.
          */
         public static class Builder extends AbstractBuilder<Builder> {
+            private final List<String> methodArgs = new ArrayList<>();
+
             /**
              * Enable the JIT-to-Java back-end.
              */
@@ -1240,7 +1255,7 @@ public abstract class LauncherOptions {
             public Builder setTarget(final File target, final List<String> methodArgs) {
                 // TODO: This should be relativized and we should check that getPath doesn't mess up the cache again.
                 args.add(target.getPath());
-                args.addAll(methodArgs);
+                this.methodArgs.addAll(methodArgs);
                 return this;
             }
 
@@ -1248,7 +1263,7 @@ public abstract class LauncherOptions {
                 // TODO: We can accept a string module name here, but it is confusing with both files and names
                 // It is also wrong - we shouldn't turn a target name to a file
                 args.add(target);
-                args.addAll(methodArgs);
+                this.methodArgs.addAll(methodArgs);
                 return this;
             }
 
@@ -1274,15 +1289,22 @@ public abstract class LauncherOptions {
              */
             @SuppressWarnings("unused")
             public Builder addMethodArgument(final String arg) {
-                args.add(arg);
+                methodArgs.add(arg);
                 return this;
+            }
+
+            /**
+             * @return the accumulated arguments as a command line
+             */
+            protected String[] commandLine() {
+                return withMethodArgs(args, methodArgs);
             }
 
             /**
              * Build the RunnerOptions by parsing the accumulated arguments.
              */
             public RunnerOptions build() {
-                return RunnerOptions.parse(args.toArray(String[]::new));
+                return RunnerOptions.parse(commandLine());
             }
         }
     }
@@ -1376,7 +1398,7 @@ public abstract class LauncherOptions {
              */
             @Override
             public TestRunnerOptions build() {
-                return TestRunnerOptions.parse(args.toArray(String[]::new));
+                return TestRunnerOptions.parse(commandLine());
             }
         }
     }
