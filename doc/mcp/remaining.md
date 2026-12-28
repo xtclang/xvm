@@ -178,10 +178,83 @@ complete before any of it is split into PRs against master.
   `xtc bundle` itself. Made, it would bundle the modules the server has compiled, from memory
   (`FileStructure.merge`, as `xtc bundle`'s `Bundler` merges them), into a file the call names
 
-## 2. Limits that finished steps left
+## 2. Limits
 
-- [ ] A1.2: not yet tried in a host (Claude Code, VS Code, Cursor, Codex, Gemini CLI); only the MCP
-  Inspector CLI 2.20.0 so far.
+### What the pull requests name, to decide on
+
+What a user or an agent runs into, by the pull request that says so (user, 2026-12-28: keep track of them, and decide later
+what to do about each, if anything). Each has a suggestion, and none is decided. "Leave" means that the limit stays, and the
+docs or the tool say so. A new pull request adds its own here.
+
+Reading, #1218:
+
+- [ ] A use is found by its name: a call by an operator, or through a method that is overridden, is none, nor is a method's
+  name in an import. **Suggested: count the imports, in the language server; leave the rest**, as the answer says it.
+- [ ] The compiler stops at 512 errors in a compile, so a workspace with more shows only the first. **Suggested: leave.**
+- [ ] `xtc_search` shows a workspace's interface or const as a class, as the editors' Go to Symbol does. **Suggested: fix it in
+  the language server**, in a PR off master, as an agent reads the kind and the editors show it too.
+- [ ] The first diagnostics of a large workspace take long: 23 s for the 94 modules of `manualTests`, and later calls up to
+  3 s. **Suggested: leave**; what would help is the parallel compiler's work ([the plan](parallel-compiler.md)).
+- [ ] What no module of the workspace has is not compiled, so nothing is found in it (#1219). The answers name such files.
+  **Suggested: leave.**
+- [ ] The source of an attached dependency is not compiled (#1219, #1223): there only a declaration's own name answers, and a
+  dependency without its source has no place at all. **Suggested: measure first**, below.
+- [ ] Once a client ends its input, the calls that still run have 10 s to answer, and are then cancelled, with an error that
+  says so. It matters to a script that pipes requests in. **Suggested: leave.**
+
+Editing, #1236:
+
+- [ ] No preview and no undo: a call writes, then shows the diff. **Suggested: a dry run for `xtc_rename` and `xtc_format`**;
+  undo is git's.
+- [ ] `xtc_fix` offers safe delete, inlining and removing an unused local only at the name's column, which an agent has to
+  count. **Suggested: it takes a declaration's name too, as `xtc_rename` does.**
+- [ ] `xtc_fix` applies one action at a time. **Suggested: leave**, until an agent is seen repeating itself.
+- [ ] `xtc_fix` offers most refactorings only while every module of the workspace compiles, as the editors do; its description
+  says so. **Suggested: leave**, as the compiler proves them.
+- [ ] A rename can't start on a package's name inside an import, only at its declaration or at a use in a type (#1229).
+  `xtc_rename` takes the declaration's name, so it isn't held up. **Suggested: leave.**
+- [ ] `xtc_format` changes code and comments that were aligned by hand: 284 of the 686 files of the XDK's libraries, for the
+  most part by that (#1235). **Suggested: leave**, and format only what the agent wrote, as the tool takes files.
+- [ ] CI runs no test of the edit tools on Windows, and the test with a link is skipped there. **Suggested: one Windows run by
+  hand before a release that has MCP.**
+- [ ] An edit that creates or deletes a file is refused. **Suggested: leave**, as none of the server's does that today.
+- [ ] A step that fails leaves what was written before it, and the answer lists it. A server that is killed while it writes
+  a rename leaves that too, and nobody says so. **Suggested: leave**; git shows both.
+
+Building, testing and running, #1237:
+
+- [ ] Programs and tests run with the server's own rights. The tools' annotations say so, and the agent's host can ask or
+  confine. **Suggested: leave**; an editor's Run does the same.
+- [ ] `wait` doesn't cut a build short; a cancel does. **Suggested: leave.**
+- [ ] A test run keeps xunit's files under the workspace's `build/xtc/embedded`. **Suggested: an option of the server**, below.
+  Deleting that folder while tests run can give two runs the same place in it (#1180).
+- [ ] Programs and tests always run in the interpreter. A project that sets `jit = true` is run so too, and an editor says it
+  (#1224), but the MCP server reads no Gradle project, so it doesn't. **Suggested: leave**, until the JIT is ready.
+- [ ] A change of the language server alone doesn't run the MCP tests, so the nightly finds what it breaks in a tool, not the
+  pull request (#1238). **Suggested: leave**, unless the nightly finds such breaks often.
+- [ ] A scripted Codex run refuses each tool that writes or runs, unless its settings approve them. That is Codex's to
+  decide. **Suggested: say so in the Codex plugin's README.**
+- [ ] The server runs four programs at once, for all its clients together. **Suggested: leave the number**, and have
+  `xtc_status` list the programs that run, by their IDs, as an agent that lost an ID can't stop its program.
+
+Debugging, #1240:
+
+- [ ] A debugged program gets no console input. A question of its own, in section 1.
+- [ ] No test covers a program that stops just after an answer said that it still runs, as that hangs on timing.
+  **Suggested: leave.**
+
+HTTP, not a pull request yet:
+
+- [ ] The server hears that a client left only when it writes to it, so a cancel comes late, and one just before the answer
+  can be missed. The JDK's server has no sign of it. **Suggested: write often, and let `xtc_status` name what still runs.**
+- [ ] Only the 2026-07-28 revision, so a client of an earlier one needs stdio. **Suggested: leave** (A3.4).
+- [ ] One set of folders for every client, and no TLS, as it serves this machine alone. **Suggested: leave.**
+- [ ] A page that this machine itself serves, on any port, passes the check of its origin, though not that of the token.
+  **Suggested: leave.**
+
+### What finished steps left
+
+- [x] A1.2: tried in Claude Code and Codex since; the hosts that are left are under A1.9 and A2.7.
 - [ ] A1.2: no Gradle build model; the workspace's modules come from discovery, as in an editor
   without one.
 - [ ] A1.3: resource folders outside the workspace folders, which the server asks an editor to watch
