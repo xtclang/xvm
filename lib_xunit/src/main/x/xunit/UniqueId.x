@@ -1,3 +1,5 @@
+import ecstasy.reflect.ComponentTemplate;
+
 /**
  * A unique identifier for a test container or actual test.
  *
@@ -191,7 +193,6 @@ const UniqueId
      * @return  the `UniqueId` for the specified `Class`
      */
     static UniqueId forClass(Class<> clz) {
-        Type type = clz.toType();
         String segment;
         String value;
 
@@ -205,20 +206,30 @@ const UniqueId
         segments.add(new Segment(Module, moduleName));
 
         if (parts.size > 0) {
-            Int size  = parts.size;
-            if (type.isA(Package)) {
-                populatePackages(segments, parts, size);
-            } else if (type.isA(Method)) {
-                populatePackages(segments, parts, size - 2);
-                segments.add(new Segment(Class , parts[size - 2]));
-                segments.add(new Segment(Method, parts[size - 1]));
-            } else {
-                populatePackages(segments, parts, size - 1);
-                segments.add(new Segment(Class , parts[size - 1]));
+            // a class can contain classes, so only the packages, which come first, are packages
+            Int packages = countPackages(clz.baseTemplate);
+            populatePackages(segments, parts, packages);
+            for (Int i : packages ..< parts.size) {
+                segments.add(new Segment(Class, parts[i]));
             }
         }
 
         return new UniqueId(segments);
+    }
+
+    /**
+     * @return the number of packages that the template is in, including the template itself
+     */
+    private static Int countPackages(ComponentTemplate template) {
+        Int                count   = 0;
+        ComponentTemplate? current = template;
+        while (current.is(ComponentTemplate)) {
+            if (current.format == Package) {
+                ++count;
+            }
+            current = current.parent;
+        }
+        return count;
     }
 
     private static void populatePackages(Segment[] segments, String[] parts, Int end) {
