@@ -102,8 +102,7 @@ package charArrayTests {
         // Unicode uses three 21-bit codepoints per storage word, including supplementary chars
         assert chars[1] == 'Ω';
         assert chars[2].codepoint == 0x1F642;
-        // TODO CP: the lexer represents Char literals as Java chars, truncating this codepoint
-        // assert chars[2] == '\U0001F642';
+        assert chars[2] == '\U0001F642';
         assert new String(chars[1 ..< 5]) == "Ω🙂b界";
         assert new String(chars[4 .. 1]) == "界b🙂Ω";
         assert new String(chars[2 .. 2]) == "🙂";
