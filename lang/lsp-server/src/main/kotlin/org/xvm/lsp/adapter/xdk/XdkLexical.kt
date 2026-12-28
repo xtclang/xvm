@@ -58,6 +58,46 @@ internal object XdkLexical {
             Token.Id.LAMBDA,
         )
 
+    /**
+     * The operators that continue the line before when a line starts with one. `<` is not among them: a method's type
+     * parameters may start a line too.
+     */
+    private val leadingOperators =
+        continuations +
+            setOf(
+                Token.Id.COND,
+                Token.Id.COLON,
+                Token.Id.BIT_AND,
+                Token.Id.BIT_OR,
+                Token.Id.BIT_XOR,
+                Token.Id.SHL,
+                Token.Id.SHR,
+                Token.Id.USHR,
+                Token.Id.COMP_EQ,
+                Token.Id.COMP_NEQ,
+                Token.Id.COMP_ORD,
+                Token.Id.COMP_LTEQ,
+                Token.Id.COMP_GT,
+                Token.Id.COMP_GTEQ,
+                Token.Id.I_RANGE_I,
+                Token.Id.E_RANGE_I,
+                Token.Id.I_RANGE_E,
+                Token.Id.E_RANGE_E,
+                Token.Id.AS,
+            )
+
+    /** The keywords that start a clause of a declaration, between its name and its body. */
+    private val clauses =
+        setOf(
+            Token.Id.EXTENDS,
+            Token.Id.IMPLEMENTS,
+            Token.Id.DELEGATES,
+            Token.Id.INCORPORATES,
+            Token.Id.INTO,
+            Token.Id.IMPORT,
+            Token.Id.DEFAULT,
+        )
+
     /** Compiler token with source offsets and editor range for syntax-aware edits. */
     private data class Span(
         val id: Token.Id,
@@ -65,7 +105,11 @@ internal object XdkLexical {
         val start: Int,
         val end: Int,
         val text: String,
-    )
+    ) {
+        /** Whether a line that starts with this token, and does not start a statement, continues the line before. */
+        val continues: Boolean
+            get() = id in leadingOperators || id in clauses || Token.Id.valueByContextSensitiveText(text) in clauses
+    }
 
     /**
      * Over-approximate path expressions without interpreting paths or suppressing compiler errors. Each capture of a
@@ -260,13 +304,15 @@ internal object XdkLexical {
                     }
                     val onLine = lineTokens[line].orEmpty()
                     val depth = onLine.takeWhile { it.id in closers }.fold(nesting[line]) { current, token -> current.after(token.id) }
-                    val continuation =
-                        depth.parentheses + depth.brackets > 0 ||
-                            previous[line] in continuations || onLine.firstOrNull()?.id == Token.Id.DOT
                     // in XDK style a switch statement's labels align with the `switch`, one level out
                     val label =
                         onLine.firstOrNull()?.id == Token.Id.CASE ||
                             (onLine.firstOrNull()?.id == Token.Id.DEFAULT && onLine.getOrNull(1)?.id == Token.Id.COLON)
+                    val first = onLine.firstOrNull()
+                    val continuation =
+                        depth.parentheses + depth.brackets > 0 ||
+                            previous[line] in continuations || first?.id == Token.Id.DOT ||
+                            (first?.continues == true && !label && previous[line] !in statementStarts)
                     val base = (depth.braces - if (label && depth.inStatementSwitch) 1 else 0) * config.indentSize
                     val leading = value.takeWhile { it == ' ' || it == '\t' }.length
                     val indent =

@@ -60,11 +60,15 @@ internal object XdkImports {
     }
 
     /** One removal for each of the first imports, each to be proved unused on its own. */
-    fun removals(imports: List<Import>): List<Pair<Import, Candidate>> =
+    fun removals(
+        text: String,
+        imports: List<Import>,
+    ): List<Pair<Import, Candidate>> =
         // Bound compiler proof work per request; explicit follow-up requests can remove further
         // imports.
         imports.take(32).map { import ->
-            import to Candidate("Remove unused import '${import.name}'", CodeActionKind.SOURCE, listOf(import.statement))
+            val removal = deletion(text, import.statement.start, import.statement.end)
+            import to Candidate("Remove unused import '${import.name}'", CodeActionKind.SOURCE, listOf(removal))
         }
 
     /**

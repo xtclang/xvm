@@ -1299,7 +1299,7 @@ internal class XdkProjectQueries(
                         }
                         val imports = XdkImports.imports(text)
                         val removals =
-                            XdkImports.removals(imports).mapNotNull { (import, candidate) ->
+                            XdkImports.removals(text, imports).mapNotNull { (import, candidate) ->
                                 proved(candidate)?.let { import to it }
                             }
                         // Organize imports removes every import proved unused on its own and sorts the rest;
