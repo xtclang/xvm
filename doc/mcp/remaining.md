@@ -343,7 +343,7 @@ complete before any of it is split into PRs against master.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
-- [ ] CI: once `lagergren/ci-mcp-tests` is on master, a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job.
+- [ ] CI: once #1238 is on master, a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job.
   When the editors' parts come, their generated tool lists (`checkAgentTools`) read the tools' declarations, so that
   such a change then needs the editors' checks too: add them to `ci-changes.py`'s `NEEDS` in the same PR.
 - [ ] Master, not started: let the client choose the embedded build's folder. It is `build/xtc/embedded` in the

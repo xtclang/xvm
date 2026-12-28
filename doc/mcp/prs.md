@@ -3,11 +3,12 @@
 Branches off master that are finished and held back, in the order in which they should merge. The links show each
 branch's diff against master on GitHub, once the branch is pushed. Remove a row when its PR is open.
 
-- `lagergren/ci-mcp-tests`, local only: the MCP server's tests in a CI job of their own, `mcp-tests`, which runs when
-  the MCP server changes; `nightly.yml` runs them with every other test.
+None at the moment.
 
 # Open
 
+- [#1238](https://github.com/xtclang/xvm/pull/1238): the MCP server's tests in a CI job of their own, `mcp-tests`,
+  which runs when the MCP server changes; `nightly.yml` runs them with every other test.
 - [#1237](https://github.com/xtclang/xvm/pull/1237): `xtc_build`, `xtc_test` and `xtc_run`. It has fixes that this
   branch's version of the three doesn't have yet, from the review plugin's reading of it: a module that doesn't
   compile is named rather than taken for one without tests, a test run that breaks off says so, and a cancelled call
