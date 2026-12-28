@@ -208,66 +208,15 @@ call that still runs 10 s after its end is cancelled, with an error. The server 
 for an argument that is not a folder or a tool group, for input or output that fails, and, over HTTP, for a
 port or a token that can't be used.
 
-#### Over HTTP
-
-With `--http=<port>` the server listens on `http://127.0.0.1:<port>/mcp` until it is stopped, so that
-several agents can share it, its folders and the programs that they start; `0` takes any free port. Start
-the server in one terminal, and add it to Claude Code or Codex in another:
-
-```bash
-export XTC_MCP_TOKEN=$(openssl rand -hex 32)   # the same value in both terminals
-java -jar /path/to/lsp-server-<version>-all.jar --mcp --http=7420 /path/to/project
-
-claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header 'Authorization: Bearer ${XTC_MCP_TOKEN}'
-codex mcp add ecstasy --url http://127.0.0.1:7420/mcp --bearer-token-env-var XTC_MCP_TOKEN
-```
-
-Both read the token from the variable each time they start, and keep only its name in their settings. For
-Claude Code the single quotes see to that. It adds the server to the project in whose folder it is run, and
-Codex to every project.
-
-- **The token.** The tools write files and run programs, so each request needs the header
-  `Authorization: Bearer <token>`. The token is that of `XTC_MCP_TOKEN` in the server's environment, or
-  else one that the server makes up and prints on stderr with its address.
-- **Who is refused.** Requests that name another host, or that come from another host's web page. The answer
-  and the server log say why a request is refused.
-- **Both protocol eras**, as over stdio, with nothing to set: a request that names the 2026-07-28 revision is
-  served as that has it, and a client that starts with `initialize` agrees on 2025-11-25 or 2025-06-18.
-- **Cancelling.** An answer that takes over a second, or reports progress, is an event stream, and a client that
-  closes it cancels the call, as an earlier revision's `notifications/cancelled` does. The server notices within a
-  few seconds, but it can miss a client that leaves just before the answer. `xtc_status` lists the programs that
-  still run, with the IDs to stop them by.
-
-##### Several agents on one server
-
-Share a server between agents that work on the same files at the same time, such as Codex and Claude Code side by
-side in one project. The workspace is then compiled in one process instead of one for each agent, each agent's answers
-take in what the others changed, and their renames and fixes don't collide. Agents that work on different things are
-better off with a git worktree each, and a server each: over stdio, or over HTTP at another port. In one folder, an
-agent's half-made change is an error in every other agent's build.
-
-- **Reading.** Calls run side by side. One that another agent's edit overtakes starts again by itself, for the files
-  as they are then.
-- **Editing.** `xtc_rename`, `xtc_fix` and `xtc_format` run one at a time, each on the files as the last one left
-  them. When two agents rename the same method, the second is told that no declaration has that name any more. The
-  server can't do this for what agents edit with their own tools: two that write one file can overwrite each other.
-- **Programs.** At most four run at once for all agents together, test runs among them, and a fifth is refused.
-  `xtc_status` lists the programs, so that an agent can stop one that another left running. Test runs may
-  overlap, also of one module.
-- **Answers and cancels** go to the agent whose they are, though every agent numbers its requests alike. An agent that
-  leaves cancels only its own calls.
-- **Connections.** The server takes 100 at once, more than a few agents need, and closes those beyond.
-- **The log** says which agent called what: see [Following an agent](#following-an-agent).
-
-Every number here, and every other limit of the tools, is in the configuration reference, under
-[Coding agents: every limit](../doc/configuration.md#coding-agents-every-limit).
-
 With `--http=<port>` the server listens on `http://127.0.0.1:<port>/mcp` until it is stopped, and `0`
-takes any free port. It serves only the 2026-07-28 revision there. A request needs the header
+takes any free port. It serves both protocol eras there too. A request needs the header
 `Authorization: Bearer <token>`, with the token that `XTC_MCP_TOKEN` gives the server, or else the one
-it makes up and prints on stderr with its address. Requests that name another host, or come from a web
-page of another origin, are refused. The answer to a call that takes over five seconds, or reports
-progress, is an event stream, and a client that closes it cancels the call.
+it makes up and prints on stderr with its address. Requests that name another host, or come from another
+host's web page, are refused. The answer and the server log say why a request is refused. An answer that
+takes over a second, or reports progress, is an event stream, and a client that closes it cancels the call,
+as an earlier revision's `notifications/cancelled` does. The server notices within a few seconds, but it can
+miss a client that leaves just before the answer. `xtc_status` lists the programs that still run, with the
+IDs to stop them by.
 
 Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
 Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
@@ -434,13 +383,14 @@ The server is Kotlin on LSP4J. Its sources are under `src/main/kotlin/org/xvm/ls
   line-based JSON protocol.
 - **Debug adapter** (`DebugSessions`): DAP sessions over the LSP connection. Each session is the
   [`dap-server`](../dap-server/) project's `XtcDebugServer`, launching through the embedded runs.
-- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks both protocol eras over one
-  stream, `McpHttp` serves the modern one over HTTP, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
+- **MCP server** (`mcp/`): what `--mcp` serves. `McpServer` speaks both protocol eras, `McpHttp` serves
+  them over HTTP, and `StdioMcpServer` is the mode. `McpWorkspace` holds the language server in the same
   process and tells it what changed on disk before each call (`FileSnapshot`). Each tool is a
   `*Tool.kt` file over the language server's own requests; `WorkspaceTools.kt` lists them, and `Runs`
   follows the tests and programs that `xtc_test` and `xtc_run` start. The edit tools write the
   server's edits themselves, inside the workspace's folders, and answer with a diff (`FileEdits`).
-  `WorkspaceResources.kt` lists what a host can read beside the tools.
+  `WorkspaceResources.kt` lists what a host can read beside the tools, and `RequestLog` logs and traces
+  each request.
 
 The [compiler guide](../../javatools/lsp-compiler.md) explains the compiler APIs the adapter uses.
 
@@ -490,7 +440,7 @@ At `DEBUG`, the trace also records each query's phases and what each diagnostic 
 With `--mcp`, `server.log` has a line for each tool call of an agent, once it ends:
 
 ```
-MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=completed in 912ms
+MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=completed in 0.9s
 ```
 
 The outcome is `completed`, `tool-error` for an answer that tells the agent what to correct, `refused`,

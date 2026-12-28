@@ -74,7 +74,7 @@ complete before any of it is split into PRs against master.
   `xtc/agentTool`, as in IntelliJ.** No HTTP, no token, no second JVM, and the tools see the text that is
   not saved. The declarations in `package.json` come from the same generated definitions.
   - The planned way, VS Code's `McpHttpServerDefinition` on the editor's server, does not work: VS Code
-    1.151.1 has only the 2025-11-25 revision in its code, and our HTTP serves only 2026-07-28 (A3.4).
+    1.151.1 has only the 2025-11-25 revision in its code, which our HTTP did not serve then; it does since A3.4.
   - Settled 2026-12-27: the extension no longer offers its stdio server (A2.9). Every agent that VS Code
     hosts gets an extension's tools, and the server too would give some of them each tool twice; Cursor
     gets neither, and needs `.cursor/mcp.json` ([the plan](xtcmcp.md), 4.9).
@@ -261,6 +261,8 @@ HTTP, not a pull request yet:
   answer. **Suggested: leave.**
 - [ ] A cancel of an earlier revision that arrives before the call it is for is lost. **Suggested: leave**, as the
   protocol allows it.
+- [ ] A tool that an editor calls for its own agents (`xtc/agentTool`) has no line in the server log, as one over MCP has.
+  **Suggested: the same line, with the editors' parts.**
 - [ ] VS Code and the TypeScript SDK have not been tried as clients over HTTP. **Suggested: VS Code with A3.5's part.**
 - [ ] One set of folders for every client, and no TLS, as it serves this machine alone. **Suggested: leave.**
 - [ ] A page that this machine itself serves, on any port, passes the check of its origin, though not that of the token.

@@ -185,8 +185,11 @@ internal class OwnWorkspace(
     debugLimits: XtcDebugServer.Limits = XtcDebugServer.Limits(console = EVALUATION_LIMIT),
     adapter: () -> Adapter,
 ) : McpWorkspace(workerLimits, debugLimits) {
+    /** The language server, once it is initialized over [folders]; a start that fails is logged. */
     override val server: CompletableFuture<XtcLanguageServer> =
-        CompletableFuture.supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
+        CompletableFuture
+            .supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
+            .whenComplete { _, failure -> if (failure != null) logger.warn("the language server could not start", failure.cause) }
 
     /** The workspace's first diagnostics pull, which does not start once [close] has cancelled it. */
     private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
@@ -194,7 +197,7 @@ internal class OwnWorkspace(
 
     /**
      * The workspace's first diagnostics, which are pulled once the server is initialized. They fail as its start fails,
-     * which [close] logs, as an edit overtakes them, and as [close] stops the server, none of which is a failure of theirs.
+     * which is logged there, as an edit overtakes them, and as [close] stops the server, none of which is a failure of theirs.
      */
     val firstDiagnostics: CompletableFuture<WorkspaceDiagnosticReport> =
         pull.whenComplete { report, failure ->
@@ -304,9 +307,6 @@ internal class OwnWorkspace(
             }
     }
 }
-
-/** What the tools are called as a client, of the language server and of its debug sessions. */
-internal const val CLIENT_NAME = "Ecstasy MCP server"
 
 /** How the language server's notes say to include modules outside the workspace: `xtcAddConsumers`. */
 private const val ADD_CONSUMERS = "add their folders to the MCP server's command line"

@@ -247,8 +247,9 @@ private val USAGE =
     |      the debug adapter, over standard input and output: it attaches to a program run with
     |      --debug listen:<host>:<port>, whose sources are under the folders (the working directory)
     |  java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]
-    |      an MCP server, over standard input and output, or over HTTP at 127.0.0.1:<port>, for coding
-    |      agents, whose tools read, edit, build and run the code in the folders (the working directory);
+    |      an MCP server for coding agents, over standard input and output, or over HTTP at
+    |      http://127.0.0.1:<port>/mcp, for requests with the token of XTC_MCP_TOKEN, or with one that it
+    |      prints; its tools read, edit, build and run the code in the folders (the working directory);
     |      --tools names the groups of tools that are on, or none; without it, ${ToolGroup.DEFAULT.joinToString(" and ") { it.flag }}:
     ${ToolGroup.entries.joinToString("\n") { "|        ${it.flag}: ${it.gist}" }}
     |  java -jar lsp-server-<version>-all.jar --version

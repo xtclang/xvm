@@ -213,23 +213,39 @@ To check that the agent sees the server, ask it to call `xtc_status`.
 
 ### Over HTTP
 
-An agent can also reach a server that you start yourself, which several agents can then share. Start
-it in a terminal, with a token of your own:
+An agent can also reach a server that you start yourself, which several agents can then share. Start it in one
+terminal, and add it to Claude Code or Codex in another:
 
 ```bash
-export XTC_MCP_TOKEN=$(openssl rand -hex 32)
+export XTC_MCP_TOKEN=$(openssl rand -hex 32)   # the same value in both terminals
 java -jar /path/to/lsp-server-all.jar --mcp --http=7420 /path/to/project
+
+claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header 'Authorization: Bearer ${XTC_MCP_TOKEN}'
+codex mcp add ecstasy --url http://127.0.0.1:7420/mcp --bearer-token-env-var XTC_MCP_TOKEN
 ```
 
-Then add its address to the agent. In Claude Code, with the same `XTC_MCP_TOKEN` set:
+Both read the token from the variable each time they start, and keep only its name in their settings. For Claude Code
+the single quotes see to that. It adds the server to the project in whose folder it is run, and Codex to every project.
 
-```bash
-claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header "Authorization: Bearer $XTC_MCP_TOKEN"
-```
+Only programs on your machine can reach the server, and they need the token: the tools write files and run programs,
+so keep it to yourself. A client of an earlier revision of MCP than 2026-07-28 works too, as Codex is by default. Ctrl+C
+stops the server.
 
-Only programs on your machine can reach the server, and they need the token: the tools write files and
-run programs, so keep it to yourself. The agent must support the 2026-07-28 revision of MCP over HTTP.
-Claude Code 2.1.358 does, and VS Code 1.151.1 does not. Ctrl+C stops the server.
+### Several agents on one server
+
+Share a server between agents that work on the same files at the same time, such as Codex and Claude Code side by side in
+one project. Your code is then compiled in one process instead of one for each agent, each agent's answers take in what
+the others changed, and their renames and fixes don't collide. Agents that work on different things are better off with a
+git worktree each, and a server each. In one folder, an agent's half-made change is an error in every other agent's build.
+
+- **Reading.** Calls run side by side. One that another agent's edit overtakes starts again by itself, for the files as
+  they are then.
+- **Editing.** `xtc_rename`, `xtc_fix` and `xtc_format` run one at a time, each on the files as the last one left them.
+  When two agents rename the same method, the second is told that no declaration has that name any more. The server
+  can't do this for what agents edit with their own tools: two that write one file can overwrite each other.
+- **Programs.** At most four run at once for all agents together, test runs among them, and a fifth is refused.
+  `xtc_status` lists the programs, so that an agent can stop one that another left running.
+- **The log** says which agent called what: see [Following an agent](../../lsp-server/README.md#following-an-agent).
 
 ## A program that keeps running
 

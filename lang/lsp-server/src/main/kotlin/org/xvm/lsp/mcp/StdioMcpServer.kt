@@ -18,9 +18,10 @@ import kotlin.time.Duration
  * The MCP mode, `java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]`: an
  * MCP server over standard input and output, in MCP's stdio framing, or with `--http` over HTTP ([McpHttp]), whose tools
  * have the language server read, edit, build and run the code in the folders given, the working directory when none is
- * ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. `--tools` names the groups of tools ([ToolGroup]) that are on beside
- * those that always are, or `none`; without it they are [ToolGroup.DEFAULT]. Any MCP client starts the server with this
- * one command line, its workspace as the arguments: the server reads no host's settings.
+ * ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. `--tools` names the groups of tools
+ * ([ToolGroup]) that are on beside those that always are, or `none`; without it they are [ToolGroup.DEFAULT]. Any MCP
+ * client starts the server with this one command line, its workspace as the arguments: the server reads no host's
+ * settings.
  *
  * Standard output carries MCP alone: whatever else prints there goes to standard error, as the startup banner, warnings
  * and errors of the log do; the server log has all of it.
@@ -29,8 +30,8 @@ import kotlin.time.Duration
  * makes up and prints to standard error with its endpoint; it serves until its process is stopped.
  *
  * Answers the exit code once standard input ends: 0, or 2 for an argument that is not a folder or no option of its, for
- * input that cannot be read, for output that cannot be written and for a port that is taken, each of which standard
- * error says.
+ * input that cannot be read, for output that cannot be written, for a port that is taken and for a token that no request
+ * could carry, each of which standard error says.
  */
 internal fun mcpMode(
     args: List<String>,
@@ -42,11 +43,12 @@ internal fun mcpMode(
     System.setOut(System.err)
     return try {
         val (http, others) = args.partition { it.startsWith(HTTP) }
-        val port = http.map { it.removePrefix(HTTP).toIntOrNull()?.takeIf(PORTS::contains) }
+        val ports = http.map { option -> option.removePrefix(HTTP).toIntOrNull()?.takeIf { it in PORTS } }
         val (options, paths) = others.partition { it.startsWith("--") }
         val groups = options.map { option -> option.removePrefix(TOOLS).takeIf { option.startsWith(TOOLS) }?.let(ToolGroup::named) }
         val folders = paths.ifEmpty { listOf(".") }.map { File(it).canonicalFile }
         val missing = folders.filterNot(File::isDirectory)
+        val token = System.getenv(TOKEN)?.takeIf { http.isNotEmpty() }
         when {
             null in groups -> {
                 val unknown = options.filterIndexed { index, _ -> groups[index] == null }
@@ -57,8 +59,12 @@ internal fun mcpMode(
                 }
             }
 
-            null in port || port.size > 1 -> {
+            null in ports || ports.size > 1 -> {
                 2.also { System.err.println("Not one port: ${http.joinToString(" ")}\n$USAGE") }
+            }
+
+            token != null && !token.matches(VISIBLE) -> {
+                2.also { System.err.println("$TOKEN is no token: it is empty, or has a space, a line end or a character beyond ASCII") }
             }
 
             missing.isNotEmpty() -> {
@@ -68,21 +74,19 @@ internal fun mcpMode(
             else -> {
                 val on = if (groups.isEmpty()) ToolGroup.DEFAULT else groups.filterNotNull().flatten().toSet()
                 val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
-                val transport = if (port.isEmpty()) "standard input and output" else "HTTP"
+                val port = ports.singleOrNull()
+                val transport = if (port == null) "standard input and output" else "HTTP"
                 startup.info("Ecstasy MCP server v{}, over {}, for {}", version, transport, folders.joinToString(" "))
                 if (on.isNotEmpty()) startup.info("with the tools of {}", on.joinToString { it.flag })
                 startup.info("log file: {}", ServerLogs.directory.resolve("server.log").toUri())
                 // an agent's host starts many a server, and each has its folder of logs
                 runCatching { ServerLogs.prune() }.onFailure { startup.warn("Could not prune inactive Ecstasy log sessions", it) }
                 val info = Implementation(SERVER_NAME, version)
-                if (port.isEmpty()) {
+                if (port == null) {
                     serveMcp(folders, info, ::XdkAdapter, System.`in`, protocol, groups = on)
                 } else {
                     OwnWorkspace(folders, adapter = ::XdkAdapter).use {
-                        serveHttp(
-                            mcpServer(workspaceTools(it, info, on), info, on),
-                            port.single() ?: 0,
-                        )
+                        serveHttp(mcpServer(workspaceTools(it, info, on), info, on), port, token)
                     }
                 }
                 0
@@ -125,14 +129,24 @@ internal fun mcpServer(
     ttl: Duration = CACHE_TTL,
 ) = McpServer(info, tools, instructions(groups), workspaceResources(), workspacePrompts(), ttl)
 
-/** Serves [server] over HTTP on [port] until the process is stopped, and says on standard error how to reach it. */
+/**
+ * Serves [server] over HTTP on [port] until the process is stopped, for requests with the token [given], or with one that
+ * it makes up, and says on standard error how to reach it.
+ */
 private fun serveHttp(
     server: McpServer,
     port: Int,
+    given: String?,
 ) {
-    val given = System.getenv(TOKEN)?.takeIf(String::isNotBlank)
+    HTTP_LIMITS.forEach { (name, value) -> System.setProperty(name, value) }
     val token = given ?: ByteArray(TOKEN_BYTES).also(SecureRandom()::nextBytes).toHexString()
-    McpHttp(server, port, token).use { http ->
+    val served =
+        try {
+            McpHttp(server, port, token)
+        } catch (failure: IOException) {
+            throw IOException("port $port can't be served (${failure.message}); $HTTP takes another, or 0 for any that is free", failure)
+        }
+    served.use { http ->
         val shown = if (given == null) token else "<$TOKEN>"
         System.err.println("Ecstasy MCP server at ${http.uri}, for requests with the header Authorization: Bearer $shown")
         Thread.currentThread().join()
@@ -150,8 +164,18 @@ private const val HTTP = "--http="
 
 private val PORTS = 0..65535
 
+/**
+ * The JDK's HTTP server waits for a request for ever, and takes any number of connections, unless its properties say
+ * otherwise, which it reads once. Any program on this machine can open them, token or not. The first is the seconds that a
+ * request may take to arrive, not its answer: the JDK 25 documentation has it in milliseconds, but the server in seconds.
+ */
+private val HTTP_LIMITS = mapOf("sun.net.httpserver.maxReqTime" to "10", "jdk.httpserver.maxConnections" to "100")
+
 /** The environment variable that gives the token of the requests over HTTP. */
-private const val TOKEN = "XTC_MCP_TOKEN"
+internal const val TOKEN = "XTC_MCP_TOKEN"
+
+/** What a token is made of, as a header carries it unchanged. */
+private val VISIBLE = Regex("[!-~]+")
 
 /** The bytes of a token that the server makes up. */
 private const val TOKEN_BYTES = 32

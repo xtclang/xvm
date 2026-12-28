@@ -87,7 +87,7 @@ closed except #1011).
 | | Minimum | Solid | Full |
 |---|---|---|---|
 | Transport | stdio | plus Streamable HTTP (modern), loopback only | plus legacy Streamable HTTP, or an explicit decision to stay modern-only; an attached mode that sees the editor's buffers |
-| Protocol eras | dual-era on stdio: 2026-07-28 and 2025-11-25 | the same; modern only on HTTP | as decided in A3.4 |
+| Protocol eras | dual-era on stdio: 2026-07-28 and 2025-11-25 | the same, on HTTP too (A3.4) | the same |
 | Capabilities | `tools` | plus `resources` with templates, `completions`, `prompts` | plus MRTR (elicitation), the Tasks extension, `listChanged` and `subscribe` once a resource changes (A3.9), optionally the Skills extension |
 | Tools | 10 default: status, diagnostics, search, describe, references, outline, build, test, run, docs | plus edit (rename, fix, format), explore (hierarchies, implementations, inferred types, members), project (snippet check, new project, disassemble); `structuredContent` with `outputSchema` | plus debugging over `DebugRuns`; long builds and tests as tasks |
 | Utilities | progress, cancellation, caching hints on `server/discover` and `tools/list`, deterministic tool order, server instructions | plus pagination, if a list outgrows one page | plus `subscriptions/listen` (A3.9) |
@@ -142,7 +142,8 @@ Ecstasy services to expose tools to agents.
   `server/discover` and `initialize` at once, before discovery or compiling; never exit on an unknown
   method.
 - **HTTP: modern only at first.** Legacy Streamable HTTP needs sessions, a GET stream and resumability,
-  a chunk of work for clients that are moving to modern anyway. A3.4 revisits it.
+  a chunk of work for clients that are moving to modern anyway. A3.4 added it on 2026-12-28, as Codex needs it:
+  with a session's ID, and without the GET stream and resumability, which the legacy revisions let a server leave out.
 - **No deprecated features:** no roots (arguments instead), no sampling, no logging notifications
   (logs go to stderr, the spec's own migration advice, 1.6).
 - **Keep the parts apart for 2027-03-30.** Transport, envelope and result building stay separate from
@@ -863,7 +864,7 @@ points to 6.3.
 - [x] **A2.7 Streamable HTTP on loopback** — M, needs: A1.7. New: N8
   - [x] One POST endpoint on the JDK's `HttpServer`; JSON or SSE answers; `Mcp-Method`, `Mcp-Name`,
     `MCP-Protocol-Version` checked
-  - [x] Origin validation, 127.0.0.1 only, a disconnect as cancel; modern only (A3.4)
+  - [x] Origin validation, 127.0.0.1 only, a disconnect as cancel; modern only at first, both eras since A3.4
   - Done as `McpHttp` and `--mcp --http=<port>`, over the dispatch that stdio uses
     (`McpServer.exchange` serves one request). Beyond the plan: a bearer token, always, from
     `XTC_MCP_TOKEN` or made up at the start, as another user of the machine could otherwise run
@@ -934,8 +935,8 @@ points to 6.3.
     which calls the debug server's typed interface, with no DAP messages between
 - [x] **A3.4 Legacy Streamable HTTP** — M, needs: A2.7. Decided 2026-12-28: both eras. Claude Code 2.1.358 needs no
   legacy HTTP, but Codex 0.173.0 speaks nothing else there by default, and VS Code 1.151.1 has only 2025-11-25. An
-  `initialize` gets a session ID, by which a later cancel finds its call; the server keeps no session. Done on
-  `lagergren/mcp-http`, to be carried into this branch
+  `initialize` gets a session ID, by which a later cancel finds its call; the server keeps no session. Done in
+  #1241 and here
 - [x] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
   - [x] The tools on an editor's server: `xtc/agentTool` calls one, over the connection that the editor
@@ -1072,7 +1073,7 @@ None of these exists yet. The codebase note found no MCP issue. Titles are propo
 | | Decision | Recommendation | Needed by |
 |---|---|---|---|
 | D1 | Which direction first | A. It gives agents value from code that exists. B waits on runtime API decisions; start those decisions and B1's in-memory work in parallel if wanted | Phase 0 |
-| D2 | Which spec revisions | Dual-era on stdio (2026-07-28 and 2025-11-25); modern only on HTTP until A3.4; no deprecated features | A1.1 |
+| D2 | Which spec revisions | Dual-era on stdio (2026-07-28 and 2025-11-25); on HTTP too since A3.4; no deprecated features | A1.1 |
 | D3 | An official SDK or our own layer | Our own thin Gson layer for A1, isolated; confirmed against the Java SDK 2.2.1 at A2.8 (4.2); not the Kotlin SDK while it is Tier 3 without modern MRTR | A1.1, again at A2.8 |
 | D4 | Edit tools write to disk, or return edits | Write within the roots, return a summary diff | A2.2 |
 | D5 | Tool names and the default set | The `xtc_` prefix; the ten of 4.3 | A1.4 |

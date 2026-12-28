@@ -380,7 +380,7 @@
                 "name": "xtc_status",
                 "displayName": "Ecstasy status",
                 "userDescription": "The state of the Ecstasy language server and its workspace: its version and the XDK it carries, the workspace's folders, whether the server is ready or still starts, whether the compiler is busy, and the source modules found, each with its file.",
-                "modelDescription": "The state of the Ecstasy language server and its workspace: its version and the XDK it carries, the workspace's folders, whether the server is ready or still starts, whether the compiler is busy, and the source modules found, each with its file. Call it first. Paths are relative to a workspace folder.",
+                "modelDescription": "The state of the Ecstasy language server and its workspace: its version and the XDK it carries, the workspace's folders, whether the server is ready or still starts, whether the compiler is busy, and the source modules found, each with its file. It lists the programs that xtc_run and other tools started and that still run, with the IDs to stop them by. Call it first. Paths are relative to a workspace folder.",
                 "toolReferenceName": "xtc_status",
                 "canBeReferencedInPrompt": true,
                 "tags": [

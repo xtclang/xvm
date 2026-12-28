@@ -20,7 +20,7 @@ internal const val MODERN = """"$PROTOCOL_VERSION": "2026-07-28", "$CLIENT_CAPAB
 
 /**
  * A modern client's request over HTTP for [method] of the endpoint at [uri], with [token]. It is about [name], if it is
- * about something by name, and has the other [params], and [meta] beside what each modern request says of its client.
+ * about something by name, and has the other [params], and [meta] as its whole `_meta`.
  */
 internal fun httpRequest(
     uri: URI,

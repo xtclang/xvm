@@ -139,10 +139,6 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
         "says so; that of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
 
-private const val DEBUGGING =
-    "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
-        "through it, and with $XTC_EVALUATE, which evaluates expressions where it stopped. "
-
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
  * language server that could not start; its [message] says what to do. A workspace tool throws it, and its result is

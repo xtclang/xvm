@@ -13,9 +13,12 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.SequenceInputStream
+import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
+import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse
+import java.net.http.HttpResponse.BodyHandlers
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -30,8 +33,10 @@ import kotlin.time.Duration.Companion.milliseconds
  * error that says why, and the stream goes on. A cancelled call sends nothing more, and its tool sees the interrupt;
  * progress goes out in increasing order. The workspace's resources are listed, read and completed. The end of the input
  * answers the calls read by then, cancels those that still run once their limit has passed, each with an error that says
- * so, and waits for no client that has stopped reading. Over HTTP, a client that leaves cancels its call; MCP's
- * conformance suite (mcp-checks/conformance.mjs) checks the rest.
+ * so, and waits for no client that has stopped reading. Over HTTP only a request of this machine's user, with the
+ * server's token, is served, and one that is refused is told why; a client that leaves cancels its call, also as its
+ * answer goes out, and a legacy client has a session. MCP's conformance suite (mcp-checks/conformance.mjs) checks the
+ * rest.
  */
 class McpServerTest {
     @Test
@@ -384,50 +389,181 @@ class McpServerTest {
     }
 
     @Test
-    fun `over HTTP a request needs the server's token, its progress makes the answer a stream, and a client that leaves cancels`() {
+    fun `over HTTP a request that is not the user's own, or not MCP's, is refused with a status and the reason`() {
+        McpHttp(server(), port = 0, token = "secret", keepAlive = INFINITE).use { http ->
+            fun request(
+                uri: URI = http.uri,
+                token: String = "secret",
+                method: String = "tools/call",
+                meta: String = "{$MODERN}",
+            ) = httpRequest(uri, token, method, "echo", """{"arguments": {"text": "hi"}}""", meta)
+
+            /** This request with [name] as [value], or without it. */
+            fun HttpRequest.with(
+                name: String,
+                value: String?,
+            ): HttpRequest =
+                HttpRequest
+                    .newBuilder(this) { header, _ -> !header.equals(name, ignoreCase = true) }
+                    .apply { value?.let { header(name, it) } }
+                    .build()
+
+            fun posting(body: String) = HttpRequest.newBuilder(request()) { _, _ -> true }.POST(BodyPublishers.ofString(body)).build()
+
+            HttpClient.newHttpClient().use { client ->
+                fun assertAnswer(
+                    request: HttpRequest,
+                    status: Int,
+                    body: String,
+                ) {
+                    val answer = client.sendAsync(request, BodyHandlers.ofString()).awaited("the answer with $status, $body")
+                    assertThat(answer.statusCode()).describedAs(body).isEqualTo(status)
+                    assertThat(answer.body()).contains(body)
+                }
+
+                assertAnswer(request(), 200, "\"hi\"")
+                assertAnswer(request().with("Mcp-Name", "=?base64?ZWNobw==?="), 200, "\"hi\"")
+
+                // the same address by a name that is not this machine's, as a rebound DNS name has a browser send
+                assertAnswer(request(URI("http://[::ffff:127.0.0.1]:${http.uri.port}/mcp")), 403, "not as [::ffff:127.0.0.1]:")
+                assertAnswer(request().with("Origin", "http://example.com"), 403, "no web page of http://example.com")
+                assertAnswer(request(http.uri.resolve("/other"), token = "guess"), 404, "the endpoint is /mcp")
+                assertAnswer(request(token = "guess"), 401, "XTC_MCP_TOKEN")
+                assertAnswer(request().with("Authorization", null), 401, "XTC_MCP_TOKEN")
+                assertAnswer(HttpRequest.newBuilder(request()) { _, _ -> true }.GET().build(), 405, "only POST")
+
+                assertAnswer(posting("{x"), 400, "${Codes.PARSE_ERROR}")
+                assertAnswer(posting("[]"), 400, "not one JSON object")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled"}"""), 202, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": []}"""), 202, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "id": 1, "result": {}}"""), 202, "")
+                assertAnswer(posting("""{"jsonrpc": "2.0", "method": "tools/call"}"""), 400, "The message has no ID")
+                assertAnswer(
+                    posting("""{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": []}"""),
+                    400,
+                    "params is not an object",
+                )
+                val unnamed = """{"jsonrpc": "2.0", "id": null, "method": "tools/call", "params": {"name": "echo", "_meta": {$MODERN}}}"""
+                assertAnswer(posting(unnamed), 400, "A request's ID is a string or a number")
+
+                assertAnswer(request().with("Mcp-Name", "count"), 400, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(request().with("Mcp-Method", null), 400, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(request(meta = "{}"), 400, "names no protocol revision in _meta")
+                assertAnswer(
+                    request(meta = "{}").with("MCP-Protocol-Version", "2024-11-05"),
+                    400,
+                    "the server serves 2026-07-28, 2025-11-25",
+                )
+                val earlier = request(meta = "{$MODERN}".replace("2026-07-28", "1900-01-01"))
+                assertAnswer(earlier, 400, "${Codes.HEADER_MISMATCH}")
+                assertAnswer(earlier.with("MCP-Protocol-Version", "1900-01-01"), 400, "${Codes.UNSUPPORTED_PROTOCOL_VERSION}")
+                assertAnswer(request(method = "prompts/list"), 404, "${Codes.METHOD_NOT_FOUND}")
+                // the modern revision has no handshake
+                assertAnswer(request(method = "initialize"), 404, "${Codes.METHOD_NOT_FOUND}")
+            }
+        }
+    }
+
+    @Test
+    fun `over HTTP a call's progress makes its answer a stream, and a client that leaves cancels its call`() {
         val tools = Tools()
 
-        fun McpHttp.request(
-            name: String,
-            token: String = "secret",
-        ) = httpRequest(uri, token, "tools/call", name, """{"arguments": {"text": "hi"}}""", """{$MODERN, "$PROGRESS_TOKEN": 1}""")
+        fun McpHttp.request(name: String) = httpRequest(uri, "secret", "tools/call", name, meta = """{$MODERN, "$PROGRESS_TOKEN": 1}""")
 
         HttpClient.newHttpClient().use { client ->
-            // no comment keeps these streams open, however long a call takes
+            // no comment makes this answer a stream, however long the call takes
             McpHttp(server(tools), port = 0, token = "secret", keepAlive = INFINITE).use { http ->
-                val refused = client.send(http.request("echo", token = "guess"), HttpResponse.BodyHandlers.ofString())
-                assertThat(refused.statusCode()).isEqualTo(401)
-                // a web page, whose browser says where it is from
-                val page = HttpRequest.newBuilder(http.request("echo")) { _, _ -> true }.header("Origin", "http://example.com").build()
-                assertThat(client.send(page, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403)
-
-                val echoed = client.send(http.request("echo"), HttpResponse.BodyHandlers.ofString())
-                assertThat(echoed.headers().firstValue("Content-Type")).hasValue("application/json")
-                assertThat(
-                    JsonParser
-                        .parseString(echoed.body())
-                        .asJsonObject
-                        .result()
-                        .text(),
-                ).isEqualTo("hi")
-
-                val counted = client.send(http.request("count"), HttpResponse.BodyHandlers.ofLines())
+                val counted = client.sendAsync(http.request("count"), BodyHandlers.ofString()).awaited("the stream of the count")
                 assertThat(counted.headers().firstValue("Content-Type")).hasValue("text/event-stream")
                 val events =
                     counted
                         .body()
+                        .lines()
                         .filter { it.startsWith("data: ") }
-                        .map { it.removePrefix("data: ") }
-                        .toList()
-                assertThat(events.map { JsonParser.parseString(it).asJsonObject["method"]?.asString })
-                    .containsExactly("notifications/progress", "notifications/progress", null)
+                        .map { JsonParser.parseString(it.removePrefix("data: ")).asJsonObject }
+                assertThat(events.map { it["method"]?.asString }).containsExactly("notifications/progress", "notifications/progress", null)
+                assertThat(events.last().result().text()).isEqualTo("counted")
             }
             McpHttp(server(tools), port = 0, token = "secret", keepAlive = 10.milliseconds).use { http ->
                 // the comments come while the call waits, so the client can leave in the middle of it
-                client.send(http.request("wait"), HttpResponse.BodyHandlers.ofInputStream()).body().use { it.read() }
+                val waiting = client.sendAsync(http.request("wait"), BodyHandlers.ofInputStream()).awaited("the first comment")
+                tools.started.awaited("the call to start")
+                waiting.body().close()
                 tools.interrupted.awaited("the client's leaving to interrupt the call")
             }
         }
+
+        // a client that left as its answer goes out never hears what the call started
+        val ended = Tools().apply { release.countDown() }
+        val call = """{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "wait", "_meta": {$MODERN}}}"""
+        server(ended).exchange(call, INFINITE, send = { throw IOException("the client is gone") }, idle = {})
+        assertThat(ended.undone.count).isZero()
+    }
+
+    @Test
+    fun `over HTTP a legacy client opens a session, by which its cancel finds its own call, and the log tells it apart`() {
+        val tools = Tools()
+        val lines = CopyOnWriteArrayList<String>()
+        val trace = TraceRecording()
+        trace.use {
+            logged(lines) {
+                McpHttp(server(tools), port = 0, token = "secret", keepAlive = INFINITE).use { http ->
+                    HttpClient.newHttpClient().use { client ->
+                        fun post(
+                            body: String,
+                            session: String? = null,
+                        ): CompletableFuture<HttpResponse<String>> {
+                            val request =
+                                HttpRequest
+                                    .newBuilder(http.uri)
+                                    .header("Authorization", "Bearer secret")
+                                    .apply { session?.let { header("Mcp-Session-Id", it).header("MCP-Protocol-Version", "2025-11-25") } }
+                                    .POST(BodyPublishers.ofString("""{"jsonrpc": "2.0", $body}"""))
+                            return client.sendAsync(request.build(), BodyHandlers.ofString())
+                        }
+
+                        fun open(): String {
+                            val asked = """{"protocolVersion": "2025-11-25", "capabilities": {}}"""
+                            val opened = post(""""id": 0, "method": "initialize", "params": $asked""").awaited("the session")
+                            assertThat(opened.body()).contains("\"protocolVersion\":\"2025-11-25\"", INSTRUCTIONS)
+                            return opened.headers().firstValue("Mcp-Session-Id").orElseThrow()
+                        }
+
+                        val session = open()
+                        val other = open()
+                        assertThat(
+                            post(""""method": "notifications/initialized"""", session).awaited("the notice").statusCode(),
+                        ).isEqualTo(202)
+                        val listed = post(""""id": 1, "method": "tools/list"""", session).awaited("the tools").body()
+                        assertThat(listed).contains("\"echo\"").doesNotContain("resultType")
+                        // a client takes a 404 for the end of its session
+                        val unknown = post(""""id": 2, "method": "prompts/list"""", session).awaited("the refusal")
+                        assertThat(unknown.statusCode()).isEqualTo(200)
+                        assertThat(unknown.body()).contains("${Codes.METHOD_NOT_FOUND}")
+
+                        fun cancel(session: String) =
+                            post(
+                                """"method": "notifications/cancelled", "params": {"requestId": 3}""",
+                                session,
+                            ).awaited("the cancel").statusCode()
+                        val waiting = post(""""id": 3, "method": "tools/call", "params": {"name": "wait"}""", session)
+                        tools.started.awaited("the call to start")
+                        assertThat(cancel(other)).isEqualTo(202)
+                        assertThat(tools.undone.count).isOne()
+                        assertThat(cancel(session)).isEqualTo(202)
+                        assertThat(tools.undone.count).isZero()
+                        assertThat(waiting.awaited("the end of the cancelled call").body()).isEqualTo(":\n\n")
+                        val cancelled = """MCP request: "tools/call wait" client="session $session" id=3 outcome=cancelled in """
+                        assertThat(lines).anyMatch { it.startsWith(cancelled) }
+                    }
+                }
+            }
+        }
+        val requests =
+            trace.entries.filter { it["kind"].asString == "mcp-request" }.groupBy(
+                { it["event"].asString },
+            ) { it["operation"].asString }
+        assertThat(requests["end"]).contains("initialize", "tools/list", "tools/call wait").hasSameSizeAs(requests["start"])
     }
 
     /** The tools of the tests, with the latches by which a test follows the `wait` tool's call. */

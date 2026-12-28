@@ -2922,7 +2922,7 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG26 | Run the module without answering it, then ask to stop it | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
 | AG27 | Change `Shop.x` with another program, then ask for the errors | the answer is for the new text, with nothing restarted | `StdioMcpServerTest`, X367 |
 | AG28 | Close the agent while a program runs | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
-| AG29 | Start the server with `--http=7420`, and call it without its token, then with it | refused with 401; then it answers | `McpServerTest` |
+| AG29 | Start the server with `--http=7420`, and call it without its token: `curl -i -X POST http://127.0.0.1:7420/mcp`. Then add it to Claude Code and to Codex as the [guide](user-guide/coding-agents.md#over-http) says, and ask each as in AG1 | refused with 401, and the answer names `XTC_MCP_TOKEN`; then as in AG1 | `McpServerTest`, `CommandLineJarTest` |
 | AG30 | In Claude Code, mention `@` and `xtc://code/COMPILER-43` | the text of the code, as a resource | `McpServerTest`, from its own client |
 | AG31 | Turn a tool group off, and on again | the agent's list changes in the open session | X367 |
 | AG32 | In VS Code, turn on `xtc.agents.http`, open a new terminal, and start Claude Code there with the guide's `.mcp.json` | its `xtc_status` names the window's folder, and what is not saved; after **Ecstasy: Restart Language Server** it gets no answer, and an agent in a new terminal does | `agent-server.test.ts` and `AgentToolsTest`, from their own clients |

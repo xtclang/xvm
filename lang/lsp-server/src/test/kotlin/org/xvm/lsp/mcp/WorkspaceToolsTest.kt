@@ -76,9 +76,6 @@ class WorkspaceToolsTest {
                     XTC_BUILD to "module, folder, rebuild=false, write=false",
                     XTC_TEST to "module, tests=[], output=false, wait=600",
                     XTC_RUN to "module, method, args=[], runId, action=\"output\", input, end=false, wait=30",
-                    XTC_DEBUG to
-                        "module, tests, method, args=[], stopOnEntry=false, breakpoints, exceptions, debugId, action=\"continue\", fiber, wait=30",
-                    XTC_EVALUATE to "debugId!, expressions=[], frame=1, fiber, run=false",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters

@@ -25,7 +25,6 @@ import org.xvm.lsp.server.NoOpLanguageClient
 import org.xvm.lsp.server.PackagedServer
 import org.xvm.testing.awaited
 import java.io.InputStream
-import java.net.HttpURLConnection.HTTP_UNAUTHORIZED
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpResponse
@@ -43,10 +42,11 @@ import kotlin.io.path.readText
  * finds its sources in its working directory where it is given no folder, and ends once it has answered `disconnect`,
  * its input still open; it exits with 2 and says why for a folder that is not one, and for input that is not framed as
  * DAP says or is not DAP; the MCP mode, `--mcp`, puts nothing but MCP's lines on standard output, with any logging
- * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder that is not one;
- * its standard output stays MCP's through tool calls that build, run tests, and run a program that prints;
- * `--help` and `-h` print the usage, and `--version` the versions that a client of the server gets, each writing nothing
- * else; and the language server starts with the arguments that a client adds, such as
+ * configuration, answers in both eras, and exits with 0 once its input ends, and with 2 for a folder, a tool group or a
+ * port that is none; over HTTP, `--http`, it says its address, and answers requests with its token; its standard output
+ * stays MCP's through tool calls that build, run tests, and run a program that prints; `--help` and `-h` print the
+ * usage, and `--version` the versions that a client of the server gets, each writing nothing else; and the language
+ * server starts with the arguments that a client adds, such as
  * `--stdio`, and with others, which it warns of.
  */
 @Tag("compiler-stdio")
@@ -145,11 +145,9 @@ class CommandLineJarTest {
             directory.resolve("Hello.x"),
             "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
         )
-        // the debugger's tools are off unless the command line turns them on, which one of the two runs does
-        val debugger = if (loggingToStdout) listOf("--tools=debug") else emptyList()
         // no folder: the working directory is the workspace
         val process =
-            ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp") + debugger)
+            ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp"))
                 .directory(directory.toFile())
                 .redirectError(err.toFile())
                 .start()
@@ -183,7 +181,6 @@ class CommandLineJarTest {
         assertThat(results[1]["protocolVersion"].asString).isEqualTo("2025-11-25")
         assertThat(results[2].entrySet()).isEmpty()
         assertThat(results[3].has("resultType")).isFalse()
-        assertThat("xtc_debug" in results[1]["instructions"].asString).isEqualTo(debugger.isNotEmpty())
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
             .contains(
                 "xtc_status",
@@ -252,7 +249,7 @@ class CommandLineJarTest {
 
                 fun list(token: String): HttpResponse<String> =
                     client.sendAsync(httpRequest(uri, token, "tools/list"), HttpResponse.BodyHandlers.ofString()).awaited("the tools")
-                assertThat(list("guess").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
+                assertThat(list("guess").statusCode()).isEqualTo(401)
                 val tools = list(if (given) "secret" else shown).body()
                 assertThat(tools).contains("\"xtc_status\"")
                 assertThat("\"xtc_debug\"" in tools).isEqualTo(given)
@@ -269,7 +266,7 @@ class CommandLineJarTest {
     }
 
     @Test
-    fun `the MCP mode exits with 2 for a folder that is not one, and for a tool group that is none`() {
+    fun `the MCP mode exits with 2 for a folder that is not one, for a tool group that is none, and for a port or a token that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))
         val absent = directory.resolve("absent")
         val folder = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "$absent")
@@ -280,6 +277,15 @@ class CommandLineJarTest {
         assertThat(group.code).isEqualTo(2)
         assertThat(group.out).isEmpty()
         assertThat(group.err).startsWith("Not an option of the MCP mode, or no tool group's name: --tools=explore,everything$EOL")
+        val port = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=65536", "$directory")
+        assertThat(port.code).isEqualTo(2)
+        assertThat(port.out).isEmpty()
+        assertThat(port.err).startsWith("Not one port: --http=65536$EOL")
+        val spaced = mapOf(TOKEN to "secret ")
+        val token = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0", "$directory", environment = spaced)
+        assertThat(token.code).isEqualTo(2)
+        assertThat(token.out).isEmpty()
+        assertThat(token.err).startsWith("$TOKEN is no token: ").doesNotContain("secret")
     }
 
     @Test
