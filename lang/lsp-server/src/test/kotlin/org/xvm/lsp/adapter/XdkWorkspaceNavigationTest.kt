@@ -114,6 +114,9 @@ class XdkWorkspaceNavigationTest {
                 Tooth? three = Null;
                 import kit.saws.Saw.cut;
                 import Blade.Tooth as Edge;
+                kit.saws.Saw? four = Null;
+                import kit as box;
+                box.saws.Saw? five = Null;
             }
             """.trimIndent()
         val shop = directory.source("Shop", text)
@@ -127,7 +130,7 @@ class XdkWorkspaceNavigationTest {
             ) = adapter.findReferences(shop, line, text.lines()[line].lastIndexOf(name) + 1, false).filter { it.uri == shop }.map {
                 "${it.startLine}:${text.lines()[it.startLine].substring(it.startColumn, it.endColumn)}"
             }
-            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade", "10:Saw", "11:Blade")
+            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade", "10:Saw", "11:Blade", "12:Saw", "14:Saw")
             for ((line, name) in listOf(
                 2 to "Saw",
                 3 to "Saw",
@@ -140,8 +143,13 @@ class XdkWorkspaceNavigationTest {
             )) {
                 assertThat(uses(line, name)).describedAs("$line:$name").isEqualTo(saw)
             }
-            assertThat(uses(4, "saws")).isEqualTo((2..6).map { "$it:saws" } + "10:saws")
-            assertThat(uses(2, "kit")).isEqualTo(listOf("1:Tools") + (2..6).map { "$it:kit" } + "10:kit")
+            assertThat(uses(4, "saws")).isEqualTo((2..6).map { "$it:saws" } + listOf("10:saws", "12:saws", "14:saws"))
+            // the package's, in imports and types, not the imported module's, which is named once
+            val kit = (2..6).map { "$it:kit" } + listOf("10:kit", "12:kit", "13:kit", "13:box", "14:box")
+            for ((line, name) in listOf(1 to "kit", 2 to "kit", 12 to "kit", 14 to "box")) {
+                assertThat(uses(line, name)).describedAs("$line:$name").isEqualTo(kit)
+            }
+            assertThat(uses(1, "Tools")).isEqualTo(listOf("1:Tools"))
             assertThat(uses(9, "Tooth")).isEqualTo(listOf("5:Tooth", "6:Tooth", "6:Point", "9:Tooth", "11:Tooth", "11:Edge"))
             // Fret inherits Tooth from Saw
             assertThat(uses(6, "Fret")).isEqualTo(listOf("6:Fret"))

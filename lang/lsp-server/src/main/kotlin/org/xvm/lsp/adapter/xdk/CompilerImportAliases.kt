@@ -1,12 +1,15 @@
 package org.xvm.lsp.adapter.xdk
 
+import org.xvm.asm.Component
 import org.xvm.asm.Component.Format
 import org.xvm.asm.Constant
 import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.Constants.X_PKG_IMPORT
 import org.xvm.asm.PackageStructure
 import org.xvm.asm.constants.IdentityConstant
+import org.xvm.asm.constants.ModuleConstant
 import org.xvm.asm.constants.MultiMethodConstant
+import org.xvm.asm.constants.PackageConstant
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
@@ -34,7 +37,7 @@ internal fun compilerImportAliases(
         .mapNotNull { alias ->
             val token = alias.aliasToken ?: return@mapNotNull null
             val identity = alias.importedIdentity ?: return@mapNotNull null
-            val target = constants[identity]
+            val target = constants[alias.namedIdentities().lastOrNull() ?: identity]
 
             fun range(
                 start: Long,
@@ -91,9 +94,9 @@ internal fun compilerImportNames(
     nodes
         .filterIsInstance<ImportStatement>()
         .flatMap { statement ->
-            val names = statement.qualifiedNameTokens.filter { it.id == Token.Id.IDENTIFIER }
+            val named = statement.namedIdentities()
             val alias = statement.aliasToken?.takeIf { it !== statement.qualifiedNameTokens.lastOrNull() }
-            (names.zip(statement.nameResolver.resolvedNames) + listOfNotNull(alias?.to(statement.importedIdentity)))
+            (statement.names().zip(named) + listOfNotNull(alias?.to(named.lastOrNull())))
                 .mapNotNull { (name, target) ->
                     fun position(at: Long) = SemanticModel.Position(Source.calculateLine(at), Source.calculateOffset(at))
                     (target as? IdentityConstant)?.takeUnless { it is MultiMethodConstant }?.let(symbol)?.let {
@@ -103,6 +106,65 @@ internal fun compilerImportNames(
                     }
                 }
         }.groupBy({ it.first }, { it.second })
+
+private fun ImportStatement.names(): List<Token> = qualifiedNameTokens.filter { it.id == Token.Id.IDENTIFIER }
+
+/** What each name of this import names, as far as the compiler resolved them: [namedIdentity]. */
+private fun ImportStatement.namedIdentities(): List<Constant> =
+    nameResolver.resolvedNames.let { resolved ->
+        names().zip(resolved).mapIndexed { index, (name, target) ->
+            namedIdentity(this, name.valueText, resolved.getOrNull(index - 1), target)
+        }
+    }
+
+/**
+ * What [name] names, which the compiler resolved to [target], in the type or import [node], after a name that it resolved to
+ * [before], or as the first. The compiler goes on from a package that imports a module to that module, and keeps the module
+ * alone. The name is the package's where one of that name, in [before] or else around [node], innermost first, or imported
+ * there, imports that very module; any other name is what the compiler resolved it to.
+ */
+internal fun namedIdentity(
+    node: AstNode,
+    name: String,
+    before: Constant?,
+    target: Constant,
+): Constant = (target as? ModuleConstant)?.let { importingPackage(node, name, before, it) } ?: target
+
+private fun importingPackage(
+    node: AstNode,
+    name: String,
+    before: Constant?,
+    module: ModuleConstant,
+): PackageConstant? {
+    // no source declares the package that each module has for ecstasy
+    fun Component.importing(): PackageConstant? =
+        (getChild(name) as? PackageStructure)
+            ?.takeIf { name != X_PKG_IMPORT && it.isModuleImport && it.importedModule?.identityConstant == module }
+            ?.identityConstant as? PackageConstant
+
+    fun ImportStatement.importing(): PackageConstant? =
+        when {
+            isWildcard -> importedIdentity?.component?.importing()
+            aliasName == name && importedIdentity == module -> namedIdentities().lastOrNull() as? PackageConstant
+            else -> null
+        }
+
+    if (before != null) return (before as? IdentityConstant)?.component?.importing()
+    return generateSequence(node.parent) { it.parent }.firstNotNullOfOrNull { around ->
+        when (around) {
+            is StatementBlock ->
+                around
+                    .childNodes()
+                    .filterIsInstance<ImportStatement>()
+                    .filter { it !== node }
+                    .firstNotNullOfOrNull { it.importing() }
+
+            is TypeCompositionStatement -> around.component?.importing()
+
+            else -> null
+        }
+    }
+}
 
 /** The language's implicit module name, independent of the configured module path. */
 internal val implicitModuleAliases: Map<String, String> = mapOf(ECSTASY_MODULE to X_PKG_IMPORT)

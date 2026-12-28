@@ -80,8 +80,10 @@ class XdkResourceRenameTest {
             assertThat(adapter.compile(uri("Consumer.x"), consumer).diagnostics).isEmpty()
             // A use of the local package alias must not rename the imported module instead.
             val alias = consumer.indexOf("lib.Box")
-            assertThat(adapter.prepareRename(uri("Consumer.x"), 0, alias)).isNull()
-            assertThat(adapter.rename(uri("Consumer.x"), 0, alias, "Renamed")).isNull()
+            assertThat(adapter.prepareRename(uri("Consumer.x"), 0, alias)?.placeholder).isEqualTo("lib")
+            val local = requireNotNull(adapter.rename(uri("Consumer.x"), 0, alias, "Renamed"))
+            assertThat(local.renames).isEmpty()
+            assertThat(local.changes.keys).containsExactly(uri("Consumer.x"))
             val edit =
                 requireNotNull(
                     adapter.rename(uri("Library.x"), 0, library.indexOf("Library"), "Renamed"),
@@ -186,10 +188,10 @@ class XdkResourceRenameTest {
     }
 
     @Test
-    fun `qualified discovered module rename preserves the domain and local import alias`() {
+    fun `qualified discovered module rename preserves the domain and local import alias, which has a rename of its own`() {
         val library = "module Library.example.org { class Box {} }"
         val consumer =
-            "module Consumer { package lib import Library.example.org; lib.Box make() = new lib.Box(); }"
+            "module Consumer { package lib import Library.example.org; import lib.Box; lib.Box make() = new lib.Box(); }"
         source("Library.x", library)
         source("Consumer.x", consumer)
         XdkAdapter().use { adapter ->
@@ -204,8 +206,11 @@ class XdkResourceRenameTest {
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             val changed = directory.resolve("Consumer.x").toFile().readText()
-            assertThat(changed).contains("package lib import Renamed.example.org", "new lib.Box()")
+            assertThat(changed).isEqualTo(consumer.replace("Library", "Renamed"))
             assertThat(adapter.compile(uri("Consumer.x"), changed).diagnostics).isEmpty()
+            // the package, where an import, a type and an expression name it
+            apply(requireNotNull(adapter.rename(uri("Consumer.x"), 0, changed.indexOf("lib "), "kit")))
+            assertThat(directory.resolve("Consumer.x").toFile().readText()).isEqualTo(changed.replace("lib", "kit"))
         }
     }
 
