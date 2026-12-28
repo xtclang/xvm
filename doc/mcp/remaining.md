@@ -343,6 +343,11 @@ complete before any of it is split into PRs against master.
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
+- [ ] Master, not started: let the client choose the embedded build's folder. It is `build/xtc/embedded` in the
+  workspace folder, named in one place (`XdkBuildOutput`), for `.xtc` files that a build is asked to write and for
+  xunit's working files of a test run, which need a real folder: xunit builds a module there and gives each test a
+  directory. xunit takes any folder already (`xvm.xunit.outputDir`). **Suggested: an option that a client gives when
+  it starts the server, with today's folder as its default, in a PR of its own, as both editors use the folder.**
 - [ ] A2.7: over HTTP a client's leaving shows only when the server writes to it: at the next progress,
   or at a comment, one each 5 seconds. The first write after it can still succeed, so a cancel takes
   up to 10 seconds. The JDK's server gives no earlier sign.
