@@ -11,8 +11,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Checks implementations, subtype relationships and call hierarchy across unopened consumers, and the implementations
- * and subtypes of a library's declarations. Closed-file changes must expire old hierarchy handles even without timely
+ * Checks implementations, subtype relationships and call hierarchy across unopened consumers, and the implementations,
+ * subtypes and uses of a library's declarations. Closed-file changes must expire old hierarchy handles even without timely
  * watcher delivery.
  */
 class XdkWorkspaceNavigationTest {
@@ -174,7 +174,16 @@ class XdkWorkspaceNavigationTest {
             val unknown = shown(closeable).uri + "x"
             val name = vault.selectionRange.start
             assertThat(adapter.findImplementation(unknown, name.line, name.column)).isEmpty()
+            assertThat(adapter.findReferences(unknown, name.line, name.column, true)).isEmpty()
             assertThat(adapter.prepareTypeHierarchy(unknown, name.line, name.column)).isEmpty()
+
+            // the uses, which are listed only while every module that may have one compiles
+            for (at in listOf(provider, shown(provider))) {
+                assertThat(names(adapter.findReferences(at.uri, at.startLine, at.startColumn, true)))
+                    .containsExactly("service Vault implements ResourceProvider {")
+            }
+            directory.source("App", text.replace("Int n", "Missing n"))
+            assertThat(adapter.findReferences(provider.uri, provider.startLine, provider.startColumn, true)).isEmpty()
         }
     }
 }

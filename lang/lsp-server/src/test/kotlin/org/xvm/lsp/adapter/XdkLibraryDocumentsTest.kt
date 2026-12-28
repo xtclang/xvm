@@ -168,6 +168,13 @@ class XdkLibraryDocumentsTest {
                     .endsWith("Shout")
                 val implementation = adapter.findImplementation(uri, closeable.startLine, closeable.startColumn).single()
                 assertThat(implementation.uri).describedAs(uri).endsWith("/App.x")
+                for (declaration in listOf(true, false)) {
+                    val uses = adapter.findReferences(uri, closeable.startLine, closeable.startColumn, declaration)
+                    val files = uses.map { it.uri.substringAfterLast('/') }
+                    assertThat(files).describedAs(uri).contains("Reader.x", "Channel.x").endsWith("App.x", "App.x")
+                    assertThat(files.count { it == "App.x" }).describedAs(uri).isEqualTo(2)
+                    assertThat(files.count { it == "Closeable.x" }).describedAs(uri).isEqualTo(if (declaration) 1 else 0)
+                }
             }
         }
         // with the setting off, each copy is compiled on its own

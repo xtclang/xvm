@@ -280,8 +280,9 @@ until you fix them. IntelliJ also draws such files red in the Project view.
 
 Navigation reaches into the XDK as well: going to `HashMap`'s declaration opens the `ecstasy`
 module's source, read-only. Its names are links too, as the language server compiles the library's sources when
-the first one opens. The implementations and the type hierarchy of a name there include your own code: those of
-`Closeable` list your classes that implement it.
+the first one opens. The implementations, the references and the type and call hierarchies of a name there include
+your own code: those of `Closeable` list your classes that implement it and where you use it. While a module of yours
+has errors, the references list only the library's own.
 
 <table><tr><td width="50%">
 

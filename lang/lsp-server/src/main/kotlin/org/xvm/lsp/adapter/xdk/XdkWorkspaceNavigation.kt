@@ -109,11 +109,25 @@ internal class XdkWorkspaceNavigation(
     ): List<Location> {
         val target = views[sourceUri(uri)]?.symbolAt(line, column)?.id ?: return emptyList()
         if (!whole(target)) return emptyList()
-        return views
+        return occurrences(setOf(target), includeDeclaration)
+    }
+
+    /**
+     * The workspace's uses of what a library's source declares at [declaration]; none unless every module compiled, as any
+     * module can use it ([whole]).
+     */
+    fun libraryReferences(declaration: Location): List<Location> =
+        occurrences(librarySymbols(declaration).map { it.id }.filterTo(hashSetOf(), ::whole), includeDeclaration = false)
+
+    private fun occurrences(
+        symbols: Set<SemanticModel.SymbolId>,
+        includeDeclaration: Boolean,
+    ): List<Location> =
+        views
             .flatMap { (source, model) ->
                 model.occurrences
                     .filter {
-                        it.symbol == target &&
+                        it.symbol in symbols &&
                             (includeDeclaration || it.role != SemanticModel.Role.DECLARATION)
                     }.map {
                         Location(
@@ -126,7 +140,6 @@ internal class XdkWorkspaceNavigation(
                     }
             }.distinct()
             .sortedWith(compareBy(Location::uri, Location::startLine, Location::startColumn))
-    }
 
     /**
      * Whether this index holds every use of [symbol]: its declaring module and the modules that depend on that one, the

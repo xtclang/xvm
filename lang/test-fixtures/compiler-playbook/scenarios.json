@@ -10832,7 +10832,7 @@
       }
     },
     "X350": {
-      "title": "in the read-only source of a bundled library that Go to Definition opened, Go to Definition on a call goes to the method another source of the library declares, which only the library's whole compile resolves; Go to Implementation and the type hierarchy on a library's interface find the workspace's class",
+      "title": "in the read-only source of a bundled library that Go to Definition opened, Go to Definition on a call goes to the method another source of the library declares, which only the library's whole compile resolves; Go to Implementation, Find All References and the type and call hierarchies on a library's interface and its method find the workspace's class, uses and caller",
       "manual": [
         "The case runs with Compile an XDK library as a whole on, as it is by default (IntelliJ: the Ecstasy Server Runtime page; VS Code: xtc.server.compileLibraries), and a server heap of at least 1 GB, which the server's default heap is on a machine with 4 GB or more; with a smaller heap, or the setting off, the server compiles the source on its own and the call goes nowhere",
         "Both editors open the library's source as the server's read-only ecstasy-library content. That the editor refuses a change to it is X101's"
@@ -10840,7 +10840,7 @@
       "values": {
         "file": "LibraryNavigation.x",
         "module": "LibraryNavigation",
-        "source": "module LibraryNavigation {\n    String echo(String text) = text;\n\n    class Shelf implements Closeable {\n        @Override void close(Exception? cause = Null) {}\n    }\n}\n",
+        "source": "module LibraryNavigation {\n    String echo(String text) = text;\n\n    class Shelf implements Closeable {\n        @Override void close(Exception? cause = Null) {}\n    }\n\n    void shut(Closeable open) {\n        open.close();\n    }\n}\n",
         "libraryType": "String",
         "librarySource": "ecstasy/text/String.x",
         "libraryDeclaration": "const String",
@@ -10856,7 +10856,10 @@
         "interfaceMethod": "void close(",
         "implementation": "Shelf",
         "implementationMethod": "close",
-        "librarySubtype": "ResourceProvider"
+        "librarySubtype": "ResourceProvider",
+        "libraryUser": "ecstasy/io/Reader.x",
+        "useLines": [3, 7],
+        "caller": "shut"
       },
       "intellij": {
         "coverage": "full",

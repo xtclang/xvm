@@ -3389,9 +3389,9 @@ class XdkAdapter
                     it.references(uri, line, column, includeDeclaration)
                 }
             } else {
-                CompletableFuture.completedFuture(
-                    moduleReferences(uri, line, column, includeDeclaration),
-                )
+                // a library's own uses, then the workspace's
+                val own = moduleReferences(uri, line, column, includeDeclaration)
+                ofLibraryAsync(uri, line, column, XdkWorkspaceNavigation::libraryReferences).mapCancellable { own + it }
             }
 
         private fun moduleReferences(
@@ -3979,12 +3979,20 @@ class XdkAdapter
             line: Int,
             column: Int,
             find: XdkWorkspaceNavigation.(Location) -> List<T>,
-        ): List<T> {
-            if (!isLibraryDocument(uri)) return emptyList()
-            val root = synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } ?: return emptyList()
+        ): List<T> = ofLibraryAsync(uri, line, column, find).join()
+
+        private fun <T> ofLibraryAsync(
+            uri: String,
+            line: Int,
+            column: Int,
+            find: XdkWorkspaceNavigation.(Location) -> List<T>,
+        ): CompletableFuture<List<T>> {
+            val root =
+                uri.takeIf(::isLibraryDocument)?.let { synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } }
+                    ?: return CompletableFuture.completedFuture(emptyList())
             // an attached source is not compiled: there only a declaration's own name answers, not one that refers to it
             val declaration = findDefinition(uri, line, column) ?: Location(uri, line, column, line, column)
-            return workspaceNavigation(root)?.find(declaration.copy(uri = librarySource(declaration.uri))).orEmpty()
+            return navigationAsync(root).mapCancellable { it?.find(declaration.copy(uri = librarySource(declaration.uri))).orEmpty() }
         }
 
         /**
@@ -4000,14 +4008,16 @@ class XdkAdapter
                     ?.toString()
                 ?: uri
 
-        private fun workspaceNavigation(uri: String): XdkWorkspaceNavigation? =
-            projectQuery<XdkWorkspaceNavigation?>(
+        private fun workspaceNavigation(uri: String): XdkWorkspaceNavigation? = navigationAsync(uri).join()
+
+        private fun navigationAsync(uri: String): CompletableFuture<XdkWorkspaceNavigation?> =
+            projectQuery(
                 ProjectQueryKey(uri, ProjectQueryKind.NAVIGATION),
                 null,
                 asks = Unit,
             ) {
                 it.navigation()
-            }.join()
+            }
 
         override fun prepareTypeHierarchy(
             uri: String,

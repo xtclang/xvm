@@ -302,8 +302,9 @@ internal fun ParityScenarios.navigationCases() {
 
 /**
  * X350: in a bundled library's source, which Go to Definition opened, Go to Definition on a call goes to the method
- * another source of the library declares, which only the library's whole compile resolves. On a library's interface, Go to
- * Implementation and the type hierarchy find the workspace's class, which the library's own compile does not have.
+ * another source of the library declares, which only the library's whole compile resolves. On a library's interface and
+ * its method, Go to Implementation, the references and the type and call hierarchies find the workspace's class, uses and
+ * caller, which the library's own compile does not have.
  */
 internal fun ParityScenarios.libraryNavigationCases() {
     case("X350") { data ->
@@ -354,6 +355,21 @@ internal fun ParityScenarios.libraryNavigationCases() {
         with(driver) {
             nativeHierarchy(declaring, declaration, "type", listOf(data.string("librarySubtype"), data.string("implementation")))
         }
+
+        // who uses it, the library's sources and then the workspace's, and who calls its method
+        val context = mapOf("context" to mapOf("includeDeclaration" to true))
+        val uses = query("textDocument/references", declaring, declaration, context).rows()
+        check(uses.any { libraryDocument(it.string("uri"), data.string("libraryUser")) }) { "The library's own uses: $uses" }
+        check(uses.filter { it.string("uri") == document.uri }.map { it.line() } == data["useLines"].asJsonArray.map { it.asInt }) {
+            "The workspace's uses: $uses"
+        }
+        val called = query("textDocument/prepareCallHierarchy", declaring, method).rows().single()
+        check(called.string("name") == data.string("implementationMethod")) { "Not the method: $called" }
+        val callers = protocol.query("callHierarchy/incomingCalls", mapOf("item" to called)).rows().map { it.getAsJsonObject("from") }
+        check(callers.filter { it.string("uri") == document.uri }.map { it.string("name") } == listOf(data.string("caller"))) {
+            "The workspace's callers: $callers"
+        }
+        with(driver) { nativeHierarchy(declaring, method, "call", listOf(data.string("caller"))) }
     }
 }
 

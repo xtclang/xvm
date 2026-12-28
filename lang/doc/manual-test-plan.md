@@ -1796,7 +1796,7 @@ type names go anywhere, and the server logs why, once.
 
 | ID | Actions | Expected result |
 |---|---|---|
-| X350 | Write `LibraryNavigation.x` in the open folder, a module with `String echo(String text) = text;` and `class Shelf implements Closeable { @Override void close(Exception? cause = Null) {} }`. Go to Definition on its first `String`. In `ecstasy/text/String.x`, which opens, Go to Definition on `add` in `buffer.add(transform(ch));`, in the body of `map`, and hover it. Back in the module, Go to Definition on `Closeable`; in `ecstasy/Closeable.x`, which opens, Go to Implementation on `Closeable` and on `close` in `void close(`, and show the Type Hierarchy of `Closeable` and its subtypes. | `String.x` opens read-only at `const String`. Go to Definition on `add` opens `ecstasy/text/StringBuffer.x` at `add` in `StringBuffer add(Char v)`, the method another source of the library declares, and the hover shows `StringBuffer add(Char v)`. Go to Implementation goes to `Shelf`, and to its `close`; the hierarchy has `Shelf` and the library's own subtypes, as `ResourceProvider`, below `Closeable`. |
+| X350 | Write `LibraryNavigation.x` in the open folder, a module with `String echo(String text) = text;` and `class Shelf implements Closeable { @Override void close(Exception? cause = Null) {} }` and `void shut(Closeable open) { open.close(); }`. Go to Definition on its first `String`. In `ecstasy/text/String.x`, which opens, Go to Definition on `add` in `buffer.add(transform(ch));`, in the body of `map`, and hover it. Back in the module, Go to Definition on `Closeable`; in `ecstasy/Closeable.x`, which opens, Go to Implementation on `Closeable` and on `close` in `void close(`, show the Type Hierarchy of `Closeable` and its subtypes, find the references of `Closeable`, and show the Call Hierarchy of `close`. | `String.x` opens read-only at `const String`. Go to Definition on `add` opens `ecstasy/text/StringBuffer.x` at `add` in `StringBuffer add(Char v)`, the method another source of the library declares, and the hover shows `StringBuffer add(Char v)`. Go to Implementation goes to `Shelf`, and to its `close`; the type hierarchy has `Shelf` and the library's own subtypes, as `ResourceProvider`, below `Closeable`. The references are the library's own, as in `ecstasy/io/Reader.x`, and the module's two, in `Shelf` and `shut`; the callers of `close` include `shut`. |
 
 ### Gradle's run settings in embedded runs (X351)
 
@@ -3231,7 +3231,7 @@ has more detail.
 | Inline completion | X255–X259 | Names and argument values | — | — |
 | Go to Definition | 4, X4 | Resolved identities across the source graph and the bundled libraries' sources | Enclosing scopes, then the workspace index by name | By spelling |
 | Go to Declaration | X4 | A local's or alias's declaration, or the inherited contract of an override | — | — |
-| Find References | 5, X21, X59 | Resolved identities across the source graph, unopened modules included | The syntax tree and the workspace index | The declaration only |
+| Find References | 5, X21, X59, X350 | Resolved identities across the source graph, unopened modules included, also from a library's source | The syntax tree and the workspace index | The declaration only |
 | Outline | 6, X1 | The parsed AST, also of a file that doesn't compile, with signatures | The syntax tree | Regular expressions |
 | Highlights | 8, X4 | Resolved identities; an assignment's target as a write, a declaration as text | The syntax tree; declarations and assignments as writes | By spelling |
 | Selection ranges | 9, X1 | The parsed AST | The syntax tree | — |
@@ -3251,6 +3251,6 @@ has more detail.
 | Semantic tokens | 19, X41, X276, X277 | Resolved names, with modifiers | Syntax-based | — |
 | Linked editing | 20, X133 | A local's declaration and uses | Every name in the file spelled the same | — |
 | Type definition and implementations | X33–X38, X64–X68, X350 | Source types and override chains, also from a library's source | — | — |
-| Type and call hierarchy | X22, X28, X39–X44, X350 | Across the source graph; the type hierarchy also from a library's source | — | — |
+| Type and call hierarchy | X22, X28, X39–X44, X350 | Across the source graph; both also from a library's source | — | — |
 | Inlay hints | X42, X259 | Inferred types, lambda parameters and returns, parameter names | — | — |
 | Library documents | X254, X350 | Read-only sources of the bundled libraries | — | — |
