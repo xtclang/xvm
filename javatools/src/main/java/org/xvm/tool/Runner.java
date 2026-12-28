@@ -419,7 +419,10 @@ public class Runner extends Launcher<RunnerOptions> {
         var names = new LinkedHashSet<String>();
         var files = jar.findResources("META-INF/services/" + DebuggerProvider.class.getName());
         while (files.hasMoreElements()) {
-            try (var in = files.nextElement().openStream()) {
+            var connection = files.nextElement().openConnection();
+            // the shared cache would keep the jar open after its loader is closed
+            connection.setUseCaches(false);
+            try (var in = connection.getInputStream()) {
                 new String(in.readAllBytes(), StandardCharsets.UTF_8).lines()
                         .map(line -> line.replaceFirst("#.*", "").strip())
                         .filter(name -> !name.isEmpty())

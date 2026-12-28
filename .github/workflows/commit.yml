@@ -532,7 +532,8 @@ jobs:
                 # The IntelliJ plugin is built and verified in the lang job, which attaches the lang build;
                 # this build never does, so its check runs none of lang's tests.
 
-                ./gradlew "${GRADLE_OPTIONS[@]}" "${BUILD_JVM_ARGS[@]}" "${BUILD_PROPS[@]}" "${BUILD_TASKS[@]}"
+                # The extra options of a manual run come after the build's own properties, as the last value counts
+                ./gradlew "${BUILD_JVM_ARGS[@]}" "${BUILD_PROPS[@]}" "${GRADLE_OPTIONS[@]}" "${BUILD_TASKS[@]}"
 
                 # Run manual tests inline if enabled (avoids cache rebuild)
                 if [ "${{ env.skip_manual_tests }}" == "true" ]; then
