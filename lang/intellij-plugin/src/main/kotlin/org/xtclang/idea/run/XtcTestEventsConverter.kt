@@ -12,6 +12,7 @@ import com.intellij.execution.testframework.sm.runner.events.TestSuiteFinishedEv
 import com.intellij.execution.testframework.sm.runner.events.TestSuiteStartedEvent
 import com.intellij.openapi.util.Key
 import org.xvm.lsp.protocol.TestEvent
+import org.xvm.lsp.protocol.WholeLines
 
 /**
  * Reads a test run's output for IntelliJ's test console: each line of its standard output that is one of xunit's
@@ -31,8 +32,7 @@ internal class XtcTestEventsConverter(
     /** How often each container and test has started, by its ID ([start]). */
     private val starts = HashMap<String, Int>()
 
-    /** The standard output after its last line end, which waits for the rest of its line. */
-    private val partial = StringBuilder()
+    private val lines = WholeLines(::line)
 
     private val results = XtcTestResults(properties.project)
 
@@ -53,32 +53,19 @@ internal class XtcTestEventsConverter(
         text: String,
         outputType: Key<*>,
     ) {
-        if (outputType != ProcessOutputTypes.STDOUT) return super.process(text, outputType)
-        synchronized(partial) {
-            partial.append(text)
-            val end = partial.lastIndexOf("\n") + 1
-            val lines = partial.substring(0, end)
-            partial.delete(0, end)
-            lines.lineSequence().filter { it.isNotEmpty() }.forEach { line(it, outputType) }
-        }
+        if (outputType == ProcessOutputTypes.STDOUT) lines.add(text) else super.process(text, outputType)
     }
 
     override fun flushBufferOnProcessTermination(code: Int) {
-        synchronized(partial) {
-            partial.toString().takeIf { it.isNotEmpty() }?.let { line(it, ProcessOutputTypes.STDOUT) }
-            partial.setLength(0)
-        }
+        lines.rest().takeIf { it.isNotEmpty() }?.let(::line)
         super.flushBufferOnProcessTermination(code)
     }
 
     /** A whole line of the standard output, without its line end: an event, or output. */
-    private fun line(
-        text: String,
-        outputType: Key<*>,
-    ) {
+    private fun line(text: String) {
         val event = TestEvent.parse(text)
         if (event == null) {
-            super.process("$text\n", outputType)
+            super.process("$text\n", ProcessOutputTypes.STDOUT)
         } else {
             processor?.let { apply(it, event) }
         }

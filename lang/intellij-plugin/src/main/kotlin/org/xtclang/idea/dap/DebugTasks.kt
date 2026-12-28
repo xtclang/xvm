@@ -14,6 +14,7 @@ import org.xtclang.idea.run.XtcRunConfiguration
 import org.xvm.lsp.protocol.DebugTaskParams
 import org.xvm.lsp.protocol.DebugTaskResult
 import org.xvm.lsp.protocol.TestEvent
+import org.xvm.lsp.protocol.WholeLines
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import kotlin.io.path.Path
@@ -47,7 +48,7 @@ internal object DebugTasks {
         val result = CompletableFuture<DebugTaskResult>()
         val sessions = DebugSessions.getInstance(project)
         // a test run's events are lines of its output, for the session's Tests tab rather than its console
-        val lines = params.tests?.let { TestLines(params.sessionId, sessions) }
+        val lines = params.tests?.let { WholeLines { sessions.testLine(params.sessionId, it) } }
         handler.addProcessListener(
             object : ProcessListener {
                 override fun onTextAvailable(
@@ -55,7 +56,7 @@ internal object DebugTasks {
                     outputType: Key<*>,
                 ) {
                     when (outputType) {
-                        ProcessOutputTypes.STDOUT -> lines?.feed(event.text) ?: sessions.output(params.sessionId, event.text, "stdout")
+                        ProcessOutputTypes.STDOUT -> lines?.add(event.text) ?: sessions.output(params.sessionId, event.text, "stdout")
 
                         ProcessOutputTypes.STDERR -> {
                             sessions.output(params.sessionId, event.text, "stderr")
@@ -65,7 +66,7 @@ internal object DebugTasks {
                 }
 
                 override fun processTerminated(event: ProcessEvent) {
-                    lines?.flush()
+                    lines?.rest()?.takeIf { it.isNotEmpty() }?.let { sessions.testLine(params.sessionId, it) }
                     result.complete(DebugTaskResult(event.exitCode))
                 }
             },
@@ -75,34 +76,12 @@ internal object DebugTasks {
         return result
     }
 
-    /**
-     * A test task's standard output for the debug session [sessionId], in whole lines: each that is one of xunit's
-     * events goes to the session as that, and the rest as its output.
-     */
-    private class TestLines(
-        private val sessionId: String,
-        private val sessions: DebugSessions,
+    /** A [line] of a test task's standard output for the debug session [sessionId]: one of xunit's events, or output. */
+    private fun DebugSessions.testLine(
+        sessionId: String,
+        line: String,
     ) {
-        private val partial = StringBuilder()
-
-        fun feed(text: String) {
-            val lines =
-                synchronized(partial) {
-                    partial.append(text)
-                    val end = partial.lastIndexOf("\n") + 1
-                    partial.substring(0, end).also { partial.delete(0, end) }
-                }
-            lines.lineSequence().filter { it.isNotEmpty() }.forEach(::line)
-        }
-
-        fun flush() {
-            val rest = synchronized(partial) { partial.toString().also { partial.setLength(0) } }
-            if (rest.isNotEmpty()) line(rest)
-        }
-
-        private fun line(text: String) {
-            TestEvent.parse(text)?.let { sessions.tested(sessionId, it) } ?: sessions.output(sessionId, "$text\n", "stdout")
-        }
+        TestEvent.parse(line)?.let { tested(sessionId, it) } ?: output(sessionId, "$line\n", "stdout")
     }
 
     /**

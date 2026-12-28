@@ -99,14 +99,16 @@ class AllTestModulesTest {
     }
 
     @Test
-    fun `Gradle's one stream of every module's events, interleaved and in pieces, locates each test in the module its ID gives`() {
+    fun `Gradle's one stream of every module's events and output, in pieces, locates each test in its module and keeps blank lines`() {
         val (converter, located) = converter()
         // two projects' testXtc in one build: a qualified module's events between a simple one's
         val first = events("json.xtclang.org", "Parser.reads")
         val second = events("DeckTest", "three")
-        val output = listOf(second[0], first[0], second[1], first[1], first[2], second[2], second[3], first[3]).joinToString("")
+        val printed = "a table:\n\n\nits rows\n"
+        val output = listOf(second[0], first[0], second[1], first[1], printed, first[2], second[2], second[3], first[3]).joinToString("")
         output.chunked(37).forEach { converter.process(it, ProcessOutputTypes.STDOUT) }
 
+        assertThat(located.output.joinToString("")).isEqualTo(printed)
         assertThat(located.locations).containsExactly(
             "xunit://DeckTest/",
             "xunit://json.xtclang.org/",
@@ -378,11 +380,12 @@ class AllTestModulesTest {
         ).map { it.line() }
     }
 
-    /** The test console's tree as the converter builds it: the location of each container and test that starts, in turn. */
+    /** The test console as the converter fills it: the location of each container and test that starts, in turn, and the output. */
     private class Located(
         project: Project,
     ) : GeneralTestEventsProcessor(project, TEST_FRAMEWORK, SMTestProxy.SMRootTestProxy()) {
         val locations = CopyOnWriteArrayList<String?>()
+        val output = CopyOnWriteArrayList<String>()
 
         override fun onSuiteStarted(suiteStartedEvent: TestSuiteStartedEvent) {
             locations += suiteStartedEvent.locationUrl
@@ -409,7 +412,9 @@ class AllTestModulesTest {
         override fun onUncapturedOutput(
             text: String,
             outputType: Key<*>,
-        ) {}
+        ) {
+            output += text
+        }
 
         override fun onError(
             localizedMessage: String,
