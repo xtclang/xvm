@@ -138,6 +138,9 @@ internal object XdkLibrarySources {
      */
     fun owns(uri: String): Boolean = source(uri) != null || (FOLDER_PREFIX in uri && XdkSources.file(uri)?.let(::otherFolder) != null)
 
+    /** The path of the bundled source, as `xunit/executor.x`, of which [file] is this process's read-only copy, or null for any other file. */
+    fun pathOf(file: File): String? = file.toPath().let { path -> copies.entries.firstOrNull { it.value == path }?.key }
+
     /**
      * True when [uri] is one of the read-only copies, as navigation or a debugger's stack frame opens them, another
      * server process's copy of a source that this server has ([ownCopy]), or a copy's ecstasy-library content

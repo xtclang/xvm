@@ -75,6 +75,23 @@ internal abstract class ToolArguments {
             (value as? JsonArray)?.map { it.string() ?: return@kind null }?.takeIf { it.size >= min }
         }
 
+    /** A list of objects, whose members [members] declares, and which are read by them as a call's arguments are. */
+    protected fun objects(
+        members: ToolArguments,
+        description: String,
+    ): RequiredKind<List<JsonObject>> =
+        kind(
+            type = "array",
+            takes = "a list of objects",
+            description,
+            write = { items -> JsonArray().also { items.forEach(it::add) } },
+            limits = { add("items", members.schema()) },
+        ) { value ->
+            (value as? JsonArray)?.map { item ->
+                (item as? JsonObject)?.also { checkArguments(it, members.names) } ?: return@kind null
+            }
+        }
+
     /** An integer from [range], which ends with [Int.MAX_VALUE] for no maximum. */
     protected fun integer(
         range: IntRange,
@@ -188,9 +205,12 @@ internal class Argument<T>(
     ): Argument<T> = this
 }
 
-/** What this call gives for [argument]; a null is taken for an argument that it does not give. */
-internal operator fun <T> ToolCall.get(argument: Argument<T>): T =
-    argument.kind.read(argument.name, arguments.get(argument.name)?.takeUnless { it.isJsonNull })
+/** What this object, a call's arguments or an [objects][ToolArguments] item, gives for [argument]; a null is as not given. */
+internal operator fun <T> JsonObject.get(argument: Argument<T>): T =
+    argument.kind.read(argument.name, get(argument.name)?.takeUnless { it.isJsonNull })
+
+/** What this call gives for [argument]. */
+internal operator fun <T> ToolCall.get(argument: Argument<T>): T = arguments[argument]
 
 /** What this call gives for [argument], from [range], which is known only in the call, as the lines of its file are. */
 internal operator fun <T : Int?> ToolCall.get(

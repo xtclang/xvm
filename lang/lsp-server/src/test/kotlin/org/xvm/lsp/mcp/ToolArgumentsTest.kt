@@ -20,6 +20,11 @@ class ToolArgumentsTest {
         val open by flag("Whether it is open.").default(false)
         val aliases by strings("Its other names.", min = 1).optional()
         val line by integer(1..Int.MAX_VALUE, "A line.").optional()
+        val parts by objects(Part, "Its parts.").optional()
+    }
+
+    private object Part : ToolArguments() {
+        val id by text("The part's name.")
     }
 
     @Test
@@ -39,7 +44,17 @@ class ToolArgumentsTest {
                     "typed": {"type": "string", "description": "Typed text."},
                     "open": {"type": "boolean", "description": "Whether it is open.", "default": false},
                     "aliases": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Its other names."},
-                    "line": {"type": "integer", "minimum": 1, "description": "A line."}
+                    "line": {"type": "integer", "minimum": 1, "description": "A line."},
+                    "parts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {"id": {"type": "string", "pattern": "\\S", "description": "The part's name."}},
+                        "required": ["id"],
+                        "additionalProperties": false
+                      },
+                      "description": "Its parts."
+                    }
                   },
                   "required": ["name"],
                   "additionalProperties": false
@@ -60,14 +75,10 @@ class ToolArgumentsTest {
         assertThat(given[Sample.size]).isEqualTo(Size.SMALL)
         assertThat(given[Sample.weight]).isEqualTo(100)
 
-        val more = call("""{"typed": "", "open": true, "aliases": ["d"], "line": 7}""")
-        assertThat(more[Sample.typed]).isEmpty()
-        assertThat(more[Sample.open]).isTrue()
-        assertThat(more[Sample.aliases]).containsExactly("d")
-        assertThat(more[Sample.line, 1..7]).isEqualTo(7)
-        // the file that a call names has fewer lines than the schema can say
-        assertThatThrownBy { more[Sample.line, 1..6] }.hasMessage("`line` is an integer from 1 to 6, not 7")
-        assertThat(call("{}")[Sample.line, 1..6]).isNull()
+        val more = call("""{"typed": "", "open": true, "aliases": ["d"], "line": 7, "parts": [{"id": "e"}]}""")
+        assertThat(listOf(more[Sample.typed], more[Sample.open], more[Sample.aliases], more[Sample.line, 1..7]))
+            .containsExactly("", true, listOf("d"), 7)
+        assertThat(more[Sample.parts]?.map { it[Part.id] }).containsExactly("e")
 
         // a client may give null for what it leaves out
         listOf(call("{}"), call("""{"name": null, "note": null, "paths": null, "count": null, "size": null, "weight": null}""")).forEach {
@@ -88,15 +99,19 @@ class ToolArgumentsTest {
         ).forEach { (argument, message) ->
             assertThatThrownBy { wrong[argument] }.isInstanceOf(ToolError::class.java).hasMessage(message)
         }
-        val others = call("""{"typed": 1, "open": "yes", "aliases": [], "line": 0}""")
+        val others = call("""{"typed": 1, "open": "yes", "aliases": [], "line": 0, "parts": [{"id": "e", "size": 1}]}""")
         mapOf(
             Sample.typed to "`typed` is text, not 1",
             Sample.open to "`open` is true or false, not \"yes\"",
             Sample.aliases to "`aliases` is a list of at least 1 string, not []",
             Sample.line to "`line` is an integer of 1 or more, not 0",
+            Sample.parts to "Unknown arguments `size`: it takes `id`",
         ).forEach { (argument, message) ->
             assertThatThrownBy { others[argument] }.isInstanceOf(ToolError::class.java).hasMessage(message)
         }
+        // the file that a call names has fewer lines than the schema can say
+        assertThatThrownBy { more[Sample.line, 1..6] }.hasMessage("`line` is an integer from 1 to 6, not 7")
+        assertThat(call("{}")[Sample.line, 1..6]).isNull()
     }
 
     @Test

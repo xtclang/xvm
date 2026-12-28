@@ -1,6 +1,5 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -141,20 +140,21 @@ class RunToolsTest {
 
     @Test
     @Slow
-    fun `a cancelled xtc_run ends its program, while it waits for it and once it has its answer`() {
+    fun `a cancelled xtc_run or xtc_debug ends its program, while it waits for it and once it has its answer`() {
         write("Spin.x", SPIN)
         // a process ends with its program, so that its end says that the program's was
         withTools(LIVELOCK_LIMITS.copy(idle = Duration.ZERO)) { workspace, tools ->
             val server = workspace.server.awaited()
-            val run = tools.getValue(XTC_RUN)
             val starts = { awaitUntil("the program's process starts") { server.runWorkerPids().isNotEmpty() } }
-            workspace.endsPrograms(starts) { interrupted(run, call("""{"module": "Spin", "wait": $MAX_WAIT}"""), it) }
+            listOf(XTC_RUN, XTC_DEBUG).map(tools::getValue).forEach { tool ->
+                workspace.endsPrograms(starts) { interrupted(tool, call("""{"module": "Spin", "wait": $MAX_WAIT}"""), it) }
 
-            val answered = call("""{"module": "Spin", "wait": 0}""")
-            assertThat(run.call(answered).text()).startsWith("`Spin` still runs, ")
-            workspace.endsPrograms(starts) { running ->
-                running()
-                answered.cancel()
+                val answered = call("""{"module": "Spin", "wait": 0}""")
+                assertThat(tool.call(answered).text()).startsWith("`Spin` still runs")
+                workspace.endsPrograms(starts) { running ->
+                    running()
+                    answered.cancel()
+                }
             }
         }
     }
@@ -206,25 +206,6 @@ class RunToolsTest {
         Files.writeString(file, text)
     }
 
-    /** A call with [arguments], which [progressed] hears the messages of. */
-    private fun call(
-        arguments: String,
-        progressed: (String) -> Unit = {},
-    ) = ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, message -> progressed(message) }
-
-    /** Makes [call] of [tool], and interrupts it, as its cancel does, once [running] has returned; it ends so. */
-    private fun interrupted(
-        tool: McpTool,
-        call: ToolCall,
-        running: () -> Unit,
-    ) {
-        val outcome = CompletableFuture<Throwable?>()
-        val caller = Thread.ofVirtual().start { outcome.complete(runCatching { tool.call(call) }.exceptionOrNull()) }
-        running()
-        caller.interrupt()
-        assertThat(outcome.awaited("the call to end")).isInstanceOf(InterruptedException::class.java)
-    }
-
     /** Checks that [cancel] ends the processes that run programs once [started] has returned, which it is given to call. */
     private fun McpWorkspace.endsPrograms(
         started: () -> Unit,
@@ -248,7 +229,7 @@ class RunToolsTest {
         CompilerTestSupport.configure()
         return McpWorkspace(listOf(directory.toFile().canonicalFile), limits) { XdkAdapter() }.use { workspace ->
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            test(workspace, tools(workspace))
+            test(workspace, tools(workspace, setOf(ToolGroup.DEBUG)))
         }
     }
 

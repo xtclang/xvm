@@ -2868,6 +2868,8 @@ and start the agent there. The *Automated by* column names the test that asks th
 | AG13 | `xtc_run` | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest` |
 | AG14 | `xtc_run` | *Run it without answering its question*, then *Stop it* | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
 | AG15 | `xtc_run` | Run it again as in AG14, and close the agent while it waits | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
+| AG16 | `xtc_debug` | With the server started with `--tools=debug`: *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest`, on a file of its own |
+| AG17 | `xtc_evaluate` | At that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest`, on a file of its own |
 
 ---
 

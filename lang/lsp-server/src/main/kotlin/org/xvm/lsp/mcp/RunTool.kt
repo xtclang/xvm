@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.seconds
  * of the files as they are on disk, with console input if the call gives it. It waits up to `wait` for the program to
  * end, and says its exit and what it printed. A program that still runs then runs on, under its run ID: later calls
  * with that `runId` read what it prints next, send it input, or stop it. A run that no call asks about for
- * [Runs.IDLE_MINUTES] minutes is stopped, so that none outlives its client's interest.
+ * [Programs.IDLE_MINUTES] minutes is stopped, so that none outlives its client's interest.
  */
 internal fun runTool(
     workspace: McpWorkspace,
@@ -182,7 +182,7 @@ private class Running(
 private val ON_WITH =
     "Call $XTC_RUN with this `runId` to read what it prints next (`action` output), send it `input` " +
         "(`action` input), or stop it (`action` stop), with a `wait` of a few seconds. " +
-        "A run that no call asks about for ${Runs.IDLE_MINUTES} minutes is stopped.\n"
+        "A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped.\n"
 
 private const val DESCRIPTION =
     "Runs a module of the workspace, as an editor's Run does: builds it, runs its entry method, `run` by default, " +
@@ -190,7 +190,7 @@ private const val DESCRIPTION =
         "it started) for it to end. It says the exit code or the error, and what the program printed, its head and " +
         "tail. A program that still runs then runs on under a `runId`: call again with that `runId` and an `action`: " +
         "output, to read what it printed since; input, to send `input`, and `end` to end its input; stop, to stop it. " +
-        "A run that no call asks about for ${Runs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
+        "A run that no call asks about for ${Programs.IDLE_MINUTES} minutes is stopped. It builds and runs the files as they are on disk."
 
 private object RunArguments : ToolArguments() {
     val module by text("The name of the module to run, as $XTC_STATUS lists it.").optional()

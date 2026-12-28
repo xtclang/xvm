@@ -1062,8 +1062,8 @@ class XtcDebugServer(
      * `point.x + 1` or `ints[i] > 0`, without running the program's code; what cannot be evaluated fails with the
      * reason. What that refuses in a console line, such as a call, runs as code on the stopped fiber, for at most
      * [Limits.console], the launch's own or the session's, and answers with its value's `toString()`; `cancel` ends it
-     * sooner, with [CANCELLED]. Once code has run, `invalidated` tells a client that takes it that the variables may
-     * have changed.
+     * sooner, with [CANCELLED], and so does a cancel of the answer, by a client in this process. Once code has run,
+     * `invalidated` tells a client that takes it that the variables may have changed.
      * Without a frame, as while the program runs, a line typed in the debug console is the program's console input.
      */
     override fun evaluate(args: EvaluateArguments): CompletableFuture<EvaluateResponse> {
@@ -1071,11 +1071,11 @@ class XtcDebugServer(
         if (frameId != null && debuggedRunning()) {
             val hex = args.format?.hex ?: hexValues
             val read = runs.evaluate(runId, frameId, args.expression, hex)
+            val evaluation = Evaluation()
             val value =
                 if (args.context == EvaluateArgumentsContext.REPL) {
                     // a line typed in the console is code, which runs, unless reading it as a path does without
                     // running any: that changes nothing, and shows a value as the Variables view does
-                    val evaluation = Evaluation()
                     val seq = handling.get()?.also { evaluations[it] = evaluation }
                     read
                         .exceptionallyCompose {
@@ -1089,18 +1089,21 @@ class XtcDebugServer(
                 } else {
                     read
                 }
-            return value.handle { state, failure ->
-                if (failure != null) {
-                    val cause = (failure as? CompletionException)?.cause ?: failure
-                    throw error(if (cause is CancellationException) CANCELLED else cause.message ?: cause.toString())
+            val answer =
+                value.handle { state, failure ->
+                    if (failure != null) {
+                        val cause = (failure as? CompletionException)?.cause ?: failure
+                        throw error(if (cause is CancellationException) CANCELLED else cause.message ?: cause.toString())
+                    }
+                    EvaluateResponse().apply {
+                        result = state.value
+                        type = state.type.ifEmpty { null }
+                        variablesReference = state.variablesReference
+                        indexedVariables = state.elements.takeIf { it > 0 }
+                    }
                 }
-                EvaluateResponse().apply {
-                    result = state.value
-                    type = state.type.ifEmpty { null }
-                    variablesReference = state.variablesReference
-                    indexedVariables = state.elements.takeIf { it > 0 }
-                }
-            }
+            answer.whenComplete { _, _ -> if (answer.isCancelled) evaluation.cancel() }
+            return answer
         }
         if (args.context != EvaluateArgumentsContext.REPL) {
             return failed(NO_EVALUATION)
