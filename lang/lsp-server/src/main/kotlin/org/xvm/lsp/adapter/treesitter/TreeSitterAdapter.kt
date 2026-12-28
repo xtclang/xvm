@@ -356,7 +356,7 @@ class TreeSitterAdapter : AbstractAdapter() {
      * | After `.`             | Same-class members (methods, properties) from enclosing class body |
      * | In type position      | Only types (classes, interfaces, enums, etc.)                      |
      * | After `@`             | Known annotation names                                             |
-     * | In `import` statement | Qualified names from workspace index                               |
+     * | In `import` statement | Nothing: the workspace index knows no qualified names              |
      * | Default               | Keywords + types + locals + imports (current behavior)             |
      */
     override fun getCompletions(
@@ -503,25 +503,7 @@ class TreeSitterAdapter : AbstractAdapter() {
                 }
 
                 CompletionContext.IMPORT -> {
-                    // In import statement: qualified names from workspace index
-                    if (indexReady.get()) {
-                        val importSymbols = workspaceIndex.search("", limit = 200)
-                        logger.info(
-                            "getCompletions: import-context workspaceSymbols={} sample={}",
-                            importSymbols.size,
-                            importSymbols.take(10).map { it.qualifiedName },
-                        )
-                        importSymbols.forEach { symbol ->
-                            add(
-                                CompletionItem(
-                                    label = symbol.qualifiedName,
-                                    kind = toCompletionKind(symbol.kind),
-                                    detail = symbol.kind.name.lowercase(),
-                                    insertText = symbol.qualifiedName,
-                                ),
-                            )
-                        }
-                    }
+                    // the index has only simple names, which are no import
                 }
 
                 CompletionContext.BODY -> {
@@ -564,7 +546,7 @@ class TreeSitterAdapter : AbstractAdapter() {
         MEMBER, // After '.' — show class members
         TYPE, // In type position — only types
         ANNOTATION, // After '@' — annotation names
-        IMPORT, // Inside import statement — qualified names
+        IMPORT, // Inside import statement — nothing to offer
         BODY, // Inside module/class/method bodies — visible names first
         DEFAULT, // Everything
     }
@@ -677,18 +659,9 @@ class TreeSitterAdapter : AbstractAdapter() {
         }
     }
 
+    /** Every type of the workspace: a client filters the list as the user types, and never asks for what a shorter one left out. */
     private fun workspaceIndexTypeCompletions(): List<CompletionItem> =
-        workspaceIndex
-            .search("", limit = 200)
-            .filter { it.kind in typeSymbolKinds }
-            .map { symbol ->
-                CompletionItem(
-                    label = symbol.name,
-                    kind = toCompletionKind(symbol.kind),
-                    detail = "import: ${symbol.qualifiedName}",
-                    insertText = symbol.name,
-                )
-            }
+        workspaceIndex.ofKinds(typeSymbolKinds).map { it.toSymbolInfo().toCompletionItem() }
 
     /**
      * Completions for a cursor inside a function/control-flow body.

@@ -1,6 +1,7 @@
 package org.xvm.lsp.index
 
 import org.slf4j.LoggerFactory
+import org.xvm.lsp.model.SymbolInfo.SymbolKind
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
@@ -30,9 +31,6 @@ class WorkspaceIndex {
     /** File URI -> symbols in that file. O(1) per-file removal during re-indexing. */
     private val byUri = ConcurrentHashMap<String, List<IndexedSymbol>>()
 
-    /** Qualified name -> symbol. For future import resolution. */
-    private val byQualifiedName = ConcurrentHashMap<String, IndexedSymbol>()
-
     private val lock = ReentrantReadWriteLock()
 
     /** Total number of indexed symbols across all files. */
@@ -58,7 +56,6 @@ class WorkspaceIndex {
             for (symbol in symbols) {
                 val key = symbol.name.lowercase()
                 byName.getOrPut(key) { mutableListOf() }.add(symbol)
-                byQualifiedName[symbol.qualifiedName] = symbol
             }
 
             val verb = if (oldCount > 0) "replaced $oldCount with" else "added"
@@ -77,13 +74,12 @@ class WorkspaceIndex {
 
     private fun removeSymbolsForUriInternal(uri: String) {
         val oldSymbols = byUri.remove(uri) ?: return
-        for ((name, qualifiedName) in oldSymbols) {
+        for ((name) in oldSymbols) {
             val key = name.lowercase()
             byName[key]?.let { list ->
                 list.removeAll { it.uri == uri }
                 if (list.isEmpty()) byName.remove(key)
             }
-            byQualifiedName.remove(qualifiedName)
         }
     }
 
@@ -94,6 +90,10 @@ class WorkspaceIndex {
             logger.info("findByName '{}' -> {} results", name, results.size)
             results
         }
+
+    /** Every symbol of one of [kinds], in no order. */
+    fun ofKinds(kinds: Set<SymbolKind>): List<IndexedSymbol> =
+        lock.read { byUri.values.flatMap { symbols -> symbols.filter { it.kind in kinds } } }
 
     /**
      * Fuzzy search across all indexed symbols.
@@ -181,7 +181,6 @@ class WorkspaceIndex {
         lock.write {
             byName.clear()
             byUri.clear()
-            byQualifiedName.clear()
         }
         logger.info("cleared")
     }
