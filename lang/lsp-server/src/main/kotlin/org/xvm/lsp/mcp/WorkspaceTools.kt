@@ -25,18 +25,23 @@ internal fun workspaceTools(
         describeTool(workspace, roots),
         referencesTool(workspace, roots),
         outlineTool(workspace, roots),
+        renameTool(workspace, roots),
+        fixTool(workspace, roots),
+        formatTool(workspace, roots),
     )
 }
 
 /** What the model is told of the tools as a whole: a short workflow. */
 internal const val INSTRUCTIONS =
-    "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. They only read. " +
+    "Tools for Ecstasy (.x) code, from the Ecstasy language server over the workspace's folders. " +
         "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
-        "$XTC_OUTLINE. Make edits with your own tools; after each, call $XTC_DIAGNOSTICS, which compiles the files as " +
-        "they are on disk. Places are path:line:column, 1-based, with paths relative to a workspace folder. A long " +
-        "answer is cut, and says so and how to narrow it: `limit`, `paths`, or `detail` concise."
+        "$XTC_OUTLINE. Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
+        "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
+        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Places are " +
+        "path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
+        "of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
 
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
@@ -53,7 +58,7 @@ internal class Overtaken(
 ) : ToolError("$message. Call the tool again.")
 
 /** [call]'s answer, made again when a change overtook it, as when a tool called beside it finds another edit on disk. */
-private fun settled(call: () -> ToolResult): ToolResult {
+internal fun settled(call: () -> ToolResult): ToolResult {
     repeat(OVERTAKEN_LIMIT) {
         try {
             return call()
@@ -64,26 +69,27 @@ private fun settled(call: () -> ToolResult): ToolResult {
     return call()
 }
 
-/** How many times a tool starts again after a change that overtook it. */
+/** How many times a tool that only reads starts again after a change that overtook it. */
 private const val OVERTAKEN_LIMIT = 5
 
 /**
- * A tool that only reads the workspace, whose [call] reads its [arguments] and may throw [ToolError] for a failure the
- * model can correct. They are the receiver of [call], so that `call[limit]` is what it gives for the `limit` declared
- * there. Any other failure, but an interrupt, is an error result too, which says what failed, with its stack
- * in the server's log: the model reads a result, as it may not read a protocol error.
+ * A tool of the workspace, one that only reads it unless [hints] say otherwise, whose [call] reads its [arguments] and may
+ * throw [ToolError] for a failure the model can correct. They are the receiver of [call], so that `call[limit]` is what
+ * it gives for the `limit` declared there. Any other failure, but an interrupt, is an error result too, which says what
+ * failed, with its stack in the server's log: the model reads a result, as it may not read a protocol error.
  */
 internal fun <A : ToolArguments> workspaceTool(
     name: String,
     title: String,
     description: String,
     arguments: A,
+    hints: ToolHints = ToolHints.READ_ONLY,
     call: A.(ToolCall) -> ToolResult,
 ): McpTool =
-    McpTool(name, description, arguments.schema(), title, ToolHints.READ_ONLY) { toolCall ->
+    McpTool(name, description, arguments.schema(), title, hints) { toolCall ->
         try {
             checkArguments(toolCall.arguments, arguments.names)
-            settled { arguments.call(toolCall) }
+            if (hints.readOnly) settled { arguments.call(toolCall) } else arguments.call(toolCall)
         } catch (failure: ToolError) {
             ToolResult.error(failure.message)
         } catch (interrupted: InterruptedException) {

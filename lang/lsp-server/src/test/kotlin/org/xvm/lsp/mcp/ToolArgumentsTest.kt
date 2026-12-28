@@ -16,6 +16,8 @@ class ToolArgumentsTest {
         val count by integer(1..9, "How many.").default(3)
         val size by choice<Size>("How large.").default(Size.LARGE)
         val weight by choice(mapOf("light" to 1, "heavy" to 100), "How heavy.").optional()
+        val aliases by strings("Its other names.", min = 1).optional()
+        val line by integer(1..Int.MAX_VALUE, "A line.").optional()
     }
 
     @Test
@@ -31,7 +33,9 @@ class ToolArgumentsTest {
                     "paths": {"type": "array", "items": {"type": "string"}, "description": "Its files.", "default": []},
                     "count": {"type": "integer", "minimum": 1, "maximum": 9, "description": "How many.", "default": 3},
                     "size": {"type": "string", "enum": ["small", "large"], "description": "How large.", "default": "large"},
-                    "weight": {"type": "string", "enum": ["light", "heavy"], "description": "How heavy."}
+                    "weight": {"type": "string", "enum": ["light", "heavy"], "description": "How heavy."},
+                    "aliases": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Its other names."},
+                    "line": {"type": "integer", "minimum": 1, "description": "A line."}
                   },
                   "required": ["name"],
                   "additionalProperties": false
@@ -52,6 +56,13 @@ class ToolArgumentsTest {
         assertThat(given[Sample.size]).isEqualTo(Size.SMALL)
         assertThat(given[Sample.weight]).isEqualTo(100)
 
+        val more = call("""{"aliases": ["d"], "line": 7}""")
+        assertThat(more[Sample.aliases]).containsExactly("d")
+        assertThat(more[Sample.line, 1..7]).isEqualTo(7)
+        // the file that a call names has fewer lines than the schema can say
+        assertThatThrownBy { more[Sample.line, 1..6] }.hasMessage("`line` is an integer from 1 to 6, not 7")
+        assertThat(call("{}")[Sample.line, 1..6]).isNull()
+
         // a client may give null for what it leaves out
         listOf(call("{}"), call("""{"name": null, "note": null, "paths": null, "count": null, "size": null, "weight": null}""")).forEach {
             assertThat(listOf(it[Sample.note], it[Sample.paths], it[Sample.count], it[Sample.size], it[Sample.weight]))
@@ -59,13 +70,15 @@ class ToolArgumentsTest {
             assertThatThrownBy { it[Sample.name] }.isInstanceOf(ToolError::class.java).hasMessage("`name` is missing")
         }
 
-        val wrong = call("""{"name": " ", "paths": ["c", 1], "count": 2.5, "size": "SMALL", "weight": 1}""")
+        val wrong = call("""{"name": " ", "paths": ["c", 1], "count": 2.5, "size": "SMALL", "weight": 1, "aliases": [], "line": 0}""")
         mapOf(
             Sample.name to "`name` is text that is not blank, not \" \"",
             Sample.paths to "`paths` is a list of strings, not [\"c\",1]",
             Sample.count to "`count` is an integer from 1 to 9, not 2.5",
             Sample.size to "`size` is one of `small`, `large`, not \"SMALL\"",
             Sample.weight to "`weight` is one of `light`, `heavy`, not 1",
+            Sample.aliases to "`aliases` is a list of at least 1 string, not []",
+            Sample.line to "`line` is an integer of 1 or more, not 0",
         ).forEach { (argument, message) ->
             assertThatThrownBy { wrong[argument] }.isInstanceOf(ToolError::class.java).hasMessage(message)
         }
