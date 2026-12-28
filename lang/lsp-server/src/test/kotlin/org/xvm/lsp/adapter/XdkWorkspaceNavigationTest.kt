@@ -97,8 +97,8 @@ class XdkWorkspaceNavigationTest {
     }
 
     @Test
-    fun `an import is a use of each name it writes, in the reference list and the reference lens, and asks for them too`() {
-        val tools = "module Tools { package saws { class Saw { static class Tooth {} } class Fret extends Saw {} } }"
+    fun `the names in an import are uses, in the reference list and the reference lens, and references can be asked on them`() {
+        val tools = "module Tools { package saws { class Saw { static class Tooth {} static void cut() {} } class Fret extends Saw {} } }"
         directory.source("Tools", tools)
         val text =
             """
@@ -112,6 +112,8 @@ class XdkWorkspaceNavigationTest {
                 Saw? one = Null;
                 Blade? two = Null;
                 Tooth? three = Null;
+                import kit.saws.Saw.cut;
+                import Blade.Tooth as Edge;
             }
             """.trimIndent()
         val shop = directory.source("Shop", text)
@@ -125,14 +127,26 @@ class XdkWorkspaceNavigationTest {
             ) = adapter.findReferences(shop, line, text.lines()[line].lastIndexOf(name) + 1, false).filter { it.uri == shop }.map {
                 "${it.startLine}:${text.lines()[it.startLine].substring(it.startColumn, it.endColumn)}"
             }
-            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade")
-            for ((line, name) in listOf(2 to "Saw", 3 to "Saw", 3 to "Blade", 5 to "Saw", 7 to "Saw", 8 to "Blade")) {
+            val saw = listOf("2:Saw", "3:Saw", "3:Blade", "5:Saw", "7:Saw", "8:Blade", "10:Saw", "11:Blade")
+            for ((line, name) in listOf(
+                2 to "Saw",
+                3 to "Saw",
+                3 to "Blade",
+                5 to "Saw",
+                7 to "Saw",
+                8 to "Blade",
+                10 to "Saw",
+                11 to "Blade",
+            )) {
                 assertThat(uses(line, name)).describedAs("$line:$name").isEqualTo(saw)
             }
-            // Fret inherits Tooth from Saw, so what line 6 writes before Tooth is not known
-            assertThat(uses(4, "saws")).isEqualTo((2..5).map { "$it:saws" })
-            assertThat(uses(9, "Tooth")).isEqualTo(listOf("5:Tooth", "6:Tooth", "6:Point", "9:Tooth"))
-            assertThat(uses(6, "Fret")).isEmpty()
+            assertThat(uses(4, "saws")).isEqualTo((2..6).map { "$it:saws" } + "10:saws")
+            assertThat(uses(2, "kit")).isEqualTo(listOf("1:Tools") + (2..6).map { "$it:kit" } + "10:kit")
+            assertThat(uses(9, "Tooth")).isEqualTo(listOf("5:Tooth", "6:Tooth", "6:Point", "9:Tooth", "11:Tooth", "11:Edge"))
+            // Fret inherits Tooth from Saw
+            assertThat(uses(6, "Fret")).isEqualTo(listOf("6:Fret"))
+            // an import of a method names all of that name
+            assertThat(uses(10, "cut")).isEmpty()
 
             val library =
                 directory

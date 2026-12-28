@@ -61,7 +61,7 @@ internal fun ParityScenarios.platformCases() {
                         .asJsonArray
                 val expected = data.strings("aliasUses").map { document.text.indexOf(it) }
                 check(ranges.map { ParityWorkspace.offset(document.text, it.asJsonObject["start"].asJsonObject) } == expected)
-                // asked on the import: the names it writes, the alias's uses and the declaration in the library
+                // asked on Box in the import: Box and its alias there, the alias's uses and the declaration in the library
                 val context = mapOf("context" to mapOf("includeDeclaration" to true))
                 val (own, declared) =
                     query("textDocument/references", document, document.at(data.string("imported")), context)

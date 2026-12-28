@@ -153,7 +153,7 @@ internal class XdkWorkspaceNavigation(
         return if (declaring.isEmpty()) complete else closed.containsAll(declaring)
     }
 
-    /** One pass over occurrences, not one full reference search per declaration; the file's when its uses are [whole]. */
+    /** One pass over the uses, imports' too, not one full reference search per declaration; the file's when its uses are [whole]. */
     fun referenceLenses(uri: String): List<CodeLens> {
         if (sourceUri(uri) !in closed) return emptyList()
         val model = views[sourceUri(uri)] ?: return emptyList()

@@ -3331,17 +3331,19 @@ class XdkAdapter
             val declaration =
                 module?.document(uri)?.semantics?.definitionLocationAt(line, column)
                     // from the library's binary, which a library source's compile on its own cannot resolve names in
-                    ?: return if (isLibraryDocument(uri)) {
-                        libraryQuery("library-definition", uri) { XdkLibrarySources.definition(uri, line, column) }
-                            .join()
-                            ?.let { locationOf(it.sourceName ?: uri, it.range.toRange()) }
-                    } else {
-                        null
-                    }
+                    ?: return if (isLibraryDocument(uri)) binaryDefinitionAsync(uri, line, column).join() else null
             return module.sourceUri(declaration.sourceName)?.let {
                 locationOf(it, declaration.range.toRange())
             }
         }
+
+        private fun binaryDefinitionAsync(
+            uri: String,
+            line: Int,
+            column: Int,
+        ): CompletableFuture<Location?> =
+            libraryQuery("library-definition", uri) { XdkLibrarySources.definition(uri, line, column) }
+                .mapCancellable { it?.let { found -> locationOf(found.sourceName ?: uri, found.range.toRange()) } }
 
         override fun findDeclaration(
             uri: String,
@@ -3389,7 +3391,7 @@ class XdkAdapter
                     it.references(uri, line, column, includeDeclaration)
                 }
             } else {
-                // a library's own uses, then the workspace's
+                // the uses in the document's own module, if it is compiled, then, of a library's, the workspace's
                 val own = moduleReferences(uri, line, column, includeDeclaration)
                 ofLibraryAsync(uri, line, column, XdkWorkspaceNavigation::libraryReferences).mapCancellable { own + it }
             }
@@ -3990,9 +3992,25 @@ class XdkAdapter
             val root =
                 uri.takeIf(::isLibraryDocument)?.let { synchronized(lifecycle) { project.buildOrder().firstOrNull()?.uri } }
                     ?: return CompletableFuture.completedFuture(emptyList())
-            // an attached source is not compiled: there only a declaration's own name answers, not one that refers to it
-            val declaration = findDefinition(uri, line, column) ?: Location(uri, line, column, line, column)
-            return navigationAsync(root).mapCancellable { it?.find(declaration.copy(uri = librarySource(declaration.uri))).orEmpty() }
+            val module = module(uri)
+            val semantics = module?.document(uri)?.semantics
+            val symbol = semantics?.referencedAt(line, column)?.let(semantics::symbol)
+            // no other module can name a local variable
+            if (symbol?.kind == SemanticModel.SymbolKind.VARIABLE) return CompletableFuture.completedFuture(emptyList())
+            val declared =
+                symbol?.declaration?.let { range -> module.sourceUri(symbol.declarationSource)?.let { locationOf(it, range.toRange()) } }
+            // the server starts a query under its document lock, so what the compiler's worker answers is not waited for here
+            val declaration =
+                if (declared != null || isUncompiledLibraryDocument(uri)) {
+                    CompletableFuture.completedFuture(declared)
+                } else {
+                    binaryDefinitionAsync(uri, line, column)
+                }
+            return declaration.composeCancellable { found ->
+                // an attached source is not compiled: there only a declaration's own name answers, not one that refers to it
+                val at = found ?: Location(uri, line, column, line, column)
+                navigationAsync(root).mapCancellable { it?.find(at.copy(uri = librarySource(at.uri))).orEmpty() }
+            }
         }
 
         /**
@@ -4113,9 +4131,14 @@ class XdkAdapter
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.incoming(item).orEmpty()
             } else {
+                // of an item from an earlier analysis, neither the library's calls nor the workspace's
                 val name = item.selectionRange.start
-                module(item.uri)?.let { it.calls.incoming(it.own(item)) }.orEmpty() +
-                    ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
+                module(item.uri)
+                    ?.takeIf { it.own(item) in it.calls }
+                    ?.let {
+                        it.calls.incoming(it.own(item)) +
+                            ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
+                    }.orEmpty()
             }
 
         override fun getOutgoingCalls(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =

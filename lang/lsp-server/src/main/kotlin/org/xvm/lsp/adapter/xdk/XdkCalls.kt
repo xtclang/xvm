@@ -55,6 +55,9 @@ internal class XdkCalls(
                 }
             }
 
+    /** Whether [item] is one that these calls gave, and not an earlier analysis. */
+    operator fun contains(item: CallHierarchyItem): Boolean = resolve(item) != null
+
     fun outgoing(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> {
         val id = resolve(item) ?: return emptyList()
         return calls

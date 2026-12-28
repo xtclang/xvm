@@ -323,8 +323,9 @@ class SemanticModel
         val occurrences: List<Occurrence> = immutableList(occurrences)
 
         /**
-         * The names that import statements write, as uses of what they name. [occurrences] has none of them, as what edits
-         * those, a rename for one, treats an import in its own way.
+         * The names that import statements write, as uses of what they name ([compilerImportNames]). [occurrences] has
+         * none of them, as refactorings edit by those: a rename finds imports by [CompilerRenameFacts.typeNames], and the
+         * others compile their result.
          */
         val importNames: List<Occurrence> = immutableList(importNames)
         val expressions: List<ExpressionType> = immutableList(expressions)

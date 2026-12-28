@@ -437,9 +437,10 @@ It preserves indentation and line endings, derives method parameter/return entri
 compiler signature, and leaves existing comments intact. The edit participates in normal Undo/Redo.
 
 Reference CodeLens shows source type, method and property usage counts across the complete configured
-source graph, including unopened consumers. Counts exclude declarations and are omitted while the
-graph cannot be resolved. Clicking a count opens the editor's native references view. External
-consumers outside the configured graph are not counted. Run lenses remain independent.
+source graph, including unopened consumers. Counts include the names in import statements, exclude
+declarations, and are omitted while the graph cannot be resolved. Clicking a count opens the editor's
+native references view. External consumers outside the configured graph are not counted. Run lenses
+remain independent.
 
 Use **Ecstasy → Language Service → Show Ecstasy reference counts** to toggle counts live. The
 project can inherit the application preference. IntelliJ Code Vision settings still control rendering.
