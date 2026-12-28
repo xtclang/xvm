@@ -792,16 +792,15 @@ class NibbleTests {
     // ----- Misc tests ----------------------------------------------------------------------------
 
     void testNibbleAbsPositive() {
-// TODO abs() is generated as Unsupported for Nibble
-//        Nibble n1 = 10;
-//        Nibble n2 = n1.abs();
-//        assert n2 == 10;
+        Nibble n1 = 10;
+        Nibble n2 = n1.abs();
+        assert n2 == 10;
     }
 
     void testNibbleAbsZero() {
-//        Nibble n1 = 0;
-//        Nibble n2 = n1.abs();
-//        assert n2 == 0;
+        Nibble n1 = 0;
+        Nibble n2 = n1.abs();
+        assert n2 == 0;
     }
 
     void testNibblePow() {
@@ -832,45 +831,45 @@ class NibbleTests {
     }
 
     void testSigned() {
-//        Nibble n = 0;
-//        assert n.signed == False;
-//        n = 0xF;
-//        assert n.signed == False;
+        Nibble n = 0;
+        assert n.signed == False;
+        n = 0xF;
+        assert n.signed == False;
     }
 
     void testSign() {
-//        Nibble n = 0;
-//        assert n.sign == Zero;
-//        n = 0xF;
-//        assert n.sign == Positive;
+        Nibble n = 0;
+        assert n.sign == Zero;
+        n = 0xF;
+        assert n.sign == Positive;
     }
 
     void testNegative() {
-//        Nibble n = 0;
-//        assert n.negative == False;
-//        n = 0xF;
-//        assert n.negative == False;
+        Nibble n = 0;
+        assert n.negative == False;
+        n = 0xF;
+        assert n.negative == False;
     }
 
     void testFinite() {
-//        Nibble n = 0;
-//        assert n.finite == True;
-//        n = 0xF;
-//        assert n.finite == True;
+        Nibble n = 0;
+        assert n.finite == True;
+        n = 0xF;
+        assert n.finite == True;
     }
 
     void testInfinity() {
-//        Nibble n = 0;
-//        assert n.infinity == False;
-//        n = 0xF;
-//        assert n.infinity == False;
+        Nibble n = 0;
+        assert n.infinity == False;
+        n = 0xF;
+        assert n.infinity == False;
     }
 
     void testNaN() {
-//        Nibble n = 0;
-//        assert n.NaN == False;
-//        n = 0xF;
-//        assert n.NaN == False;
+        Nibble n = 0;
+        assert n.NaN == False;
+        n = 0xF;
+        assert n.NaN == False;
     }
 
     void testMagnitude() {

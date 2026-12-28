@@ -1266,22 +1266,22 @@ class NumberTests {
 //        testMagnitudeUIntNumber(Nibble.one(), Nibble.one());
 //
 //        // Integers
-//        assert Int8.one().magnitude == UInt8.one();
+        assert Int8.one().magnitude == UInt8.one();
 //        testMagnitudeIntNumber(Int8.one(), UInt8.one());
 //
-//        assert Int16.one().magnitude == UInt16.one();
+        assert Int16.one().magnitude == UInt16.one();
 //        testMagnitudeIntNumber(Int16.one(), UInt16.one());
 //
-//        assert Int32.one().magnitude == UInt32.one();
+        assert Int32.one().magnitude == UInt32.one();
 //        testMagnitudeIntNumber(Int32.one(), UInt32.one());
 //
-//        assert Int64.one().magnitude == UInt64.one();
+        assert Int64.one().magnitude == UInt64.one();
 //        testMagnitudeIntNumber(Int64.one(), UInt64.one());
 //
-//        assert Int128.one().magnitude == UInt128.one();
+        assert Int128.one().magnitude == UInt128.one();
 //        testMagnitudeIntNumber(Int128.one(), UInt128.one());
 //
-//        assert IntN.one().magnitude == UIntN.one();
+        assert IntN.one().magnitude == UIntN.one();
 //        testMagnitudeIntNumber(IntN.one(), UIntN.one());
 //
 //        // Unsigned Integers
@@ -1297,10 +1297,10 @@ class NumberTests {
 //        assert UInt64.one().magnitude == UInt64.one();
 //        testMagnitudeUIntNumber(UInt64.one(), UInt64.one());
 //
-//        assert UInt128.one().magnitude == UInt128.one();
+        assert UInt128.one().magnitude == UInt128.one();
 //        testMagnitudeUIntNumber(UInt128.one(), UInt128.one());
 //
-//        assert UIntN.one().magnitude == UIntN.one();
+        assert UIntN.one().magnitude == UIntN.one();
 //        testMagnitudeUIntNumber(UIntN.one(), UIntN.one());
 //    }
 //
