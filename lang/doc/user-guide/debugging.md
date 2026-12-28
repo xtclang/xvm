@@ -16,6 +16,9 @@ A debug session builds and runs the program as Run does, under the debugger.
 In Gradle mode, Debug runs the module's `runXtc` task with the debugger, and the program connects to
 the session; in IntelliJ's command-line mode, it runs `xtc run`. The breakpoints are the same.
 
+The debugger works only with the interpreter. In Gradle mode, Debug fails where `xtcRun`, or `xtcTest` for tests, sets
+`jit = true`. Set it to `false`, or debug in embedded mode, which always uses the interpreter.
+
 To stop before the program does anything, check **Stop at the program's first line** in IntelliJ's
 run configuration, or set `"stopOnEntry": true` in VS Code's launch configuration.
 

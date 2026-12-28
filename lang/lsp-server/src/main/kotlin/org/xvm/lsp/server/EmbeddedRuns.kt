@@ -78,10 +78,11 @@ import kotlin.time.Duration.Companion.seconds
  * Where the imported Gradle build model says what the module's Gradle project runs it with ([runSettings]), a run
  * takes the method and arguments of its `xtcRun` where the run gives none, and runs with the JVM options of `xtcRun`,
  * or of `xtcTest` for a run of tests, but for those that [JvmOptions] leaves out; the run's output says, ahead of the
- * program's, which it took and which it left out, which options hold a relative path, and what the model's export
- * could not read. The server builds and runs only with its own XDK: a module whose Gradle build compiles it with
- * another one, as the model names it, has no embedded build, run or debug session, which [XdkAdapter.buildAsync]
- * refuses, and its workspace folder builds and runs with Gradle ([XdkAdapter.gradleFolders]).
+ * program's, which it took and which it left out, which options hold a relative path, what the model's export could
+ * not read, and that it is on the interpreter where the project asks for the JIT, which no embedded run uses. The
+ * server builds and runs only with its own XDK: a module whose Gradle build compiles it with another one, as the model
+ * names it, has no embedded build, run or debug session, which [XdkAdapter.buildAsync] refuses, and its workspace folder
+ * builds and runs with Gradle ([XdkAdapter.gradleFolders]).
  */
 internal class EmbeddedRuns(
     /** The language service, whose compiler builds; none for the debug adapter's stdio mode, which only attaches. */
@@ -140,6 +141,8 @@ internal class EmbeddedRuns(
         val kind: DebugTask,
         val task: CompletableFuture<DebugTaskResult>,
         val server: ServerSocket,
+        /** The Gradle setting that asks for the JIT, which cannot be debugged, as a message names it; null for none, or for `xtc`. */
+        val jitSetBy: String?,
     ) {
         @Volatile
         var stopped = false
@@ -324,11 +327,12 @@ internal class EmbeddedRuns(
         // IPv4's loopback address, which the agent's --debug options can name
         val server = ServerSocket(0, 1, InetAddress.getByName(LOOPBACK))
         val debug = "connect:$LOOPBACK:${server.localPort},suspend,token=$token"
+        val module = taskModule(target)
         val task =
             client.debugTask(
                 DebugTaskParams(
                     sessionId,
-                    taskModule(target),
+                    module,
                     target.method,
                     target.args,
                     debug,
@@ -336,7 +340,8 @@ internal class EmbeddedRuns(
                     target.tests,
                 ),
             )
-        val run = TaskRun(kind, task, server)
+        val jitSetBy = runSettings()[module]?.takeIf { kind == DebugTask.GRADLE }?.jitSetBy(tests = target.tests != null)
+        val run = TaskRun(kind, task, server, jitSetBy)
         taskRuns[runId] = run
         // a task that ends before its program connects ends the wait
         task.whenComplete { _, _ -> val _ = runCatching { server.close() } }
@@ -416,7 +421,8 @@ internal class EmbeddedRuns(
                         .exitCode
                         ?.let { " with exit code $it" }
                         .orEmpty()
-                "${run.kind.tool} ended$code before the program started; its output says why."
+                "${run.kind.tool} ended$code before the program started; its output says why." +
+                    run.jitSetBy?.let { " ${notDebugged(it)}" }.orEmpty()
             }
 
             else -> failure.message ?: "The program did not connect"
@@ -483,6 +489,7 @@ internal class EmbeddedRuns(
                     fromGradle(settings.source("xtcTest"), null, null, options, settings.testProblems, "the run's")
                 }
             if (taken.isNotEmpty()) events.output(taken)
+            settings.jitSetBy(tests = injections != null)?.let { events.output(interpreted(it)) }
         }
         logger.info(
             "run starting: run={} build={} artifact={} debug={}{}",
@@ -1040,6 +1047,16 @@ internal class EmbeddedRuns(
                     append("Left out of $source, as the Gradle model's export could not read them: ${problems.joinToString("; ")}.\n")
                 }
             }
+
+        /** What the output of an embedded run says, ahead of the program's, where the Gradle build asks for the JIT, in [jitSetBy]. */
+        fun interpreted(jitSetBy: String): String =
+            "This run uses the interpreter, although $jitSetBy sets jit = true: embedded runs cannot use the JIT. " +
+                "Gradle mode can, but not under the debugger.\n"
+
+        /** Why a Gradle task cannot run its program under the debugger where the build asks for the JIT, in [jitSetBy]. */
+        fun notDebugged(jitSetBy: String): String =
+            "The debugger works only with the interpreter, but $jitSetBy sets jit = true. To debug, set it to false and refresh " +
+                "the Gradle model."
 
         /** Why a breakpoint on a line changed since the program was built is not installed. */
         const val CHANGED_SINCE_BUILD =

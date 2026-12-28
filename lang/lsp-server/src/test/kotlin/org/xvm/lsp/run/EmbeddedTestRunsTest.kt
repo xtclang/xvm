@@ -188,7 +188,14 @@ class EmbeddedTestRunsTest {
         val tested = source("GradleTested.x", GRADLE_TESTED)
         val client = RunClient()
         val settings =
-            XdkRunSettings(":app", null, null, listOf("-Dxvm.gradle.origin=run"), listOf("-Dxvm.gradle.origin=test", "-cp", "lib.jar"))
+            XdkRunSettings(
+                ":app",
+                null,
+                null,
+                listOf("-Dxvm.gradle.origin=run"),
+                listOf("-Dxvm.gradle.origin=test", "-cp", "lib.jar"),
+                testJit = true,
+            )
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceSourceModules(listOf(XdkSourceModule("GradleTested", tested)))
@@ -201,6 +208,7 @@ class EmbeddedTestRunsTest {
                     "From Gradle project :app's xtcTest: JVM options [-Dxvm.gradle.origin=test].",
                     "Left out of Gradle project :app's xtcTest JVM options: -cp lib.jar " +
                         "(the run's JVM has the language server's class path).",
+                    "This run uses the interpreter, although Gradle project :app's xtcTest sets jit = true",
                 )
                 val finished = client.events("gradle").filter { it.event == TestEvent.FINISHED }.associateBy { it.id }
                 assertThat(finished.getValue("GradleTested:void origin()").status)

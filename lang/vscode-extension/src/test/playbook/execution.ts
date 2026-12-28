@@ -1798,7 +1798,7 @@ export function runEntryCases(): void {
 /**
  * X351, registered after X350 in catalog order: an embedded run in a folder whose Gradle model is imported takes the
  * method, arguments and JVM options of the module's xtcRun from the model, says so in its output and leaves out a Java
- * debugger's agent; the run's own arguments win.
+ * debugger's agent; it says that it is on the interpreter, where xtcRun asks for the JIT; the run's own arguments win.
  */
 export function gradleRunCases(): void {
     playbook('X351', (workspace, data) => withGradleModel(async report => {
@@ -1813,7 +1813,7 @@ export function gradleRunCases(): void {
         await embedded(async executions => {
             // no method or arguments of its own: Gradle's, its JVM options but the debugger's agent, as it says
             const taken = await executions.exits(data.module, document.uri, 0, 'The embedded run with Gradle\'s settings finishes');
-            for (const expected of [data.fromGradle, data.leftOut, data.output]) assert.ok(taken.includes(expected), taken);
+            for (const expected of [data.fromGradle, data.leftOut, data.interpreted, data.output]) assert.ok(taken.includes(expected), taken);
             // its own arguments win, with Gradle's method
             const own = await executions.exits(data.module, document.uri, 0, 'The embedded run with its own arguments finishes', data.args);
             for (const expected of [data.ownFromGradle, data.ownOutput]) assert.ok(own.includes(expected), own);
