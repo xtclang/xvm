@@ -851,10 +851,15 @@ private class SemanticModelBuilder(
                     val dynamic =
                         generateSequence(node.dynamicExpression) { it.leftExpression as? NameExpression }
                             .associate { it.nameToken to it.resolvedTarget }
-                    node.nameBindings.forEach {
+                    val bindings = node.nameBindings
+                    bindings.forEachIndexed { index, it ->
+                        val target =
+                            it.target()?.let { target ->
+                                namedIdentity(node, it.name().valueText, bindings.getOrNull(index - 1)?.target(), target)
+                            }
                         refer(
                             it.name(),
-                            dynamic[it.name()] ?: it.target() ?: imported,
+                            dynamic[it.name()] ?: target ?: imported,
                             expressionType.takeIf { _ -> it.name() === node.nameToken },
                             node.source,
                             annotation =

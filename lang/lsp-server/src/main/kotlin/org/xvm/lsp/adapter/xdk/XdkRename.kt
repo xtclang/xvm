@@ -226,7 +226,12 @@ internal object XdkRename {
                     val sourceName = view.sourceName ?: return null
                     val text = texts[sourceName] ?: return null
                     val aliases = view.imports.flatMap { it.uses + it.declaration }.toSet()
-                    val imported = imports[sourceName].orEmpty().map { it.terminal }
+                    // an import's last name, and the packages before it
+                    val imported =
+                        imports[sourceName].orEmpty().map { it.terminal } +
+                            view.importNames
+                                .filter { target.kind == SemanticModel.SymbolKind.PACKAGE && it.symbol in selected && it.range !in aliases }
+                                .map { it.range }
                     sourceName to
                         (
                             view.occurrences
