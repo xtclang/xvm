@@ -481,8 +481,9 @@ internal object XdkLibrarySources {
                 .map { it.name }
                 .toList()
                 .asReversed()
-        val candidates = source.declarations.filter { it.path == namespace }
-        val sourceLine = (component as? MethodStructure)?.takeIf { it.sourceText != null }?.sourceLineNumber
+        val method = component as? MethodStructure
+        val candidates = overloads(source.declarations.filter { it.path == namespace }, method)
+        val sourceLine = method?.takeIf { it.sourceText != null }?.sourceLineNumber
         val selected = selectLibraryDeclaration(candidates, sourceLine) { it.firstLine..it.lastLine }
         return selected?.let {
             DependencyDeclaration(

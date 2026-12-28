@@ -12,13 +12,22 @@ import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 
 /**
- * Detached graph views. Hierarchy handles are bound to the exact source/configuration digest. [complete] says that every
- * module compiled, and [closed] holds the sources of the modules that compiled with every module that depends on them.
+ * What a question about the workspace found in the modules that compiled, and the names of the modules that it could not
+ * ask ([unasked]): each does not compile, or imports one that does not.
+ */
+internal data class Found<T>(
+    val items: List<T>,
+    val unasked: List<String> = emptyList(),
+)
+
+/**
+ * Detached graph views. Hierarchy handles are bound to the exact source/configuration digest. [missing] holds the modules
+ * that did not compile, and [closed] the sources of the modules that compiled with every module that depends on them.
  */
 internal class XdkWorkspaceNavigation(
     private val views: Map<String, SemanticModel>,
     private val revision: String,
-    private val complete: Boolean,
+    val missing: Set<String>,
     private val closed: Set<String>,
     private val dependencySources: Map<String, String>,
 ) {
@@ -119,6 +128,21 @@ internal class XdkWorkspaceNavigation(
     fun libraryReferences(declaration: Location): List<Location> =
         occurrences(librarySymbols(declaration).map { it.id }.filterTo(hashSetOf(), ::whole), includeDeclaration = false)
 
+    /**
+     * The uses of the declaration whose name is at this position, in every module that compiled, whether or not one that
+     * did not may have more, which [references] and [libraryReferences] would answer with none.
+     */
+    fun uses(
+        uri: String,
+        line: Int,
+        column: Int,
+    ): List<Location> {
+        val targets =
+            views[sourceUri(uri)]?.referencedAt(line, column)?.let(::setOf)
+                ?: librarySymbols(Location(uri, line, column, line, column)).mapTo(hashSetOf()) { it.id }
+        return occurrences(targets, includeDeclaration = false)
+    }
+
     private fun occurrences(
         symbols: Set<SemanticModel.SymbolId>,
         includeDeclaration: Boolean,
@@ -150,7 +174,7 @@ internal class XdkWorkspaceNavigation(
             views
                 .filterValues { model -> model.occurrences.any { it.symbol == symbol && it.role == SemanticModel.Role.DECLARATION } }
                 .keys
-        return if (declaring.isEmpty()) complete else closed.containsAll(declaring)
+        return if (declaring.isEmpty()) missing.isEmpty() else closed.containsAll(declaring)
     }
 
     /** One pass over the uses, imports' too, not one full reference search per declaration; the file's when its uses are [whole]. */

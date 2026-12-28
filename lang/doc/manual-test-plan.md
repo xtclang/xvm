@@ -18,9 +18,10 @@ interactive memory soak.
 3. [Scenarios](#scenarios): X1–X366, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
 4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
 5. [VS Code extension playbook](#vs-code-extension-playbook)
-6. [Server lifecycle, startup and settings](#server-lifecycle-startup-and-settings)
-7. [Client compatibility limits](#client-compatibility-limits) and [Troubleshooting](#troubleshooting)
-8. [Appendix: features by adapter](#appendix-features-by-adapter)
+6. [Coding agents](#coding-agents): the MCP server's tools
+7. [Server lifecycle, startup and settings](#server-lifecycle-startup-and-settings)
+8. [Client compatibility limits](#client-compatibility-limits) and [Troubleshooting](#troubleshooting)
+9. [Appendix: features by adapter](#appendix-features-by-adapter)
 
 ## Run the playbooks
 
@@ -2841,6 +2842,24 @@ The single automated check that exercises the manifest end-to-end:
 It downloads a pinned VS Code build into `.vscode-test/`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts `editor.document.languageId === 'xtc'`. Runs in <30 s after the first cached download.
 
 It checks V1 and V2, the file association; the other checks in this section are manual.
+
+---
+
+## Coding agents
+
+The tools of the MCP server, which [its README](../lsp-server/README.md#coding-agents-over-mcp) describes and
+says how to add to an agent. Copy [`Shop.x`](../test-fixtures/coding-agents/Shop.x) into a folder of its own,
+and start the agent there. The *Automated by* column names the test that asks the tool the same, without an agent.
+
+| ID | Tool | Ask the agent | Expected result | Automated by |
+|---|---|---|---|---|
+| AG1 | `xtc_status` | *What is the state of the Ecstasy server?* | its version, the folder, ready, and the module `Shop` | `WorkspaceToolsTest` |
+| AG2 | `xtc_diagnostics` | Change `items.size` to `items.siez`, save, and ask *Does it compile?* | one error, `COMPILER-36`, at `Shop.x:23:22` with its line; none once it is undone, with nothing restarted | `WorkspaceToolsTest` |
+| AG3 | `xtc_search` | *Where is `total` declared?* | `Shop:total` at `Shop.x:13` first, then the libraries' | `WorkspaceToolsTest` |
+| AG4 | `xtc_describe` | *What does `Shop:total` do?* | its signature, its comment and its source | `WorkspaceToolsTest` |
+| AG5 | `xtc_references` | *Who uses `total`?* | two uses, on lines 22 and 28 | `WorkspaceToolsTest` |
+| AG6 | `xtc_outline` | *Outline `Shop.x`* | the module, `Priced`, `Book` and `Pen` with their properties, and five methods, each with its types | `WorkspaceToolsTest` |
+| AG7 | all | Break `items.size` as in AG2, and ask *Who uses `total`?* | not that nobody does: the answer says that `Shop` was not searched, as it does not compile | `WorkspaceToolsTest` |
 
 ---
 

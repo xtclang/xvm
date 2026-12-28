@@ -921,7 +921,10 @@ class XdkAdapter
                 ?: File(".").absoluteFile
         }
 
-        override fun healthCheck(): Boolean = runCatching { XdkLibraries.configure() }.isSuccess
+        override fun healthCheck(): Boolean =
+            runCatching { XdkLibraries.configure() }
+                .onFailure { logger.warn("healthCheck: the compiler could not be set up", it) }
+                .isSuccess
 
         override fun compile(
             uri: String,
@@ -3242,22 +3245,82 @@ class XdkAdapter
         /**
          * The libraries' declarations named like [query]: the dependencies' attached sources' first, then the bundled
          * libraries', but those that the workspace's own modules replace, whose declarations the workspace's are, each the
-         * closest matches first, at most [XdkLibrarySources.SYMBOL_LIMIT] of them all. None for a query shorter than
-         * [XdkLibrarySources.SYMBOL_QUERY], which would take most of the libraries' declarations: Go to Symbol asks with
-         * each letter typed, and needs no library's for the first.
+         * closest matches first, at most [XdkLibrarySources.SYMBOL_LIMIT] of them all, unless [all] are asked for. None for a
+         * query shorter than [XdkLibrarySources.SYMBOL_QUERY], which would take most of the libraries' declarations: Go to
+         * Symbol asks with each letter typed, and needs no library's for the first.
          */
-        override fun findLibrarySymbols(query: String): List<SymbolInfo> {
+        override fun findLibrarySymbols(
+            query: String,
+            all: Boolean,
+        ): List<SymbolInfo> {
             if (query.length < XdkLibrarySources.SYMBOL_QUERY) return emptyList()
             val (replaced, artifacts) = synchronized(lifecycle) { project.replaced to dependencies.modules.values.toList() }
             val asked = SymbolQuery(query)
+            val limit = if (all) Int.MAX_VALUE else XdkLibrarySources.SYMBOL_LIMIT
             val attached =
                 artifacts
                     .asSequence()
                     .flatMap { it.symbols(asked) }
                     .sortedWith(compareBy({ matchRank(it.name, asked.name) }, { it.name }, { it.location.uri }))
-                    .take(XdkLibrarySources.SYMBOL_LIMIT)
+                    .take(limit)
                     .toList()
-            return attached + XdkLibrarySources.symbols(query, XdkLibrarySources.SYMBOL_LIMIT - attached.size, replaced)
+            return attached + XdkLibrarySources.symbols(query, limit - attached.size, replaced)
+        }
+
+        /**
+         * What keeps discovered sources from being compiled: the [problem] of the graph, as an import cycle, with which none
+         * of it is, the module files that declare one name ([duplicates]), each group of which is left out of the graph, and
+         * the sources in no module of the graph ([unowned]), as one in the wrong folder is, unless the graph has a problem.
+         */
+        internal data class Uncompiled(
+            val problem: String?,
+            val duplicates: List<List<String>>,
+            val unowned: List<String>,
+        )
+
+        internal fun uncompiled(): Uncompiled {
+            val found = discovery.get()
+            val roots =
+                synchronized(lifecycle) { project.modules.values.map { it.root } } + found.duplicates.keys.mapNotNull(XdkSources::file)
+            return Uncompiled(
+                found.problem,
+                found.duplicates.map { (root, others) -> (others + root).sorted() }.distinct(),
+                if (found.problem == null) found.catalog.unowned(roots.toSet()).map { it.toURI().toString() } else emptyList(),
+            )
+        }
+
+        /** [XdkProjectQueries.foundSymbols] over the discovered graph; cancelled when it has a problem ([uncompiled]). */
+        internal fun foundSymbolsAsync(query: String): CompletableFuture<Found<SymbolInfo>> =
+            found(ProjectQueryKind.SYMBOLS, query) { it.foundSymbols(query) }
+
+        /** [XdkProjectQueries.foundUses] over the discovered graph; cancelled when it has a problem ([uncompiled]). */
+        internal fun foundUsesAsync(
+            uri: String,
+            line: Int,
+            column: Int,
+        ): CompletableFuture<Found<Location>> {
+            val roots = synchronized(lifecycle) { project.modules.values.map { it.root } }
+            val incomplete = discovery.get().catalog.incomplete(roots.toSet())
+            return found(ProjectQueryKind.REFERENCES, Triple(uri, line, column)) { it.foundUses(uri, line, column, incomplete) }
+        }
+
+        /** What [query] finds in the graph, for [asks]; each request gets its answer, as none takes another's place. */
+        private fun <T> found(
+            kind: ProjectQueryKind,
+            asks: Any,
+            query: (XdkProjectQueries) -> Found<T>,
+        ): CompletableFuture<Found<T>> {
+            val modules = synchronized(lifecycle) { project.buildOrder() }
+            val root = modules.firstOrNull()?.uri ?: return CompletableFuture.completedFuture(Found(emptyList()))
+            return projectQuery(
+                ProjectQueryKey(root, kind, requestId = UUID.randomUUID()),
+                // sources that can't be read leave every module unasked
+                Found(emptyList(), modules.map { it.name }),
+                refusal = { CancellationException(it) },
+                // apart from what an editor asks of the same kind, whose answer has another shape
+                asks = Found::class to asks,
+                query = query,
+            )
         }
 
         /**

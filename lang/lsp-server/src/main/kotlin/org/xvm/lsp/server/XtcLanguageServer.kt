@@ -26,8 +26,10 @@ import org.eclipse.lsp4j.InitializeParams
 import org.eclipse.lsp4j.InitializeResult
 import org.eclipse.lsp4j.InitializedParams
 import org.eclipse.lsp4j.InlayHintRegistrationOptions
+import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.MessageParams
 import org.eclipse.lsp4j.MessageType
+import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.eclipse.lsp4j.ReferenceOptions
 import org.eclipse.lsp4j.Registration
@@ -71,16 +73,21 @@ import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.EditorConfig
 import org.xvm.lsp.adapter.FormattingConfig
+import org.xvm.lsp.adapter.xdk.Found
+import org.xvm.lsp.adapter.xdk.SymbolQuery
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
+import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.matchRank
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.Diagnostic
+import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.model.toLsp
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
@@ -1565,6 +1572,64 @@ class XtcLanguageServer internal constructor(
                 ?.map { it.toProtocol() }
                 .orEmpty()
         }
+
+    /**
+     * The declarations that [query] asks for, as Go to Symbol finds them, the workspace's own first, then the
+     * libraries', each with its qualified name; with [exact], only those that it names exactly. Each part comes closest
+     * first: a name that is the one asked for, then one that starts with it, then the rest, each by qualified name and
+     * place, so that the same query gets the same order. The modules whose declarations it can't know are the answer's
+     * too ([Found.unasked]).
+     */
+    internal fun symbols(
+        query: String,
+        exact: Boolean = false,
+    ): CompletableFuture<Found<QualifiedSymbol>> {
+        val asked = SymbolQuery(query).name
+        val closest =
+            compareBy<SymbolInfo>({ matchRank(it.name, asked) }, { it.qualifiedName }, { it.location.uri }, { it.location.startLine })
+
+        fun qualified(
+            symbols: List<SymbolInfo>,
+            library: Boolean,
+        ): List<QualifiedSymbol> =
+            symbols
+                .filter { !exact || it.isNamed(query) }
+                .sortedWith(closest)
+                .map { QualifiedSymbol(it.name, it.qualifiedName, it.kind.toLsp(), it.location.toLsp(), library) }
+        val libraries = supplyAsync("library symbols", query) { qualified(adapter.findLibrarySymbols(query, all = true), library = true) }
+        val own = compiler.foundSymbolsAsync(query)
+        return own
+            .thenCombine(libraries) { found, others -> Found(qualified(found.items, library = false) + others, found.unasked) }
+            .cancelling(own)
+    }
+
+    /**
+     * The uses in the workspace of the declaration whose name is at [position] in the document at [uri], the workspace's or
+     * a library's, and the modules that may have more ([Found.unasked]), which Find Usages answers with none at all.
+     */
+    internal fun uses(
+        uri: String,
+        position: Position,
+    ): CompletableFuture<Found<Location>> {
+        val uses = compiler.foundUsesAsync(uri, position.line, position.character)
+        return uses.thenApply { found -> Found(found.items.map { it.toLsp() }, found.unasked) }.cancelling(uses)
+    }
+
+    /** What keeps sources of the workspace from being compiled, which an editor shows on their open documents. */
+    internal fun uncompiled(): XdkAdapter.Uncompiled = compiler.uncompiled()
+
+    private val compiler: XdkAdapter
+        get() = adapter as? XdkAdapter ?: throw UnsupportedOperationException("the ${adapter.displayName} adapter compiles nothing")
+
+    /** This answer, whose cancel reaches the [request] that it is made of. */
+    private fun <T> CompletableFuture<T>.cancelling(request: CompletableFuture<*>): CompletableFuture<T> =
+        also { it.whenComplete { _, _ -> request.cancel(false) } }
+
+    /**
+     * The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one that it
+     * can't read.
+     */
+    internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
 
     override fun endOfLine(params: TextDocumentIdentifier): CompletableFuture<String?> =
         supplyAsync("xtc/endOfLine", params.uri.substringAfterLast('/'), { it ?: "none" }) {

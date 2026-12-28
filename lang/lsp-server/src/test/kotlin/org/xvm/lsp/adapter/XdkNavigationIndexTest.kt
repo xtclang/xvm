@@ -206,7 +206,7 @@ class XdkNavigationIndexTest {
     @Test
     fun `retirement and close reject publication from an older index generation`() {
         val index = XdkNavigationIndex()
-        val navigation = mapOf("graph" to XdkWorkspaceNavigation(emptyMap(), "graph", true, emptySet(), emptyMap()))
+        val navigation = mapOf("graph" to XdkWorkspaceNavigation(emptyMap(), "graph", emptySet(), emptySet(), emptyMap()))
         val beforeEdit = index.snapshot()
         index.retire(emptySet())
         assertThat(index.publish(beforeEdit, emptyMap(), navigation)).isFalse()
