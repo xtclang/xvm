@@ -30,7 +30,9 @@ import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
+import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.lsp.server.XtcLanguageServer
 import java.io.File
 import java.util.concurrent.CompletableFuture
@@ -61,12 +63,20 @@ import kotlin.time.Duration.Companion.seconds
  */
 internal class McpWorkspace(
     val folders: List<File>,
+    /** The limits of the processes that run the workspace's programs; a test lifts them. */
+    private val workerLimits: RunWorkerProcess.Limits = RunWorkerProcess.Limits(),
     adapter: () -> Adapter,
 ) : AutoCloseable {
     private val started = System.nanoTime()
 
     /** The files in [folders] as the last look found them; under this object's lock. */
     private var seen = FileSnapshot()
+
+    /** The runs that the tools started, of which the language server reports to its client. */
+    val runs = Runs()
+
+    /** How long a call waits for the end of a program that it stops: longer than the server gives it before it ends its process. */
+    val stopLimit: Duration = workerLimits.stop + 10.seconds
 
     /** Held while a tool edits the workspace's files ([editing]). */
     private val edits = ReentrantLock()
@@ -162,13 +172,13 @@ internal class McpWorkspace(
 
     private fun start(adapter: () -> Adapter): XtcLanguageServer {
         val made = adapter()
-        val server = XtcLanguageServer(made)
+        val server = XtcLanguageServer(made, workerLimits = workerLimits)
         try {
             // else the server would find no module, and no problem
             check(made.healthCheck()) { "the compiler could not be set up" }
             // the first look, before the server walks the folders
             synchronized(this) { seen = FileSnapshot.of(folders) }
-            server.connect(ToolsClient)
+            server.connect(ToolsClient(runs))
             server.initialize(initializeParams(folders)).join()
             server.initialized(InitializedParams())
         } catch (failure: Throwable) {
@@ -254,12 +264,13 @@ internal class McpWorkspace(
 private const val ADD_CONSUMERS = "add their folders to the MCP server's command line"
 
 /**
- * The client of the in-process language server ([McpWorkspace]). The server's messages go to the log; the tools pull the
- * diagnostics and run nothing, and what the server asks, the client answers as a user who chooses nothing.
+ * The client of the in-process language server ([McpWorkspace]). What it reports of a run goes to [runs], for the tool
+ * that started it, and its messages go to the log. The tools pull the diagnostics, and what the server asks, the client
+ * answers as a user who chooses nothing.
  */
-private object ToolsClient : XtcClientProtocol {
-    private val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.ToolsClient")
-
+private class ToolsClient(
+    private val runs: Runs,
+) : XtcClientProtocol {
     override fun publishDiagnostics(params: PublishDiagnosticsParams) = Unit
 
     override fun showMessage(params: MessageParams) = logger.info("the language server shows: {}", params.message)
@@ -273,7 +284,13 @@ private object ToolsClient : XtcClientProtocol {
 
     override fun telemetryEvent(event: Any?) = Unit
 
-    override fun runOutput(params: RunOutputParams) = Unit
+    override fun runOutput(params: RunOutputParams) = runs.output(params)
 
-    override fun runExited(params: RunExitedParams) = Unit
+    override fun runExited(params: RunExitedParams) = runs.exited(params)
+
+    override fun testEvent(params: TestEventParams) = runs.tested(params)
+
+    private companion object {
+        val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.ToolsClient")
+    }
 }

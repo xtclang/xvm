@@ -35,15 +35,22 @@ class WorkspaceToolsTest {
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val tools = tools(workspace)
             val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
-            assertThat(tools.keys).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT))
-            val readOnly =
-                tools.mapValues {
-                    it.value
-                        .json()["annotations"]
-                        .asJsonObject["readOnlyHint"]
-                        .asBoolean
-                }
-            assertThat(readOnly.filterValues { it }.keys).containsExactlyElementsOf(reading)
+            assertThat(
+                tools.keys,
+            ).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN))
+
+            fun hinted(hint: String) =
+                tools
+                    .filterValues {
+                        it
+                            .json()["annotations"]
+                            .asJsonObject[hint]
+                            .asBoolean
+                    }.keys
+            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading)
+            // what runs the workspace's code may do anything
+            assertThat(hinted("openWorldHint")).containsExactly(XTC_TEST, XTC_RUN)
+            assertThat(hinted("destructiveHint")).contains(XTC_TEST, XTC_RUN).doesNotContain(XTC_BUILD)
             // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
@@ -64,6 +71,9 @@ class WorkspaceToolsTest {
                     XTC_RENAME to "symbol!, at, newName!, detail=\"full\"",
                     XTC_FIX to "path!, line!, column, endLine, endColumn, title, detail=\"full\"",
                     XTC_FORMAT to "paths!, detail=\"full\"",
+                    XTC_BUILD to "module, folder, rebuild=false, write=false",
+                    XTC_TEST to "module, tests=[], output=false, wait=600",
+                    XTC_RUN to "module, method, args=[], runId, action=\"output\", input, end=false, wait=30",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters
@@ -438,13 +448,13 @@ class WorkspaceToolsTest {
     @Test
     fun `xtc_status says that the server still starts without waiting for it, and the tools say that it could not start`() {
         val held = HeldAdapter()
-        McpWorkspace(listOf(directory.toFile()), held::make).use { workspace ->
+        McpWorkspace(listOf(directory.toFile()), adapter = held::make).use { workspace ->
             held.asked.awaited("the language server to start making its adapter")
             assertThat(tools(workspace).text(XTC_STATUS)).contains("State: starting, for ")
             held.release.countDown()
         }
         val failing: () -> Adapter = { throw IllegalStateException("no adapter in this test") }
-        McpWorkspace(listOf(directory.toFile()), failing).use { workspace ->
+        McpWorkspace(listOf(directory.toFile()), adapter = failing).use { workspace ->
             val tools = tools(workspace)
             // the start fails on its own thread; until then the server still starts
             workspace.server.handle { _, _ -> }.awaited("the language server's start to fail")

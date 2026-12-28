@@ -247,8 +247,6 @@ private val NAMES =
         DiagnosticSeverity.Hint to Noun("hint", "hints"),
     )
 
-private const val MESSAGE_LIMIT = 300
-
 /** How many problems an answer may be asked to list at most. */
 private val LIMITS = 1..1000
 

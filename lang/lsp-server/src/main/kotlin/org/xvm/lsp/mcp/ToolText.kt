@@ -6,6 +6,9 @@ internal const val TEXT_LIMIT = 20_000
 /** The most characters of a source line that an answer shows. */
 internal const val SOURCE_LINE_LIMIT = 160
 
+/** The most characters of a compiler's message that an answer shows. */
+internal const val MESSAGE_LIMIT = 300
+
 /**
  * The leading items whose lengths, as [length] has them, together fit in [room], made only as far as that. With [first],
  * the first is kept even when it alone does not fit, so that the answer always has one.

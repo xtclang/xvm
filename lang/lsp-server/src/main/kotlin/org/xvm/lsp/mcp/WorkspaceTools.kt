@@ -28,6 +28,9 @@ internal fun workspaceTools(
         renameTool(workspace, roots),
         fixTool(workspace, roots),
         formatTool(workspace, roots),
+        buildTool(workspace, roots),
+        testTool(workspace, roots),
+        runTool(workspace, roots),
     )
 }
 
@@ -39,7 +42,8 @@ internal const val INSTRUCTIONS =
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
         "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
-        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Places are " +
+        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Build the modules " +
+        "with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. Places are " +
         "path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
         "of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
 
@@ -166,17 +170,18 @@ internal fun XtcLanguageServer.checkCompiled() {
 
 /**
  * What an answer about the workspace leaves out, a line each, or nothing: the modules [unasked], whose declarations or
- * uses it can't know, and the sources that no compiled module has ([Roots.notCompiled]).
+ * uses it can't know, which its line says as [what], and the sources that no compiled module has ([Roots.notCompiled]).
  */
 internal fun XtcLanguageServer.notSearched(
     unasked: List<String>,
     roots: Roots,
+    what: String = "Not searched",
 ): String {
     val modules =
         if (unasked.isEmpty()) {
             ""
         } else {
-            "Not searched, as each does not compile or imports a module that does not: " +
+            "$what, as each does not compile or imports a module that does not: " +
                 "${unasked.sorted().firstOf(UNASKED_LIMIT)}. $XTC_DIAGNOSTICS says why.\n"
         }
     return modules + roots.notCompiled(uncompiled())

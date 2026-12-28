@@ -16,6 +16,8 @@ class ToolArgumentsTest {
         val count by integer(1..9, "How many.").default(3)
         val size by choice<Size>("How large.").default(Size.LARGE)
         val weight by choice(mapOf("light" to 1, "heavy" to 100), "How heavy.").optional()
+        val typed by text("Typed text.", blank = true).optional()
+        val open by flag("Whether it is open.").default(false)
         val aliases by strings("Its other names.", min = 1).optional()
         val line by integer(1..Int.MAX_VALUE, "A line.").optional()
     }
@@ -34,6 +36,8 @@ class ToolArgumentsTest {
                     "count": {"type": "integer", "minimum": 1, "maximum": 9, "description": "How many.", "default": 3},
                     "size": {"type": "string", "enum": ["small", "large"], "description": "How large.", "default": "large"},
                     "weight": {"type": "string", "enum": ["light", "heavy"], "description": "How heavy."},
+                    "typed": {"type": "string", "description": "Typed text."},
+                    "open": {"type": "boolean", "description": "Whether it is open.", "default": false},
                     "aliases": {"type": "array", "items": {"type": "string"}, "minItems": 1, "description": "Its other names."},
                     "line": {"type": "integer", "minimum": 1, "description": "A line."}
                   },
@@ -56,7 +60,9 @@ class ToolArgumentsTest {
         assertThat(given[Sample.size]).isEqualTo(Size.SMALL)
         assertThat(given[Sample.weight]).isEqualTo(100)
 
-        val more = call("""{"aliases": ["d"], "line": 7}""")
+        val more = call("""{"typed": "", "open": true, "aliases": ["d"], "line": 7}""")
+        assertThat(more[Sample.typed]).isEmpty()
+        assertThat(more[Sample.open]).isTrue()
         assertThat(more[Sample.aliases]).containsExactly("d")
         assertThat(more[Sample.line, 1..7]).isEqualTo(7)
         // the file that a call names has fewer lines than the schema can say
@@ -82,6 +88,22 @@ class ToolArgumentsTest {
         ).forEach { (argument, message) ->
             assertThatThrownBy { wrong[argument] }.isInstanceOf(ToolError::class.java).hasMessage(message)
         }
+        val others = call("""{"typed": 1, "open": "yes", "aliases": [], "line": 0}""")
+        mapOf(
+            Sample.typed to "`typed` is text, not 1",
+            Sample.open to "`open` is true or false, not \"yes\"",
+            Sample.aliases to "`aliases` is a list of at least 1 string, not []",
+            Sample.line to "`line` is an integer of 1 or more, not 0",
+        ).forEach { (argument, message) ->
+            assertThatThrownBy { others[argument] }.isInstanceOf(ToolError::class.java).hasMessage(message)
+        }
+    }
+
+    @Test
+    fun `an argument given as its default is not one that the call sets`() {
+        val call = call("""{"count": 3, "size": "small", "note": null, "weight": "light", "paths": []}""")
+        assertThat(listOf(Sample.count, Sample.size, Sample.note, Sample.weight, Sample.paths, Sample.open).filter(call::sets))
+            .containsExactly(Sample.size, Sample.weight)
     }
 
     private fun call(arguments: String) = ToolCall(JsonParser.parseString(arguments).asJsonObject) { _, _, _ -> }

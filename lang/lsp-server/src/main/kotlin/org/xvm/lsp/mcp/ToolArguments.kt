@@ -36,16 +36,25 @@ internal abstract class ToolArguments {
             addProperty("additionalProperties", false)
         }
 
-    /** Text that is not blank. */
-    protected fun text(description: String): RequiredKind<String> =
+    /** Text, which is not blank unless [blank] says that it may be. */
+    protected fun text(
+        description: String,
+        blank: Boolean = false,
+    ): RequiredKind<String> =
         kind(
             type = "string",
-            takes = "text that is not blank",
+            takes = if (blank) "text" else "text that is not blank",
             description,
             write = ::JsonPrimitive,
-            limits = { addProperty("pattern", "\\S") },
+            limits = { if (!blank) addProperty("pattern", "\\S") },
         ) { value ->
-            value.string()?.takeIf { it.isNotBlank() }
+            value.string()?.takeIf { blank || it.isNotBlank() }
+        }
+
+    /** True or false. */
+    protected fun flag(description: String): RequiredKind<Boolean> =
+        kind(type = "boolean", takes = "true or false", description, write = ::JsonPrimitive) { value ->
+            value.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
         }
 
     /** A list of strings, of at least [min] of them. */
@@ -116,7 +125,7 @@ internal abstract class ToolArguments {
         takes: String,
         description: String,
         write: (T) -> JsonElement,
-        limits: JsonObject.() -> Unit,
+        limits: JsonObject.() -> Unit = {},
         read: (JsonElement) -> T?,
     ): RequiredKind<T> {
         val schema =
@@ -126,7 +135,7 @@ internal abstract class ToolArguments {
                 addProperty("description", description)
             }
         return RequiredKind(schema, write) { name, value ->
-            if (value == null) throw ToolError("`$name` is missing")
+            if (value == null) throw missing(name)
             read(value) ?: throw ToolError("`$name` is $takes, not $value")
         }
     }
@@ -138,12 +147,14 @@ internal abstract class ToolArguments {
 internal object NoArguments : ToolArguments()
 
 /**
- * What an argument takes: its [schema], whether a call must give it ([required]), and the value that a call gives, or a
- * [ToolError] that names the argument and says what it takes ([read]).
+ * What an argument takes: its [schema], whether a call must give it ([required]), the value of a call that does not give
+ * it ([fallback]), null for one without a default, and the value that a call gives, or a [ToolError] that names the
+ * argument and says what it takes ([read]).
  */
 internal open class ArgumentKind<T>(
     val schema: JsonObject,
     val required: Boolean,
+    val fallback: T? = null,
     val read: (name: String, value: JsonElement?) -> T,
 )
 
@@ -152,7 +163,7 @@ internal class RequiredKind<T : Any>(
     schema: JsonObject,
     private val write: (T) -> JsonElement,
     read: (name: String, value: JsonElement?) -> T,
-) : ArgumentKind<T>(schema, required = true, read) {
+) : ArgumentKind<T>(schema, required = true, read = read) {
     /** The same, null when a call does not give it. */
     fun optional(): ArgumentKind<T?> = ArgumentKind(schema, required = false) { name, value -> value?.let { read(name, it) } }
 
@@ -160,7 +171,7 @@ internal class RequiredKind<T : Any>(
     fun default(value: T): ArgumentKind<T> {
         val written = write(value)
         val default = read("default", written)
-        return ArgumentKind(schema.deepCopy().apply { add("default", written) }, required = false) { name, given ->
+        return ArgumentKind(schema.deepCopy().apply { add("default", written) }, required = false, default) { name, given ->
             if (given == null) default else read(name, given)
         }
     }
@@ -186,5 +197,11 @@ internal operator fun <T : Int?> ToolCall.get(
     argument: Argument<T>,
     range: IntRange,
 ): T = this[argument].also { if (it != null && it !in range) throw ToolError("`${argument.name}` is ${range.words()}, not $it") }
+
+/** Whether this call gives [argument] another value than its default, which a client may give too, as the schema has it. */
+internal fun ToolCall.sets(argument: Argument<*>): Boolean = this[argument] != argument.kind.fallback
+
+/** That a call does not give the argument [name], which it has to. */
+internal fun missing(name: String): ToolError = ToolError("`$name` is missing")
 
 private fun IntRange.words(): String = if (last == Int.MAX_VALUE) "an integer of $first or more" else "an integer from $first to $last"

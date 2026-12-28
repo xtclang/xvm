@@ -134,6 +134,10 @@ class CommandLineJarTest {
         val home = Files.createDirectory(directory.resolve("home"))
         val err = directory.resolve("err.txt")
         Files.writeString(directory.resolve("Broken.x"), "module Broken {\n    Int n = \"text\";\n}\n")
+        Files.writeString(
+            directory.resolve("Hello.x"),
+            "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
+        )
         // no folder: the working directory is the workspace
         val process =
             ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp"))
@@ -142,20 +146,20 @@ class CommandLineJarTest {
                 .start()
         val messages =
             try {
-                val called = CompletableFuture<Unit>()
+                val answers = listOf(CHECK, RUN).associateWith { CompletableFuture<Unit>() }
                 val read =
                     CompletableFuture.supplyAsync({
                         process.inputStream
                             .bufferedReader()
                             .lineSequence()
                             .map { JsonParser.parseString(it).asJsonObject }
-                            .onEach { if (it["id"].asInt == TOOL_CALL) called.complete(Unit) }
+                            .onEach { answers[it["id"].asInt]?.complete(Unit) }
                             .toList()
                     }) { Thread.ofVirtual().start(it) }
                 process.outputStream.write(MCP_SESSION.toByteArray())
                 process.outputStream.flush()
-                // the input ends once the tool, which compiles the folder, has answered, or the server has failed to
-                CompletableFuture.anyOf(called, read).awaited("the tool's answer")
+                // the input ends once the tools, which compile the folder and run a module, have answered, or the server has failed to
+                CompletableFuture.anyOf(CompletableFuture.allOf(*answers.values.toTypedArray()), read).awaited("the tools' answers")
                 process.outputStream.close()
                 assertThat(process.awaited("the MCP server to end with its input")).isTrue()
                 read.awaited("the server's output to end")
@@ -163,8 +167,9 @@ class CommandLineJarTest {
                 if (process.isAlive) process.destroyForcibly()
             }
         assertThat(process.exitValue()).describedAs(err.readText()).isZero()
-        assertThat(messages.map { it["id"].asInt }).containsExactly(1, 2, 3, 4, TOOL_CALL)
-        val results = messages.map { it["result"].asJsonObject }
+        // the calls answer in either order; the program prints for its tool, not on the server's standard output
+        assertThat(messages.map { it["id"].asInt }).startsWith(1, 2, 3, 4).containsExactlyInAnyOrder(1, 2, 3, 4, CHECK, RUN)
+        val results = messages.sortedBy { it["id"].asInt }.map { it["result"].asJsonObject }
         assertThat(results[0]["resultType"].asString).isEqualTo("complete")
         assertThat(results[1]["protocolVersion"].asString).isEqualTo("2025-11-25")
         assertThat(results[2].entrySet()).isEmpty()
@@ -180,14 +185,19 @@ class CommandLineJarTest {
                 "xtc_rename",
                 "xtc_fix",
                 "xtc_format",
+                "xtc_build",
+                "xtc_test",
+                "xtc_run",
             )
-        val problems =
-            results[4]["content"]
+
+        fun text(result: JsonObject): String =
+            result["content"]
                 .asJsonArray
                 .single()
                 .asJsonObject["text"]
                 .asString
-        assertThat(problems).startsWith("1 error in 1 file in the workspace, of 1 compiled.\n\nBroken.x\n  2:")
+        assertThat(text(results[5])).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
+        assertThat(text(results[4])).startsWith("1 error in 1 file in the workspace, of 2 compiled.\n\nBroken.x\n  2:")
         assertThat(err.readText()).contains("Ecstasy MCP server v")
         if (loggingToStdout) {
             assertThat(err.readText()).contains("opens the stream with 2025-11-25")
@@ -341,10 +351,11 @@ class CommandLineJarTest {
             </configuration>
             """.trimIndent()
 
-        /** The ID of the last request of [MCP_SESSION], a tool's call. */
-        const val TOOL_CALL = 5
+        /** The IDs of the last requests of [MCP_SESSION], calls of tools: one that compiles, and one that runs a program that prints. */
+        const val CHECK = 5
+        const val RUN = 6
 
-        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and a call, one message a line. */
+        /** A modern `server/discover`, then a legacy client's handshake, `ping`, `tools/list` and two calls, one message a line. */
         val MCP_SESSION =
             listOf(
                 """{"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": """ +
@@ -353,7 +364,9 @@ class CommandLineJarTest {
                 """{"jsonrpc": "2.0", "method": "notifications/initialized"}""",
                 """{"jsonrpc": "2.0", "id": 3, "method": "ping"}""",
                 """{"jsonrpc": "2.0", "id": 4, "method": "tools/list"}""",
-                """{"jsonrpc": "2.0", "id": $TOOL_CALL, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
+                """{"jsonrpc": "2.0", "id": $CHECK, "method": "tools/call", "params": {"name": "xtc_diagnostics"}}""",
+                """{"jsonrpc": "2.0", "id": $RUN, "method": "tools/call", "params": {"name": "xtc_run", """ +
+                    """"arguments": {"module": "Hello", "wait": 3600}}}""",
             ).joinToString("\n", postfix = "\n")
     }
 }

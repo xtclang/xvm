@@ -151,6 +151,7 @@ class McpServerTest {
             tools.started.awaited("the call to start")
             client.send("""{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7, "reason": "no longer"}}""")
             tools.interrupted.awaited("the cancel to interrupt the call")
+            tools.undone.awaited("what the call started to be undone")
 
             client.request(8, "server/discover")
             assertThat(client.next()["id"].asInt).isEqualTo(8)
@@ -239,13 +240,15 @@ class McpServerTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
+        val undone = CountDownLatch(1)
 
         fun all(): List<McpTool> =
             listOf(
                 McpTool("echo", "Echoes its text", schema("text"), title = "Echo") { call ->
                     call.arguments.string("text")?.let(ToolResult::text) ?: ToolResult.error("Give the text to echo")
                 },
-                McpTool("wait", "Waits for the test to release it", schema()) {
+                McpTool("wait", "Waits for the test to release it", schema()) { call ->
+                    call.onCancel(undone::countDown)
                     started.countDown()
                     try {
                         release.await()
