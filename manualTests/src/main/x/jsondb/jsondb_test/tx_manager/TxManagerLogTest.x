@@ -88,6 +88,91 @@ class TxManagerLogTest {
     }
 
     @Test
+    void shouldKeepLogUntilRecoveryNoLongerNeedsIt() {
+        assert TestClient client := clientProvider.getClient();
+        val schema  = client.testSchema;
+        val manager = schema.txManager.as(protected TxManager<TestSchema>);
+
+        // rotate after the first commit, then advance the read id in the new segment
+        manager.maxLogSize = 10;
+        schema.mapData.put("a1z", "one");
+        manager.maxLogSize = TxManager.DefaultMaxLogSize;
+        schema.mapData.put("a2z", "two");
+        assert manager.previousSafepoint == 0;
+
+        LogFileInfo[] logs = manager.getLogFileInfos();
+        assert logs.size == 2;
+        using (client.ensureConnection().createTransaction()) {
+            assert schema.mapData["a2z"] == "two";
+            manager.cleanupLogfiles();
+        }
+
+        // simulate a crash with only the unarchived logs available for recovery
+        Directory dir = schema.catalog.dir.dirFor("recovery");
+        using (val catalog = test_db.createCatalog(dir)) {
+            Directory sysDir = catalog.sysDir.ensure();
+            for (File file : manager.sysDir.files()) {
+                sysDir.fileFor(file.name).contents = file.contents;
+            }
+
+            catalog.recover();
+            using (val conn = catalog.createConnection()) {
+                val map = conn.as(TestSchema).mapData;
+                assert map["a1z"] == "one";
+                assert map["a2z"] == "two";
+                map.put("a3z", "three");
+
+                // recovery advanced the recorded safepoint past the first segment
+                val recovered = conn.as(TestSchema).txManager.as(protected TxManager<TestSchema>);
+                using (conn.createTransaction()) {
+                    assert map["a3z"] == "three";
+                    recovered.cleanupLogfiles();
+                }
+                assert sysDir.dirFor(TxManager.LogFileArchiveName).fileFor(logs[0].name).exists;
+                assert recovered.getLogFileInfos().size == 1;
+                assert recovered.getStatusFileContent().size == 1;
+            }
+        }
+
+        using (val catalog = test_db.createCatalog(dir)) {
+            assert catalog.open();
+            using (val conn = catalog.createConnection()) {
+                val map = conn.as(TestSchema).mapData;
+                assert map.size == 3;
+                assert map["a3z"] == "three";
+            }
+        }
+    }
+
+    @Test
+    void shouldOpenAfterImmediateAutoShutdown() {
+        Directory   dir     = getSchema().catalog.dir.dirFor("shutdown");
+        Range<Char> keys    = 'a'..'z';
+        val         catalog = test_db.createCatalog(dir);
+        catalog.ensureOpenDB("jsondb_test");
+        val client = catalog.createClient(autoShutdown=True).as(TestClient);
+        using (val conn = client.ensureConnection()) {
+            val map = client.testSchema.mapData;
+
+            // each key goes to a separate file in the same transaction
+            using (conn.createTransaction()) {
+                for (Char key : keys) {
+                    map.put($"{key}1z", "one");
+                }
+            }
+        }
+
+        // all writes must be complete when close returns
+        assert dir.dirFor("mapData").files().count() == keys.size;
+        using (val reopened = test_db.createCatalog(dir)) {
+            assert reopened.open();
+            using (val conn = reopened.createConnection()) {
+                assert conn.as(TestSchema).mapData.size == keys.size;
+            }
+        }
+    }
+
+    @Test
     // inject a very small max log file size to force logs to roll every transaction
     @TestInjectables(Map:[TxManager.ConfigMaxLogSize="10"])
     void shouldNotArchiveInUseTransactionLogs() {
