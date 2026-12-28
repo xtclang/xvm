@@ -370,6 +370,10 @@ tasks.test {
         // the slow classes go to the parts by the durations of the tier that runs: the default tests', or every test's
         systemProperty("xtc.lsp.testDurations", if (lspTests() == "default") "default" else "all")
     }
+    // -PlspMcpTests=false leaves out the MCP server's tests, which CI runs on their own (mcpTest), when it changed
+    if (!mcpTests()) {
+        filter { excludeTestsMatching("org.xvm.lsp.mcp.*") }
+    }
 }
 reportTimings(tasks.test)
 
@@ -406,6 +410,9 @@ fun focusedTest(
         serverTestSettings()
         filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
     }.also(::reportTimings)
+
+// What CI runs for a change to the MCP server
+focusedTest("mcpTest", "Test the MCP server and its tools", "mcp.*")
 
 // The checks that the docs run on their own: lang/doc/manual-test-plan.md's compiler output checks, dependency and
 // source graph host checks, and configured graph queries (its section I), and javatools/lsp-compiler.md's
@@ -459,6 +466,14 @@ fun treeSitterTests(): Boolean =
         .gradleProperty("lspTreeSitterTests")
         .map(String::toBoolean)
         .orElse(false)
+        .get()
+
+/** Whether the whole suite holds the MCP server's tests too (-PlspMcpTests, true unless it says false). */
+fun mcpTests(): Boolean =
+    providers
+        .gradleProperty("lspMcpTests")
+        .map(String::toBoolean)
+        .orElse(true)
         .get()
 
 /** Which tests run (-PlspTests): default, all, or a JUnit tag expression, as [serverTestSettings] describes. */
