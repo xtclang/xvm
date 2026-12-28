@@ -62,7 +62,7 @@ class WorkspaceToolsTest {
                         .asBoolean
                 }
             assertThat(readOnly.filterValues { !it }.keys).containsExactly(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD, XTC_TEST, XTC_RUN)
-            // the reading tools' arguments: with its default, or an exclamation mark where a call must give it
+            // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
                     val schema = tool.json()["inputSchema"].asJsonObject
@@ -621,10 +621,13 @@ class WorkspaceToolsTest {
 
     @Test
     fun `a call that a change overtakes is made again, and says so when changes keep overtaking it`() {
-        fun tool(overtaken: Int): Map<String, McpTool> {
+        fun tool(
+            overtaken: Int,
+            hints: ToolHints = ToolHints.READ_ONLY,
+        ): Map<String, McpTool> {
             val calls = AtomicInteger()
             val tool =
-                workspaceTool("x_reads", "Reads", "Reads.", NoArguments) {
+                workspaceTool("x_reads", "Reads", "Reads.", NoArguments, hints) {
                     // as a request fails that is made of one that a change ended
                     val ended = CompletableFuture.failedFuture<String>(CompletionException(CancellationException()))
                     ToolResult.text(
@@ -642,6 +645,8 @@ class WorkspaceToolsTest {
             return mapOf(tool.name to tool)
         }
         assertThat(tool(overtaken = 2).text("x_reads")).isEqualTo("read")
+        // a tool that writes is not called twice for one call
+        assertThat(tool(overtaken = 1, ToolHints.EDITS).error("x_reads")).endsWith("Call the tool again.")
         assertThat(tool(overtaken = Int.MAX_VALUE).error("x_reads")).isEqualTo("The workspace changed. Call the tool again.")
     }
 

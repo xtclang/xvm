@@ -8,7 +8,6 @@ import org.eclipse.lsp4j.CodeActionKindCapabilities
 import org.eclipse.lsp4j.CodeActionLiteralSupportCapabilities
 import org.eclipse.lsp4j.DiagnosticCapabilities
 import org.eclipse.lsp4j.DidChangeWatchedFilesParams
-import org.eclipse.lsp4j.DocumentDiagnosticParams
 import org.eclipse.lsp4j.DocumentSymbolCapabilities
 import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.InitializeParams
@@ -22,8 +21,6 @@ import org.eclipse.lsp4j.ShowMessageRequestParams
 import org.eclipse.lsp4j.SymbolKind
 import org.eclipse.lsp4j.SymbolKindCapabilities
 import org.eclipse.lsp4j.TextDocumentClientCapabilities
-import org.eclipse.lsp4j.TextDocumentIdentifier
-import org.eclipse.lsp4j.TextDocumentItem
 import org.eclipse.lsp4j.WorkspaceClientCapabilities
 import org.eclipse.lsp4j.WorkspaceDiagnosticParams
 import org.eclipse.lsp4j.WorkspaceDiagnosticReport
@@ -110,6 +107,10 @@ internal abstract class McpWorkspace : AutoCloseable {
             server.discoveryIdle().thenApply { server }
         }
 
+    /** The last look at the disk, which the server has been told of: what it answers next is of these files, or of later ones. */
+    @Synchronized
+    fun known(): FileSnapshot = seen
+
     /**
      * [action]'s answer, made while no other tool edits the workspace's files, so that one edit is read and written
      * whole before the next is made. A call that waits for another's edit ends with its interrupt, as on its cancel.
@@ -120,31 +121,6 @@ internal abstract class McpWorkspace : AutoCloseable {
             return action()
         } finally {
             edits.unlock()
-        }
-    }
-
-    /**
-     * [action]'s answer, asked of [server] with the document at [uri] open in it with [text], its file's, once the
-     * server has compiled its module, as an editor has open the document in which its user renames: a rename's proof
-     * starts from the compile of the document's module, which a document that no editor opened does not have. The
-     * document is closed again after [action], unless an editor opened it meanwhile, and the server reads its file from
-     * the disk again. An editor's own open document serves, when it has one.
-     */
-    fun <T> withOpen(
-        server: XtcLanguageServer,
-        uri: String,
-        text: String,
-        action: () -> T,
-    ): T {
-        val documents = server.textDocumentService
-        val document = TextDocumentIdentifier(uri)
-        if (!server.openDocument(TextDocumentItem(uri, LANGUAGE, TOOL_VERSION, text))) return action()
-        try {
-            // the document's diagnostics come once its module has compiled
-            documents.diagnostic(DocumentDiagnosticParams(document)).answer()
-            return action()
-        } finally {
-            server.closeDocument(uri, TOOL_VERSION)
         }
     }
 
@@ -183,14 +159,6 @@ internal abstract class McpWorkspace : AutoCloseable {
 
     /** The files of which an editor has text that is not on disk, which an edit of the file would lose. */
     open fun unsaved(): Set<File> = emptySet()
-
-    companion object {
-        /** The language of Ecstasy's documents, as the editors open them. */
-        private const val LANGUAGE = "xtc"
-
-        /** The version of a document that a tool opened, which no editor's has: theirs count up from 0 or 1. */
-        private const val TOOL_VERSION = -1
-    }
 }
 
 /**

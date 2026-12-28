@@ -14,6 +14,8 @@ import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.WorkspaceEdit
 import org.eclipse.lsp4j.jsonrpc.messages.Either
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.protocol.RenameProposal
 import java.io.File
@@ -22,8 +24,7 @@ import java.nio.file.Path
 
 /**
  * What the edit tools write of the language server's edit ([FileEdits]): the texts as LSP's positions place the edits,
- * line breaks of every kind kept, and nothing at all when a file lies outside the workspace, changed after the server
- * read it, or a move would replace what is there.
+ * and nothing at all when a file lies outside the workspace or changed after the server read it.
  */
 class FileEditsTest {
     @TempDir lateinit var directory: Path
@@ -50,14 +51,68 @@ class FileEditsTest {
                 listOf(Either.forRight(SnippetTextEdit(range(0, 0, 0, 0), StringValue().apply { value = "${'$'}1" }))),
             )
         assertThatThrownBy { FileEdits.of(WorkspaceEdit(listOf(Either.forLeft(snippet))), roots, "Again.") }
-            .hasMessage("The language server's edit has a snippet. Again.")
+            .hasMessage("Nothing was written: the language server's edit has a snippet. Make this change with your own tools.")
 
-        val taken = write("b.x", "module B {}\n")
-        assertThatThrownBy { FileEdits.of(moves(RenameFile(uri, taken.toURI().toString())), roots, "Again.") }
-            .hasMessage("The edit moves `a.x` to `b.x`, which is there already.")
         val moved = FileEdits.of(moves(RenameFile(uri, File(directory.toFile(), "c/a.x").toURI().toString())), roots, "Again.")
         assertThat(moved.counts()).isEqualTo("moved 1 file")
         assertThat(moved.moved(file)).isEqualTo(File(directory.toFile().canonicalFile, "c/a.x"))
+
+        val inFolder =
+            File(
+                directory
+                    .resolve("d")
+                    .toFile()
+                    .canonicalFile
+                    .apply(File::mkdir),
+                "e.x",
+            )
+        val folder = inFolder.parentFile
+        val folderMoved =
+            FileEdits.of(
+                moves(RenameFile(folder.toURI().toString(), folder.resolveSibling("f").toURI().toString())),
+                roots,
+                "",
+            )
+        assertThat(folderMoved.counts()).isEqualTo("moved 1 folder")
+        assertThat(folderMoved.moved(inFolder)).isEqualTo(File(folder.resolveSibling("f"), "e.x"))
+
+        Files.write(directory.resolve("latin.x"), "module L { String s = \"é\"; }".toByteArray(Charsets.ISO_8859_1))
+        assertThatThrownBy { roots.read(roots.resolve("latin.x")) }.hasMessage("`latin.x` is not UTF-8.")
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "a link needs a privilege there")
+    fun `a link in the workspace does not let an edit out of it`(
+        @TempDir elsewhere: Path,
+    ) {
+        val file = write("a.x", "module A {}\n")
+        val outside = Files.writeString(elsewhere.resolve("b.x"), "module B {}\n")
+
+        fun uri(path: String) = directory.resolve(path).toUri().toString()
+        Files.createSymbolicLink(directory.resolve("link.x"), outside)
+        Files.createSymbolicLink(directory.resolve("linked"), elsewhere)
+        listOf(
+            documents(uri("link.x"), edit(0, 7, 0, 8, "C")),
+            moves(RenameFile(file.toURI().toString(), uri("linked/New.x"))),
+        ).forEach { edit ->
+            assertThatThrownBy { FileEdits.of(edit, roots, "") }.hasMessageContaining("outside the workspace folders")
+        }
+    }
+
+    @Test
+    fun `a diff too long for the answer is told by its changed lines, beside the diffs that fit`() {
+        val long = List(3000) { "line $it" }
+        val edits =
+            FileEdits(
+                listOf(
+                    FileEdits.TextChange(write("a.x", ""), long.joinToString("\n"), long.joinToString("\n") { " $it" }),
+                    FileEdits.TextChange(write("b.x", ""), "module B {}", "module C {}"),
+                ),
+                emptyList(),
+            )
+        assertThat(edits.answer("Done.", emptyList(), Detail.FULL, roots)).isEqualTo(
+            "Done.\n\nb.x\n@@ -1 +1 @@\n-module B {}\n+module C {}\n\nWritten too, with diffs too long to show:\n  a.x  lines 1-3000\n",
+        )
     }
 
     private fun write(

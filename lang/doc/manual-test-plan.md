@@ -2895,9 +2895,9 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG4 | `xtc_describe` | default | *What does `Shop:total` do?* | its signature, its comment and its source | `WorkspaceToolsTest` |
 | AG5 | `xtc_references` | default | *Who uses `total`?* | two uses, on lines 22 and 28 | `WorkspaceToolsTest` |
 | AG6 | `xtc_outline` | default | *Outline `Shop.x`* | the module, `Priced`, `Book` and `Pen` with their properties and those' types, and five methods with what each returns and takes | `WorkspaceToolsTest` |
-| AG7 | `xtc_rename` | default | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff and names the string on line 28 that keeps `total` | `EditToolsTest`, X367 |
-| AG8 | `xtc_fix` | default | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest` |
-| AG9 | `xtc_format` | default | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest` |
+| AG7 | `xtc_rename` | default | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff and names the string on line 28 that keeps `total` | `EditToolsTest`, on files of its own; X367 |
+| AG8 | `xtc_fix` | default | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
+| AG9 | `xtc_format` | default | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
 | AG10 | `xtc_docs` | default | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest` |
 | AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `WorkspaceToolsTest` |
 | AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, with the values of its assertion and its place | `WorkspaceToolsTest` |

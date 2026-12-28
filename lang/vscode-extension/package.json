@@ -625,8 +625,8 @@
             {
                 "name": "xtc_rename",
                 "displayName": "Ecstasy rename",
-                "userDescription": "Renames an Ecstasy declaration and every use of it in the workspace's modules, and writes the files that it changes; a file or folder named after a renamed type or package moves too.",
-                "modelDescription": "Renames an Ecstasy declaration and every use of it in the workspace's modules, and writes the files that it changes; a file or folder named after a renamed type or package moves too. The compiler proves first that the rename keeps what every name means, in every module of the workspace that can use the declaration, and refuses one that it can't prove, as while a module does not compile, saying why. `symbol` is a qualified name as xtc_search lists it, or an end of it; `at`, a path:line, picks one of overloads that share it. Answers with a diff of what it wrote, and notes of what the rename leaves as it is: modules outside the workspace that may use the name, and comments and strings that spell it. Call xtc_references first to see the uses. `detail` concise gives each file's changed lines instead of the diff.",
+                "userDescription": "Renames an Ecstasy declaration and every use of it in the workspace's modules, and writes the files that it changes; a file or folder named after a renamed module, package or type moves too.",
+                "modelDescription": "Renames an Ecstasy declaration and every use of it in the workspace's modules, and writes the files that it changes; a file or folder named after a renamed module, package or type moves too. The compiler proves first that the rename keeps what every name means, in every module of the workspace that can use the declaration, and refuses one that it can't prove, naming the modules that do not compile or what may be in the way. `symbol` is a qualified name as xtc_search lists it, or an end of it; `at`, a path:line, picks one of overloads that share it. Answers with a diff of what it wrote, and notes of what the rename leaves as it is: modules outside the workspace that may use the name, and comments and strings that spell it. Call xtc_references first to see the uses. `detail` concise gives the numbers of each file's changed lines instead of the diff.",
                 "toolReferenceName": "xtc_rename",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -656,7 +656,7 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "description": "full gives the diff of each file; concise the numbers of each file's changed lines.",
                             "default": "full"
                         }
                     },
@@ -671,7 +671,7 @@
                 "name": "xtc_fix",
                 "displayName": "Ecstasy fix",
                 "userDescription": "Lists the quick fixes and refactorings that the Ecstasy language server offers at a place or a selection of a file, as an editor's light bulb does, or applies one and writes the files that it changes.",
-                "modelDescription": "Lists the quick fixes and refactorings that the Ecstasy language server offers at a place or a selection of a file, as an editor's light bulb does, or applies one and writes the files that it changes. `path` is the file; `line` and `column` (1-based) a place in it, and `endLine` and `endColumn` the end of a selection, as extracting a method takes; without `column`, the whole line. Without `title` it lists the actions there, each with its kind, and writes nothing; with `title`, one of those listed, it applies that one, and answers with a diff of what it wrote. The actions include imports, unused imports and locals, organize imports, creating and implementing members, safe delete, extracting and inlining, and documentation comments. `detail` concise gives each file's changed lines instead of the diff.",
+                "modelDescription": "Lists the quick fixes and refactorings that the Ecstasy language server offers at a place or a selection of a file, as an editor's light bulb does, or applies one and writes the files that it changes. `path` is the file; `line` and `column` (1-based) a place in it, and `endLine` and `endColumn` the end of a selection, as extracting a method takes; without `column`, the whole line. Note that safe delete, inlining and removing an unused local are offered on the name, so give its `column`. Without `title` it lists the actions there, each with its kind, and writes nothing; with `title`, one of those listed, it applies that one, and answers with a diff of what it wrote. An edit moves the lines below it: list the actions again before you apply another one in the same file. The actions include imports, unused imports and locals, organize imports, creating and implementing members, safe delete, extracting and inlining, and documentation comments. `detail` concise gives the numbers of each file's changed lines instead of the diff.",
                 "toolReferenceName": "xtc_fix",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -716,7 +716,7 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "description": "full gives the diff of each file; concise the numbers of each file's changed lines.",
                             "default": "full"
                         }
                     },
@@ -730,8 +730,8 @@
             {
                 "name": "xtc_format",
                 "displayName": "Ecstasy format",
-                "userDescription": "Formats Ecstasy files as the editors and the formatter command do, each with its .editorconfig files' settings, and writes those that change.",
-                "modelDescription": "Formats Ecstasy files as the editors and the formatter command do, each with its .editorconfig files' settings, and writes those that change. `paths` names files or folders, relative to a workspace folder or absolute; a folder stands for its .x files, without build outputs. Answers with a diff of what it wrote, and lists the files that it leaves as they are because the formatter refuses them, as one that does not lex. Formatting the same files again changes nothing. `detail` concise gives each file's changed lines instead of the diff.",
+                "userDescription": "Formats Ecstasy files as the formatter command does, each with its .editorconfig files' settings, and writes those that change.",
+                "modelDescription": "Formats Ecstasy files as the formatter command does, each with its .editorconfig files' settings, and writes those that change. `paths` names files or folders, relative to a workspace folder or absolute; a folder stands for its .x files, without build outputs. Answers with a diff of what it wrote, and lists the files that it leaves as they are because the formatter refuses them, as one that does not lex. Formatting the same files again changes nothing. `detail` concise gives the numbers of each file's changed lines instead of the diff.",
                 "toolReferenceName": "xtc_format",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -754,7 +754,7 @@
                                 "concise",
                                 "full"
                             ],
-                            "description": "full gives the diff of each file; concise each file's changed lines.",
+                            "description": "full gives the diff of each file; concise the numbers of each file's changed lines.",
                             "default": "full"
                         }
                     },

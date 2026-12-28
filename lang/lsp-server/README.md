@@ -272,9 +272,15 @@ progress, is an event stream, and a client that closes it cancels the call.
 Its tools, and how to add it to Claude Code, Codex, GitHub Copilot, Cursor or JetBrains AI
 Assistant, are in the user guide's [Coding agents](../doc/user-guide/coding-agents.md) page.
 
-The agent edits the files itself, or asks a tool to. Before each call the server looks at what changed
-on disk, so an answer is for the files as they are. An answer names what it could not take into account:
-modules that do not compile, files in no module, module files that share a name, and what a limit cut.
+Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
+A rename that would change what another name means is refused, and so is one that it can't check. The
+tools that edit write only files inside the folders, and nothing when one of them changed while the edit
+was made, or has text in an editor that is not saved. There is no undo: a write that fails part way says
+what it wrote.
+
+The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
+answer is for the files as they are. An answer names what it could not take into account: modules that
+do not compile, files in no module, module files that share a name, and what a limit cut.
 
 It also offers resources: the docs of `xtc_docs` (`xtc://doc/<topic>`), the message of each
 diagnostic code (`xtc://code/{code}`) and the sources of the XDK's libraries (`xtc://xdk/{+path}`),

@@ -8,7 +8,9 @@ import org.eclipse.lsp4j.TextDocumentEdit
 import org.eclipse.lsp4j.VersionedTextDocumentIdentifier
 import org.eclipse.lsp4j.WorkspaceEdit
 import org.eclipse.lsp4j.jsonrpc.messages.Either
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.cli.reason
 import org.xvm.lsp.cli.rewrite
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.server.DocumentText
@@ -23,12 +25,12 @@ import java.nio.file.Files
  * writes, and then the files and folders that it moves ([moves]), all inside the workspace's folders.
  *
  * The edit tools, `xtc_rename`, `xtc_fix` and `xtc_format`, write the files themselves and answer with a diff of what
- * they wrote, instead of answering with the edits for the agent to apply with its own tools. This is a design choice,
- * D4 of doc/mcp/xtcmcp.md. A rename changes many files at once, with edits that the compiler proved together; an agent
- * that applied them as text, file by file, could apply them wrongly or only in part. The tool checks first, as an
- * editor does, that each file still has the text that its edits were made for, and that each lies in the workspace.
- * The diff shows the agent what changed, and the language server reads the written files again before the tool answers
- * ([McpWorkspace.wrote]), as it does the agent's own edits before the next call.
+ * they wrote, instead of answering with the edits for the agent to apply with its own tools. This is a design choice. A
+ * rename changes many files at once, with edits that the compiler proved together; an agent that applied them as text,
+ * file by file, could apply them wrongly or only in part. The tool checks first, as an editor does, that each file still
+ * has the text that its edits were made for, and that each lies in the workspace. The diff shows the agent what changed,
+ * and the language server reads the written files again before the tool answers ([McpWorkspace.wrote]), as it does the
+ * agent's own edits before the next call.
  */
 internal class FileEdits(
     val texts: List<TextChange>,
@@ -81,8 +83,9 @@ internal class FileEdits(
 
     /**
      * What an edit tool answers once it wrote this edit: [headline], then each of [notes], then, by file, the diff of
-     * its lines ([Detail.FULL]) or the lines that it changed ([Detail.CONCISE]), and last the moves. A diff cut at
-     * [TEXT_LIMIT] says so; every file was written all the same.
+     * its lines ([Detail.FULL]) or the lines that it changed ([Detail.CONCISE]), and last the moves. Within [TEXT_LIMIT]
+     * the files whose diffs do not fit are listed by their changed lines, as asking again would not show them: they are
+     * written already.
      */
     fun answer(
         headline: String,
@@ -95,18 +98,28 @@ internal class FileEdits(
             moves
                 .joinToString("") { "  ${roots.shown(it.from)} to ${roots.shown(it.to)}\n" }
                 .let { if (it.isEmpty()) "" else "\nMoved:\n$it" }
-        val blocks =
-            texts
-                .asSequence()
-                .map { change -> block(change, detail, roots) }
-                .fitting(TEXT_LIMIT - header.length - moved.length - NOTICE_ROOM, first = true, length = String::length)
-        val notice =
-            when {
-                blocks.size == texts.size -> ""
-                detail == Detail.FULL -> "\nShown: ${blocks.size} of ${texts.size} files, all written. `detail` concise lists them all.\n"
-                else -> "\nShown: ${blocks.size} of ${texts.size} files, all written.\n"
-            }
-        return header + blocks.joinToString("") + notice + moved
+        val room = TEXT_LIMIT - header.length - moved.length - NOTICE_ROOM
+        val brief = texts.map { block(it, Detail.CONCISE, roots) }
+        val diffs = if (detail == Detail.FULL) diffs(brief, room, roots) else texts.map { null }
+        val rest = brief.filterIndexed { index, _ -> diffs[index] == null }
+        val listed = rest.asSequence().fitting(room - diffs.sumOf { it?.length ?: 0 }, first = true, length = String::length)
+        val long = if (detail == Detail.FULL && rest.isNotEmpty()) "\nWritten too, with diffs too long to show:\n" else ""
+        val cut = if (listed.size < rest.size) "  and ${counted(rest.size - listed.size, "more file")}, written all the same\n" else ""
+        return header + diffs.filterNotNull().joinToString("") + long + listed.joinToString("") + cut + moved
+    }
+
+    /** Each file's diff, or null for one that does not fit in [room] beside the others' lines, as [brief] has them. */
+    private fun diffs(
+        brief: List<String>,
+        room: Int,
+        roots: Roots,
+    ): List<String?> {
+        var left = room - brief.sumOf(String::length)
+        return texts.zip(brief) { change, lines ->
+            val diff = block(change, Detail.FULL, roots)
+            val more = diff.length - lines.length
+            diff.takeIf { more <= left }?.also { left -= more }
+        }
     }
 
     /** What [change] did to its file, under the name that it has once the moves are made. */
@@ -120,7 +133,7 @@ internal class FileEdits(
         return when {
             hunks.isEmpty() -> "\n$name\n  only its line breaks, now ${lineBreak(change.after)}\n"
             detail == Detail.FULL -> "\n$name\n" + hunks.joinToString("") { it.text(LINE_LIMIT) }
-            else -> "  $name  lines ${hunks.joinToString(", ") { "${it.after + 1}" }}\n"
+            else -> "  $name  lines ${hunks.joinToString(", ") { it.lines }}\n"
         }
     }
 
@@ -128,9 +141,8 @@ internal class FileEdits(
         /**
          * The files that [edit], the language server's, changes, and the moves it makes, as they will be written, once
          * each is shown to lie in [roots], and each file that [proved] names, by its URI, to still have the text with that
-         * hash ([RenameProposal.textHash]); [write] checks that each may be written. A tool error says what stops it, and
-         * [again], what to do: no file is written then. An edit that creates or deletes a file, or has a snippet, is
-         * refused, as none of the server's does that.
+         * hash ([RenameProposal.textHash]), or else [again] says what to do; [write] checks that each may be written. An
+         * edit that creates or deletes a file, or has a snippet, is refused, as none of the server's does that.
          */
         fun of(
             edit: WorkspaceEdit,
@@ -143,69 +155,36 @@ internal class FileEdits(
                     ?: edit.changes.orEmpty().map { (uri, edits) ->
                         Either.forLeft(TextDocumentEdit(VersionedTextDocumentIdentifier(uri, null), edits.map { Either.forLeft(it) }))
                     }
-            val planned =
-                operations.fold(Planned()) { planned, operation ->
-                    if (operation.isLeft) {
-                        planned.edited(
-                            operation.left,
-                            roots,
-                            again,
-                            proved,
-                        )
-                    } else {
-                        planned.moved(operation.right, roots, again)
+            val texts =
+                operations.mapNotNull { it.left }.groupBy { roots.inside(it.textDocument.uri) }.map { (file, documents) ->
+                    val before = roots.read(file)
+                    val hash = proved?.get(documents.first().textDocument.uri)
+                    if (hash != null && RenameProposal.textHash(before) != hash) {
+                        throw ToolError("`${roots.shown(file)}` changed after the language server read it. $again")
                     }
+                    val after =
+                        documents.fold(before) { text, document ->
+                            DocumentText(text).edited(
+                                document.edits.map {
+                                    it.left
+                                        ?: throw ToolError("$UNSUPPORTED has a snippet. $BY_HAND")
+                                },
+                            )
+                        }
+                    TextChange(file, before, after)
                 }
-            return FileEdits(planned.texts.values.filter { it.before != it.after }, planned.moves)
-        }
-
-        /** The texts as the edit's operations so far leave them, in the order it names their files, and its moves. */
-        private data class Planned(
-            val texts: Map<File, TextChange> = emptyMap(),
-            val moves: List<Move> = emptyList(),
-        ) {
-            /** These, with [document]'s edits applied to its text, which [proved] may give the hash of as it was read. */
-            fun edited(
-                document: TextDocumentEdit,
-                roots: Roots,
-                again: String,
-                proved: Map<String, String>?,
-            ): Planned {
-                val uri = document.textDocument.uri
-                val file = roots.inside(uri)
-                val edits = document.edits.map { it.left ?: throw ToolError("The language server's edit has a snippet. $again") }
-                val earlier = texts[file]
-                val before = earlier?.before ?: roots.read(file)
-                val hash = proved?.get(uri)
-                if (earlier == null && hash != null && RenameProposal.textHash(before) != hash) {
-                    throw ToolError("`${roots.shown(file)}` changed after the language server read it. $again")
+            val moves =
+                operations.mapNotNull { it.right }.map { operation ->
+                    val move = operation as? RenameFile ?: throw ToolError("$UNSUPPORTED creates or deletes a file. $BY_HAND")
+                    val from = roots.inside(move.oldUri)
+                    Move(from, roots.inside(move.newUri), from.isDirectory)
                 }
-                return copy(texts = texts + (file to TextChange(file, before, DocumentText(earlier?.after ?: before).edited(edits))))
-            }
-
-            /** These, with the move that [operation] makes, of a file or folder that is there to where nothing is. */
-            fun moved(
-                operation: ResourceOperation,
-                roots: Roots,
-                again: String,
-            ): Planned {
-                val rename = operation as? RenameFile ?: throw ToolError("The language server's edit creates or deletes a file. $again")
-                val from = roots.inside(rename.oldUri)
-                val to = roots.inside(rename.newUri)
-                if (!from.exists()) throw ToolError("The edit moves `${roots.shown(from)}`, which is not there. $again")
-                if (to.exists()) throw ToolError("The edit moves `${roots.shown(from)}` to `${roots.shown(to)}`, which is there already.")
-                return copy(moves = moves + Move(from, to, from.isDirectory))
-            }
+            return FileEdits(texts.filter { it.before != it.after }, moves)
         }
 
         /** The file of [uri], canonical, which must lie in a workspace folder. */
         private fun Roots.inside(uri: String): File {
-            val file =
-                try {
-                    XdkSources.file(uri)
-                } catch (failure: IOException) {
-                    throw ToolError("The edit names `$uri`, which cannot be read: ${failure.message}")
-                } ?: throw ToolError("The edit names `$uri`, which is no file.")
+            val file = XdkSources.file(uri) ?: throw ToolError("The edit names `$uri`, which is no file.")
             if (!holds(file)) throw ToolError("The edit would change `$file`, outside the workspace folders: ${folders.joinToString()}")
             return file
         }
@@ -217,6 +196,10 @@ internal class FileEdits(
                 "\r" -> "CR"
                 else -> "LF"
             }
+
+        /** How the tool error begins for an edit that the tools don't write, and how it ends. */
+        private const val UNSUPPORTED = "Nothing was written: the language server's edit"
+        private const val BY_HAND = "Make this change with your own tools."
 
         /** The most characters of a line that a diff shows. */
         private const val LINE_LIMIT = 300
@@ -265,17 +248,35 @@ private fun McpWorkspace.requireSaved(
 }
 
 /**
- * Writes [edits], once each of its files may be written: each text at once where it can ([rewrite]), then the moves,
- * which never replace what is there. The language server is told of the files written, also of those that a failure
- * part way leaves written, before it answers, which a tool error then lists, with what it could not write.
+ * Writes [edits], while no other tool edits ([McpWorkspace.editing]): each text at once where it can ([rewrite]), then the
+ * moves. First it checks that each file may be written, still has the text that the edit was made from, and is as it was
+ * in [known], the look at the disk ([McpWorkspace.known]) before the language server was asked for the edit; that no
+ * editor has text of one that is not on disk; and that nothing is where a move leads. A call that is cancelled by then
+ * writes nothing, and one cancelled later is written to its end. The language server is told of the files written before
+ * the tool answers. A step that fails is a tool error that names it and lists the steps done before it.
  */
 internal fun McpWorkspace.write(
     edits: FileEdits,
     roots: Roots,
-) {
-    val unwritable = edits.texts.firstOrNull { !Files.isWritable(it.file.toPath()) }
-    if (unwritable != null) throw ToolError("`${roots.shown(unwritable.file)}` may not be written.")
+    known: FileSnapshot,
+) = editing {
+    fun refuse(
+        file: File,
+        why: String,
+    ): Nothing = throw ToolError("`${roots.shown(file)}` $why. Nothing was written.")
     requireSaved(roots) { file -> edits.texts.any { it.file == file } || edits.moved(file) != file }
+    // an edit's places are of the text that the server knew, and then of the text that the tool read
+    val changed = known.changes(FileSnapshot.of(folders)).map { it.uri }.toSet()
+    edits.texts.forEach { (file, before) ->
+        if (file.toURI().toString() in changed || roots.read(file) != before) {
+            refuse(file, "changed on disk while the edit was made, so its lines may have moved")
+        }
+        if (!Files.isWritable(file.toPath())) refuse(file, "is not writable")
+    }
+    edits.moves.forEach { (from, to) ->
+        if (!from.exists()) refuse(from, "is to be moved, but is not there")
+        if (to.exists()) refuse(from, "is to be moved to `${roots.shown(to)}`, which is there already")
+    }
     val steps =
         edits.texts.map { change -> Step("write `${roots.shown(change.file)}`") { change.write() } } +
             edits.moves.map { move ->
@@ -284,40 +285,55 @@ internal fun McpWorkspace.write(
                     Files.move(move.from.toPath(), move.to.toPath())
                 }
             }
+    if (Thread.interrupted()) throw InterruptedException()
     // the steps up to the first that fails, which stops the writing
     val failed =
         steps.withIndex().firstNotNullOfOrNull { (index, step) ->
             try {
                 step.action()
                 null
-            } catch (failure: IOException) {
-                Failed(index, failure)
+            } catch (failure: Exception) {
+                IndexedValue(index, reason(failure, step.what))
             }
         }
     val made = failed?.index ?: steps.size
     // the server reads again the files written; a look at the disk finds the moves, which no timestamp can hide
     val written = edits.texts.take(made).map { edits.moved(it.file, maxOf(0, made - edits.texts.size)) }
-    wrote(written.map { FileEvent(it.toURI().toString(), FileChangeType.Changed) }).answer()
-    if (failed != null) {
-        val done = steps.take(made).joinToString("") { "\n  ${it.what}" }.ifEmpty { " nothing" }
-        val reason = failed.failure.message ?: failed.failure.javaClass.simpleName
-        throw ToolError("Could not ${steps[made].what}: $reason. Done before it:$done. Nothing after it was written.")
+    val done = steps.take(made).joinToString("") { "\n  ${it.what}" }.ifEmpty { " nothing" }
+    val stopped = failed?.let { "Could not ${steps[made].what}: ${it.value}. Done before it:$done\nNothing after it was written." }
+    logger.info("an edit of {} steps did:{}", steps.size, done)
+    try {
+        wrote(written.map { FileEvent(it.toURI().toString(), FileChangeType.Changed) }).answer()
+    } catch (interrupted: InterruptedException) {
+        throw interrupted
+    } catch (failure: Exception) {
+        logger.warn("the language server could not be told of the files written", failure)
+        throw ToolError(
+            (stopped ?: "The edit was written:$done") + "\nThe language server could not be told of it: ${failure.message}",
+        )
+    }
+    if (stopped != null) throw ToolError(stopped)
+}
+
+/**
+ * Writes the text after the change, behind the byte order mark that the file starts with, if it has one. A failure says
+ * so when the file does not have its old text any more, as it can when it is written in place ([rewrite]).
+ */
+private fun FileEdits.TextChange.write() {
+    val path = file.toPath()
+    val marked = Files.newBufferedReader(path).use { it.read() } == BYTE_ORDER_MARK.single().code
+    val mark = if (marked) BYTE_ORDER_MARK else ""
+    try {
+        rewrite(path, mark + after)
+    } catch (failure: IOException) {
+        val whole = runCatching { Files.readString(path) == mark + before }.getOrDefault(false)
+        throw if (whole) failure else IOException("${reason(failure, "")}; its old text is gone, so look at what it has", failure)
     }
 }
 
-/** Writes the text after the change, behind the byte order mark that the file starts with, if it has one. */
-private fun FileEdits.TextChange.write() {
-    val marked = Files.newBufferedReader(file.toPath()).use { it.read() } == BYTE_ORDER_MARK.single().code
-    rewrite(file.toPath(), if (marked) BYTE_ORDER_MARK + after else after)
-}
+private val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.FileEdits")
 
 private const val BYTE_ORDER_MARK = "\uFEFF"
-
-/** The step of [write] at [index] that failed, with its [failure]. */
-private class Failed(
-    val index: Int,
-    val failure: IOException,
-)
 
 /** A step of [write], which [what] says, as "write `a.x`". */
 private class Step(
@@ -326,4 +342,4 @@ private class Step(
 )
 
 /** What `detail` says of a tool that writes files. */
-internal const val DIFF_DETAIL = "full gives the diff of each file; concise each file's changed lines."
+internal const val DIFF_DETAIL = "full gives the diff of each file; concise the numbers of each file's changed lines."

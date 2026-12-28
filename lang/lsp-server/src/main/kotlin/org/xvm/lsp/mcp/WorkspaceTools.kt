@@ -108,8 +108,8 @@ internal fun instructions(groups: Set<ToolGroup>): String =
                 ""
             }
         ) +
-        "Rename a declaration with $XTC_RENAME, apply a quick fix or refactoring with $XTC_FIX, and format files with " +
-        "$XTC_FORMAT: each writes the files and answers with a diff. Make other edits with your own tools; after each " +
+        "Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and format " +
+        "files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own tools; after each " +
         "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
         (
             if (ToolGroup.PROJECT in
@@ -137,7 +137,7 @@ internal fun instructions(groups: Set<ToolGroup>): String =
             }
         ) +
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
-        "says so and how to narrow it: `limit`, `paths`, or `detail` concise."
+        "says so; that of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
 
 private const val DEBUGGING =
     "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
@@ -158,7 +158,7 @@ internal class Overtaken(
 ) : ToolError("$message. Call the tool again.")
 
 /** [call]'s answer, made again when a change overtook it, as when the user types in an editor that shares the server. */
-private fun settled(call: () -> ToolResult): ToolResult {
+internal fun settled(call: () -> ToolResult): ToolResult {
     repeat(OVERTAKEN_LIMIT) {
         try {
             return call()
