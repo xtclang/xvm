@@ -3,15 +3,17 @@
 Branches off master that are finished and held back, in the order in which they should merge. The links show each
 branch's diff against master on GitHub, once the branch is pushed. Remove a row when its PR is open.
 
-None at the moment.
+- `lagergren/mcp-http`, local only: MCP over HTTP, in both protocol eras, and a log line for each tool call.
+- `lagergren/mcp-guide`, local only: the user guide's page on coding agents, for what master has.
 
 # Open
 
-- [#1240](https://github.com/xtclang/xvm/pull/1240), since 2026-12-28: `xtc_debug` and `xtc_evaluate`, off until
-  `--tools=debug`. This branch has its version of the tools; its `--tools` names the groups that are on, of three.
+None at the moment.
 
 # Merged
 
+- [#1240](https://github.com/xtclang/xvm/pull/1240), on 2026-12-28: `xtc_debug` and `xtc_evaluate`, off until
+  `--tools=debug`. This branch has its version of the tools; its `--tools` names the groups that are on, of three.
 - [#1237](https://github.com/xtclang/xvm/pull/1237), on 2026-12-28: `xtc_build`, `xtc_test` and `xtc_run`. This branch
   has its version, and on top of it what debugging and an editor's workspace need: `Programs` keeps the runs and the
   debugged programs alike, and a run reports to the tools' own client, also in an editor's language server.

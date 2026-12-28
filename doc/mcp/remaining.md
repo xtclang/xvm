@@ -100,8 +100,9 @@ complete before any of it is split into PRs against master.
     agents that VS Code hosts, it asks. A question of the extension's own would ask twice for most.
   - Not covered: a terminal outside VS Code, which has no such environment, and agents that speak only the
     2025-11-25 revision (A3.4).
-- [ ] **A3.4, the older revision over HTTP.** **Suggested: stay modern-only.** With VS Code on its own
-  tools, no host that we have tried needs it. Take it up when one does.
+- [x] **A3.4, the older revision over HTTP.** **Decided 2026-12-28 (user): both eras, as over stdio.** Codex 0.173.0
+  speaks only the older one over HTTP unless its switch `features.mcp_2026_07_28`, "under development", is on, and VS Code
+  1.151.1 has only 2025-11-25 in its code. Done on `lagergren/mcp-http`, tried with Codex's default settings.
 - [x] **A2.6, prompts.** Three, short: `write`, `fix` and `test`, each pointing to `xtc_docs` for the language rather
   than repeating it. Tried with Claude Code 2.1.358, which took `fix` through its steps on a module with one error.
   The agents that the editors host don't get them, as neither editor's API for tools takes a prompt.
@@ -132,7 +133,7 @@ complete before any of it is split into PRs against master.
   first PR that has a host's part.**
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read (#1218, merged on 2026-12-28), the tools that edit (#1236, merged), build/test/run (#1237, merged), debugging
-  (#1240, open), HTTP, and last each host's part.
+  (#1240, merged), HTTP, and last each host's part.
 
 ## 1. Decisions put off
 
@@ -247,7 +248,20 @@ HTTP, not a pull request yet:
 
 - [ ] The server hears that a client left only when it writes to it, so a cancel comes late, and one just before the answer
   can be missed. The JDK's server has no sign of it. **Suggested: write often, and let `xtc_status` name what still runs.**
-- [ ] Only the 2026-07-28 revision, so a client of an earlier one needs stdio. **Suggested: leave** (A3.4).
+- [ ] A client of an earlier revision that loses its connection has its call cancelled, though those revisions say that a
+  lost connection should not cancel: the server keeps no answer to fetch later. **Suggested: leave.**
+- [ ] Two agents that edit one file with their own tools can overwrite each other, and one's half-made change is an error in
+  the others' builds. The server can't tell the agents' edits apart. **Suggested: leave, and advise a worktree for each,
+  as the README does.**
+- [ ] At most four programs at once for all agents together, test runs among them, so one agent can keep the others from
+  running anything. **Suggested: two for each agent** (also open in section 1), **once somebody runs into it.**
+- [ ] Any agent with the token can stop another's program, whose ID `xtc_status` lists. **Suggested: leave**, as an
+  agent that lost its ID, or another after it, must be able to stop one.
+- [ ] The server takes 100 connections at once, and a request has 10 s to arrive. Beyond that it closes them without an
+  answer. **Suggested: leave.**
+- [ ] A cancel of an earlier revision that arrives before the call it is for is lost. **Suggested: leave**, as the
+  protocol allows it.
+- [ ] VS Code and the TypeScript SDK have not been tried as clients over HTTP. **Suggested: VS Code with A3.5's part.**
 - [ ] One set of folders for every client, and no TLS, as it serves this machine alone. **Suggested: leave.**
 - [ ] A page that this machine itself serves, on any port, passes the check of its origin, though not that of the token.
   **Suggested: leave.**

@@ -932,9 +932,10 @@ points to 6.3.
     and runs code only with `run`
   - [x] In the language server: a debug session for a client in the same process (`DebugSessions.open`),
     which calls the debug server's typed interface, with no DAP messages between
-- [ ] **A3.4 Legacy Streamable HTTP, or a decision to stay modern-only on HTTP** — M or a decision,
-  needs: A2.7. Claude Code 2.1.358 needs no legacy HTTP. VS Code 1.151.1 would, but gets the tools from
-  the extension instead (A3.5). The other hosts are untried
+- [x] **A3.4 Legacy Streamable HTTP** — M, needs: A2.7. Decided 2026-12-28: both eras. Claude Code 2.1.358 needs no
+  legacy HTTP, but Codex 0.173.0 speaks nothing else there by default, and VS Code 1.151.1 has only 2025-11-25. An
+  `initialize` gets a session ID, by which a later cancel finds its call; the server keeps no session. Done on
+  `lagergren/mcp-http`, to be carried into this branch
 - [x] **A3.5 Attached mode**: the agent sees the editor's buffers through the editor's running server
   — L, needs: A2.1, D7
   - [x] The tools on an editor's server: `xtc/agentTool` calls one, over the connection that the editor
