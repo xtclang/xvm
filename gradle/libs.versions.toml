@@ -222,6 +222,7 @@ slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 # =============================================================================
 # Build tooling - Gradle plugin classpath floors (see version comment above)
 # =============================================================================
+guava = { module = "com.google.guava:guava", version.ref = "guava" }
 guava-bom = { module = "com.google.guava:guava-bom", version.ref = "guava" }
 
 # =============================================================================

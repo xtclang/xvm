@@ -130,9 +130,10 @@ val updateGeneratedExamples =
 
 // detekt runs on a JVM: its classpath asks for the runtime variants that a JVM application uses, as guava (JRE or
 // Android) and caffeine (shadowed or not) publish more than one. detekt's Kotlin analysis API asks for
-// org.lz4:lz4-java 1.7.1 and opentelemetry-api 1.41.0, both with Dependabot alerts. lz4-java goes on as the fork
-// at.yawk.lz4, which has the fixes under the same packages and is IntelliJ's own; the OpenTelemetry BOM, below,
-// raises opentelemetry-api.
+// org.lz4:lz4-java 1.7.1, opentelemetry-api 1.41.0 and guava 33.3.1, all with Dependabot alerts. lz4-java goes on as
+// the fork at.yawk.lz4, which has the fixes under the same packages and is IntelliJ's own; the OpenTelemetry BOM
+// and the constraint on guava, below, raise the other two. The constraint names guava itself: this project applies no
+// JVM plugin, without which Gradle takes no versions from a BOM that is only a Maven POM, as Guava's is.
 val detektTool =
     configurations.create("detektTool") {
         isCanBeConsumed = false
@@ -156,6 +157,9 @@ val pmdTool =
 dependencies {
     detektTool(libs.lang.detekt.cli)
     detektTool(platform(libs.lang.intellij.opentelemetry.bom))
+    constraints {
+        detektTool(libs.guava)
+    }
     pmdTool(libs.lang.pmd.cli)
     pmdTool(libs.lang.pmd.kotlin)
     pmdTool(libs.lang.pmd.javascript)
