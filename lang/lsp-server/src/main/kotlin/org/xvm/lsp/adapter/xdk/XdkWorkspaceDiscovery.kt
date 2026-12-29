@@ -19,6 +19,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.PathMatcher
 import java.util.concurrent.CancellationException
+import kotlin.time.TimeSource
 
 /** Parsed headers only: no compiler pools or ASTs survive discovery. */
 internal object XdkWorkspaceDiscovery {
@@ -606,7 +607,7 @@ internal object XdkWorkspaceDiscovery {
         text: String,
         cancelled: () -> Boolean,
     ): Header {
-        val start = System.nanoTime()
+        val start = TimeSource.Monotonic.markNow()
         val heard = ErrorList()
         val errors = ErrorListener.cancellable(heard, cancelled)
         // a source without a token, as a file that an editor has just created is, stops the parser as it starts, as

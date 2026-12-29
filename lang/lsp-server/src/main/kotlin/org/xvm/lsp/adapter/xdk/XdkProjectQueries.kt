@@ -20,6 +20,7 @@ import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.inSeconds
 import org.xvm.tool.ModuleInfo
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
@@ -32,6 +33,8 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.Duration
+import kotlin.time.TimeSource
 
 /**
  * Worker-only whole-graph queries. Capture every configured module before compiling any of them.
@@ -77,8 +80,8 @@ internal class XdkProjectQueries(
 
     private val compiled = AtomicInteger()
 
-    /** Nanoseconds that this query's module compiles took, by module name, each module's compiles together. */
-    private val compileNanos = ConcurrentHashMap<String, Long>()
+    /** How long this query's module compiles took, by module name, each module's compiles together. */
+    private val compileDurations = ConcurrentHashMap<String, Duration>()
 
     /** The module compiles that this query ran so far, which the server's log reports. */
     val compiles: Int get() = compiled.get()
@@ -88,13 +91,13 @@ internal class XdkProjectQueries(
         repository: ModuleRepository?,
         errors: ErrorListener,
     ): EmbeddingSupport.Compilation {
-        val start = System.nanoTime()
+        val start = TimeSource.Monotonic.markNow()
         val module = input.qualifiedModuleName ?: input.fileName
         compiling(module)
         return try {
             compiler(input, repository, errors).also {
                 compiled.incrementAndGet()
-                compileNanos.merge(module, System.nanoTime() - start, Long::plus)
+                compileDurations.merge(module, start.elapsedNow(), Duration::plus)
             }
         } finally {
             compiling(null)
@@ -106,13 +109,13 @@ internal class XdkProjectQueries(
      * (ecstasy.xtclang.org 11.1 s, json.xtclang.org 0.6 s)`, for its log line.
      */
     fun compileTimes(count: Int = 3): String {
-        val times = compileNanos.toMap()
+        val times = compileDurations.toMap()
         val slowest =
             times.entries
                 .sortedByDescending { it.value }
                 .take(count)
-                .joinToString { (module, nanos) -> "$module ${seconds(nanos)}" }
-        return "${seconds(times.values.sum())} ($slowest)"
+                .joinToString { (module, time) -> "$module ${time.inSeconds()}" }
+        return "${times.values.fold(Duration.ZERO, Duration::plus).inSeconds()} ($slowest)"
     }
 
     /**
@@ -2268,9 +2271,6 @@ private fun replacedLibraryNote(
     } else {
         emptyList()
     }
-
-/** [nanos] as seconds with one decimal, as `12.4 s`. */
-internal fun seconds(nanos: Long): String = "%.1f s".format(nanos / 1e9)
 
 /** [bytes] in megabytes, as `1850 MB`. */
 internal fun megabytes(bytes: Long): String = "${bytes shr 20} MB"

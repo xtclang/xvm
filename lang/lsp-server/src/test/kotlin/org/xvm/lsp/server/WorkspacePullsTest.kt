@@ -3,12 +3,13 @@ package org.xvm.lsp.server
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Duration
-import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** A client's pull of the workspace's diagnostics waits only while it has the reports and nothing changed since. */
 class WorkspacePullsTest {
-    private var now = 0L
-    private val pulls = WorkspacePulls(SECONDS.toNanos(30)) { now }
+    private val time = TestTimeSource()
+    private val pulls = WorkspacePulls(30.seconds, time)
 
     /** A pull that starts and is answered, as the server answers one. */
     private fun answer() = pulls.answered(pulls.start())
@@ -35,9 +36,9 @@ class WorkspacePullsTest {
     @Test
     fun `a pull starts at once once the interval since the last answer has passed`() {
         answer()
-        now += SECONDS.toNanos(29)
+        time += 29.seconds
         assertThat(pulls.hold(known = true)).isNotDone()
-        now += SECONDS.toNanos(1)
+        time += 1.seconds
         assertThat(pulls.hold(known = true)).isDone()
     }
 

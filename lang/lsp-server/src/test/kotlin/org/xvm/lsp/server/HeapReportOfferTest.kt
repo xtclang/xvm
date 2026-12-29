@@ -9,13 +9,15 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.protocol.HeapReportResponse
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
 
 /** The heap report offered with a warning about the heap, with the client, the report and the clock as stand-ins. */
 class HeapReportOfferTest {
     @TempDir
     lateinit var directory: Path
 
-    private var now = 0L
+    private val time = TestTimeSource()
     private val asked = mutableListOf<ShowMessageRequestParams>()
     private val answers = mutableListOf<CompletableFuture<MessageActionItem?>>()
     private val reports = mutableListOf<Boolean>()
@@ -38,7 +40,7 @@ class HeapReportOfferTest {
                 CompletableFuture.completedFuture(HeapReportResponse(directory.resolve("heap-$dump.txt").toString(), "summary"))
             },
             show = { uri -> opens.also { if (it) shown += uri } },
-            clock = { now },
+            time = time,
             executor = { it.run() },
         )
 
@@ -70,7 +72,7 @@ class HeapReportOfferTest {
     fun `it asks at most once in ten minutes, and not while the last request is unanswered`() {
         offer.warned("first")
         // unanswered, so not again, even after the interval
-        now = HeapReportOffer.INTERVAL_MILLIS
+        time += HeapReportOffer.INTERVAL
         offer.warned("second")
         assertThat(asked).hasSize(1)
         // dismissed: no report, and the interval runs from the first request
@@ -83,7 +85,7 @@ class HeapReportOfferTest {
             .asString()
             .startsWith("third.")
         answers.last().complete(null)
-        now += HeapReportOffer.INTERVAL_MILLIS - 1
+        time += HeapReportOffer.INTERVAL - 1.milliseconds
         offer.warned("too soon")
         assertThat(asked).hasSize(2)
     }
@@ -94,7 +96,7 @@ class HeapReportOfferTest {
         offer.warned("nobody to ask")
         assertThat(asked).isEmpty()
         connected = true
-        now = HeapReportOffer.INTERVAL_MILLIS
+        time += HeapReportOffer.INTERVAL
         offer.warned("asked")
         assertThat(asked).hasSize(1)
     }

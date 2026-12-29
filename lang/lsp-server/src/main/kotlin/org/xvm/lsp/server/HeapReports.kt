@@ -11,6 +11,7 @@ import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.heap.HeapWalk
 import org.xvm.lsp.protocol.HeapReportResponse
 import org.xvm.lsp.protocol.unwrapped
+import org.xvm.lsp.util.inSeconds
 import java.lang.management.ManagementFactory
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,8 +23,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.nanoseconds
-import kotlin.time.DurationUnit.SECONDS
+import kotlin.time.TimeSource
 
 /**
  * `xtc/heapReport`: a walk of what the server's caches hold ([HeapWalk]), which the server logs and writes to a file of
@@ -103,11 +103,11 @@ internal class HeapReports(
         val dumped = CompletableFuture.supplyAsync { takeDump(file) }
         val analyzed =
             dumped.thenCompose { taken ->
-                val begun = System.nanoTime()
+                val begun = TimeSource.Monotonic.markNow()
                 dumps
                     .analyze(file)
                     .handle { text, failure ->
-                        taken.copy(parse = (System.nanoTime() - begun).nanoseconds) to
+                        taken.copy(parse = begun.elapsedNow()) to
                             (text ?: "\nThe dump's analysis failed: ${reason(failure)}\n")
                     }
             }
@@ -146,9 +146,9 @@ internal class HeapReports(
         Files.createDirectories(directory)
         val xdk = adapter as? XdkAdapter
         val working = xdk?.compilerProgressDescription()
-        val begun = System.nanoTime()
+        val begun = TimeSource.Monotonic.markNow()
         val bytes = dumps.dump(xdk?.heapRoots().orEmpty() + serverRoots(), boundaries, file)
-        return Dumped(Instant.now(), bytes, (System.nanoTime() - begun).nanoseconds, working, xdk != null)
+        return Dumped(Instant.now(), bytes, begun.elapsedNow(), working, xdk != null)
     }
 
     /** A dump that was taken: when, its size, how long it and its parse took, and what the compiler was doing. */
@@ -172,8 +172,8 @@ internal class HeapReports(
 
         /** What the dump took, as the response says it too, and where it is kept, if it is. */
         fun note(kept: Path?): String =
-            "It took a full collection and a dump of ${HeapReport.size(bytes)} in ${duration.toString(SECONDS, 1)}, then the " +
-                "dump's parse in a JVM of its own in ${parse.toString(SECONDS, 1)}; " +
+            "It took a full collection and a dump of ${HeapReport.size(bytes)} in ${duration.inSeconds()}, then the " +
+                "dump's parse in a JVM of its own in ${parse.inSeconds()}; " +
                 "the dump ${kept?.let { "is kept at $it" } ?: "was deleted"}.\n"
     }
 

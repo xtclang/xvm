@@ -46,8 +46,8 @@ import kotlin.concurrent.withLock
 import kotlin.system.exitProcess
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlin.time.toJavaDuration
 import org.xvm.runtime.Runtime as XvmRuntime
 
@@ -596,8 +596,8 @@ internal fun closeAll(
     limit: Duration,
 ): Boolean {
     val closing = closeables.map { closeable -> Thread.ofVirtual().start { val _ = runCatching { closeable.close() } } }
-    val deadline = System.nanoTime() + limit.inWholeNanoseconds
-    closing.forEach { it.join((deadline - System.nanoTime()).coerceAtLeast(0).nanoseconds.toJavaDuration()) }
+    val deadline = TimeSource.Monotonic.markNow() + limit
+    closing.forEach { it.join((-deadline.elapsedNow()).coerceAtLeast(Duration.ZERO).toJavaDuration()) }
     return closing.none(Thread::isAlive)
 }
 

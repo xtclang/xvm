@@ -132,7 +132,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** The request that asks whether the server has work in hand, which its own answer leaves out. */
 internal const val BUSY = "xtc/busy"
@@ -349,7 +350,7 @@ class XtcLanguageServer internal constructor(
         get() = diagnosticCapabilities.get().related
 
     /** The workspace's diagnostic pulls, which wait while nothing changed since the last answer, as each reads every source. */
-    internal val workspacePulls = WorkspacePulls(SECONDS.toNanos(pullSeconds))
+    internal val workspacePulls = WorkspacePulls(pullSeconds.seconds)
 
     internal fun refreshDiagnostics() {
         workspacePulls.changed()
@@ -592,15 +593,15 @@ class XtcLanguageServer internal constructor(
         RequestLog.started(logger, method, logParams)
         val trace = ExecutionTrace.current()
         return CompletableFuture.supplyAsync {
-            val started = System.nanoTime()
+            val started = TimeSource.Monotonic.markNow()
             val result =
                 try {
                     ExecutionTrace.within(trace, block)
                 } catch (failure: Throwable) {
-                    RequestLog.ended(logger, method, RequestLog.outcome(failure), (System.nanoTime() - started).nanoseconds, inner = inner)
+                    RequestLog.ended(logger, method, RequestLog.outcome(failure), started.elapsedNow(), inner = inner)
                     throw failure
                 }
-            val elapsed = (System.nanoTime() - started).nanoseconds
+            val elapsed = started.elapsedNow()
             RequestLog.ended(logger, method, logResult(result), elapsed, failed = false, inner = inner)
             result
         }
@@ -1831,9 +1832,9 @@ class XtcLanguageServer internal constructor(
             "xtc/heapReport",
             "walking the caches" + if (dump) ", after a full collection, a heap dump and its parse" else "",
         )
-        val started = System.nanoTime()
+        val started = TimeSource.Monotonic.markNow()
         return heapReports.report(dump, params?.keepDump == true).whenComplete { response, failure ->
-            val elapsed = (System.nanoTime() - started).nanoseconds
+            val elapsed = started.elapsedNow()
             if (failure == null) {
                 RequestLog.ended(logger, "xtc/heapReport", response.summary, elapsed, failed = false)
             } else {

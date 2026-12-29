@@ -6,6 +6,8 @@ import java.util.Locale
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.ComparableTimeMark
+import kotlin.time.TimeSource
 
 /** Observes the existing worker; no compiler work or future completion runs under this lock. */
 internal class CompilerQueueTrace {
@@ -31,7 +33,7 @@ internal class CompilerQueueTrace {
     private data class Job(
         val span: ExecutionTrace.Span,
         val phase: Phase,
-        val entered: Long = System.nanoTime(),
+        val entered: ComparableTimeMark = TimeSource.Monotonic.markNow(),
     )
 
     fun task(
@@ -96,7 +98,7 @@ internal class CompilerQueueTrace {
             fun ready(): Work =
                 apply {
                     synchronized(lock) {
-                        jobs[span.id]?.let { jobs[span.id] = it.copy(phase = Phase.QUEUED, entered = System.nanoTime()) }
+                        jobs[span.id]?.let { jobs[span.id] = it.copy(phase = Phase.QUEUED, entered = TimeSource.Monotonic.markNow()) }
                         if (span.id in jobs) readyOrder += span.id
                         log(span, "queued", mapOf("enqueueOrder" to enqueued.incrementAndGet()))
                     }
@@ -124,7 +126,7 @@ internal class CompilerQueueTrace {
                         if (job == null) {
                             false
                         } else {
-                            jobs[span.id] = job.copy(phase = Phase.RUNNING, entered = System.nanoTime())
+                            jobs[span.id] = job.copy(phase = Phase.RUNNING, entered = TimeSource.Monotonic.markNow())
                             readyOrder.remove(span.id)
                             log(
                                 span,
@@ -142,7 +144,7 @@ internal class CompilerQueueTrace {
                     action()
                     return
                 }
-                val begin = System.nanoTime()
+                val begin = TimeSource.Monotonic.markNow()
                 try {
                     ExecutionTrace.within(span, action)
                 } finally {
@@ -174,9 +176,13 @@ internal class CompilerQueueTrace {
             val queued = readyOrder.mapNotNull(jobs::get).map { it.label() }
             val waiting = jobs.values.filter { it.phase == Phase.DEBOUNCING }.map { it.label() }
             val running = jobs.values.filter { it.phase == Phase.RUNNING }.map { it.label() }
-            val now = System.nanoTime()
 
-            fun longest(phase: Phase): Long = jobs.values.filter { it.phase == phase }.maxOfOrNull { (now - it.entered) / 1_000_000 } ?: 0L
+            fun longest(phase: Phase): Long =
+                jobs.values
+                    .filter { it.phase == phase }
+                    .minOfOrNull(Job::entered)
+                    ?.elapsedNow()
+                    ?.inWholeMilliseconds ?: 0L
             mapOf(
                 "queue" to queue,
                 "submittedTotal" to submitted.get(),

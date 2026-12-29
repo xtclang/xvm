@@ -59,6 +59,7 @@ import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.inSeconds
 import org.xvm.lsp.util.snapshot
 import org.xvm.tool.ModuleInfo
 import java.io.File
@@ -77,7 +78,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.TimeSource
 
 /**
  * Compiler diagnostics and semantic navigation for module source trees.
@@ -1641,7 +1642,7 @@ class XdkAdapter
                             fun stale(): Boolean = superseded() || work.preempted
                             var queries: XdkProjectQueries? = null
                             var yielded = false
-                            val started = System.nanoTime()
+                            val started = TimeSource.Monotonic.markNow()
                             val heapBefore = heapInUse()
                             try {
                                 synchronized(lifecycle) { runningProject = work }
@@ -1702,7 +1703,7 @@ class XdkAdapter
                                             work.result.isCompletedExceptionally -> "failed"
                                             else -> "completed"
                                         },
-                                        seconds(System.nanoTime() - started),
+                                        started.elapsedNow().inSeconds(),
                                         compiles,
                                         queries?.compileTimes(),
                                         megabytes(heapBefore),
@@ -1915,7 +1916,7 @@ class XdkAdapter
             try {
                 if (copy) synchronized(lifecycle) { runningCopy = request }
                 if (isStale(request)) throw CancellationException()
-                val started = System.nanoTime()
+                val started = TimeSource.Monotonic.markNow()
                 val result = compileNow(request)
                 synchronized(lifecycle) {
                     // a compile that has finished is kept, whatever work has come since to preempt it, and is done with that
@@ -1929,7 +1930,7 @@ class XdkAdapter
                     request.scope,
                     result.documents.size,
                     result.diagnostics.size,
-                    (System.nanoTime() - started).nanoseconds,
+                    started.elapsedNow(),
                 )
                 // Future callbacks may publish diagnostics; never invoke them under the adapter lock.
                 request.result.complete(
@@ -2771,7 +2772,7 @@ class XdkAdapter
             val errs = ErrorListener.cancellable(heard) { isStale(request) }
             val source = Source(request.overlays[uri].orEmpty(), uri)
             val dependencies = inputs.open()
-            val started = System.nanoTime()
+            val started = TimeSource.Monotonic.markNow()
             val heapBefore = heapInUse()
             val compilation =
                 if (sources == null) {
@@ -2790,7 +2791,7 @@ class XdkAdapter
             logger.info(
                 "compile: scope={} in {}, heap {} -> {} [{}]",
                 request.scope,
-                seconds(System.nanoTime() - started),
+                started.elapsedNow().inSeconds(),
                 megabytes(heapBefore),
                 megabytes(heapInUse()),
                 footprint,

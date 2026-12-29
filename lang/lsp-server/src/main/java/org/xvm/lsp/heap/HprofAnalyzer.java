@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -146,10 +147,10 @@ public final class HprofAnalyzer {
         }
         long start = System.nanoTime();
         try (var heap = read(Path.of(files.getFirst()))) {
-            System.err.printf("read %,d objects, %,d reachable, in %.1f s%n", heap.objects(), heap.reachable(),
+            System.err.printf(Locale.ROOT, "read %,d objects, %,d reachable, in %.1f s%n", heap.objects(), heap.reachable(),
                     (System.nanoTime() - start) / 1e9);
             Files.writeString(Path.of(files.get(1)), new HprofAnalyzer(heap).report());
-            System.err.printf("analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
+            System.err.printf(Locale.ROOT, "analyzed in %.1f s%n", (System.nanoTime() - start) / 1e9);
         } catch (IOException | RuntimeException e) {
             System.err.println("cannot analyze " + files.getFirst() + ": " + e);
             e.printStackTrace(System.err);
