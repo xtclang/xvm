@@ -109,10 +109,6 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
    - Falls back to `ATTACHED`, with one line saying why, only where the daemon cannot run the compile: its Java is
      older than the one javatools needs, or lacks the preview features that javatools uses; the XDK predates the
      module-set call; or its maximum heap is below 512 MiB
-   - **Keeping state between builds** (opt-in, `-PxtcEmbeddedKeepBetweenBuilds=true`): keeps the compile-only runtime
-     and its libraries in the daemon for the next build, which then compiles faster again, at the cost of some heap
-     after each build. It needs 1 GiB of maximum heap, or keeps nothing and says so. What it keeps is bounded, and
-     closed when javatools changes, or at the end of a build in which no compile asks to keep
 
 **`DIRECT`'s future.** `EMBEDDED` replaces `DIRECT`'s compiles, and `DIRECT`'s in-daemon runs and tests are retired:
 user code in the daemon has no isolation, and the interpreter allows one runtime per class loader. The plan is:
@@ -126,8 +122,7 @@ user code in the daemon has no isolation, and the interpreter allows one runtime
 `DIRECT` loads javatools.jar and the plugin's runtime bridge (`org.xtclang.plugin.runtime.impl`) into an isolated
 classloader, which `DirectRuntimeBuildService` keeps for the rest of the build. `EMBEDDED` loads them into another
 isolated classloader of its own, with assertions on or off as the task's `enableAssertions` sets them for a forked
-compile, which never runs a program and which the same service keeps for the build, or for later builds with
-`xtcEmbeddedKeepBetweenBuilds`. The bridge is compiled against
+compile, which never runs a program and which the same service keeps for the build. The bridge is compiled against
 javatools' types through a `compileOnly` dependency, see [Programmatic API Access](#programmatic-api-access):
 ```kotlin
 // plugin/build.gradle.kts
@@ -148,8 +143,8 @@ dependencies {
   deletes the earlier file of a module that did not compile. When the call ends, the task logs each module's
   diagnostics. A cancelled build cancels the call, and the task waits for it to end.
 - The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
-  `DirectRuntimeBuildService` keeps for the build, or `KeptCompileRuntimes` for later builds. `ContentStore` makes the
-  private copies that the class loader and the pools read.
+  `DirectRuntimeBuildService` keeps for the build. `ContentStore` makes the private copies that the class loader and
+  the pools read.
 
 **Configuration:**
 ```kotlin
@@ -692,7 +687,7 @@ org.gradle.parallel=true
 ### Ecstasy-Specific Optimizations
 
 **Compile in the Gradle Daemon** (`EMBEDDED`, opt-in): no JVM startup, and the compiler and the libraries that every
-compile links stay loaded for the build, or with `xtcEmbeddedKeepBetweenBuilds` for later builds:
+compile links stay loaded for the build:
 ```kotlin
 xtcCompile {
     executionMode = ExecutionMode.EMBEDDED

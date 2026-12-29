@@ -4,7 +4,6 @@ import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.xvm.api.ModuleCompiler;
 import org.xvm.asm.ModuleRepository;
@@ -23,9 +22,6 @@ import org.xtclang.plugin.runtime.LeasePool;
  */
 final class EmbeddedCompilers implements AutoCloseable {
     private final Map<String, CorePool> pools = new ConcurrentHashMap<>();
-    // when each core's pool was leased last, by the count of leases
-    private final Map<String, Long> lastLeases = new ConcurrentHashMap<>();
-    private final AtomicLong leases = new AtomicLong();
     private final int poolSize;
     private volatile boolean closed;
 
@@ -119,7 +115,6 @@ final class EmbeddedCompilers implements AutoCloseable {
         // which holds the core's copy itself
         final CorePool core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
             () -> newMember(split.core()), member -> {}), copy.retain()));
-        lastLeases.put(split.key(), leases.incrementAndGet());
         return new Lease(core.pool(), core.pool().acquire());
     }
 
@@ -157,38 +152,6 @@ final class EmbeddedCompilers implements AutoCloseable {
         final var released = List.copyOf(pools.values());
         pools.values().removeAll(released);
         return released.stream().mapToInt(CorePool::closeAll).sum();
-    }
-
-    /**
-     * Ends a build for compilers kept for later builds: keeps the pools of the cores most recently leased, up to a
-     * bound, each with its one member given back last, which forgets its inputs, and drops every other compiler. No
-     * compile is in progress then.
-     *
-     * @param maxCores the most cores to keep
-     * @return how many compilers were dropped
-     */
-    int trim(final int maxCores) {
-        final List<String> byRecency = pools.keySet().stream()
-            .sorted((a, b) -> Long.compare(lastLeases.getOrDefault(b, 0L), lastLeases.getOrDefault(a, 0L)))
-            .toList();
-        int dropped = 0;
-        for (int i = 0; i < byRecency.size(); i++) {
-            final String key = byRecency.get(i);
-            if (i < maxCores) {
-                dropped += pools.get(key).pool().trimToOne(member -> new Member(member.compiler(), new LibraryModules()));
-            } else {
-                lastLeases.remove(key);
-                dropped += pools.remove(key).closeAll();
-            }
-        }
-        return dropped;
-    }
-
-    /**
-     * @return the number of cores with a pool
-     */
-    int cores() {
-        return pools.size();
     }
 
     /**

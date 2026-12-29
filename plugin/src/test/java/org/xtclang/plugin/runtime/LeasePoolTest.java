@@ -88,23 +88,6 @@ class LeasePoolTest {
     }
 
     @Test
-    void theEndOfABuildKeepsTheMemberGivenBackLastRenewedAndClosesTheOthers() throws Exception {
-        final LeasePool<Object> pool = pool(2);
-        final Object first = pool.acquire();
-        final Object second = pool.acquire();
-        pool.release(first);
-        pool.release(second);
-        final var renewed = new Object();
-        assertEquals(1, pool.trimToOne(member -> {
-            assertSame(second, member);
-            return renewed;
-        }));
-        assertEquals(List.of(first), closed);
-        assertEquals(List.of(renewed), pool.members());
-        assertSame(renewed, pool.acquire());
-    }
-
-    @Test
     void closingAllClosesEveryMember() throws Exception {
         final LeasePool<Object> pool = pool(2);
         final Object first = pool.acquire();
