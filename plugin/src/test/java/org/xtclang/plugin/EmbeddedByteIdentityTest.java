@@ -60,11 +60,13 @@ class EmbeddedByteIdentityTest {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
         final BuildResult embedded = build("EMBEDDED");
-        // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, and which the
-        // build names once
+        // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, which the build
+        // says once, without the arguments, which may hold secrets
         assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
-        final var notTaken = "which does not take a task's jvmArgs [-Xss4m, -Dxtc.debug=true]";
+        final var notTaken = "which does not take a task's jvmArgs: they configure a forked compile's JVM";
         assertEquals(1, embedded.getOutput().split(Pattern.quote(notTaken), -1).length - 1, embedded.getOutput());
+        assertFalse(embedded.getOutput().contains("-Xss4m") || embedded.getOutput().contains("-Dxtc.debug"),
+            embedded.getOutput());
         assertTrue(embedded.getOutput().contains(":broken:compileXtc FAILED"), embedded.getOutput());
         assertTrue(embedded.getOutput().contains("Broken: failed"), embedded.getOutput());
         assertTrue(embedded.getOutput().contains("BrokenUser: skipped, needs Broken"), embedded.getOutput());

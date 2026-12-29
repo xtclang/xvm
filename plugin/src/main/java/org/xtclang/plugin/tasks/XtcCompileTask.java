@@ -387,10 +387,10 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
-        final List<String> jvmArgs = getJvmArgs().get();
-        if (!jvmArgs.isEmpty()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs " +
-                jvmArgs + ": they configure a forked compile's JVM", logger);
+        // without the arguments, which may hold secrets, such as a password in a system property
+        if (!getJvmArgs().get().isEmpty()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
+                "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
             service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
