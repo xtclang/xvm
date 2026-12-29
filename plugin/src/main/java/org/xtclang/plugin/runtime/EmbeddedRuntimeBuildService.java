@@ -87,7 +87,7 @@ public abstract class EmbeddedRuntimeBuildService
     // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
     // assertions are enabled, which a loader settles before it loads its first class
     private static String compileRuntimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
-        return RuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
+        return RuntimeFingerprint.of(runtime, codeSourceUrl()) + "|assertions=" + enableAssertions;
     }
 
     /**

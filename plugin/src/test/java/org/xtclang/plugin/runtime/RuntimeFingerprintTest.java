@@ -31,8 +31,8 @@ class RuntimeFingerprintTest {
         final var pluginUrl = createJar(tempDir.resolve("plugin.jar")).toUri().toURL();
 
         assertEquals(
-            RuntimeFingerprint.from(runtime, pluginUrl),
-            RuntimeFingerprint.from(runtime, pluginUrl)
+            RuntimeFingerprint.of(runtime, pluginUrl),
+            RuntimeFingerprint.of(runtime, pluginUrl)
         );
     }
 
@@ -47,11 +47,11 @@ class RuntimeFingerprintTest {
         );
 
         final var pluginUrl = createJar(tempDir.resolve("plugin.jar")).toUri().toURL();
-        final var before = RuntimeFingerprint.from(runtime, pluginUrl);
+        final var before = RuntimeFingerprint.of(runtime, pluginUrl);
 
         Files.writeString(helperJar, "changed");
 
-        final var after = RuntimeFingerprint.from(runtime, pluginUrl);
+        final var after = RuntimeFingerprint.of(runtime, pluginUrl);
         assertNotEquals(before, after);
     }
 
@@ -61,12 +61,12 @@ class RuntimeFingerprintTest {
         final var runtime = new XtcLauncherRuntime("test", launcher.toFile(), List.of(launcher.toFile()));
         final var plugin = Files.writeString(tempDir.resolve("plugin.jar"), "before");
         final var modified = Files.getLastModifiedTime(plugin);
-        final var before = RuntimeFingerprint.from(runtime, plugin.toUri().toURL());
+        final var before = RuntimeFingerprint.of(runtime, plugin.toUri().toURL());
 
         Files.writeString(plugin, "after!");
         Files.setLastModifiedTime(plugin, modified);
 
-        assertNotEquals(before, RuntimeFingerprint.from(runtime, plugin.toUri().toURL()));
+        assertNotEquals(before, RuntimeFingerprint.of(runtime, plugin.toUri().toURL()));
     }
 
     @Test
@@ -77,12 +77,12 @@ class RuntimeFingerprintTest {
         final var implementation = Files.writeString(plugin.resolve("Executor.class"), "before");
         final var modified = Files.getLastModifiedTime(implementation);
         final var location = tempDir.resolve("classes").toUri().toURL();
-        final var before = RuntimeFingerprint.from(runtime, location);
+        final var before = RuntimeFingerprint.of(runtime, location);
 
         Files.writeString(implementation, "after!");
         Files.setLastModifiedTime(implementation, modified);
 
-        assertNotEquals(before, RuntimeFingerprint.from(runtime, location));
+        assertNotEquals(before, RuntimeFingerprint.of(runtime, location));
     }
 
     private static Path createJar(final Path path) throws IOException {

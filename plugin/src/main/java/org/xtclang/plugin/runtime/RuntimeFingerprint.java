@@ -10,59 +10,36 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 /**
- * What identifies the runtime of an EMBEDDED compile.
- *
- * <p>The fingerprint intentionally tracks the plugin code source as well as the
- * resolved launcher runtime entries. That prevents a reused runtime
- * from surviving a plugin rebuild within the same build session, and it avoids
- * assuming that a stable path always means stable contents.
+ * What identifies the runtime of an EMBEDDED compile: the content of its classpath and of the plugin's code, not
+ * their locations.
  */
-record RuntimeFingerprint(
-        String source,
-        String pluginCodeSource,
-        List<String> classpathEntries) {
+final class RuntimeFingerprint {
+    private RuntimeFingerprint() {
+    }
 
     /**
-     * @return the content of the runtime's classpath and of the plugin's code source, without their locations: equal
-     *         for two projects that each extracted the same XDK into a directory of their own
+     * @return the content of the runtime's classpath and of the plugin's code source: equal for two projects that each
+     *         extracted the same XDK into a directory of their own, and changed when a self-hosting build rewrites a jar
+     *         in place or rebuilds the plugin
      */
-    String content() {
-        return contentOf(pluginCodeSource) + '|' + String.join("|", classpathEntries.stream()
-            .map(RuntimeFingerprint::contentOf).toList());
+    static String of(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
+        return Stream.concat(Stream.of(codeSourceContent(pluginCodeSource)),
+            runtime.classpath().stream().map(RuntimeFingerprint::sha256)).collect(Collectors.joining("|"));
     }
 
-    private static String contentOf(final String described) {
-        final int at = described.lastIndexOf("::");
-        return at < 0 ? described : described.substring(at + 2);
-    }
-
-    static RuntimeFingerprint from(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
-        return new RuntimeFingerprint(
-            runtime.source(),
-            describeCodeSource(pluginCodeSource),
-            runtime.classpath().stream()
-                .map(RuntimeFingerprint::describeFile)
-                .toList()
-        );
-    }
-
-    private static String describeFile(final File file) {
-        // Path alone is not enough here because self-hosting builds can rewrite jars in place.
-        return file.getAbsolutePath() + "::" + sha256(file);
-    }
-
-    private static String describeCodeSource(final URL location) {
+    private static String codeSourceContent(final URL location) {
         try {
             final var path = Path.of(location.toURI());
             if (!Files.isDirectory(path)) {
-                return describeFile(path.toFile());
+                return sha256(path.toFile());
             }
             // TestKit and development builds can load the plugin from a class directory.
             // Include relative names and contents; neither timestamps nor sizes identify code.
@@ -73,7 +50,7 @@ record RuntimeFingerprint(
                     digest.update((name + '\0' + sha256(file.toFile()) + '\0').getBytes(StandardCharsets.UTF_8));
                 });
             }
-            return path.toAbsolutePath() + "::" + toHex(digest.digest());
+            return toHex(digest.digest());
         } catch (final IOException | URISyntaxException | NoSuchAlgorithmException | IllegalArgumentException e) {
             throw failure(e, "Failed to fingerprint plugin code source: {}", location);
         }
