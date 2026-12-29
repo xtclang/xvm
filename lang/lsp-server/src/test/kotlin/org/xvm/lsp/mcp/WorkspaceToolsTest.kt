@@ -472,7 +472,7 @@ class WorkspaceToolsTest {
         ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
         assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}""")).endsWith(
             "; a compiler's code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, " +
-                "VERIFY, and the language server's own are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, " +
+                "REPOSITORY, VERIFY, and the language server's own are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, " +
                 "DOCUMENT-OUT-OF-SYNC, PROJECT-MODULE, REPLACED-LIBRARY, SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
         )
         assertThat(tools.error(XTC_DOCS, """{"code": "LEXER-03", "query": "x"}"""))
