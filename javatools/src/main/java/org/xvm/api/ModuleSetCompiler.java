@@ -124,10 +124,10 @@ final class ModuleSetCompiler {
     private final Set<String> setNames = new HashSet<>();
 
     /**
-     * What each module of the input repository that the set's modules reach imports, by name, read
-     * once.
+     * What each module of the input and core repositories that the set's modules reach imports, by
+     * name, read once.
      */
-    private final Map<String, List<String>> inputImports = new HashMap<>();
+    private final Map<String, List<String>> libraryImports = new HashMap<>();
 
     /**
      * The modules that compiled or were reused, read back, which the later groups link against, by
@@ -313,8 +313,8 @@ final class ModuleSetCompiler {
     /**
      * @return for each module that a group needs, by name, the position of the last group that
      *         needs it: a group links the modules its modules need, and those that they need in
-     *         turn, the imports of the input repository's modules among them, and the system
-     *         modules are needed by every group
+     *         turn, the imports of the input and core repositories' modules among them, and the
+     *         system modules are needed by every group
      */
     private Map<String, Integer> lastUses(List<List<Unit>> groups) {
         var needed = new HashMap<String, List<String>>();
@@ -329,7 +329,7 @@ final class ModuleSetCompiler {
             while (!pending.isEmpty()) {
                 String name = pending.removeFirst();
                 if (reached.add(name)) {
-                    pending.addAll(needed.containsKey(name) ? needed.get(name) : inputImports(name));
+                    pending.addAll(needed.containsKey(name) ? needed.get(name) : libraryImports(name));
                 }
             }
             int turn = at;
@@ -656,9 +656,9 @@ final class ModuleSetCompiler {
      * the import graph, each after the groups it imports, and otherwise in the set's order, depth
      * first. Every module needs the system modules besides what it imports: the compiler links
      * both into every compile, so a system module of the set is imported by all the others, and
-     * the two of them, which need each other, are one group. A module of the input repository
-     * links its imports as the group that links it does, so a module that needs it needs those of
-     * its imports that are the set's too, and compiles after them.
+     * the two of them, which need each other, are one group. A module of the input or core
+     * repository links its imports as the group that links it does, so a module that needs it needs
+     * those of its imports that are the set's too, and compiles after them.
      */
     private List<List<Unit>> groups(List<Unit> units) {
         // a module that did not load has a place too, by the name its source declares: a module
@@ -669,7 +669,7 @@ final class ModuleSetCompiler {
                 .filter(at -> units.get(at).known() != null)
                 .forEach(at -> positions.put(units.get(at).known(), at));
         List<List<Integer>> edges = units.stream()
-                .map(unit -> throughInput(needs(unit)).stream()
+                .map(unit -> throughLibraries(needs(unit)).stream()
                         .map(positions::get)
                         .filter(Objects::nonNull)
                         .toList())
@@ -708,16 +708,16 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the names, and what the input repository's modules among them import, in turn,
-     *         passing through no module of the set
+     * @return the names, and what the input and core repositories' modules among them import, in
+     *         turn, passing through no module of the set
      */
-    private Set<String> throughInput(List<String> names) {
+    private Set<String> throughLibraries(List<String> names) {
         var reached = new LinkedHashSet<String>();
         var pending = new ArrayDeque<>(names);
         while (!pending.isEmpty()) {
             String name = pending.removeFirst();
             if (reached.add(name) && !setNames.contains(name)) {
-                pending.addAll(inputImports(name));
+                pending.addAll(libraryImports(name));
             }
         }
         return reached;
@@ -725,28 +725,28 @@ final class ModuleSetCompiler {
 
     /**
      * @return the names of the modules that a module of the group links: what it needs, and what
-     *         the input repository's modules among that import in turn; without those that no
-     *         module of the group may see, as the group does not link the set's module of such a
-     *         name
+     *         the input and core repositories' modules among that import in turn; without
+     *         those that no module of the group may see, as the group does not link the set's
+     *         module of such a name
      */
     private Stream<String> linked(Unit unit, List<Unit> group) {
-        return throughInput(needs(unit)).stream()
+        return throughLibraries(needs(unit)).stream()
                 .filter(name -> name.equals(ECSTASY_MODULE) || name.equals(TURTLE_MODULE)
                         || group.stream().anyMatch(peer -> peer.sourceModule().visible().sees(name)));
     }
 
     /**
-     * @return the names of the modules that the input repository's module of the name imports;
-     *         none if the input has no module of that name, or the set has one, which takes its
-     *         place
+     * @return the names of the modules that the input repository's module of the name imports, or
+     *         the core repository's if the input has none; none if neither has one, or the set
+     *         has one, which takes its place
      */
-    private List<String> inputImports(String name) {
-        return inputImports.computeIfAbsent(name, key -> {
-            ModuleRepository input = set.input();
-            if (input == null || !inputNames.contains(key) || setNames.contains(key)) {
-                return List.of();
-            }
-            ModuleStructure module = input.loadModule(key);
+    private List<String> libraryImports(String name) {
+        return libraryImports.computeIfAbsent(name, key -> {
+            // the order in which a group's link searches them
+            ModuleRepository library = setNames.contains(key) ? null
+                    : inputNames.contains(key) ? set.input()
+                    : coreNames.contains(key) ? core : null;
+            ModuleStructure module = library == null ? null : library.loadModule(key);
             return module == null ? List.of() : module.getFileStructure().children().stream()
                     .filter(ModuleStructure::isFingerprint)
                     .map(ModuleStructure::getName)
@@ -908,8 +908,8 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the modules of the set that a module needs, also through the input repository's
-     *         modules, and whose groups came before its own, with their outcomes
+     * @return the modules of the set that a module needs, also through the input and core
+     *         repositories' modules, and whose groups came before its own, with their outcomes
      */
     private Map<String, Outcome> needed(Unit unit, List<Unit> group, List<String> names) {
         var needed = new HashMap<String, Outcome>();
