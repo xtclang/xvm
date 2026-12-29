@@ -19,6 +19,10 @@ mixin KeyBasedStore<Key extends Hashable>
 
     /**
      * Get the file used to store data for the specified key.
+     *
+     * The name of a new file is ASCII and in lower case: some file systems ignore the case of a
+     * letter, and how it is composed, in more ways than `lowercase` does (for example, "σ" and "ς"
+     * are the same there), so any other name could be taken for that of another file.
      */
     protected String nameForKey(Key key) {
         return fileNames.computeIfAbsent(key, () -> {
@@ -37,11 +41,12 @@ mixin KeyBasedStore<Key extends Hashable>
             static String SafeChars = "0123456789abcdefghijklmnopqrstuvwxyz";
             static Int    SafeCount = SafeChars.size;
 
+            ch = ch.lowercase;
             return switch (ch) {
                 case '\0'..'\u001F', '"', '*', '/', ':', '<', '>', '?', '\\', '|':
                     SafeChars[ch.toInt() % SafeCount];
                 default:
-                    ch.lowercase;
+                    ch.ascii ? ch : SafeChars[ch.toInt() % SafeCount];
             };
         }
     }
@@ -54,7 +59,7 @@ mixin KeyBasedStore<Key extends Hashable>
         (Iterator<File> files, Int count, Int bytes) = super();
 
         return files.map(file -> {
-            String name = file.name.toLowercase();
+            String name = isAscii(file.name) ? file.name.toLowercase() : legacyName(file.name);
             if (name == file.name || catalog.readOnly) {
                 return file;
             }
@@ -67,6 +72,55 @@ mixin KeyBasedStore<Key extends Hashable>
             }
             throw new IllegalState($"Unable to rename {file.path} to {name}");
         }), count, bytes;
+    }
+
+    /**
+     * @return True iff the name consists only of ASCII characters
+     */
+    private static Boolean isAscii(String name) = name.chars.all(ch -> ch.ascii);
+
+    /**
+     * Obtain the new name for an existing file whose name is not ASCII. The file keeps its keys, so
+     * the name must differ from any that [nameForKey] creates; it is always longer than those.
+     */
+    private static String legacyName(String name) {
+        StringBuffer buf = new StringBuffer();
+        for (Char ch : name[0 ..< name.size - ".json".size]) {
+            buf.add('u').append(ch.toInt());
+        }
+        return buf.append(".json").toString();
+    }
+
+    /**
+     * Find the keys of the files that were renamed by [legacyName], which [nameForKey] would
+     * otherwise expect in another file if they are needed before the files are loaded.
+     *
+     * @param keyName  the name of the key in the json docs used by this store
+     */
+    private void registerLegacyKeys(String keyName, Mapping<Key> keyMapping, json.Schema jsonSchema) {
+        for (File file : dataDir.files()) {
+            if (!file.name.endsWith(".json") || file.name.size <= "xx.json".size) {
+                continue;
+            }
+
+            try {
+                using (val arrayParser = new Parser(file.contents.unpackUtf8().toReader()).expectArray()) {
+                    while (!arrayParser.eof) {
+                        using (val changeParser = arrayParser.expectObject()) {
+                            changeParser.expectKey("tx");
+                            changeParser.skipDoc();
+                            changeParser.expectKey(keyName);
+                            using (ObjectInputStream stream =
+                                    new ObjectInputStream(jsonSchema, changeParser)) {
+                                fileNames.put(keyMapping.read(stream.ensureElementInput()), file.name);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // the end of the file is damaged, which the recovery itself deals with
+            }
+        }
     }
 
     /**
@@ -83,6 +137,8 @@ mixin KeyBasedStore<Key extends Hashable>
             SkiplistMap<Int, Token[]> sealsByTxId,
             String keyName, Mapping<Key> keyMapping, json.Schema jsonSchema
             ) {
+        registerLegacyKeys(keyName, keyMapping, jsonSchema);
+
         // first, collect all file name that are affected by the specifies seals.
         Map<String, Int> lastSealByFile = new HashMap();
 

@@ -104,6 +104,34 @@ class TxManagerLogTest {
     }
 
     @Test
+    @TestInjectables(Map:[TxManager.ConfigMaxLogSize="10"])
+    void shouldReplayCommitIntoFileWhoseNameIsNotAscii() {
+        TestSchema schema = getSchema();
+        schema.mapData.put("\u00E9", "one");
+        schema.mapData.put("\u00E9", "two");
+
+        // simulate a crash before the second change was written to a map file with an old name
+        Directory dir = schema.catalog.dir.dirFor("recovery");
+        using (val catalog = test_db.createCatalog(dir)) {
+            Directory sysDir = catalog.sysDir.ensure();
+            for (File file : schema.txManager.sysDir.files()) {
+                sysDir.fileFor(file.name).contents = file.contents;
+            }
+            Directory mapDir = dir.dirFor("mapData").ensure();
+            mapDir.fileFor("\u00E9.json").contents =
+                    "[\n{\"tx\":1, \"k\":\"\u00E9\", \"v\":\"one\"}\n]".utf8();
+
+            catalog.recover();
+            using (val conn = catalog.createConnection()) {
+                val map = conn.as(TestSchema).mapData;
+                assert map.size == 1;
+                assert map["\u00E9"] == "two";
+            }
+            assert mapDir.names().toArray() == ["u233.json"];
+        }
+    }
+
+    @Test
     void shouldKeepLogUntilRecoveryNoLongerNeedsIt() {
         assert TestClient client := clientProvider.getClient();
         val schema  = client.testSchema;
