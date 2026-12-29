@@ -38,7 +38,7 @@ internal fun membersTool(
         ToolResult.text(
             when (members) {
                 is XdkTypeMembers.Unavailable -> throw ToolError(members.reason)
-                is XdkTypeMembers.NotCompiled -> throw ToolError(notCompiled(type, members.diagnostics))
+                is XdkTypeMembers.NotCompiled -> throw ToolError(notCompiled("The module of `$type`", members.diagnostics, "members"))
                 is XdkTypeMembers.Members -> listing(members, private, own, detail)
             },
         )
@@ -106,8 +106,8 @@ private fun heading(kind: XdkTypeMember.Kind): String =
         XdkTypeMember.Kind.FUNCTION -> "Functions"
     }
 
-/** Where a module that the server reads compiled comes from, as the answer says it. */
-private fun originText(origin: XdkModuleOrigin): String =
+/** Where a module that the server reads compiled comes from, as a tool's answer says it. */
+internal fun originText(origin: XdkModuleOrigin): String =
     when (origin) {
         XdkModuleOrigin.SOURCES -> "compiled from its sources as they are now"
         XdkModuleOrigin.BUNDLED -> "the XDK library that the language server bundles"
@@ -115,12 +115,13 @@ private fun originText(origin: XdkModuleOrigin): String =
     }
 
 /**
- * Why the type [name] has no members now, as its module or one that it imports does not compile: the first errors of the
- * module's build, if it has any, for which xtc_diagnostics has the rest.
+ * Why [module], as the answer names a type's module or a module, has no [what] now, as it or one that it imports does not
+ * compile: the first errors of the module's build, if it has any, for which xtc_diagnostics has the rest.
  */
-private fun notCompiled(
-    name: String,
+internal fun notCompiled(
+    module: String,
     diagnostics: List<Diagnostic>,
+    what: String,
 ): String {
     val errors = diagnostics.filter { it.severity == Diagnostic.Severity.ERROR }
     val shown =
@@ -129,14 +130,14 @@ private fun notCompiled(
         } else {
             ": ${counted(errors.size, "error")}" + errors.take(ERROR_LINES).joinToString("") { "\n  ${it.message.lines().first()}" }
         }
-    return "The module of `$name`, or one that it imports, does not compile now, so it has no members$shown\n" +
+    return "$module, or one that it imports, does not compile now, so it has no $what$shown\n" +
         "$XTC_DIAGNOSTICS lists the errors."
 }
 
 /** The room kept for the notice of a cut answer. */
 private const val NOTICE_ROOM = 200
 
-/** The errors that the answer shows of a type's module that does not compile. */
+/** The errors that an answer shows of a module that does not compile. */
 private const val ERROR_LINES = 5
 
 private const val DESCRIPTION =

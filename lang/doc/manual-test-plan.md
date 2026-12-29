@@ -2850,7 +2850,7 @@ It checks V1 and V2, the file association; the other checks in this section are 
 The tools of the MCP server, which [its README](../lsp-server/README.md#coding-agents-over-mcp) describes and
 says how to add to an agent. Copy [`Shop.x`](../test-fixtures/coding-agents/Shop.x) into a folder of its own,
 and start the agent there. The *Automated by* column names the test that asks the tool the same, without an agent.
-The tools of `explore` are on at first, and those of `debug` are off.
+The tools of `explore` and `project` are on at first, and those of `debug` are off.
 
 | ID | Tool | Ask the agent | Expected result | Automated by |
 |---|---|---|---|---|
@@ -2869,7 +2869,7 @@ The tools of `explore` are on at first, and those of `debug` are off.
 | AG13 | `xtc_run` | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest` |
 | AG14 | `xtc_run` | *Run it without answering its question*, then *Stop it* | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
 | AG15 | `xtc_run` | Run it again as in AG14, and close the agent while it waits | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
-| AG16 | `xtc_debug` | With the server started with `--tools=explore,debug`: *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest`, on a file of its own |
+| AG16 | `xtc_debug` | With the server started with `--tools=explore,project,debug`: *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest`, on a file of its own |
 | AG17 | `xtc_evaluate` | At that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest`, on a file of its own |
 | AG18 | all | Start the server with `--http=7420`, and call it without its token: `curl -i -X POST http://127.0.0.1:7420/mcp`. Then add it to Claude Code and to Codex as the server's README says, and ask each as in AG1 | refused with 401, and the answer names `XTC_MCP_TOKEN`; then as in AG1 | `McpServerTest`, `CommandLineJarTest` |
 | AG19 | `xtc_hierarchy` | *What calls `total`? What are the subtypes of `Priced`?* | `average` and `run`, which call it on lines 22 and 28; `Book` and `Pen` | `ExploreToolsTest`, on a file of its own |
@@ -2877,6 +2877,10 @@ The tools of `explore` are on at first, and those of `debug` are off.
 | AG21 | `xtc_implementations` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest`, on a file of its own |
 | AG22 | `xtc_members` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, such as `toString` from `Stringable`, each with the type it comes from | `ExploreToolsTest`, on a file of its own |
 | AG23 | `xtc_inferred_types` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest`, on a file of its own |
+| AG24 | `xtc_docs` | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest`, for another code |
+| AG25 | `xtc_check_snippet` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest`, on code of its own |
+| AG26 | `xtc_new_project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest`, in a folder of its own |
+| AG27 | `xtc_disassemble` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest`, on files of its own |
 
 ---
 

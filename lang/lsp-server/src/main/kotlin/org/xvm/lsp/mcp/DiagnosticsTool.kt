@@ -34,7 +34,7 @@ internal fun diagnosticsTool(
         val (compiled, others) =
             report.items
                 .mapNotNull { it.left }
-                .map { document -> Document(document.uri, XdkSources.file(document.uri), document.items) }
+                .map { document -> CompiledSource(document.uri, XdkSources.file(document.uri), document.items) }
                 .partition { asked(it.file) }
         val uncompiled = server.uncompiled()
         val known = compiled.map { it.file } + (uncompiled.duplicates.flatten() + uncompiled.unowned).map(XdkSources::file)
@@ -48,7 +48,7 @@ internal fun diagnosticsTool(
     }
 
 /** A source that was compiled, in [file], with what the compiler found in it. */
-private class Document(
+private class CompiledSource(
     val uri: String,
     val file: File?,
     private val diagnostics: List<Diagnostic>,
@@ -61,8 +61,8 @@ private class Document(
  * as at one of syntax, or before it starts, for a module that this one imports, checks no other source of it whole.
  */
 private fun XtcLanguageServer.elsewhere(
-    asked: List<Document>,
-    others: List<Document>,
+    asked: List<CompiledSource>,
+    others: List<CompiledSource>,
     roots: Roots,
 ): String {
     val failed = others.filter { document -> document.problems(roots).any { it.severity == DiagnosticSeverity.Error } }
@@ -71,7 +71,8 @@ private fun XtcLanguageServer.elsewhere(
         val root = XdkSources.file(module.uri)
         val folder = root?.let { File(it.parentFile, it.nameWithoutExtension) }
 
-        fun has(document: Document) = document.file != null && (document.file == root || folder?.let(document.file::startsWith) == true)
+        fun has(document: CompiledSource) =
+            document.file != null && (document.file == root || folder?.let(document.file::startsWith) == true)
         val errors = failed.filter(::has).flatMap { it.problems(roots) }.filter { it.severity == DiagnosticSeverity.Error }
         if (errors.isEmpty() || asked.none(::has)) {
             ""

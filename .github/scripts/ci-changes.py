@@ -3,8 +3,8 @@
 
 A change that touches only documentation needs no build or tests, unless the documentation is in a
 build's output: markdown under a src/main/resources tree, such as the XDK distribution's READMEs,
-is packaged. Otherwise CI runs four kinds of lang checks, each only when the change touches what
-it reads:
+is packaged, and the documents that the MCP server's xtc_docs serves are in its jar. Otherwise CI
+runs four kinds of lang checks, each only when the change touches what it reads:
   core      tree-sitter native libraries; LSP adapter and DSL tests
   mcp       the tests of the LSP server's MCP server and its tools
   intellij  the main build with the lang composite attached, and the IntelliJ Plugin Verifier
@@ -13,9 +13,11 @@ it reads:
 Files fall into these groups (a file belongs to the first group that matches it):
   intellij  the IntelliJ plugin, and the file it syncs from javatools
   vscode    the VS Code extension, and the logo its icons are made from
-  docs      documentation: markdown anywhere and the rest of the doc/ tree, the README and license
-            that the VSIX bundles included, which change no build output that a check tests
-  mcp       the LSP server's MCP server and its tools, and their tests, which no other lang code uses
+  docs      documentation, which changes no build output that a check tests: markdown anywhere and
+            the rest of the doc/ tree, the README and license that the VSIX bundles among them, but
+            not what xtc_docs serves, which is mcp's
+  mcp       the LSP server's MCP server and its tools, and their tests, which no other lang code uses,
+            and the documents that its xtc_docs serves, which the server's jar carries
   build     everything else the lang build reads: the rest of lang/, the build-logic it includes,
             the Gradle wrapper and the root build configuration
   compiler  compiler, XDK and Gradle plugin inputs exercised by the compiler LSP consumer, with the
@@ -53,6 +55,19 @@ GROUPS = (
     # The logo in the doc tree that the VS Code extension's icons are generated from.
     ("vscode", (
         "doc/logo/x.jpg",
+    )),
+    # The user guide's pages that lsp-server's build leaves out of the jar, before those that it copies.
+    ("docs", (
+        "lang/doc/user-guide/README.md",
+        "lang/doc/user-guide/shortcuts.md",
+    )),
+    # The documents that the MCP server's xtc_docs serves (DocsTool.kt's TOPICS), which lsp-server's build copies into its jar.
+    ("mcp", (
+        "doc/x.md",
+        "doc/bnf.x",
+        "doc/xtc-cli.md",
+        "doc/llm/ecstasy-skill.md",
+        "lang/doc/user-guide/*.md",
     )),
     ("docs", (
         "**.md",
