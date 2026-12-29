@@ -25,8 +25,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.xvm.api.XdkModules;
 
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.FileStructure;
+import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.compiler.Source;
@@ -168,6 +170,26 @@ class CompilerJsonDiagnosticsTest {
     }
 
     @Test
+    void aCacheWarningIsDisplayedOncePerCommandAndDeliveredForEveryRepository() throws IOException {
+        for (String option : List.of("--strict", "--nowarn", "--verbose")) {
+            var console = new Captured();
+            var events  = new ArrayList<ErrorInfo>();
+            int result = report(console, ErrorListener.collecting(events::add), compiler -> {
+                for (int i = 0; i < 3; i++) {
+                    compiler.warn(ModuleRepository.UNUSABLE_CACHE_SETTING, NOWHERE, "XTC_CACHE_DIR", "relative");
+                }
+            }, option);
+            assertEquals(option.equals("--strict") ? 1 : 0, result);
+            assertEquals(3, events.size());
+            assertEquals(1, events.stream().map(ErrorInfo::genUID).distinct().count());
+            int printed = option.equals("--nowarn") ? 0 : 1;
+            assertEquals(printed, console.stderr().stream().filter(line -> line.contains("REPOSITORY-03")).count());
+            String document = console.stdout().getFirst();
+            assertEquals(printed, document.split("\"code\":\"REPOSITORY-03\"", -1).length - 1, document);
+        }
+    }
+
+    @Test
     void aModuleFileThatTheModulePathCannotReadIsAWarningOfTheDocument() throws Exception {
         Path     lib     = Files.createDirectory(work.resolve("lib"));
         Path     broken  = Files.writeString(lib.resolve("broken.xtc"), "not a compiled module");
@@ -247,7 +269,7 @@ class CompilerJsonDiagnosticsTest {
      * Run {@code xtc build --diagnostics json} over a source with a compilation that reports only
      * what {@code reports} does, without the XDK.
      */
-    private int report(Captured console, ErrorList errs, Consumer<Compiler> reports, String... args)
+    private int report(Captured console, ErrorListener errs, Consumer<Compiler> reports, String... args)
             throws IOException {
         List<String> listArgs = new ArrayList<>(List.of("--diagnostics", "json"));
         listArgs.addAll(List.of(args));

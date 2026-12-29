@@ -134,6 +134,10 @@ public abstract class Launcher<T extends LauncherOptions>
      */
     protected final ErrorListener errs;
 
+    // Every directory repository reports the same refused cache setting. Only command output
+    // combines these warnings, including those from a compile that a run or test starts.
+    private HashSet<String> cacheWarnings = new HashSet<>();
+
     /**
      * The worst severity issue encountered thus far.
      * Tracked in Launcher for control flow decisions (abort/continue).
@@ -420,6 +424,14 @@ public abstract class Launcher<T extends LauncherOptions>
     }
 
     /**
+     * Run a tool as part of this command, sharing the cache warnings already displayed.
+     */
+    final int runNested(Launcher<?> tool) {
+        tool.cacheWarnings = cacheWarnings;
+        return tool.run();
+    }
+
+    /**
      * The tool processing entry point.
      *
      * @return the execution status; most commonly 0-success; 1-failure
@@ -614,6 +626,17 @@ public abstract class Launcher<T extends LauncherOptions>
     @Override
     public void log(ErrorInfo err) {
         m_sevWorst = worstOf(m_sevWorst, err.getSeverity());
+        if (ModuleRepository.UNUSABLE_CACHE_SETTING.equals(err.getCode()) && !cacheWarnings.add(err.genUID())) {
+            errs.log(err);
+            return;
+        }
+        report(err);
+    }
+
+    /**
+     * Deliver a diagnostic that the command can also display.
+     */
+    void report(ErrorInfo err) {
         // Console reporting may throw for FATAL; deliver the original diagnostic first.
         errs.log(err);
         log(err.getSeverity(), err.toString());
@@ -977,6 +1000,7 @@ public abstract class Launcher<T extends LauncherOptions>
         m_sevWorst   = NONE;
         m_cSuspended = 0;
         moduleCache.clear();
+        cacheWarnings.clear();
     }
 
     // ----- LauncherException ---------------------------------------------------------------------

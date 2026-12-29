@@ -188,13 +188,13 @@ public class Compiler extends Launcher<CompilerOptions> {
      * the text form, which formats it too, does not print it.
      */
     @Override
-    public void log(ErrorInfo err) {
+    void report(ErrorInfo err) {
         try {
             if (jsonDiagnostics != null && isBadEnoughToPrint(err.getSeverity())) {
                 jsonDiagnostics.add(err);
             }
         } finally {
-            super.log(err);
+            super.report(err);
         }
     }
 
