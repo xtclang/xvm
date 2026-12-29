@@ -47,8 +47,8 @@ class EmbeddedByteIdentityTest {
     void embeddedCompilesAreByteIdenticalToForkedOnes() throws IOException {
         writeProject();
 
-        final var attached = build("ATTACHED");
-        final var forked = modules();
+        final BuildResult attached = build("ATTACHED");
+        final Map<String, byte[]> forked = modules();
         assertFalse(forked.isEmpty());
         assertTrue(forked.keySet().containsAll(List.of("ecstasy/ecstasy.xtc", "ecstasy/mack.xtc", "alpha/Alpha.xtc",
             "beta/beta.examples.org.xtc", "gamma/Gamma.xtc", "delta/Delta.xtc", "epsilon/Epsilon.xtc", "zeta/Zeta.xtc",
@@ -56,10 +56,10 @@ class EmbeddedByteIdentityTest {
             forked.keySet().toString());
         assertTrue(attached.getOutput().contains(":broken:compileXtc FAILED"), attached.getOutput());
 
-        for (final var dir : PROJECTS) {
+        for (final String dir : PROJECTS) {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
-        final var embedded = build("EMBEDDED");
+        final BuildResult embedded = build("EMBEDDED");
         // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, and which the
         // build names once
         assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
@@ -69,12 +69,12 @@ class EmbeddedByteIdentityTest {
         assertTrue(embedded.getOutput().contains("Broken: failed"), embedded.getOutput());
         assertTrue(embedded.getOutput().contains("BrokenUser: skipped, needs Broken"), embedded.getOutput());
 
-        final var inDaemon = modules();
+        final Map<String, byte[]> inDaemon = modules();
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
 
         // a build that runs no task of the plugin still has its runtime service, which ends what earlier builds kept
-        final var help = GradleRunner.create()
+        final BuildResult help = GradleRunner.create()
             .withProjectDir(project.toFile())
             .withPluginClasspath()
             .withArguments("help", "--info", "--configuration-cache", "--configuration-cache-problems=fail",
@@ -96,11 +96,11 @@ class EmbeddedByteIdentityTest {
     // each project's module files, by project and file name
     private Map<String, byte[]> modules() throws IOException {
         final Map<String, byte[]> modules = new TreeMap<>();
-        for (final var dir : PROJECTS) {
-            final var lib = project.resolve(dir).resolve("build/xtc/main/lib");
+        for (final String dir : PROJECTS) {
+            final Path lib = project.resolve(dir).resolve("build/xtc/main/lib");
             if (Files.isDirectory(lib)) {
                 try (Stream<Path> files = Files.list(lib)) {
-                    for (final var file : files.filter(path -> path.toString().endsWith(".xtc")).toList()) {
+                    for (final Path file : files.filter(path -> path.toString().endsWith(".xtc")).toList()) {
                         modules.put(dir + '/' + file.getFileName(), Files.readAllBytes(file));
                     }
                 }
@@ -117,7 +117,7 @@ class EmbeddedByteIdentityTest {
         } catch (final URISyntaxException e) {
             throw new IllegalStateException(e);
         }
-        final var repository = Path.of(System.getProperty("embeddedIdentity.repository")).toAbsolutePath();
+        final Path repository = Path.of(System.getProperty("embeddedIdentity.repository")).toAbsolutePath();
         write("settings.gradle.kts", "rootProject.name = \"identity\"\ninclude(" + String.join(", ",
             PROJECTS.stream().map(name -> '"' + name + '"').toList()) + ")\n");
         // in-daemon compiles need more than Gradle's default heap; the forked ones get the same daemon
@@ -276,7 +276,7 @@ class EmbeddedByteIdentityTest {
     }
 
     private void write(final String path, final String content) throws IOException {
-        final var file = project.resolve(path);
+        final Path file = project.resolve(path);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
     }
@@ -288,7 +288,7 @@ class EmbeddedByteIdentityTest {
     private static void deleteTree(final Path dir) throws IOException {
         if (Files.exists(dir)) {
             try (Stream<Path> paths = Files.walk(dir)) {
-                for (final var path : paths.sorted((a, b) -> b.getNameCount() - a.getNameCount()).toList()) {
+                for (final Path path : paths.sorted((a, b) -> b.getNameCount() - a.getNameCount()).toList()) {
                     Files.delete(path);
                 }
             }

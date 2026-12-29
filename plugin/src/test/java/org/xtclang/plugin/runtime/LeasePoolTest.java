@@ -24,9 +24,9 @@ class LeasePoolTest {
 
     @Test
     void twoLeasesAtOnceGetTwoMembersAndTheMemberGivenBackLastIsLeasedNext() throws Exception {
-        final var pool = pool(2);
-        final var first = pool.acquire();
-        final var second = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object first = pool.acquire();
+        final Object second = pool.acquire();
         assertNotSame(first, second);
         pool.release(second);
         assertSame(second, pool.acquire());
@@ -35,8 +35,8 @@ class LeasePoolTest {
 
     @Test
     void aLeaseOfAFullPoolWaitsForAMemberToBeGivenBack() throws Exception {
-        final var pool = pool(2);
-        final var first = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object first = pool.acquire();
         pool.acquire();
         final var third = new AtomicReference<Object>();
         final var waiting = new Thread(() -> {
@@ -63,8 +63,8 @@ class LeasePoolTest {
 
     @Test
     void aMemberGivenBackTwiceIsLeasedToOneCompileAtATime() throws Exception {
-        final var pool = pool(2);
-        final var first = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object first = pool.acquire();
         pool.release(first);
         pool.release(first);
         assertSame(first, pool.acquire());
@@ -78,20 +78,20 @@ class LeasePoolTest {
 
     @Test
     void aMemberWhoseCompileFailedIsClosedAndReplaced() throws Exception {
-        final var pool = pool(1);
-        final var failed = pool.acquire();
+        final LeasePool<Object> pool = pool(1);
+        final Object failed = pool.acquire();
         pool.discard(failed);
         assertEquals(List.of(failed), closed);
-        final var next = pool.acquire();
+        final Object next = pool.acquire();
         assertNotSame(failed, next);
         assertEquals(List.of(next), pool.members());
     }
 
     @Test
     void theEndOfABuildKeepsTheMemberGivenBackLastRenewedAndClosesTheOthers() throws Exception {
-        final var pool = pool(2);
-        final var first = pool.acquire();
-        final var second = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object first = pool.acquire();
+        final Object second = pool.acquire();
         pool.release(first);
         pool.release(second);
         final var renewed = new Object();
@@ -106,9 +106,9 @@ class LeasePoolTest {
 
     @Test
     void closingAllClosesEveryMember() throws Exception {
-        final var pool = pool(2);
-        final var first = pool.acquire();
-        final var second = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object first = pool.acquire();
+        final Object second = pool.acquire();
         pool.release(first);
         pool.release(second);
         assertEquals(2, pool.closeAll());
@@ -118,11 +118,11 @@ class LeasePoolTest {
 
     @Test
     void aMemberClosedWhileLeasedIsNotLeasedAgainNorClosedTwice() throws Exception {
-        final var pool = pool(2);
-        final var leased = pool.acquire();
+        final LeasePool<Object> pool = pool(2);
+        final Object leased = pool.acquire();
         assertEquals(1, pool.closeAll());
         pool.release(leased);
-        final var next = pool.acquire();
+        final Object next = pool.acquire();
         assertNotSame(leased, next);
         pool.discard(next);
         pool.discard(leased);

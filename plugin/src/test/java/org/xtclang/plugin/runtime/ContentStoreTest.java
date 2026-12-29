@@ -62,8 +62,8 @@ class ContentStoreTest {
     @Test
     void aCopyIsMadeOnceForItsContent() throws IOException {
         final var store = new ContentStore(dir);
-        try (var first = store.hold(TWO, "abc", this::write, copy -> "abc");
-             var second = store.hold(TWO, "abc", this::write, copy -> "abc")) {
+        try (ContentStore.Hold first = store.hold(TWO, "abc", this::write, copy -> "abc");
+             ContentStore.Hold second = store.hold(TWO, "abc", this::write, copy -> "abc")) {
             assertEquals(first.dir(), second.dir());
             assertEquals(1, writes);
             assertEquals("abc", Files.readString(first.dir().resolve("module.xtc")));
@@ -88,7 +88,7 @@ class ContentStoreTest {
         make(store, TWO, "a");
         Files.delete(dir.resolve("test/a").resolve(ContentStore.COMPLETE));
         Files.delete(dir.resolve("test/a/module.xtc"));
-        try (var hold = store.hold(TWO, "a", this::write, copy -> "a")) {
+        try (ContentStore.Hold hold = store.hold(TWO, "a", this::write, copy -> "a")) {
             assertEquals(2, writes);
             assertEquals("a", Files.readString(hold.dir().resolve("module.xtc")));
         }
@@ -100,7 +100,7 @@ class ContentStoreTest {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");
         // a file that cannot be deleted, after the module file in the order of deletion: a deletion that fails halfway
-        final var stuck = Files.createDirectories(dir.resolve("test/a/a-stuck"));
+        final Path stuck = Files.createDirectories(dir.resolve("test/a/a-stuck"));
         Files.writeString(stuck.resolve("file"), "x");
         Files.setPosixFilePermissions(stuck, PosixFilePermissions.fromString("r-xr-xr-x"));
         try {
@@ -109,12 +109,12 @@ class ContentStoreTest {
             make(store, ONE, "b");
             // whatever the deletion left is not under the copy's name, so it is never taken for a copy
             assertFalse(Files.exists(dir.resolve("test/a")));
-            try (var hold = store.hold(ONE, "a", this::write, copy -> "a")) {
+            try (ContentStore.Hold hold = store.hold(ONE, "a", this::write, copy -> "a")) {
                 assertEquals("a", Files.readString(hold.dir().resolve("module.xtc")));
             }
         } finally {
             try (Stream<Path> left = Files.walk(dir)) {
-                for (final var path : left.filter(path -> path.getFileName().toString().equals("a-stuck")).toList()) {
+                for (final Path path : left.filter(path -> path.getFileName().toString().equals("a-stuck")).toList()) {
                     Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rwxr-xr-x"));
                 }
             }
@@ -138,7 +138,7 @@ class ContentStoreTest {
     @Test
     void aHeldCopyIsNeverRemovedEvenBeyondTheBound() throws IOException {
         final var store = new ContentStore(dir);
-        try (var a = store.hold(ONE, "a", this::write, copy -> "a")) {
+        try (ContentStore.Hold a = store.hold(ONE, "a", this::write, copy -> "a")) {
             age("a", Duration.ofHours(2));
             make(store, ONE, "b");
             assertEquals(List.of("a", "b"), names(dir.resolve("test")));
@@ -159,8 +159,8 @@ class ContentStoreTest {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");
         age("a", Duration.ofHours(2));
-        final var source = Files.writeString(dir.resolve("MarkerHolder.java"), HOLDER);
-        final var holder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        final Path source = Files.writeString(dir.resolve("MarkerHolder.java"), HOLDER);
+        final Process holder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
             source.toString(), markers("a").resolve("other-daemon").toString())
             .redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {
@@ -183,7 +183,7 @@ class ContentStoreTest {
     void anUnlockedMarkerOfAnotherProcessHoldsNothing() throws IOException {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");
-        final var marker = Files.write(Files.createDirectories(markers("a")).resolve("other-daemon"), new byte[0]);
+        final Path marker = Files.write(Files.createDirectories(markers("a")).resolve("other-daemon"), new byte[0]);
         assertFalse(ContentStore.isLocked(marker));
         age("a", Duration.ofHours(1));
         make(store, ONE, "b");
@@ -196,7 +196,7 @@ class ContentStoreTest {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");
         // as another class loader of this daemon holds one: opening it would release that loader's lock
-        final var marker = Files.write(Files.createDirectories(markers("a"))
+        final Path marker = Files.write(Files.createDirectories(markers("a"))
             .resolve(ContentStore.PROCESS + "-other-loader"), new byte[0]);
         assertTrue(ContentStore.isLocked(marker));
         age("a", Duration.ofHours(1));
@@ -209,7 +209,7 @@ class ContentStoreTest {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");
         // as a container's daemon that crashed left it, and the next daemon has its pid
-        final var marker = Files.write(Files.createDirectories(markers("a"))
+        final Path marker = Files.write(Files.createDirectories(markers("a"))
             .resolve(ProcessHandle.current().pid() + "-0-other-loader"), new byte[0]);
         assertFalse(ContentStore.isLocked(marker));
         age("a", Duration.ofHours(1));
@@ -221,15 +221,15 @@ class ContentStoreTest {
     @Test
     void aDeletedMarkerIsMadeAgainByTheNextHold() throws IOException {
         final var store = new ContentStore(dir);
-        try (var _ = store.hold(TWO, "a", this::write, copy -> "a")) {
+        try (ContentStore.Hold _ = store.hold(TWO, "a", this::write, copy -> "a")) {
             assertEquals(1, names(markers("a")).size());
             // the whole store deleted while the copy is held, as by hand
             try (Stream<Path> paths = Files.walk(dir)) {
-                for (final var path : paths.sorted((x, y) -> y.compareTo(x)).toList()) {
+                for (final Path path : paths.sorted((x, y) -> y.compareTo(x)).toList()) {
                     Files.delete(path);
                 }
             }
-            try (var second = store.hold(TWO, "a", this::write, copy -> "a")) {
+            try (ContentStore.Hold second = store.hold(TWO, "a", this::write, copy -> "a")) {
                 assertEquals(1, names(markers("a")).size());
                 assertEquals("a", Files.readString(second.dir().resolve("module.xtc")));
             }
@@ -241,8 +241,8 @@ class ContentStoreTest {
     @Test
     void aRetainedHoldOutlivesTheHoldItCameFrom() throws IOException {
         final var store = new ContentStore(dir);
-        final var first = store.hold(TWO, "a", this::write, copy -> "a");
-        final var second = first.retain();
+        final ContentStore.Hold first = store.hold(TWO, "a", this::write, copy -> "a");
+        final ContentStore.Hold second = first.retain();
         first.close();
         assertEquals(1, names(markers("a")).size());
         assertThrows(IllegalStateException.class, first::retain);

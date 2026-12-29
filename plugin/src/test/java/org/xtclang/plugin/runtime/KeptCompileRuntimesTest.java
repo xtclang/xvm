@@ -12,9 +12,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
+import javax.management.MBeanServer;
 import javax.management.MBeanServerFactory;
 import javax.management.ObjectName;
 
+import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.services.BuildServiceParameters;
 
@@ -29,7 +31,8 @@ class KeptCompileRuntimesTest {
     @Test
     void aFingerprintKeepsOneRuntimeForEachAssertionSetting() {
         final var kept = new KeptCompileRuntimes();
-        final var enabled = kept.getOrCreateHere(fingerprint("javatools.jar", "a"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime enabled =
+            kept.getOrCreateHere(fingerprint("javatools.jar", "a"), true, this::make);
         assertSame(enabled, kept.getOrCreateHere(fingerprint("javatools.jar", "a"), true, this::make));
         assertNotSame(enabled, kept.getOrCreateHere(fingerprint("javatools.jar", "a"), false, this::make));
         assertEquals(2, made.size());
@@ -39,7 +42,8 @@ class KeptCompileRuntimesTest {
     @Test
     void projectsWithTheirOwnCopiesOfOneJavatoolsShareOneRuntime() {
         final var kept = new KeptCompileRuntimes();
-        final var first = kept.getOrCreateHere(fingerprint("auth/build/xtc/xdk/lib/javatools.jar", "a"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime first =
+            kept.getOrCreateHere(fingerprint("auth/build/xtc/xdk/lib/javatools.jar", "a"), true, this::make);
         assertSame(first, kept.getOrCreateHere(fingerprint("host/build/xtc/xdk/lib/javatools.jar", "a"), true, this::make));
         assertEquals(1, made.size());
         assertEquals(0, kept.closes());
@@ -49,7 +53,8 @@ class KeptCompileRuntimesTest {
     void aRuntimeWhoseJavatoolsChangedIsClosedAtTheEndOfTheBuild() {
         final var kept = new KeptCompileRuntimes();
         kept.getOrCreateHere(fingerprint("javatools.jar", "a"), true, this::make);
-        final var replacement = kept.getOrCreateHere(fingerprint("javatools.jar", "b"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime replacement =
+            kept.getOrCreateHere(fingerprint("javatools.jar", "b"), true, this::make);
         // retired, and closed at the end of the build, when no compile uses it
         assertEquals(1, kept.runtimes());
         assertEquals(0, made.getFirst().closes);
@@ -62,9 +67,12 @@ class KeptCompileRuntimesTest {
     @Test
     void theEndOfABuildTrimsTheRuntimesItUsedAndClosesTheLeastRecentlyUsedBeyondTheBound() {
         final var kept = new KeptCompileRuntimes();
-        final var a = kept.getOrCreateHere(fingerprint("a/javatools.jar", "a"), true, this::make);
-        final var b = kept.getOrCreateHere(fingerprint("b/javatools.jar", "b"), true, this::make);
-        final var c = kept.getOrCreateHere(fingerprint("c/javatools.jar", "c"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime a =
+            kept.getOrCreateHere(fingerprint("a/javatools.jar", "a"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime b =
+            kept.getOrCreateHere(fingerprint("b/javatools.jar", "b"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime c =
+            kept.getOrCreateHere(fingerprint("c/javatools.jar", "c"), true, this::make);
         kept.getOrCreateHere(fingerprint("a/javatools.jar", "a"), true, this::make);
         assertEquals(KeptCompileRuntimes.MAX_RUNTIMES + 1, kept.runtimes());
 
@@ -81,7 +89,7 @@ class KeptCompileRuntimesTest {
 
     @Test
     void theDaemonHasOneKeeperWhichTheRegistrationHoldsOnlyWeakly() throws Exception {
-        final var server = MBeanServerFactory.newMBeanServer();
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
         final var name = new ObjectName(KeptCompileRuntimes.OBJECT_NAME);
         final var earlier = new KeptCompileRuntimes();
         assertTrue(earlier.claim(server, 1_000));
@@ -89,7 +97,7 @@ class KeptCompileRuntimesTest {
         // a JDK model MBean over JDK objects, the keeper a WeakReference, so the registration roots no plugin loader
         assertEquals(AtomicReference.class.getName(), server.getObjectInstance(name).getClassName());
         assertFalse(server.isInstanceOf(name, KeptCompileRuntimes.class.getName()));
-        final var shared = KeptCompileRuntimes.shared(server);
+        final Map<String, Object> shared = KeptCompileRuntimes.shared(server);
         assertTrue(shared.values().stream().allMatch(value -> value.getClass().getClassLoader() == null));
 
         // another plugin class loader's keeper keeps in the next build, and what the earlier one kept is closed
@@ -101,7 +109,7 @@ class KeptCompileRuntimesTest {
 
     @Test
     void twoKeepersInOneBuildDoNotCloseWhatTheOtherUses() {
-        final var server = MBeanServerFactory.newMBeanServer();
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
         final var xdk = new KeptCompileRuntimes();
         final var manualTests = new KeptCompileRuntimes();
         // a composite build whose two included builds have plugin class loaders of their own, each with its service,
@@ -126,7 +134,7 @@ class KeptCompileRuntimesTest {
 
     @Test
     void aRegistrationOfAnotherShapeIsNotUsedAndThisLoaderKeepsItsOwn() throws Exception {
-        final var server = MBeanServerFactory.newMBeanServer();
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
         // as another plugin version might register it, under this version's name
         final Map<String, Object> other = new ConcurrentHashMap<>();
         other.put("lock", new Object());
@@ -144,7 +152,7 @@ class KeptCompileRuntimesTest {
 
     @Test
     void aServiceThatDoesNotKnowItsBuildClosesOnlyWhatItsLoaderClaimedBeforeIt() {
-        final var server = MBeanServerFactory.newMBeanServer();
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
         final var keeper = new KeptCompileRuntimes();
         // claimed in an earlier build, before the service of this build was made
         assertTrue(keeper.claim(server, 1_000));
@@ -168,13 +176,15 @@ class KeptCompileRuntimesTest {
     @Test
     void aKeptRuntimeThatFailsToEndItsBuildIsClosedAndTheOthersEndTheirs() {
         final var kept = new KeptCompileRuntimes();
-        final var failing = kept.getOrCreateHere(fingerprint("a/javatools.jar", "a"), true, () -> {
+        final KeptCompileRuntimes.KeptRuntime failing =
+            kept.getOrCreateHere(fingerprint("a/javatools.jar", "a"), true, () -> {
             final var runtime = new FakeRuntime();
             runtime.fails = true;
             made.add(runtime);
             return runtime;
         });
-        final var other = kept.getOrCreateHere(fingerprint("b/javatools.jar", "b"), true, this::make);
+        final KeptCompileRuntimes.KeptRuntime other =
+            kept.getOrCreateHere(fingerprint("b/javatools.jar", "b"), true, this::make);
         kept.endBuild(List.of(failing, other));
         assertEquals(List.of(1, 0), made.stream().map(runtime -> runtime.closes).toList());
         assertEquals(1, made.getLast().trims);
@@ -189,7 +199,7 @@ class KeptCompileRuntimesTest {
                 return null;
             }
         };
-        final var logger = Logging.getLogger(KeptCompileRuntimesTest.class);
+        final Logger logger = Logging.getLogger(KeptCompileRuntimesTest.class);
         try {
             assertFalse(service.heapAllowsKeeping(DirectRuntimeBuildService.KEEP_MIN_HEAP - 1, logger));
             assertTrue(service.heapAllowsKeeping(DirectRuntimeBuildService.KEEP_MIN_HEAP, logger));
