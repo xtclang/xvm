@@ -105,7 +105,11 @@ class EmbeddedBuildOutcomeTest {
 
             val second = adapter.buildAsync("User", rebuild = false).awaited()
             assertThat(second.modules.map { it.succeeded to it.reused }).containsExactly(true to true, true to true)
-            assertThat(second.modules.map { it.artifact }).isEqualTo(first.modules.map { it.artifact })
+            // Memory builds have no file paths. Compare the revisions of the artifacts they actually return.
+            val revisions = first.artifacts.associate { it.module to it.revision }
+            assertThat(revisions).containsKeys("Library", "User")
+            assertThat(second.artifacts.associate { it.module to it.revision }).isEqualTo(revisions)
+            assertThat(second.modules.map { it.revision }).isEqualTo(second.modules.map { revisions.getValue(it.name) })
             assertThat(calls.get()).isEqualTo(1)
 
             // a changed module is compiled by the embedding again
