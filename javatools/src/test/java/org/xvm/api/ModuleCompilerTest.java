@@ -98,12 +98,13 @@ class ModuleCompilerTest {
         var original = copy(built, work.resolve("original"));
         var changed  = copy(built, work.resolve("changed"));
         var errs     = new ErrorList(25);
-        var json     = new ModuleCompiler(new DirRepository(built, true)).compile(CHANGED_JSON, null, errs);
+        var json     = new ModuleCompiler(new DirRepository(built, true, XdkModules.FAIL_ON_UNREADABLE))
+                .compile(CHANGED_JSON, null, errs);
         assertNotNull(json, errs::toString);
         json.getFileStructure().writeTo(changed.resolve("json.xtc").toFile());
 
-        var first  = new ModuleCompiler(new DirRepository(original.toFile(), true));
-        var second = new ModuleCompiler(new DirRepository(changed.toFile(), true));
+        var first  = new ModuleCompiler(new DirRepository(original.toFile(), true, XdkModules.FAIL_ON_UNREADABLE));
+        var second = new ModuleCompiler(new DirRepository(changed.toFile(), true, XdkModules.FAIL_ON_UNREADABLE));
         // alone: each compiler compiles what its own libraries allow, and refuses the other's
         byte[] prints = compiled(first, "Prints", PRINTS);
         byte[] marks  = compiled(second, "Marks", MARKS);
@@ -142,8 +143,8 @@ class ModuleCompilerTest {
     void compilersOverDifferentCoreRepositoriesAreInsideTheirCompilationsAtTheSameTime() throws Exception {
         var built    = modules();
         var together = new CyclicBarrier(2);
-        var first    = new ModuleCompiler(new DirRepository(built, true));
-        var second   = new ModuleCompiler(new DirRepository(built, true));
+        var first    = new ModuleCompiler(new DirRepository(built, true, XdkModules.FAIL_ON_UNREADABLE));
+        var second   = new ModuleCompiler(new DirRepository(built, true, XdkModules.FAIL_ON_UNREADABLE));
         try (var threads = Executors.newFixedThreadPool(2)) {
             // each compilation's first lookup in its input waits for the other compilation's: if the
             // two took turns, the first would never meet the second
@@ -168,7 +169,7 @@ class ModuleCompilerTest {
 
     @Test
     void compilationsOverOneCoreRepositoryObjectTakeTurnsWhicheverCompilerRunsThem() throws Exception {
-        var repo     = new DirRepository(modules(), true);
+        var repo     = new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE);
         var compiler = new ModuleCompiler(repo);
         var support  = new EmbeddingSupport().configure(repo, null);
         assertTakesTurns(hook -> () -> compiled(compiler, "Prints", PRINTS, new HookedRepository(hook)),
@@ -182,7 +183,7 @@ class ModuleCompilerTest {
     @Test
     void fileCompilationHoldsTheCoreLockUntilItsModuleIsStored() throws Exception {
         File           file   = Files.writeString(work.resolve("Prints.x"), PRINTS).toFile();
-        DirRepository  core   = new DirRepository(modules(), true);
+        DirRepository  core   = new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE);
         ModuleCompiler first  = new ModuleCompiler(core);
         ModuleCompiler second = new ModuleCompiler(core);
 
@@ -203,7 +204,7 @@ class ModuleCompilerTest {
 
     @Test
     void cancellationAfterEmissionRetainsAnalysisButDoesNotPublishTheModule() throws Exception {
-        ModuleCompiler compiler = new ModuleCompiler(new DirRepository(modules(), true));
+        ModuleCompiler compiler = new ModuleCompiler(new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE));
         ErrorListener  errs     = cancelAfterEmission();
         Compilation    result   = compiler.compileModule(new Source(PRINTS), null, errs);
 
@@ -286,7 +287,8 @@ class ModuleCompilerTest {
 
     @Test
     void aCompilerForAModulePathCompilesAsOneForItsRepository() throws URISyntaxException, IOException {
-        assertTrue(compiled(ModuleCompiler.forModulePath(List.of(modules())), "Prints", PRINTS).length > 0);
+        assertTrue(compiled(ModuleCompiler.forModulePath(List.of(modules()), XdkModules.FAIL_ON_UNREADABLE),
+                "Prints", PRINTS).length > 0);
     }
 
     private static byte[] compiled(ModuleCompiler compiler, String name, String source) throws IOException {

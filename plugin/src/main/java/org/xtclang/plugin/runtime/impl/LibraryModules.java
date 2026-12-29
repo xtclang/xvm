@@ -1,5 +1,7 @@
 package org.xtclang.plugin.runtime.impl;
 
+import static java.util.Objects.requireNonNull;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -8,7 +10,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.asm.DirRepository;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileRepository;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
@@ -36,18 +41,20 @@ final class LibraryModules {
      * module path.
      *
      * @param path the module path
+     * @param errs the compile's error listener, which a module file that cannot be read is reported to
      * @return the library repository
      */
-    ModuleRepository libraryRepository(final List<File> path) {
+    ModuleRepository libraryRepository(final List<File> path, final @NotNull ErrorListener errs) {
+        requireNonNull(errs, "errs");
         if (path == null || path.isEmpty()) {
             return new BuildRepository();
         }
         final List<ModuleRepository> repositories = new ArrayList<>(path.size() + 1);
         repositories.add(new BuildRepository());
         for (final var entry : path) {
-            repositories.add(repositoryOf(entry));
+            repositories.add(repositoryOf(entry, errs));
         }
-        return new LinkedRepository(true, repositories.toArray(ModuleRepository[]::new));
+        return new LinkedRepository(true, errs, repositories.toArray(ModuleRepository[]::new));
     }
 
     /**
@@ -67,14 +74,14 @@ final class LibraryModules {
     /**
      * Returns the repository of one module path entry: a directory, whose module files are those that
      * {@link DirRepository} takes, or a module file. Each file must hold one module. Anything else, or a file that
-     * cannot be read, gets the repository that the command line would use, which reports it as it always did.
+     * cannot be read, gets the repository that the command line would use, which reports it to the compile's listener.
      */
-    private ModuleRepository repositoryOf(final File entry) {
+    private ModuleRepository repositoryOf(final File entry, final ErrorListener errs) {
         final var moduleFiles = entry.isDirectory()
             ? entry.listFiles(DirRepository.ModulesOnly)
             : entry.isFile() ? new File[] {entry} : null;
         if (moduleFiles == null) {
-            return repository(entry);
+            return repository(entry, errs);
         }
         // As DirRepository does: a later file with the same module name wins
         final Map<String, ModuleStructure> modules = new HashMap<>();
@@ -83,15 +90,15 @@ final class LibraryModules {
             try {
                 structure = files.get(file);
             } catch (final IOException | RuntimeException e) {
-                return repository(entry);
+                return repository(entry, errs);
             }
             if (structure.children().stream().filter(module -> !module.isFingerprint()).count() != 1) {
-                return repository(entry);
+                return repository(entry, errs);
             }
             final var module = structure.getModule();
             modules.put(module.getIdentityConstant().getName(), module);
         }
-        return new SharedModules(entry, modules);
+        return new SharedModules(entry, modules, errs);
     }
 
     /**
@@ -103,11 +110,13 @@ final class LibraryModules {
     private static final class SharedModules implements ModuleRepository {
         private final File entry;
         private final Map<String, ModuleStructure> modules;
+        private final ErrorListener errs;
         private ModuleRepository standard;
 
-        private SharedModules(final File entry, final Map<String, ModuleStructure> modules) {
+        private SharedModules(final File entry, final Map<String, ModuleStructure> modules, final ErrorListener errs) {
             this.entry = entry;
             this.modules = modules;
+            this.errs = errs;
         }
 
         @Override
@@ -123,7 +132,7 @@ final class LibraryModules {
         @Override
         public ModuleStructure loadModule(final String name, final Version version, final boolean exact) {
             if (standard == null) {
-                standard = repository(entry);
+                standard = repository(entry, errs);
             }
             return standard.loadModule(name, version, exact);
         }
@@ -142,7 +151,7 @@ final class LibraryModules {
     /**
      * @return a read-only repository of a module directory or module file, as the command line makes one
      */
-    private static ModuleRepository repository(final File entry) {
-        return entry.isDirectory() ? new DirRepository(entry, true) : new FileRepository(entry, true);
+    private static ModuleRepository repository(final File entry, final ErrorListener errs) {
+        return entry.isDirectory() ? new DirRepository(entry, true, errs) : new FileRepository(entry, true, errs);
     }
 }

@@ -36,7 +36,7 @@ public class AnonInnerClass {
         assert errs != null;
 
         m_exprType = expr;
-        f_errs     = errs;
+        this.errs  = errs;
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -108,7 +108,7 @@ public class AnonInnerClass {
             markInvalid();
         }
 
-        return f_errs;
+        return errs;
     }
 
     /**
@@ -395,5 +395,5 @@ public class AnonInnerClass {
     /**
      * The error listener to use to log any errors.
      */
-    private final ErrorListener f_errs;
+    private final ErrorListener errs;
 }

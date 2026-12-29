@@ -286,6 +286,9 @@ val moduleInfoTest = tasks.register<Test>("moduleInfoTest") {
 
 tasks.test {
     exclude("**/ModuleInfoTest.class")
+    // A developer's XTC_CACHE_DIR can add warnings to exact diagnostic assertions.
+    // DirRepositoryCacheTest exercises the settings in JVMs with their own environment.
+    systemProperty("xtc.cache.directory", "off")
     // XtcProjectCreatorIntegrationTest's projects take the plugin from the Maven local repository that publishLocal
     // filled; CI moves that repository with -Dmaven.repo.local, so the tests get the same
     providers.systemProperty("maven.repo.local").orNull?.let { systemProperty("maven.repo.local", it) }

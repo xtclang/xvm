@@ -132,7 +132,11 @@ public abstract class Launcher<T extends LauncherOptions>
      * The supplied listener receives diagnostics for external programmatic access. The command
      * line supplies an explicit discard listener because its Console already displays them.
      */
-    protected final ErrorListener m_errors;
+    protected final ErrorListener errs;
+
+    // Every directory repository reports the same refused cache setting. Only command output
+    // combines these warnings, including those from a compile that a run or test starts.
+    private HashSet<String> cacheWarnings = new HashSet<>();
 
     /**
      * The worst severity issue encountered thus far.
@@ -155,7 +159,7 @@ public abstract class Launcher<T extends LauncherOptions>
      */
     protected Launcher(T options, Console console, @NotNull ErrorListener errs) {
         m_console = console == null ? DEFAULT_CONSOLE : console;
-        m_errors = requireNonNull(errs, "errs");
+        this.errs = requireNonNull(errs, "errs");
         m_options = options;
         moduleCache = new HashMap<>();
     }
@@ -420,6 +424,14 @@ public abstract class Launcher<T extends LauncherOptions>
     }
 
     /**
+     * Run a tool as part of this command, sharing the cache warnings already displayed.
+     */
+    final int runNested(Launcher<?> tool) {
+        tool.cacheWarnings = cacheWarnings;
+        return tool.run();
+    }
+
+    /**
      * The tool processing entry point.
      *
      * @return the execution status; most commonly 0-success; 1-failure
@@ -614,8 +626,19 @@ public abstract class Launcher<T extends LauncherOptions>
     @Override
     public void log(ErrorInfo err) {
         m_sevWorst = worstOf(m_sevWorst, err.getSeverity());
+        if (ModuleRepository.UNUSABLE_CACHE_SETTING.equals(err.getCode()) && !cacheWarnings.add(err.genUID())) {
+            errs.log(err);
+            return;
+        }
+        report(err);
+    }
+
+    /**
+     * Deliver a diagnostic that the command can also display.
+     */
+    void report(ErrorInfo err) {
         // Console reporting may throw for FATAL; deliver the original diagnostic first.
-        m_errors.log(err);
+        errs.log(err);
         log(err.getSeverity(), err.toString());
     }
 
@@ -717,9 +740,9 @@ public abstract class Launcher<T extends LauncherOptions>
         var repos = new java.util.ArrayList<ModuleRepository>(path.size() + 1);
         repos.add(makeBuildRepo());
         for (File file : path) {
-            repos.add(ModuleRepository.of(file, true));
+            repos.add(ModuleRepository.of(file, true, this));
         }
-        return new LinkedRepository(true, repos.toArray(ModuleRepository[]::new));
+        return new LinkedRepository(true, this, repos.toArray(ModuleRepository[]::new));
     }
 
     /**
@@ -758,7 +781,7 @@ public abstract class Launcher<T extends LauncherOptions>
      * @return a module repository that will store to the specified destination
      */
     protected ModuleRepository configureResultRepo(File fileDest) {
-        return ModuleRepository.of(resolveFile(fileDest), false);
+        return ModuleRepository.of(resolveFile(fileDest), false, this);
     }
 
     /**
@@ -977,6 +1000,7 @@ public abstract class Launcher<T extends LauncherOptions>
         m_sevWorst   = NONE;
         m_cSuspended = 0;
         moduleCache.clear();
+        cacheWarnings.clear();
     }
 
     // ----- LauncherException ---------------------------------------------------------------------

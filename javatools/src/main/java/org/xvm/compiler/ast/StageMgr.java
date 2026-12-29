@@ -57,7 +57,7 @@ public class StageMgr {
 
         m_listRevisit = Collections.singletonList(node);
         m_target      = stageTarget;
-        f_errs        = requireNonNull(errs, "errs");
+        this.errs     = requireNonNull(errs, "errs");
         f_collectors  = requireNonNull(collectors, "collectors");
     }
 
@@ -88,7 +88,7 @@ public class StageMgr {
 
         m_listRevisit = list;
         m_target      = stageTarget;
-        f_errs        = requireNonNull(errs, "errs");
+        this.errs     = requireNonNull(errs, "errs");
         f_collectors  = requireNonNull(collectors, "collectors");
     }
 
@@ -108,7 +108,6 @@ public class StageMgr {
      *         target stage
      */
     public boolean processComplete() {
-        ErrorListener errs = f_errs;
         if (errs.isAbortDesired()) {
             return false;
         }
@@ -195,7 +194,7 @@ public class StageMgr {
      * @return this Stage Manager's error list
      */
     public ErrorListener getErrorListener() {
-        return f_errs;
+        return errs;
     }
 
     /**
@@ -253,7 +252,7 @@ public class StageMgr {
                 node.setStage(stageTarget.getTransitionStage());
                 switch (stageTarget) {
                 case Registered:
-                    node.registerStructures(this, f_errs);
+                    node.registerStructures(this, errs);
                     break;
 
                 case Loaded:
@@ -262,15 +261,15 @@ public class StageMgr {
                     return true;
 
                 case Resolved:
-                    node.resolveNames(this, f_errs);
+                    node.resolveNames(this, errs);
                     break;
 
                 case Validated:
-                    node.validateContent(this, f_errs);
+                    node.validateContent(this, errs);
                     break;
 
                 case Emitted:
-                    node.generateCode(this, f_errs);
+                    node.generateCode(this, errs);
                     break;
 
                 default:
@@ -499,7 +498,7 @@ public class StageMgr {
     /**
      * Error list to log processing errors to.
      */
-    private final ErrorListener f_errs;
+    private final ErrorListener errs;
 
     /**
      * The attempt's collectors of tooling facts, shared with the stages this manager starts, or their

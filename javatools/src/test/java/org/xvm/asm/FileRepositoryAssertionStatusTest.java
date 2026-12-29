@@ -43,10 +43,12 @@ class FileRepositoryAssertionStatusTest {
         try (var loader = new AssertionStatusLoader(fAssertions)) {
             Class<?> clzRepo    = Class.forName(FileRepository.class.getName(), true, loader);
             Class<?> clzVersion = Class.forName(Version.class.getName(), true, loader);
+            Class<?> clzErrs    = Class.forName(ErrorListener.class.getName(), true, loader);
             assertEquals(fAssertions, clzRepo.desiredAssertionStatus());
 
-            Object repo = clzRepo.getConstructor(File.class, boolean.class)
-                    .newInstance(file, true);
+            // the loader's own listener, as the repository it loads takes no other
+            Object repo = clzRepo.getConstructor(File.class, boolean.class, clzErrs)
+                    .newInstance(file, true, clzErrs.getField("STDERR").get(null));
             Object version = clzVersion.getConstructor(String.class).newInstance(sVersion);
             Object module = clzRepo.getMethod("loadModule", String.class, clzVersion, boolean.class)
                     .invoke(repo, sModule, version, false);

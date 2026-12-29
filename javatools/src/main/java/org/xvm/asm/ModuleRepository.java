@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.util.Set;
 import java.util.TreeSet;
 
+import org.jetbrains.annotations.NotNull;
+
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -19,13 +21,14 @@ public interface ModuleRepository {
      *
      * @param file      a module directory or file
      * @param readOnly  true to make the repository read-only
+     * @param errs      the ErrorListener to report a module file that cannot be read to
      *
      * @return the repository for the given path
      */
-    static ModuleRepository of(File file, boolean readOnly) {
+    static ModuleRepository of(File file, boolean readOnly, @NotNull ErrorListener errs) {
         return requireNonNull(file, "file").isDirectory()
-                ? new DirRepository(file, readOnly)
-                : new FileRepository(file, readOnly);
+                ? new DirRepository(file, readOnly, errs)
+                : new FileRepository(file, readOnly, errs);
     }
 
     /**
@@ -145,4 +148,22 @@ public interface ModuleRepository {
      * A constant empty array of <code>ModuleRepository</code>.
      */
     ModuleRepository[] NO_REPOS = new ModuleRepository[0];
+
+    /**
+     * A module file that a repository cannot read: {0} is the file, and {1} why.
+     */
+    String UNREADABLE_MODULE = "REPOSITORY-01";
+
+    /**
+     * A module that a repository found but cannot copy into the one that keeps the modules it
+     * reads, so that it is not loaded: {0} is the module's name, and {1} why.
+     */
+    String UNCOPIED_MODULE = "REPOSITORY-02";
+
+    /**
+     * A setting of the module index cache's directory that turns the cache off without saying
+     * {@code off}, as one that is not an absolute path does: {0} is the system property or
+     * environment variable, and {1} its value.
+     */
+    String UNUSABLE_CACHE_SETTING = "REPOSITORY-03";
 }

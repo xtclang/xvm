@@ -3,6 +3,7 @@ package org.xvm.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
@@ -24,8 +25,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.xvm.api.XdkModules;
 
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.FileStructure;
+import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 
 import org.xvm.compiler.Source;
@@ -166,6 +169,77 @@ class CompilerJsonDiagnosticsTest {
                 errs.getErrors().stream().map(ErrorInfo::getCode).toList());
     }
 
+    @Test
+    void aCacheWarningIsDisplayedOncePerCommandAndDeliveredForEveryRepository() throws IOException {
+        for (String option : List.of("--strict", "--nowarn", "--verbose")) {
+            var console = new Captured();
+            var events  = new ArrayList<ErrorInfo>();
+            int result = report(console, ErrorListener.collecting(events::add), compiler -> {
+                for (int i = 0; i < 3; i++) {
+                    compiler.warn(ModuleRepository.UNUSABLE_CACHE_SETTING, NOWHERE, "XTC_CACHE_DIR", "relative");
+                }
+            }, option);
+            assertEquals(option.equals("--strict") ? 1 : 0, result);
+            assertEquals(3, events.size());
+            assertEquals(1, events.stream().map(ErrorInfo::genUID).distinct().count());
+            int printed = option.equals("--nowarn") ? 0 : 1;
+            assertEquals(printed, console.stderr().stream().filter(line -> line.contains("REPOSITORY-03")).count());
+            String document = console.stdout().getFirst();
+            assertEquals(printed, document.split("\"code\":\"REPOSITORY-03\"", -1).length - 1, document);
+        }
+    }
+
+    @Test
+    void aModuleFileThatTheModulePathCannotReadIsAWarningOfTheDocument() throws Exception {
+        Path     lib     = Files.createDirectory(work.resolve("lib"));
+        Path     broken  = Files.writeString(lib.resolve("broken.xtc"), "not a compiled module");
+        Captured console = new Captured();
+        assertEquals(0, build(console, write("module Hello {}\n"), "-L", lib.toString()));
+
+        // the reason is the reading's own, which the document's end follows
+        String document = String.join("\n", console.stdout());
+        String reported = """
+                {"succeeded":true,"diagnostics":[{"uri":"","diagnostics":[\
+                {"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},\
+                "severity":2,"code":"REPOSITORY-01","source":"Ecstasy","message":\
+                "REPOSITORY-01: Unable to read the module file \\"%s\\":\s""".formatted(broken);
+        assertEquals(1, console.stdout().size(), document);
+        assertTrue(document.startsWith(reported) && document.endsWith("\"}]}]}"), document);
+    }
+
+    @Test
+    void strictRejectsAnEmptyModuleAndNowarnSuppressesItsWarning() throws Exception {
+        Path lib = Files.createDirectory(work.resolve("lib"));
+        Files.createFile(lib.resolve("empty.xtc"));
+        assertUnreadable(lib);
+    }
+
+    @Test
+    void strictRejectsAModuleWithoutReadPermission() throws Exception {
+        Path lib  = Files.createDirectory(work.resolve("lib"));
+        Path file = Files.writeString(lib.resolve("denied.xtc"), "module");
+        try {
+            assumeTrue(file.toFile().setReadable(false, false) && !file.toFile().canRead());
+            assertUnreadable(lib);
+        } finally {
+            file.toFile().setReadable(true);
+        }
+    }
+
+    private void assertUnreadable(Path lib) throws IOException {
+        Path source = write("module Hello {}\n");
+        for (int i = 0; i < 2; i++) {
+            Captured strict = new Captured();
+            assertEquals(1, build(strict, source, "--strict", "-L", lib.toString()));
+            assertPrinted(strict.stdout(), "REPOSITORY-01", "the unreadable file");
+            assertFalse(strict.stdout().getFirst().contains(": null\""));
+        }
+
+        Captured quiet = new Captured();
+        assertEquals(0, build(quiet, source, "--nowarn", "-L", lib.toString()));
+        assertEquals(List.of(NONE_SUCCEEDED), quiet.stdout());
+    }
+
     private static void assertPrinted(List<String> lines, String sText, String sWhat) {
         assertTrue(lines.stream().anyMatch(line -> line.contains(sText)), () -> sWhat + ": " + lines);
     }
@@ -177,10 +251,13 @@ class CompilerJsonDiagnosticsTest {
         return source;
     }
 
-    private int build(Console console, Path source) {
-        return Launcher.launch(Launcher.CMD_BUILD, new String[] {"--diagnostics", "json",
-                "-L", XdkModules.directory().getPath(), "-o", work.resolve("out").toString(),
-                source.toString()}, console, new ErrorList(25));
+    private int build(Console console, Path source, String... modulePath) {
+        List<String> listArgs = new ArrayList<>(List.of("--diagnostics", "json",
+                "-L", XdkModules.directory().getPath(), "-o", work.resolve("out").toString()));
+        listArgs.addAll(List.of(modulePath));
+        listArgs.add(source.toString());
+        return Launcher.launch(Launcher.CMD_BUILD, listArgs.toArray(String[]::new), console,
+                new ErrorList(25));
     }
 
     private int report(Captured console, Consumer<Compiler> reports, String... args)
@@ -192,7 +269,7 @@ class CompilerJsonDiagnosticsTest {
      * Run {@code xtc build --diagnostics json} over a source with a compilation that reports only
      * what {@code reports} does, without the XDK.
      */
-    private int report(Captured console, ErrorList errs, Consumer<Compiler> reports, String... args)
+    private int report(Captured console, ErrorListener errs, Consumer<Compiler> reports, String... args)
             throws IOException {
         List<String> listArgs = new ArrayList<>(List.of("--diagnostics", "json"));
         listArgs.addAll(List.of(args));

@@ -25,6 +25,7 @@ import org.jetbrains.annotations.TestOnly;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.MethodStructure;
@@ -65,7 +66,8 @@ import static org.xvm.util.Handy.quoted;
  * require configuration; specifically, it requires a Module Repository from which to load the core
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes in the lib/ and javatools/ directories of the XDK that the "XDK_HOME" environment
- * variable names.
+ * variable names. That shared repository reports to the listener of the operation reading it.
+ * Lookups outside such an operation use the system logger.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
  * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
@@ -101,16 +103,18 @@ public class EmbeddingSupport {
     private Control          tests;
 
     /**
-     * Build a read-only repository over whichever of the given directories exist.
+     * Build a read-only repository over whichever of the given directories exist. It is the one
+     * that {@link #verifyConfigured} makes when no host configured one.
      *
+     * @param errs  the ErrorListener to report a module file that cannot be read to
      * @param dirs  the directories, in search order
      *
      * @return the repository, or null if none of the directories exist
      */
-    private static ModuleRepository repoOver(File... dirs) {
+    private static ModuleRepository repoOver(ErrorListener errs, File... dirs) {
         var list = Arrays.stream(dirs)
                 .filter(File::isDirectory)
-                .<ModuleRepository>map(dir -> new DirRepository(dir, true))
+                .<ModuleRepository>map(dir -> new DirRepository(dir, true, errs))
                 .toList();
         return switch (list.size()) {
             case 0  -> null;
@@ -162,17 +166,51 @@ public class EmbeddingSupport {
      * @return the snapshot; pool counts are zero if no file structure was built
      */
     public Footprint footprint(Compilation compilation) {
-        var pool = compilation == null ? null : compilation.pool();
-        var runtime = Runtime.getRuntime();
-        return new Footprint(cfgRepo == null ? 0 : cfgRepo.getModuleNames().size(), pool == null ? 0 : pool.size(),
-                pool == null ? 0 : pool.getInvalidationCount(), runtime.totalMemory() - runtime.freeMemory());
+        return footprint(compilation, active.orElse(LOG_WARNINGS));
     }
 
     /**
-     * @return true if configured
-     * @throws IllegalStateException if not configured
+     * Take the same snapshot as {@link #footprint(Compilation)}, with a listener for warnings
+     * encountered while listing the automatically configured XDK. Without an explicit listener,
+     * these warnings go to the enclosing operation's listener or the system logger. A repository
+     * supplied by the host always uses its own listener.
+     *
+     * @param compilation  the compilation to measure, or null for repository and heap counts only
+     * @param errs         the listener for warnings from the automatic XDK
+     *
+     * @return the snapshot, without configuring the XDK or starting the runtime
      */
-    private boolean verifyConfigured() {
+    public Footprint footprint(Compilation compilation, @NotNull ErrorListener errs) {
+        requireNonNull(errs, "errs");
+        var repo = getConfiguredRepository();
+        int modules = repo == null ? 0 : ScopedValue.where(active, errs).call(() -> repo.getModuleNames().size());
+        var pool = compilation == null ? null : compilation.pool();
+        var runtime = Runtime.getRuntime();
+        return new Footprint(modules, pool == null ? 0 : pool.size(), pool == null ? 0 : pool.getInvalidationCount(),
+                runtime.totalMemory() - runtime.freeMemory());
+    }
+
+    private static final ErrorListener LOG_WARNINGS = err ->
+            System.getLogger(EmbeddingSupport.class.getName()).log(System.Logger.Level.WARNING, err::getMessage);
+
+    private final ScopedValue<ErrorListener> active = ScopedValue.newInstance();
+
+    private void report(ErrorInfo report) {
+        active.orElse(LOG_WARNINGS).log(report);
+    }
+
+    /**
+     * Bind the caller only for this operation. A nested call restores its caller on return,
+     * including when the operation or the listener throws.
+     */
+    private <T> T withRepository(ErrorListener errs, ScopedValue.CallableOp<T, RuntimeException> operation) {
+        return ScopedValue.where(active, errs).call(() -> {
+            verifyConfigured();
+            return operation.call();
+        });
+    }
+
+    private void verifyConfigured() {
         if (!configured) {
             // attempt to auto-configure, under the lock so that threads that find the instance
             // unconfigured at the same time configure it once; an XDK keeps its libraries in lib/
@@ -182,7 +220,8 @@ public class EmbeddingSupport {
                 String home = System.getenv("XDK_HOME");
                 if (!configured && home != null) {
                     var dirHome = new File(home);
-                    var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
+                    var repo = repoOver(this::report, new File(dirHome, "lib"),
+                            new File(dirHome, "javatools"));
                     if (repo != null) {
                         configure(repo, null);
                     }
@@ -194,16 +233,6 @@ public class EmbeddingSupport {
                         + " \"XDK_HOME\" environment variable is missing or invalid");
             }
         }
-        return true;
-    }
-
-    /**
-     * @return the compiler over the configured core repository
-     * @throws IllegalStateException if not configured
-     */
-    private ModuleCompiler compiler() {
-        verifyConfigured();
-        return compiler;
     }
 
     /**
@@ -484,7 +513,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().compileModule(source, input, errs);
+        return withRepository(errs, () -> compiler.compileModule(source, input, errs));
     }
 
     /**
@@ -503,7 +532,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compiler().compileModule(sources, input, errs);
+        return withRepository(errs, () -> compiler.compileModule(sources, input, errs));
     }
 
     /**
@@ -545,7 +574,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeDeclarations(source, input, errs);
+        return withRepository(errs, () -> compiler.analyzeDeclarations(source, input, errs));
     }
 
     /**
@@ -561,7 +590,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compiler().analyzeDeclarations(sources, input, errs);
+        return withRepository(errs, () -> compiler.analyzeDeclarations(sources, input, errs));
     }
 
     /**
@@ -628,7 +657,7 @@ public class EmbeddingSupport {
     public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeIncomplete(source, input, errs);
+        return withRepository(errs, () -> compiler.analyzeIncomplete(source, input, errs));
     }
 
     /**
@@ -651,7 +680,7 @@ public class EmbeddingSupport {
                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeIncomplete(source, cursor, input, errs);
+        return withRepository(errs, () -> compiler.analyzeIncomplete(source, cursor, input, errs));
     }
 
     /**
@@ -675,7 +704,7 @@ public class EmbeddingSupport {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
         requireNonNull(sourceFile, "sourceFile");
-        return compiler().analyzeIncomplete(sources, sourceFile, cursor, input, errs);
+        return withRepository(errs, () -> compiler.analyzeIncomplete(sources, sourceFile, cursor, input, errs));
     }
 
     /**
@@ -942,32 +971,32 @@ public class EmbeddingSupport {
         requireNonNull(entry, "entry");
         requireNonNull(consoleIn, "consoleIn");
         requireNonNull(errs, "errs");
-        verifyConfigured();
+        return withRepository(errs, () -> {
+            ModuleRepository repository = new LinkedRepository(input, cfgRepo);
+            ModuleStructure module = version == null
+                    ? repository.loadModule(moduleName)
+                    : repository.loadModule(moduleName, version, true);
+            if (module == null) {
+                errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
+                return null;
+            }
 
-        ModuleRepository repository = new LinkedRepository(input, cfgRepo);
-        ModuleStructure module = version == null
-                ? repository.loadModule(moduleName)
-                : repository.loadModule(moduleName, version, true);
-        if (module == null) {
-            errs.error(version == null ? ERR_NO_APP_MODULE : ERR_NO_APP_MODULE_VER, NOWHERE, moduleName, version);
-            return null;
-        }
+            if (cfgInjector != null) {
+                throw new UnsupportedOperationException("Custom injectors are not implemented yet");
+            }
 
-        if (cfgInjector != null) {
-            throw new UnsupportedOperationException("Custom injectors are not implemented yet");
-        }
-
-        try {
-            return engine().run(module, repository, entry, console, consoleIn, rootDir, debugger,
-                    errs);
-        } catch (RuntimeException | AssertionError e) {
-            // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
-            // assertion in the structure code past this report and out to the host. Errors are
-            // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
-            // this module failed to start, and handling one is not something to rely on
-            errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
-            return null;
-        }
+            try {
+                return engine().run(module, repository, entry, console, consoleIn, rootDir, debugger,
+                        errs);
+            } catch (RuntimeException | AssertionError e) {
+                // an AssertionError is an Error, so the RuntimeException guard alone let a tripped
+                // assertion in the structure code past this report and out to the host. Errors are
+                // not caught wholesale: a VirtualMachineError says the JVM is in trouble, not that
+                // this module failed to start, and handling one is not something to rely on
+                errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start " + moduleName);
+                return null;
+            }
+        });
     }
 
     /**
@@ -1009,36 +1038,36 @@ public class EmbeddingSupport {
         checkDebugger(debugger);
         requireNonNull(injections, "injections");
         requireNonNull(errs, "errs");
-        verifyConfigured();
+        return withRepository(errs, () -> {
+            if (cfgInjector != null) {
+                throw new UnsupportedOperationException("Custom injectors are not implemented yet");
+            }
 
-        if (cfgInjector != null) {
-            throw new UnsupportedOperationException("Custom injectors are not implemented yet");
-        }
-
-        ModuleStructure module = input.loadModule(moduleName);
-        if (module == null) {
-            errs.error(ERR_NO_APP_MODULE, NOWHERE, moduleName, null);
-            return null;
-        }
-
-        synchronized (LOCK) {
-            try {
-                if (engine != null || tests != null) {
-                    throw new IllegalStateException("This JVM already runs other modules or tests");
-                }
-                ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo);
-                Connector        connector  = createConnector(repository, debugger);
-                tests = EmbeddedTests.start(connector, module, injections, errs, () -> {
-                    synchronized (LOCK) {
-                        tests = null;
-                    }
-                });
-                return tests;
-            } catch (RuntimeException | AssertionError e) {
-                errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start the tests of " + moduleName);
+            ModuleStructure module = input.loadModule(moduleName);
+            if (module == null) {
+                errs.error(ERR_NO_APP_MODULE, NOWHERE, moduleName, null);
                 return null;
             }
-        }
+
+            synchronized (LOCK) {
+                try {
+                    if (engine != null || tests != null) {
+                        throw new IllegalStateException("This JVM already runs other modules or tests");
+                    }
+                    ModuleRepository repository = EmbeddedTests.repository(module, input, cfgRepo, errs);
+                    Connector        connector  = createConnector(repository, debugger);
+                    tests = EmbeddedTests.start(connector, module, injections, errs, () -> {
+                        synchronized (LOCK) {
+                            tests = null;
+                        }
+                    });
+                    return tests;
+                } catch (RuntimeException | AssertionError e) {
+                    errs.error(ERR_CREATE_APP_CONTAINER, at(module), e, "Unable to start the tests of " + moduleName);
+                    return null;
+                }
+            }
+        });
     }
 
     /**

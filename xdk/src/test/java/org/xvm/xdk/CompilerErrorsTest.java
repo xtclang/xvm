@@ -28,6 +28,7 @@ import org.xvm.api.ModuleCompiler;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
 import org.xvm.asm.LinkedRepository;
 
 import org.xvm.util.Severity;
@@ -97,8 +98,8 @@ class CompilerErrorsTest {
                 () -> "XDK not installed at " + xdk + "; run ./gradlew xdk:installDist");
 
         compiler = new ModuleCompiler(new LinkedRepository(
-                new DirRepository(lib, true),
-                new DirRepository(new File(xdk, "javatools"), true)));
+                new DirRepository(lib, true, ErrorListener.STDERR),
+                new DirRepository(new File(xdk, "javatools"), true, ErrorListener.STDERR)));
     }
 
     @Test

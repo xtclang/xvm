@@ -3529,7 +3529,7 @@ public abstract class Component
     public static class SimpleCollector
             implements ResolutionCollector {
         public SimpleCollector(ErrorListener errs) {
-            m_errs = errs;
+            this.errs = errs;
         }
 
         @Override
@@ -3546,7 +3546,7 @@ public abstract class Component
 
         @Override
         public ErrorListener getErrorListener() {
-            return m_errs;
+            return errs;
         }
 
         /**
@@ -3566,7 +3566,7 @@ public abstract class Component
         /**
          * The error listener.
          */
-        private final ErrorListener m_errs;
+        private final ErrorListener errs;
     }
 
     // ----- constants -----------------------------------------------------------------------------

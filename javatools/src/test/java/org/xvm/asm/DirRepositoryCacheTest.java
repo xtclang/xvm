@@ -12,16 +12,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import java.util.function.BiConsumer;
+
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import org.xvm.api.XdkModules;
 
 import org.xvm.testing.Await;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests of where {@link DirRepository} keeps its persistent cache of module names. Each test gives
@@ -59,36 +64,31 @@ public class DirRepositoryCacheTest {
         Path         moved    = temp.resolve("moved");
         Path         other    = temp.resolve("other");
         List<String> warnings = new ArrayList<>();
+        BiConsumer<String, String> refuse = (name, value) -> warnings.add(name + "=" + value);
 
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(moved.toString(), null, home, warnings::add));
+                DirRepository.getCacheDir(moved.toString(), null, home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(null, moved.toString(), home, warnings::add));
+                DirRepository.getCacheDir(null, moved.toString(), home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(moved.toString(), other.toString(), home, warnings::add));
+                DirRepository.getCacheDir(moved.toString(), other.toString(), home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(" ", moved.toString(), home, warnings::add));
+                DirRepository.getCacheDir(" ", moved.toString(), home, refuse));
 
-        assertNull(DirRepository.getCacheDir("off", moved.toString(), home, warnings::add));
-        assertNull(DirRepository.getCacheDir(null, "off", home, warnings::add));
+        assertNull(DirRepository.getCacheDir("off", moved.toString(), home, refuse));
+        assertNull(DirRepository.getCacheDir(null, "off", home, refuse));
 
         Path dirDefault = DirRepository.getUserCacheDir(home);
-        assertEquals(dirDefault, DirRepository.getCacheDir(null, null, home, warnings::add));
-        assertEquals(dirDefault, DirRepository.getCacheDir(null, "", home, warnings::add));
-        assertEquals(dirDefault, DirRepository.getCacheDir("", " ", home, warnings::add));
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, null, home, refuse));
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, "", home, refuse));
+        assertEquals(dirDefault, DirRepository.getCacheDir("", " ", home, refuse));
         assertEquals(List.of(), warnings);
 
-        assertNull(DirRepository.getCacheDir(null, "relative", home, warnings::add));
-        assertNull(DirRepository.getCacheDir("~/cache", moved.toString(), home, warnings::add));
-        assertNull(DirRepository.getCacheDir(null, "/x\0y", home, warnings::add));
-        assertEquals(List.of(
-                "WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the module index"
-                        + " cache is off; \"off\" turns it off without this warning",
-                "WARNING: xtc.cache.directory=\"~/cache\" is not an absolute path, so the module"
-                        + " index cache is off; \"off\" turns it off without this warning",
-                "WARNING: XTC_CACHE_DIR=\"/x\0y\" is not an absolute path, so the module index"
-                        + " cache is off; \"off\" turns it off without this warning"),
-                warnings);
+        assertNull(DirRepository.getCacheDir(null, "relative", home, refuse));
+        assertNull(DirRepository.getCacheDir("~/cache", moved.toString(), home, refuse));
+        assertNull(DirRepository.getCacheDir(null, "/x\0y", home, refuse));
+        assertEquals(List.of("XTC_CACHE_DIR=relative", "xtc.cache.directory=~/cache",
+                "XTC_CACHE_DIR=/x\0y"), warnings);
     }
 
     /**
@@ -114,8 +114,9 @@ public class DirRepositoryCacheTest {
         assertEquals(before, paths());
 
         // the warning and the listing share the output, in either order
-        assertEquals(List.of("WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the"
-                        + " module index cache is off; \"off\" turns it off without this warning", listed),
+        assertEquals(List.of("WARNING: REPOSITORY-03: XTC_CACHE_DIR=\"relative\" is not an"
+                        + " absolute path, so the module index cache is off; \"off\" turns it off"
+                        + " without this warning", listed),
                 probe(dirRepo, null, "relative").lines().sorted().toList());
         assertEquals(before, paths());
 
@@ -143,6 +144,72 @@ public class DirRepositoryCacheTest {
         CountingRepository repo = new CountingRepository(dirRepo, dirCache);
         assertEquals(Set.of(name("one"), name("two")), repo.getModuleNames());
         assertEquals(0, repo.loaded);
+    }
+
+    /**
+     * A module file that cannot be read is reported to each repository's listener, also where the
+     * index that an earlier repository saved has it as unreadable, and once however often the
+     * repository is asked.
+     */
+    @Test
+    public void unreadableFileIsReportedToEachRepositoryOnce() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        Path broken   = Files.writeString(dirRepo.resolve("broken.xtc"), "not a module");
+
+        for (int i = 0; i < 2; ++i) {
+            List<String>  reports = new ArrayList<>();
+            DirRepository repo    = new CountingRepository(dirRepo, dirCache, err -> reports.add(err.getCode() + " " + err.getParams()[0]));
+            assertEquals(Set.of(name("one")), repo.getModuleNames());
+            assertNull(repo.loadModule("broken"));
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE + " " + broken), reports);
+            assertEquals(1, cacheFiles(dirCache).size());
+        }
+    }
+
+    /**
+     * A module file that the saved index has as readable, and that cannot be read when its module
+     * is asked for, is reported once, however often the module is asked for.
+     */
+    @Test
+    public void fileThatTheIndexTakesForReadableIsReportedOnce() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        Path file     = dirRepo.resolve("one.xtc");
+        assertEquals(Set.of(name("one")), new CountingRepository(dirRepo, dirCache).getModuleNames());
+
+        // the same size and time, which is all that the index compares
+        var time = Files.getLastModifiedTime(file);
+        Files.write(file, new byte[(int) Files.size(file)]);
+        Files.setLastModifiedTime(file, time);
+
+        List<String>  reports = new ArrayList<>();
+        DirRepository repo    = new CountingRepository(dirRepo, dirCache, err -> reports.add(err.getCode()));
+        assertNull(repo.loadModule(name("one")));
+        assertNull(repo.loadModule(name("one")));
+        assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), reports);
+    }
+
+    @Test
+    public void aSavedIndexCannotHideAChangeInReadPermission() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        File file     = dirRepo.resolve("one.xtc").toFile();
+        assertEquals(Set.of(name("one")), new CountingRepository(dirRepo, dirCache).getModuleNames());
+        try {
+            assumeTrue(file.setReadable(false, false) && !file.canRead());
+            var errors = new ArrayList<String>();
+            var repo   = new CountingRepository(dirRepo, dirCache, err -> errors.add(err.getCode()));
+            assertEquals(Set.of(), repo.getModuleNames());
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), errors);
+
+            errors.clear();
+            var single = new FileRepository(file, true, err -> errors.add(err.getCode()));
+            assertEquals(Set.of(), single.getModuleNames());
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), errors);
+        } finally {
+            file.setReadable(true);
+        }
     }
 
     /**
@@ -185,7 +252,7 @@ public class DirRepositoryCacheTest {
      */
     public static final class Probe {
         public static void main(String[] args) {
-            System.out.println(new DirRepository(new File(args[0]), true).getModuleNames());
+            System.out.println(new DirRepository(new File(args[0]), true, ErrorListener.STDERR).getModuleNames());
         }
     }
 
@@ -245,7 +312,11 @@ public class DirRepositoryCacheTest {
         int loaded;
 
         CountingRepository(Path dirRepo, Path dirCache) throws IOException {
-            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"));
+            this(dirRepo, dirCache, XdkModules.FAIL_ON_UNREADABLE);
+        }
+
+        CountingRepository(Path dirRepo, Path dirCache, ErrorListener errs) throws IOException {
+            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"), errs);
         }
 
         @Override
