@@ -1,4 +1,4 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assumptions
@@ -8,7 +8,6 @@ import org.junit.jupiter.api.TestInstance
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.TreeSitter
-import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
 import java.util.concurrent.atomic.AtomicInteger
 
 /**

@@ -1,4 +1,4 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName

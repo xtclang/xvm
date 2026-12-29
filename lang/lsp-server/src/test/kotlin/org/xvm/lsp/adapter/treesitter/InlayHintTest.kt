@@ -1,9 +1,13 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
+import org.xvm.lsp.adapter.AdapterCapability
+import org.xvm.lsp.adapter.Position
+import org.xvm.lsp.adapter.Range
+import org.xvm.lsp.adapter.XdkInferredPresentationTest
+import org.xvm.lsp.adapter.XdkPresentationTest
 
 /**
  * [TreeSitterAdapter] has no inferred-type hints. Compiler hint behavior is covered by

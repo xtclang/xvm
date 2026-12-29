@@ -1,4 +1,4 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterAll
@@ -10,7 +10,13 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.xvm.lsp.TreeSitter
-import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
+import org.xvm.lsp.adapter.AdapterFormatter
+import org.xvm.lsp.adapter.AdapterNode
+import org.xvm.lsp.adapter.AdapterTree
+import org.xvm.lsp.adapter.FormattingConfig
+import org.xvm.lsp.adapter.FormattingOptions
+import org.xvm.lsp.adapter.TextEdit
+import org.xvm.lsp.adapter.XdkOnTypeFormattingTest
 import org.xvm.lsp.treesitter.XtcParser
 import java.util.concurrent.atomic.AtomicInteger
 
