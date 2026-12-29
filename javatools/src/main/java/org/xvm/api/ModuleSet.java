@@ -116,7 +116,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * @param errs     the listener for this module's diagnostics
      * @param visible  the modules of the set and of the input repository that it may see
      */
-    public record SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs, Visibility visible) {
+    public record SourceModule(Supplier<ModuleInfo> sources, @NotNull ErrorListener errs, Visibility visible) {
         public SourceModule {
             requireNonNull(sources, "sources");
             requireNonNull(errs, "errs");
@@ -130,7 +130,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * @param sources  supplies the module's sources, when the call asks for them
          * @param errs     the listener for this module's diagnostics
          */
-        public SourceModule(Supplier<ModuleInfo> sources, ErrorListener errs) {
+        public SourceModule(Supplier<ModuleInfo> sources, @NotNull ErrorListener errs) {
             this(sources, errs, Visibility.ALL);
         }
 

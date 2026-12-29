@@ -31,6 +31,7 @@ import org.xvm.api.ModuleSet.SourceModule;
 import org.xvm.api.ModuleSetBuild;
 import org.xvm.api.ModuleSetBuild.Outcome;
 
+import org.xvm.api.XdkModules;
 import org.xvm.asm.Component;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
@@ -104,7 +105,7 @@ public final class XdkModuleSetHarness {
         }
         ModuleRepository core = all
                 ? new BuildRepository()
-                : new DirRepository(new File(root, "lib_ecstasy/build/xtc/main/lib"), true);
+                : new DirRepository(new File(root, "lib_ecstasy/build/xtc/main/lib"), true, XdkModules.FAIL_ON_UNREADABLE);
 
         console.out("%d modules, %s, version %s, %d times".formatted(libraries.size(),
                 all ? "all from source" : "libraries against Gradle's ecstasy.xtc", options.version().orElseThrow(), times));

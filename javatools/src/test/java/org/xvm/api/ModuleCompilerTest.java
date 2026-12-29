@@ -182,7 +182,7 @@ class ModuleCompilerTest {
 
     @Test
     void aModuleSetTakesItsTurnWithTheOtherCompilationsOverItsCoreRepositoryObject() throws Exception {
-        var repo     = new DirRepository(modules(), true);
+        var repo     = new DirRepository(modules(), true, XdkModules.FAIL_ON_UNREADABLE);
         var compiler = new ModuleCompiler(repo);
         EmbeddingSupport support = new EmbeddingSupport().configure(repo, null);
         ModuleSet heldSet  = set("Held");

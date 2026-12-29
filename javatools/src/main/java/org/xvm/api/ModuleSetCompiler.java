@@ -1347,7 +1347,7 @@ final class ModuleSetCompiler {
      * compiler logs to its own listener, and the group stops, as the command line does, at the
      * end of the first stage after which a module of the group has an error, or a warning when
      * warnings are errors, or its listener asks to stop. What the tool itself reports as an error,
-     * such as a failure to generate a module's code, each module of the group hears.
+     * or logs, such as a failure to generate a module's code, each module of the group hears.
      */
     private final class GroupCompiler
             extends org.xvm.tool.Compiler {
@@ -1416,21 +1416,21 @@ final class ModuleSetCompiler {
             // the group links only the modules that its modules may see
             List<ModuleSet.Visibility> visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
             if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
-                return new LinkedRepository(true, new BuildRepository(), linked, set.input(), core);
+                return new LinkedRepository(true, this, new BuildRepository(), linked, set.input(), core);
             }
             HashSet<String> names = visible.stream()
                     .flatMap(only -> only instanceof ModuleSet.Visibility.Only(Set<String> seen)
                             ? seen.stream() : Stream.empty())
                     .collect(toCollection(HashSet::new));
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
-            return new LinkedRepository(true, new BuildRepository(), new Seen(linked, names),
+            return new LinkedRepository(true, this, new BuildRepository(), new Seen(linked, names),
                     set.input() == null ? null : new Seen(set.input(), names), core);
         }
 
         /**
-         * The tool's own messages, which the command line prints: an error or worse, such as a
-         * failure to generate a module's code, which the tool reports with its exception among the
-         * parameters, reaches each module of the group, so that a group never fails unheard.
+         * The tool's own messages, which the command line prints: an error or worse reaches each
+         * module of the group, with the exception that the tool gives as its cause or among the
+         * parameters, so that a group never fails unheard.
          */
         @Override
         protected void log(Severity sev, Throwable cause, String template, Object... params) {
@@ -1453,7 +1453,7 @@ final class ModuleSetCompiler {
         @Override
         public void log(ErrorInfo err) {
             m_sevWorst = Severity.worstOf(m_sevWorst, err.getSeverity());
-            m_errors.log(err);
+            errs.log(err);
             if (err.getSeverity() == Severity.FATAL) {
                 throw new LauncherException(true, err.toString(), null);
             }

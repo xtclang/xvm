@@ -53,6 +53,8 @@ import org.xvm.runtime.SessionDebugger;
 import org.xvm.tool.Console;
 import org.xvm.tool.ModuleInfo;
 
+import org.xvm.util.Severity;
+
 import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
@@ -723,7 +725,9 @@ public class EmbeddingSupport {
 
     /**
      * Compile a set of source modules against the configured core repository, as
-     * {@link ModuleCompiler#compileModuleSet(ModuleSet, ModuleSet.Planner)} does.
+     * {@link ModuleCompiler#compileModuleSet(ModuleSet, ModuleSet.Planner)} does. A warning about
+     * the automatically configured XDK belongs to no module of the set, so each listener of the
+     * set hears it once, unless the set's options suppress warnings.
      *
      * @param set      the modules, each with the listener for its diagnostics, and the options
      * @param planner  what the host decides of each module before it compiles, and hears of it
@@ -737,7 +741,22 @@ public class EmbeddingSupport {
     public ModuleSetBuild compileModuleSet(@NotNull ModuleSet set, @NotNull ModuleSet.Planner planner) {
         requireNonNull(set, "set");
         requireNonNull(planner, "planner");
-        return compiler().compileModuleSet(set, planner);
+        return withRepository(everyListener(set), () -> compiler.compileModuleSet(set, planner));
+    }
+
+    /**
+     * @param set  the modules, each with its listener
+     *
+     * @return a listener that passes a diagnostic to each listener of the set once
+     */
+    private static ErrorListener everyListener(ModuleSet set) {
+        List<ErrorListener> listeners = set.modules().stream().map(ModuleSet.SourceModule::errs).distinct().toList();
+        boolean suppress = set.options().warnings() == ModuleSet.Warnings.SUPPRESS;
+        return err -> {
+            if (!suppress || err.getSeverity() != Severity.WARNING) {
+                listeners.forEach(errs -> errs.log(err));
+            }
+        };
     }
 
     /**

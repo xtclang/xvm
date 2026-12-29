@@ -156,7 +156,7 @@ class ModuleSetTest {
     void configure() throws URISyntaxException {
         URL modules = ModuleSetTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
-        core     = new DirRepository(new File(modules.toURI()), true);
+        core     = new DirRepository(new File(modules.toURI()), true, XdkModules.FAIL_ON_UNREADABLE);
         compiler = new ModuleCompiler(core);
     }
 
@@ -241,7 +241,7 @@ class ModuleSetTest {
         for (String name : List.of("Ping", "Pong")) {
             assertEquals(Status.FAILED, build.outcome(name).orElseThrow().status(), name);
             List<ErrorListener.ErrorInfo> internal = errs.get(name).getErrors().stream()
-                    .filter(err -> err.getCode().equals(EmbeddingSupport.ERR_INTERNAL))
+                    .filter(err -> err.getCode().equals(Compiler.FATAL_ERROR))
                     .toList();
             assertFalse(internal.isEmpty(), () -> name + ": " + errs.get(name));
             assertTrue(internal.stream().allMatch(err -> err.getMessage().contains("injected into")),
@@ -274,7 +274,7 @@ class ModuleSetTest {
         var errs = new HashMap<String, ErrorList>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(
                 List.of(sourceModule("Importer", IMPORTER, errs), sourceModule("Library", UNPARSED, errs)),
-                new DirRepository(stale.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
+                new DirRepository(stale.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
 
         Outcome importer = build.outcome("Importer").orElseThrow();
         assertAll(
@@ -581,7 +581,7 @@ class ModuleSetTest {
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
                 seeing("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", nowhere, ModuleSet.Visibility.NONE)),
-                new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
+                new DirRepository(input.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
 
         assertEquals(Status.FAILED, build.outcome("Importer").orElseThrow().status());
         assertNotVisible(blind, "Importer", "Library");
@@ -607,7 +607,7 @@ class ModuleSetTest {
             SourceModule users = sourceModule("User", user, errs);
             SourceModule lib   = sourceModule("Library", library, errs);
             ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
-                    new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
+                    new DirRepository(input.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
 
             assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
             assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
@@ -622,7 +622,7 @@ class ModuleSetTest {
                 .write(work.resolve("core").toFile(), Naming.SOURCE_FILE).getFirst().getParentFile();
         var user  = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
         var errs  = new HashMap<String, ErrorList>();
-        ModuleSetBuild build = new ModuleCompiler(new LinkedRepository(core, new DirRepository(extra, true)))
+        ModuleSetBuild build = new ModuleCompiler(new LinkedRepository(core, new DirRepository(extra, true, XdkModules.FAIL_ON_UNREADABLE)))
                 .compileModuleSet(new ModuleSet(List.of(sourceModule("User", user, errs),
                         sourceModule("Library", withLast(LIBRARY, "String fresh() = \"fresh\";\n}"), errs))));
 
@@ -637,7 +637,7 @@ class ModuleSetTest {
                 sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
                 .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
         var user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
-        var modules = new DirRepository(input.getFirst().getParentFile(), true);
+        var modules = new DirRepository(input.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE);
 
         // the input's earlier Library never takes the place of the set's, which failed
         ModuleSetBuild failed = compiler.compileModuleSet(new ModuleSet(List.of(
@@ -885,7 +885,7 @@ class ModuleSetTest {
         }
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(modules));
         assertTrue(build.succeeded());
-        return new DirRepository(build.write(work.resolve(dir).toFile(), Naming.SOURCE_FILE).getFirst().getParentFile(), true);
+        return new DirRepository(build.write(work.resolve(dir).toFile(), Naming.SOURCE_FILE).getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE);
     }
 
     /**
