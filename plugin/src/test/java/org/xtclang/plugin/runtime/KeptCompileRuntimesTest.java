@@ -152,6 +152,13 @@ class KeptCompileRuntimesTest {
     }
 
     @Test
+    void aBuildThatKeepsNothingRegistersNothing() throws Exception {
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
+        assertEquals(0, new KeptCompileRuntimes().endBuildWithoutKeeping(server, 1_000, KeptCompileRuntimes.nextSequence()));
+        assertFalse(server.isRegistered(new ObjectName(KeptCompileRuntimes.OBJECT_NAME)));
+    }
+
+    @Test
     void aRegistrationOfAnotherShapeIsNotUsedAndThisLoaderKeepsItsOwn() throws Exception {
         final MBeanServer server = MBeanServerFactory.newMBeanServer();
         // as another plugin version might register it, under this version's name

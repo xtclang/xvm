@@ -181,7 +181,7 @@ final class KeptCompileRuntimes implements AutoCloseable {
      * @return how many runtimes were closed
      */
     int endBuildWithoutKeeping(final MBeanServer server, final long build, final long since) {
-        final Map<String, Object> shared = shared(server);
+        final Map<String, Object> shared = isRegistered(server) ? shared(server) : LOCAL;
         synchronized (shared.get(LOCK)) {
             final long keptIn = ((AtomicLong) shared.get(KEPT_IN)).get();
             final AutoCloseable keeper = keeper(shared);
@@ -213,6 +213,16 @@ final class KeptCompileRuntimes implements AutoCloseable {
             LOG.warn("[plugin] [EMBEDDED] Cannot close the compile-only runtimes that another plugin class loader kept",
                 e);
             return 0;
+        }
+    }
+
+    // whether a loader of the daemon ever kept: a build that keeps nothing registers nothing
+    private static boolean isRegistered(final MBeanServer server) {
+        try {
+            return server.isRegistered(new ObjectName(OBJECT_NAME));
+        } catch (final JMException | RuntimeException e) {
+            LOG.debug("[plugin] [EMBEDDED] Cannot look up the daemon's kept compile-only runtimes", e);
+            return false;
         }
     }
 
