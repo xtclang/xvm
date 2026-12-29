@@ -229,7 +229,7 @@ final class ModuleSetCompile {
             .map(outcome -> describe(outcome, errors(outcome)));
     }
 
-    // as the direct mode's console logs the command line's diagnostics; an internal error's exception, which the
+    // at the log level of its severity; an internal error's exception, which the
     // diagnostic holds, with its stack trace, as nothing else of the compile tells where the compiler failed
     private void logDiagnostics() {
         modules.forEach(module -> logErrors(errors(module)));

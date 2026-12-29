@@ -21,7 +21,7 @@ import org.xtclang.plugin.runtime.PrivateCopies;
  * The compiler of the compile-only runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
  * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
- * never set in that loader. Runs and tests, which set it, go through the Runner in other loaders.
+ * never set in that loader. Runs and tests, which set it, run in JVMs of their own.
  */
 public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**

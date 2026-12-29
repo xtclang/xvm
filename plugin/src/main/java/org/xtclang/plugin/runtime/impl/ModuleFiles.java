@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * What the compiles of one build have read from module files, each kept with the digest of the content that it was
+ * What the compiles of one compiler have read from module files, each kept with the digest of the content that it was
  * read from. A compile that finds a file with the same content again gets what an earlier compile read; a file whose
  * content changed, or whose earlier value is stale, is read again. The content decides rather than the file's time and
  * size, which a library rebuilt within the same second can keep.

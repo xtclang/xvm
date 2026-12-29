@@ -23,12 +23,12 @@ import org.xvm.asm.Version;
 
 /**
  * The library modules that the EMBEDDED compiles of one compiler share. A compile still links private copies of the
- * modules that it uses, which the module-set call makes, as the command line does. But a module
- * file that an earlier compile of the build loaded comes from memory instead of being read and deserialized again, as
- * long as its content is the same. So a library that many others import is loaded once per
- * compiler instead of once per compile.
+ * modules that it uses, which the module-set call makes, as the command line does. But a module file that an earlier
+ * compile of the build loaded comes from memory instead of being read and deserialized again, as long as its content is
+ * the same. So a library that many others import is loaded once per compiler instead of once per compile.
  *
- * <p>The compiles that share these modules must run one at a time, as the lease of a compiler ({@link EmbeddedCompilers.Lease}) makes them.
+ * <p>The compiles that share these modules must run one at a time, as the lease of a compiler
+ * ({@link EmbeddedCompilers.Lease}) makes them.
  */
 final class LibraryModules {
     private final ModuleFiles<FileStructure> files =
@@ -101,8 +101,8 @@ final class LibraryModules {
     }
 
     /**
-     * The modules of one module path entry that the compiles of a build share. The library repository of a compile
-     * copies a module before the compile links it, so none of them changes. A load by version, which no XDK library
+     * The modules of one module path entry that the compiles of one compiler share. The module-set call
+     * copies a module before a compile links it, so none of them changes. A load by version, which no XDK library
      * uses, goes to the repository that the command line would use for the entry, as it registers the module's
      * constants into the compiled module's pool.
      */
