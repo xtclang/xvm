@@ -198,6 +198,12 @@ public abstract class DirectRuntimeBuildService
                 (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
             entry.compiles().incrementAndGet();
             return failures;
+        } catch (final GradleException e) {
+            if (e.getCause() instanceof Error) {
+                // it may have left a class of the runtime's loader that can never be initialized
+                KeptCompileRuntimes.instance().discard(entry);
+            }
+            throw e;
         } finally {
             KeptCompileRuntimes.instance().done(entry);
         }

@@ -196,6 +196,25 @@ class KeptCompileRuntimesTest {
     }
 
     @Test
+    void aDiscardedRuntimeIsClosedWhenNoCompileUsesItAndALaterCompileGetsAnother() {
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
+        final var keeper = new KeptCompileRuntimes();
+        final var fingerprint = fingerprint("javatools.jar", "a");
+        final KeptCompileRuntimes.KeptRuntime broken =
+            keeper.getOrCreate(server, 1_000, fingerprint, true, this::make).orElseThrow();
+        // another compile of the build uses it too
+        assertSame(broken, keeper.getOrCreate(server, 1_000, fingerprint, true, this::make).orElseThrow());
+        keeper.discard(broken);
+        keeper.done(broken);
+        assertEquals(0, made.getFirst().closes);
+        assertNotSame(broken, keeper.getOrCreate(server, 1_000, fingerprint, true, this::make).orElseThrow());
+        keeper.done(broken);
+        assertEquals(1, made.getFirst().closes);
+        assertEquals(0, made.getLast().closes);
+        assertEquals(1, keeper.runtimes());
+    }
+
+    @Test
     void aKeptRuntimeThatFailsToEndItsBuildIsClosedAndTheOthersEndTheirs() {
         final var kept = new KeptCompileRuntimes();
         final KeptCompileRuntimes.KeptRuntime failing =

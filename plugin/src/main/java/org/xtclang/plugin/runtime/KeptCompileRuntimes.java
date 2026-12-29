@@ -54,6 +54,8 @@ import org.gradle.api.logging.Logging;
  *       closed; if another loader already kept in this build, as two included builds of a composite with plugin class
  *       loaders of their own may, this one's compiles are build-scoped instead, so nothing closes what the other's compiles
  *       use.</li>
+ *   <li>a runtime in which a compile ended with an {@link Error} is kept no more: a class whose static initializer failed
+ *       stays failed for as long as its loader lives, and would fail every later compile;</li>
  *   <li>a runtime that a compile uses is closed once the compile is done: a build nested in another, which has a start
  *       of its own, takes the enclosing build for an earlier one, and ends what it kept.</li>
  * </ul>
@@ -329,6 +331,17 @@ final class KeptCompileRuntimes implements AutoCloseable {
      */
     synchronized void done(final KeptRuntime runtime) {
         if (uses.computeIfPresent(runtime, (_, count) -> count == 1 ? null : count - 1) == null && closing.remove(runtime)) {
+            close(runtime);
+        }
+    }
+
+    /**
+     * Keeps a runtime no more, and closes it once no compile uses it. A later compile gets another.
+     *
+     * @param runtime the runtime
+     */
+    synchronized void discard(final KeptRuntime runtime) {
+        if (runtimes.values().remove(runtime)) {
             close(runtime);
         }
     }

@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.services.BuildServiceParameters;
@@ -516,6 +517,38 @@ class EmbeddedCompileRuntimeTest {
         }
         assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
         assertEquals(0, kept.runtimes());
+    }
+
+    @Test
+    void aRuntimeInWhichACompileEndedWithAnErrorIsKeptNoMore() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final var kept = KeptCompileRuntimes.instance();
+        kept.closeAll();
+        final DirectRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")), keeping(),
+                2L << 30, LOGGER));
+            final var entry = (DirectRuntimeBuildService.CompileRuntimeEntry)
+                kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow();
+            // as a class whose static initializer failed, which fails each compile that needs it
+            final var error = new NoClassDefFoundError("Could not initialize class");
+            final Consumer<CountDownLatch> failing = _ -> {
+                throw error;
+            };
+            beforeCompile(entry).set(null, failing);
+            final var failure = assertThrows(GradleException.class, () -> service.executeEmbeddedCompile(runtime,
+                helloRequest(dir.resolve("b")), keeping(), 2L << 30, LOGGER));
+            assertSame(error, failure.getCause());
+            assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
+
+            // the next compile gets a runtime of its own, whose classes are another loader's
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("c")), keeping(),
+                2L << 30, LOGGER));
+            assertEquals(1, kept.runtimes());
+        } finally {
+            service.close();
+            kept.closeAll();
+        }
     }
 
     @Test
