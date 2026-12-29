@@ -697,6 +697,27 @@ class ModuleSetTest {
     }
 
     @Test
+    void stagingFailurePreservesEarlierSuccessesAndRemovesFailedOutputs() throws IOException {
+        Path out     = Files.createDirectories(work.resolve("out"));
+        Path earlier = Files.writeString(out.resolve("First.xtc"), "old");
+        Path blocked = Files.createDirectory(out.resolve("Second.xtc"));
+        Path stale   = Files.writeString(out.resolve("Third.xtc"), "stale");
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("First", "module First {}", errs),
+                sourceModule("Second", "module Second {}", errs),
+                sourceModule("Third", "module Third { Int bad() = missing(); }", errs))));
+
+        assertEquals(List.of(Status.COMPILED, Status.COMPILED, Status.FAILED),
+                build.outcomes().stream().map(Outcome::status).toList());
+        assertThrows(IOException.class, () -> build.write(out.toFile(), Naming.SOURCE_FILE));
+        assertEquals("old", Files.readString(earlier));
+        assertTrue(Files.isDirectory(blocked));
+        assertFalse(Files.exists(stale));
+        assertEquals(Set.of("First.xtc", "Second.xtc"), Set.of(out.toFile().list()));
+    }
+
+    @Test
     void aModuleLinksTheSetsModuleThroughOneThatMayNotSeeIt() throws IOException {
         // Mod compiles against the core's Library, and User, which sees every module, links the
         // set's for itself and for Mod

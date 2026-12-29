@@ -4,9 +4,11 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 import java.text.Normalizer;
 
@@ -268,6 +270,11 @@ public final class ModuleSetBuild {
      * directories have with {@link Naming#SOURCE_FILE}, write nothing at all if either has a file,
      * as one would replace or delete the other's.
      *
+     * <p>After checking the names, remove stale outputs first. Stage all successful files in
+     * the output directory before replacing any of them. A staging failure leaves earlier
+     * successful outputs intact. Replacement is atomic per file where supported. If a move
+     * fails, files already moved stay in place.
+     *
      * @param dir     the directory, which is created if it does not exist
      * @param naming  how to name the files
      *
@@ -291,18 +298,64 @@ public final class ModuleSetBuild {
                         "the modules " + known(other) + " and " + known(outcome) + " are both named so");
             }
         }
-        Files.createDirectories(dir.toPath());
+        Path directory = Files.createDirectories(dir.toPath());
         var written = new ArrayList<File>();
         for (Outcome outcome : outcomes) {
-            var file = new File(dir, outcome.fileName(naming));
             if (outcome.file() == null) {
-                Files.deleteIfExists(file.toPath());
-            } else {
-                outcome.file().writeTo(file.toPath());
-                written.add(file);
+                Files.deleteIfExists(directory.resolve(outcome.fileName(naming)));
             }
         }
+        try (var staging = new Staging(directory)) {
+            for (Outcome outcome : outcomes) {
+                if (outcome.file() != null) {
+                    File file = new File(dir, outcome.fileName(naming));
+                    staging.write(file.toPath(), outcome.file());
+                    written.add(file);
+                }
+            }
+            staging.publish();
+        }
         return List.copyOf(written);
+    }
+
+    /**
+     * The files of one write, staged on the target file system and removed on failure.
+     */
+    private static final class Staging implements AutoCloseable {
+        private final Path directory;
+        private final List<Path> targets = new ArrayList<>();
+
+        Staging(Path dir) throws IOException {
+            directory = Files.createTempDirectory(dir, ".xtc-");
+        }
+
+        void write(Path target, ModuleFile file) throws IOException {
+            if (Files.isDirectory(target)) {
+                throw new FileSystemException(target.toString(), null, "Output is a directory");
+            }
+            Path staged = Files.createFile(directory.resolve(target.getFileName()));
+            targets.add(target);
+            file.writeTo(staged);
+        }
+
+        void publish() throws IOException {
+            for (Path target : targets) {
+                Path staged = directory.resolve(target.getFileName());
+                try {
+                    Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException _) {
+                    Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            for (Path target : targets) {
+                Files.deleteIfExists(directory.resolve(target.getFileName()));
+            }
+            Files.delete(directory);
+        }
     }
 
     /**
