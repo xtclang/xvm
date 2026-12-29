@@ -6,10 +6,10 @@ import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.ContentModified
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.protocol.SourceModuleConfiguration
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.server.XtcLanguageServer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.ExecutionException
 
 /** The tools that ask the language server of [workspace], as [info], with those of [groups]. */
@@ -143,12 +143,6 @@ internal fun <A : ToolArguments> workspaceTool(
 
 /** How much a tool says of each thing it lists: [CONCISE], its place and gist; [FULL], its source lines too. */
 internal enum class Detail { CONCISE, FULL }
-
-/** The failure that this one, a future's, wraps, or this one. */
-private tailrec fun Throwable.unwrapped(): Throwable {
-    val inner = cause
-    return if ((this is ExecutionException || this is CompletionException) && inner != null) inner.unwrapped() else this
-}
 
 /** Whether a request failed with this because a change of the workspace overtook it, as the server's answer says. */
 internal fun Throwable.overtaken(): Boolean = (unwrapped() as? ResponseErrorException)?.responseError?.code == ContentModified.value

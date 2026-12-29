@@ -28,9 +28,9 @@ import com.redhat.devtools.lsp4ij.LSPIJUtils
 import org.xtclang.idea.XtcFileType
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.ServerTest
+import org.xvm.lsp.protocol.unwrapped
 import java.awt.event.MouseEvent
 import java.util.concurrent.CancellationException
-import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -80,7 +80,7 @@ internal object TestGutterIcons {
             .refresh(project)
             .thenRunAsync({ mark(project, marked, listed = true) }, background)
             .whenComplete { _, failure ->
-                val cause = (failure as? CompletionException)?.cause ?: failure
+                val cause = failure?.unwrapped()
                 if (cause != null && cause !is CancellationException && !project.isDisposed) {
                     logger<TestGutterIcons>().warn("Could not show the test icons of ${marked.map { it.name }}", cause)
                 }

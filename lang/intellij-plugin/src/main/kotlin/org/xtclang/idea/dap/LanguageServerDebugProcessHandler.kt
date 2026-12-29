@@ -11,9 +11,9 @@ import org.xvm.lsp.protocol.DebugMessageParams
 import org.xvm.lsp.protocol.DebugSessionParams
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.XtcServerProtocol
+import org.xvm.lsp.protocol.unwrapped
 import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -73,8 +73,7 @@ internal class LanguageServerDebugProcessHandler(
             .thenCompose { connected -> connected.debugStart().thenApply { Connection(connected, it.sessionId) } }
             .whenComplete { started, failure ->
                 if (failure != null) {
-                    val cause = (failure as? CompletionException)?.cause ?: failure
-                    ended("The Ecstasy language server could not start a debug session: ${cause.message}")
+                    ended("The Ecstasy language server could not start a debug session: ${failure.unwrapped().message}")
                     return@whenComplete
                 }
                 synchronized(lock) {

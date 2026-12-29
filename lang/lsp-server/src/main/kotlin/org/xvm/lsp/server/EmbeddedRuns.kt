@@ -47,7 +47,9 @@ import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.TestSelector
+import org.xvm.lsp.protocol.WholeLines
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.run.AttachedProgram
 import org.xvm.lsp.run.JvmOptions
 import org.xvm.lsp.run.RunDebugClient
@@ -61,7 +63,6 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
@@ -257,7 +258,7 @@ internal class EmbeddedRuns(
         events: ProgramEvents,
     ): CompletableFuture<RunResponse> {
         val stopped = synchronized(inputLock) { waiting[runId]?.stopped == true && building.isCancelled && waiting.remove(runId) != null }
-        if (!stopped) return CompletableFuture.failedFuture((failure as? CompletionException)?.cause ?: failure)
+        if (!stopped) return CompletableFuture.failedFuture(failure.unwrapped())
         logger.info("run stopped while it built: run={}", runId)
         events.exited(null, STOPPED_BEFORE_START)
         return CompletableFuture.completedFuture(RunResponse(runId, BuildResponse(cancelled = true)))
@@ -1071,24 +1072,16 @@ internal class EmbeddedRuns(
 internal class TestLines(
     private val events: ProgramEvents,
 ) : ProgramEvents by events {
-    /** The output after its last line's end so far. Its own guard: what the JVM itself prints comes on other threads. */
-    private val partial = StringBuilder()
+    /** What the JVM itself prints comes on other threads than the tests' output. */
+    private val lines = WholeLines { line -> TestEvent.parse(line)?.let(events::tested) ?: events.output("$line\n") }
 
-    override fun output(text: String) =
-        synchronized(partial) {
-            partial.append(text)
-            val end = partial.lastIndexOf("\n") + 1
-            val lines = partial.substring(0, end)
-            partial.delete(0, end)
-            lines.split('\n').dropLast(1).forEach { line -> TestEvent.parse(line)?.let(events::tested) ?: events.output("$line\n") }
-        }
+    override fun output(text: String) = lines.add(text)
 
     override fun exited(
         code: Long?,
         error: String?,
     ) {
-        val rest = synchronized(partial) { partial.toString().also { partial.setLength(0) } }
-        if (rest.isNotEmpty()) events.output(rest)
+        lines.rest().takeIf { it.isNotEmpty() }?.let(events::output)
         events.exited(code, error)
     }
 }

@@ -11,12 +11,12 @@ import org.xvm.lsp.protocol.RunResponse
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.XtcServerProtocol
+import org.xvm.lsp.protocol.unwrapped
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.nio.charset.Charset
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -83,10 +83,7 @@ internal class EmbeddedRunProcessHandler(
             }.whenComplete { response: RunResponse?, failure ->
                 when {
                     failure != null ->
-                        exited(
-                            null,
-                            "Run failed: ${(if (failure is CompletionException) failure.cause else failure)?.message}",
-                        )
+                        exited(null, "Run failed: ${failure.unwrapped().message}")
 
                     response == null || response === NOT_STARTED -> Unit
 

@@ -83,11 +83,11 @@ import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.protocol.TestEvent
 import org.xvm.lsp.protocol.TestSelector
+import org.xvm.lsp.protocol.unwrapped
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit.SECONDS
@@ -676,22 +676,13 @@ class XtcDebugServer(
         )
         // a session that ends first releases the launch as well, whose stopped run then reports that it never started
         val ready =
-            configured.handle { _, _ -> }.thenApply {
-                if (debugging) {
-                    installed = breakpoints.toMap()
-                    installedExceptions = exceptionStops
-                    installedFunctions = functionBreakpoints
-                    DebugSetup(installed.values.toList(), installedExceptions, stopOnEntry, installedFunctions, launchLimits.onDemand)
-                } else {
-                    null
-                }
-            }
+            configured.handle { _, _ -> }.thenApply { if (debugging) install(stopOnEntry) else null }
         return runs
             .launch(runId, target, events, ready)
             .handle<Void?> { result, failure ->
                 if (failure != null) {
                     end(sendTerminated = false)
-                    val cause = (failure as? CompletionException)?.cause ?: failure
+                    val cause = failure.unwrapped()
                     throw error("Run failed: ${cause.message}")
                 }
                 if (result.runId == null) {
@@ -744,7 +735,7 @@ class XtcDebugServer(
             .handle { module, failure ->
                 if (failure != null) {
                     end(sendTerminated = false)
-                    val cause = (failure as? CompletionException)?.cause ?: failure
+                    val cause = failure.unwrapped()
                     throw error("Attach failed: ${cause.message}")
                 }
                 running(module, "Attached to $module.")
@@ -767,7 +758,7 @@ class XtcDebugServer(
             .handle<Void?> { module, failure ->
                 if (failure != null) {
                     end(sendTerminated = false)
-                    val cause = (failure as? CompletionException)?.cause ?: failure
+                    val cause = failure.unwrapped()
                     throw error("Run failed: ${cause.message}")
                 }
                 running(module, "Debugging $module, which ${task.tool} runs.")
@@ -776,13 +767,15 @@ class XtcDebugServer(
     }
 
     /** The debugger's setup, once the client has finished its configuration; it fails if the session ends first. */
-    private fun debugSetup(stopOnEntry: Boolean): CompletableFuture<DebugSetup> =
-        configured.thenApply {
-            installed = breakpoints.toMap()
-            installedExceptions = exceptionStops
-            installedFunctions = functionBreakpoints
-            DebugSetup(installed.values.toList(), installedExceptions, stopOnEntry, installedFunctions, launchLimits.onDemand)
-        }
+    private fun debugSetup(stopOnEntry: Boolean): CompletableFuture<DebugSetup> = configured.thenApply { install(stopOnEntry) }
+
+    /** The debugger's setup with the breakpoints that the client has set by now, which are the installed ones from here on. */
+    private fun install(stopOnEntry: Boolean): DebugSetup {
+        installed = breakpoints.toMap()
+        installedExceptions = exceptionStops
+        installedFunctions = functionBreakpoints
+        return DebugSetup(installed.values.toList(), installedExceptions, stopOnEntry, installedFunctions, launchLimits.onDemand)
+    }
 
     /** A program the session attached to, or that the client's task runs for it, has taken the debugger's setup and runs. */
     private fun running(
@@ -1092,7 +1085,7 @@ class XtcDebugServer(
             val answer =
                 value.handle { state, failure ->
                     if (failure != null) {
-                        val cause = (failure as? CompletionException)?.cause ?: failure
+                        val cause = failure.unwrapped()
                         throw error(if (cause is CancellationException) CANCELLED else cause.message ?: cause.toString())
                     }
                     EvaluateResponse().apply {
@@ -1132,7 +1125,7 @@ class XtcDebugServer(
         val hex = args.format?.hex ?: hexValues
         return runs.setVariable(runId, args.variablesReference, args.name, args.value, hex).handle { state, failure ->
             if (failure != null) {
-                val cause = (failure as? CompletionException)?.cause ?: failure
+                val cause = failure.unwrapped()
                 throw error(cause.message ?: cause.toString())
             }
             SetVariableResponse().apply {
@@ -1629,7 +1622,7 @@ class XtcDebugServer(
     private fun <T, R> CompletableFuture<T>.answered(answer: (T) -> R): CompletableFuture<R> =
         handle { value, failure ->
             if (failure == null) return@handle answer(value)
-            val cause = (failure as? CompletionException)?.cause ?: failure
+            val cause = failure.unwrapped()
             throw when (cause) {
                 is CancellationException, is ResponseErrorException -> cause
                 else -> error(cause.message ?: cause.toString())
