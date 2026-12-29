@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -256,8 +257,10 @@ public class Compiler extends Launcher<CompilerOptions> {
 
         var infoByName = new LinkedHashMap<String, ModuleInfo>();
         // the target that each output file is for: two source files of one name in two
-        // directories get one file, unless the files are named after the modules
-        var infoByBinary = new HashMap<File, ModuleInfo>();
+        // directories get one file, unless the files are named after the modules; and two names
+        // that differ only in case are one file where the file system ignores case, as macOS's
+        // and Windows' do by default, so they are refused on every file system
+        var infoByBinary = new HashMap<String, ModuleInfo>();
         for (int i = 0; i < cTargets; ++i) {
             ModuleInfo info    = targets.get(i);
             String     sModule = info.getQualifiedModuleName();
@@ -287,13 +290,18 @@ public class Compiler extends Launcher<CompilerOptions> {
                         + "project may be missing a \"build\" or \"target\" directory",
                         info.getFileSpec());
             } else {
-                ModuleInfo other   = infoByBinary.putIfAbsent(binFile.getAbsoluteFile(), info);
+                ModuleInfo other   = infoByBinary.putIfAbsent(
+                        binFile.getAbsolutePath().toLowerCase(Locale.ROOT), info);
                 File       srcPrev = other == null ? null : other.getSourceFile();
+                File       binPrev = other == null ? null : other.getBinaryFile();
                 if (srcPrev != null && srcFile != null &&
                         !srcPrev.getAbsoluteFile().equals(srcFile.getAbsoluteFile())) {
+                    String target = binPrev.getName().equals(binFile.getName())
+                            ? binFile.getPath()
+                            : binPrev + " and " + binFile + ", one file where case is ignored";
                     log(ERROR, "The modules of {} and {} would both be written to {}; use " +
                             "--qualify to name each file after its module, or compile them to " +
-                            "different directories", srcPrev, srcFile, binFile);
+                            "different directories", srcPrev, srcFile, target);
                 }
                 parentOf(binFile)
                         .filter(dir -> !dir.isDirectory() && dir.exists())
