@@ -235,25 +235,6 @@ public final class IsolatedEmbeddedCompiler {
         return clashes;
     }
 
-    /**
-     * Ends a build for a runtime kept for later builds ({@link EmbeddedCompilers#trim}).
-     *
-     * @param compilers what {@link #newCompilers(long)} returned
-     * @param maxCores  the most cores to keep
-     * @return how many compilers were dropped
-     */
-    public static int endBuild(final EmbeddedCompilers compilers, final int maxCores) {
-        return compilers.trim(maxCores);
-    }
-
-    /**
-     * @param compilers what {@link #newCompilers(long)} returned
-     * @return the number of cores with a pool, and the number of compilers, for tests
-     */
-    public static List<Integer> counts(final EmbeddedCompilers compilers) {
-        return List.of(compilers.cores(), compilers.moduleCompilers().size());
-    }
-
     static Options options(final DirectCompileRequest request) {
         // the command line takes --strict and --nowarn only apart
         Options options = Options.DEFAULT.withWarnings(request.strict()

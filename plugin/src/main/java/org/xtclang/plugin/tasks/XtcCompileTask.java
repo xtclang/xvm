@@ -1,6 +1,5 @@
 package org.xtclang.plugin.tasks;
 
-import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -21,7 +20,6 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
-import org.gradle.api.invocation.BuildInvocationDetails;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -80,16 +78,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     // Where EMBEDDED compiles keep their private copies of javatools and of the core modules, in the Gradle user home
     private final File embeddedCopies;
 
-    // Whether EMBEDDED compiles keep their compile-only runtime for the daemon's later builds; read when the task runs
-    private final Provider<@NotNull Boolean> embeddedKeepBetweenBuilds;
-
-    /**
-     * @return the build's invocation, which Gradle gives the task in each build, the configuration cache's included: its
-     *         start is how EMBEDDED compiles' kept runtimes know the build
-     */
-    @Inject
-    protected abstract BuildInvocationDetails getBuildInvocation();
-
     /**
      * Create an XTC Compile task. This goes through the Gradle build script, and task creation through
      * the project ObjectFactory.
@@ -142,9 +130,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         }
 
         this.embeddedCopies = new File(project.getGradle().getGradleUserHomeDir(), "caches/xtc-embedded");
-        this.embeddedKeepBetweenBuilds = project.getProviders().gradleProperty(PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
-            .map(Boolean::parseBoolean)
-            .orElse(false);
 
         // Conventions inherited from extension; can be reset on a per-task basis, of course.
         this.disableWarnings = objects.property(Boolean.class).convention(ext.getDisableWarnings());
@@ -406,8 +391,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 " forked compiles only", logger);
         }
         return new EmbeddedStrategy(logger, getDirectRuntimeService(), new EmbeddedCompileOptions(
-            getEnableAssertions().get(), embeddedCopies, embeddedKeepBetweenBuilds.get(),
-            getBuildInvocation().getBuildStartedTime()));
+            getEnableAssertions().get(), embeddedCopies));
     }
 
     private String resolveJavaExecutable() {

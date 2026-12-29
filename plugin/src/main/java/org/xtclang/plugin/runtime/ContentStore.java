@@ -46,8 +46,7 @@ import java.util.stream.Stream;
  */
 public final class ContentStore {
     /**
-     * How long a copy stays without use, whatever its kind's bound. Kept runtimes hold their javatools copies, and
-     * hold their cores' copies again on every compile; an idle daemon stops long before.
+     * How long a copy stays without use, whatever its kind's bound.
      */
     static final Duration UNUSED = Duration.ofDays(7);
 

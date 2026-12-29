@@ -53,6 +53,7 @@ import static org.xtclang.plugin.XtcPluginUtils.argumentArrayToList;
 @DisableCachingByDefault(because = "Abstract base class; concrete subclasses should declare caching intent")
 public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extends XtcDefaultTask implements XtcLauncherTaskExtension {
     public static final int EXIT_CODE_ERROR = 1;
+    private static final String DIRECT_RUNTIME_SERVICE_NAME = "xtcDirectRuntime";
 
     // All inherited from launcher task extension and turned into input
     final ConfigurableFileCollection modulePath;
@@ -166,7 +167,9 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         // Direct mode needs a build-scoped runtime owner, not daemon-global static state.
         // Registering the shared service here keeps it available to launcher tasks without
         // forcing any particular execution mode to use it until execution time.
-        this.directRuntimeService = DirectRuntimeBuildService.register(project.getGradle());
+        this.directRuntimeService = project.getGradle().getSharedServices()
+            .registerIfAbsent(DIRECT_RUNTIME_SERVICE_NAME, DirectRuntimeBuildService.class, spec -> {
+            });
 
     }
 

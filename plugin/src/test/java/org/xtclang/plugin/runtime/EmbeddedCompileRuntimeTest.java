@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -18,14 +17,12 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -46,8 +43,6 @@ import org.xtclang.plugin.XtcLauncherRuntime;
  */
 class EmbeddedCompileRuntimeTest {
     private static final Logger LOGGER = Logging.getLogger(EmbeddedCompileRuntimeTest.class);
-    // the builds, by their start, one per service
-    private static final AtomicLong BUILDS = new AtomicLong();
     private static final String MODULE = """
         module Hello {
             void run() {
@@ -336,86 +331,6 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void aKeptRuntimeOutlivesItsBuildWithOneCompilerForEachOfItsMostRecentCores() throws Exception {
-        final XtcLauncherRuntime runtime = runtime();
-        final var kept = KeptCompileRuntimes.instance();
-        kept.closeAll();
-        // five cores of different content: the XDK's modules, each with a file of its own
-        final List<File> cores = new ArrayList<>();
-        for (int i = 0; i < KeptCompileRuntimes.MAX_CORES + 1; i++) {
-            final File core = copyModules(dir.resolve("xdk" + i));
-            Files.writeString(core.toPath().resolve("extra.xtc"), "core " + i);
-            cores.add(core);
-        }
-        final DirectRuntimeBuildService first = newService();
-        try {
-            for (final File core : cores) {
-                assertEquals(List.of(), first.executeEmbeddedCompile(runtime, request(List.of(core), dir.resolve("out"),
-                    helloSource()), keeping(), 2L << 30, LOGGER));
-            }
-            assertTrue(first.findCompileRuntime(runtime, true).isEmpty());
-        } finally {
-            first.close();
-        }
-        final var entry = (DirectRuntimeBuildService.CompileRuntimeEntry)
-            kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow();
-        // the four cores compiled against last, each with one compiler
-        assertEquals(List.of(KeptCompileRuntimes.MAX_CORES, KeptCompileRuntimes.MAX_CORES), counts(entry));
-        assertNoInterpreter(entry);
-
-        final DirectRuntimeBuildService second = newService();
-        try {
-            assertEquals(List.of(), second.executeEmbeddedCompile(runtime, request(List.of(cores.getLast()),
-                dir.resolve("out"), helloSource()), keeping(), 2L << 30, LOGGER));
-            assertSame(entry, kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).orElseThrow());
-            assertEquals(List.of(KeptCompileRuntimes.MAX_CORES, KeptCompileRuntimes.MAX_CORES), counts(entry));
-        } finally {
-            second.close();
-        }
-
-        // a build in which no compile asks to keep ends with nothing kept
-        final DirectRuntimeBuildService third = newService();
-        try {
-            assertEquals(List.of(), third.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("out")), options(true),
-                LOGGER));
-        } finally {
-            third.close();
-        }
-        assertTrue(kept.find(DirectRuntimeBuildService.fingerprint(runtime), true).isEmpty());
-        assertEquals(0, kept.runtimes());
-    }
-
-    @Test
-    void aBuildWhoseServiceWasNeverClosedHoldsUpNoLaterBuild() throws Exception {
-        final XtcLauncherRuntime runtime = runtime();
-        final var kept = KeptCompileRuntimes.instance();
-        kept.closeAll();
-        // a build that kept, and whose service was never closed
-        final DirectRuntimeBuildService unclosed = newService();
-        assertEquals(List.of(), unclosed.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("a")), keeping(),
-            2L << 30, LOGGER));
-        assertEquals(1, kept.runtimes());
-        // the next build, in which no compile keeps, closes what it kept
-        final DirectRuntimeBuildService next = newService();
-        try {
-            assertEquals(List.of(), next.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("b")), options(true),
-                LOGGER));
-        } finally {
-            next.close();
-        }
-        assertEquals(0, kept.runtimes());
-    }
-
-    private Path helloSource() throws IOException {
-        return Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
-    }
-
-    private static List<?> counts(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        return (List<?>) compile.endBuildMethod().getDeclaringClass()
-            .getMethod("counts", compile.compilers().getClass()).invoke(null, compile.compilers());
-    }
-
-    @Test
     void compilesWithTheSameCoreShareOneCompilerAndReadTheirOwnDependenciesAnew() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         // two projects, each with the XDK extracted into a directory of its own, as the plugin extracts it
@@ -524,11 +439,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private EmbeddedCompileOptions options(final boolean enableAssertions) {
-        return new EmbeddedCompileOptions(enableAssertions, dir.resolve("copies").toFile(), false, BUILDS.get());
-    }
-
-    private EmbeddedCompileOptions keeping() {
-        return new EmbeddedCompileOptions(true, dir.resolve("copies").toFile(), true, BUILDS.get());
+        return new EmbeddedCompileOptions(enableAssertions, dir.resolve("copies").toFile());
     }
 
     private static int inputReuses(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
@@ -574,9 +485,8 @@ class EmbeddedCompileRuntimeTest {
         }
     }
 
-    // a service of a build of its own, as the next build's service is; the compiles' options carry that build
+    // a service of a build of its own, as the next build's service is
     private static DirectRuntimeBuildService newService() {
-        BUILDS.incrementAndGet();
         return new DirectRuntimeBuildService() {
             @Override
             public BuildServiceParameters.None getParameters() {
