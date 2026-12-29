@@ -270,8 +270,8 @@ final class ModuleSetCompiler {
             // a module read back is kept only for the groups to come that need it
             int at = turn;
             outputs.keySet().removeIf(name -> lastUse.getOrDefault(name, -1) <= at);
-            // the group's turn is over: a host that logs to a module's listener from now on, as its
-            // later phase does when it hears of the module, hears what its listener throws
+            // detach the group's listeners before the host can use them in finished()
+            // what the host's own listener throws from now on propagates to the host
             group.forEach(unit -> unit.diagnostics().end());
             try {
                 // the host hears each module only once the whole group is done, so that what it
@@ -1087,22 +1087,22 @@ final class ModuleSetCompiler {
         private volatile @Nullable Throwable thrown;
 
         /**
-         * True once the module's turn is over: what the host listener throws then, as the host's
-         * own later phase logs to it, is the host's.
+         * The call's cancellation check, cleared when the module's turn ends so a listener
+         * retained by the host can neither poll the planner nor keep the compiler alive.
          */
-        private volatile boolean ended;
+        private volatile @Nullable BooleanSupplier cancellationCheck;
 
         /**
-         * @param host       the module's own listener, which hears what the module's compile logs
-         * @param warnings   whether warnings count as errors
-         * @param cancelled  true once the host cancelled the call, which stops the compile as the
-         *                   host listener's own request to stop does
+         * @param host      the module's own listener, which hears what the module's compile logs
+         * @param warnings  how to handle warnings
+         * @param check     whether the host has canceled the call
          */
-        Diagnostics(ErrorListener host, ModuleSet.Warnings warnings, BooleanSupplier cancelled) {
-            this.host     = host;
-            this.warnings = warnings;
-            this.listener = ErrorListener.cancellable(ErrorListener.collecting(this::deliver),
-                    () -> host.isAbortDesired() || cancelled.getAsBoolean());
+        Diagnostics(ErrorListener host, ModuleSet.Warnings warnings, BooleanSupplier check) {
+            this.host              = host;
+            this.warnings          = warnings;
+            this.cancellationCheck = check;
+            this.listener          = ErrorListener.cancellable(ErrorListener.collecting(this::deliver),
+                    this::isAbortDesired);
         }
 
         /**
@@ -1130,7 +1130,12 @@ final class ModuleSetCompiler {
          * End the module's turn.
          */
         void end() {
-            ended = true;
+            cancellationCheck = null;
+        }
+
+        private boolean isAbortDesired() {
+            BooleanSupplier check = cancellationCheck;
+            return host.isAbortDesired() || (check != null && check.getAsBoolean());
         }
 
         private void deliver(ErrorInfo err) {
@@ -1138,7 +1143,7 @@ final class ModuleSetCompiler {
                 return;
             }
             worst = Severity.worstOf(worst, err.getSeverity());
-            if (ended) {
+            if (cancellationCheck == null) {
                 host.log(err);
                 return;
             }

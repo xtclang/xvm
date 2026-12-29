@@ -400,13 +400,14 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      *                     group compiled. A module that failed before its group compiled, as one
      *                     that did not load or that imports a module it may not see, has what its
      *                     loading produced, which may be nothing
-     * @param errs         the listener that the module's compile logged to, which a host's later
-     *                     phase of the same compilation, such as an analysis of its structures,
-     *                     logs to as well: it delivers to the source module's listener what the
-     *                     warnings option lets through, and answers for what the compile delivered
-     *                     too. What the source module's listener throws as the host logs to it
-     *                     once the call tells it of the module, in {@link Planner#finished} or
-     *                     after, is the host's: it propagates to the host's call of the listener
+     * @param errs         the listener used to compile the module. The host can keep using it
+     *                     during later analysis. It retains the diagnostic codes and highest
+     *                     severity seen during compilation and applies the same warning policy
+     *                     to new reports. From the start of {@link Planner#finished}, it honors
+     *                     the module's own abort policy without polling the planner or
+     *                     inheriting cancellation of the call.
+     *                     Exceptions the source module's listener throws when the host logs to
+     *                     it in {@link Planner#finished} or later propagate to the host
      */
     public record Done(ModuleSetBuild.Outcome outcome, @Nullable Compilation compilation, ErrorListener errs) {
         public Done {
