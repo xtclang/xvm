@@ -1,3 +1,7 @@
+import json.JsonArray;
+import json.JsonObject;
+import json.Parser;
+
 import jsondb.TxManager;
 import jsondb.TxManager.LogFileInfo;
 
@@ -28,6 +32,18 @@ class TxManagerLogTest {
         assert logInfos.size == 1;
         assert logInfos[0].name == TxManager.LogFileName;
         assertLogsExist(logInfos, manager.sysDir);
+
+        File log = manager.sysDir.fileFor(TxManager.LogFileName);
+        using (val parser = new Parser(log.contents.unpackUtf8().toReader())) {
+            JsonArray entries = parser.parseArray();
+            assert entries.size == 2;
+            JsonObject commit = entries[1].as(JsonObject);
+            assert commit["_v"].as(IntLiteral).toInt() == 1;
+            JsonArray changes = commit["mapData"].as(JsonArray);
+            assert changes.size == 1;
+            JsonObject change = changes[0].as(JsonObject);
+            assert change["k"] == "key1" && change["v"] == "value1";
+        }
     }
 
     @Test
@@ -145,6 +161,36 @@ class TxManagerLogTest {
     }
 
     @Test
+    void shouldRecoverAfterStoreCommitFailure() {
+        TestSchema schema  = getSchema();
+        val        catalog = schema.catalog;
+        val        manager = schema.txManager;
+
+        // the key "a1z" maps to the file "az.json". Creating a directory at that path allows
+        // the log append to succeed but forces the subsequent map write to fail and trigger panic()
+        Directory blocker = schema.getMapStore().dataDir.dirFor("az.json").ensure();
+        schema.mapData.put("a1z", "one");
+
+        using (new Timeout(Duration:5s)) {
+            while (catalog.status != Closed) {
+                pause(Duration.Millisec * 10);
+            }
+        }
+
+        assert manager.status == Closed;
+        assert manager.lastCommitted == 1;
+        assert manager.safepoint == 0;
+
+        assert blocker.delete();
+        using (val recovered = test_db.createCatalog(catalog.dir)) {
+            recovered.recover();
+            using (val conn = recovered.createConnection()) {
+                assert conn.as(TestSchema).mapData["a1z"] == "one";
+            }
+        }
+    }
+
+    @Test
     void shouldOpenAfterImmediateAutoShutdown() {
         Directory   dir     = getSchema().catalog.dir.dirFor("shutdown");
         Range<Char> keys    = 'a'..'z';
@@ -184,8 +230,20 @@ class TxManagerLogTest {
 
         // put some data in to make sure we have some Tx log entries
         Int txCount = 10;
-        for (Int i : 0 ..< txCount) {
-            schema.mapData.put("key1", $"value-{i}");
+        schema.mapData.put("key1", "value-0");
+        using (val reader = client.catalog.createConnection()) {
+            using (reader.createTransaction(readOnly=True)) {
+                val snapshot = reader.as(TestSchema).mapData;
+                assert snapshot["key1"] == "value-0";
+                for (Int i : 1 ..< txCount) {
+                    schema.mapData.put("key1", $"value-{i}");
+                }
+
+                // the first segment is needed only by the reader once the safepoint passes it
+                assert manager.previousSafepoint >= 1;
+                manager.cleanupLogfiles();
+                assert snapshot["key1"] == "value-0";
+            }
         }
 
         // there should be a one log file per transaction plus an empty current log
@@ -255,19 +313,11 @@ class TxManagerLogTest {
         }
 
         // work out the creation times of the archived files
-        Directory  archiveDir = manager.sysDir.dirFor(TxManager.LogFileArchiveName);
-        File[]     oldFiles   = new Array();
-        Time       deleteTime = Time.EPOCH;
-        for (File file : archiveDir.files().sorted(TxManagerLogTest.fileOrderer)) {
-            oldFiles.add(file);
-            deleteTime = file.modified;
-            if (oldFiles.size == 3) {
-                break;
-            }
-        }
-
-        // set the max age to be before the oldest archived file
-        manager.maxLogArchiveAge = manager.clock.now - deleteTime;
+        Directory archiveDir = manager.sysDir.dirFor(TxManager.LogFileArchiveName);
+        File[]    archived   = archiveDir.files().sorted(TxManagerLogTest.fileOrderer).toArray();
+        assert archived.size == txCount - 1;
+        File[] oldFiles    = archived[0 ..< 3];
+        File[] recentFiles = archived[3 ..< archived.size];
 
         // put some more data and trigger log file cleanup again
         for (Int i : 0 ..< txCount) {
@@ -275,12 +325,18 @@ class TxManagerLogTest {
         }
         using (conn.createTransaction()) {
             schema.mapData.get("key1"); // this will create a readId in TxManager
+            // set the max age to be before the oldest archived file
+            Time cutoff = archived[2].modified + (archived[3].modified - archived[2].modified) / 2;
+            manager.maxLogArchiveAge = manager.clock.now - cutoff;
             manager.cleanupLogfiles();
         }
 
         // The files in oldFiles should have been deleted
         for (File file : oldFiles) {
             assert !file.exists as $"Archived tx log file {file.name} should have been deleted";
+        }
+        for (File file : recentFiles) {
+            assert file.exists as $"Archived tx log file {file.name} should have been retained";
         }
     }
 

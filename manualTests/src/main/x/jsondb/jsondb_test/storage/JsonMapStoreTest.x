@@ -11,6 +11,7 @@ import jsondb.Client.DBObjectImpl;
 import jsondb.Client.DBMapImpl;
 import jsondb.TxManager;
 
+import oodb.CommitFailed;
 import oodb.Connection;
 import oodb.Transaction;
 
@@ -46,6 +47,10 @@ class JsonMapStoreTest {
 
         assert String storedValue := store.load(store.lastCommit, key);
         assert storedValue == value;
+
+        reopen(closeDatabase(client), db -> {
+            assert db.mapData[key] == value;
+        });
     }
 
     @Test
@@ -107,9 +112,12 @@ class JsonMapStoreTest {
             db.mapData.put("a1z", "🌨");
             val map = db.getMapStore().as(protected JsonMapStore<String, String>);
             assert map.isValueOffHeap("a2z");
+            Int size = map.dataDir.size;
             map.retainTx(new ArrayOrderedSet<Int>([map.lastCommit]), force=True);
+            assert map.dataDir.size < size;
             assert db.mapData["a1z"] == "🌨";
             assert db.mapData["a2z"] == "東京🍵";
+            assert db.mapData["a3z"] == "naïve";
             db.mapData.put("a4z", "fin");
             assert db.mapData["a4z"] == "fin";
         });
@@ -124,7 +132,7 @@ class JsonMapStoreTest {
 
     private void reopen(Directory dir, function void(TestSchema) check) {
         using (val catalog = test_db.createCatalog(dir)) {
-            catalog.ensureOpenDB("jsondb_test");
+            assert catalog.open();
             using (val conn = catalog.createConnection()) {
                 check(conn.as(TestSchema));
             }
@@ -148,6 +156,10 @@ class JsonMapStoreTest {
 
         assert String storedValue := store.load(store.lastCommit, key);
         assert storedValue == value;
+
+        reopen(closeDatabase(client), db -> {
+            assert db.complexKeyMap[key] == value;
+        });
     }
 
     @Test
@@ -681,7 +693,6 @@ class JsonMapStoreTest {
 
     @Test
     void probeConcurrentMultiMapTransactionsAgainstMediumModelDoNotDesyncSize() {
-        @Inject Console console;
         assert TestClient client := clientProvider.getClient();
         Catalog<TestSchema> catalog = client.catalog;
 
@@ -695,43 +706,32 @@ class JsonMapStoreTest {
         Int iterationsPerWorker = 1500;
         Int keySpace            = 150; // deliberate overlap to force write-write conflicts
 
-        MultiMapWorker w0  = new MultiMapWorker(catalog.createClient().as(TestClient), 0,  iterationsPerWorker, keySpace);
-        MultiMapWorker w1  = new MultiMapWorker(catalog.createClient().as(TestClient), 1,  iterationsPerWorker, keySpace);
-        MultiMapWorker w2  = new MultiMapWorker(catalog.createClient().as(TestClient), 2,  iterationsPerWorker, keySpace);
-        MultiMapWorker w3  = new MultiMapWorker(catalog.createClient().as(TestClient), 3,  iterationsPerWorker, keySpace);
-        MultiMapWorker w4  = new MultiMapWorker(catalog.createClient().as(TestClient), 4,  iterationsPerWorker, keySpace);
-        MultiMapWorker w5  = new MultiMapWorker(catalog.createClient().as(TestClient), 5,  iterationsPerWorker, keySpace);
-        MultiMapWorker w6  = new MultiMapWorker(catalog.createClient().as(TestClient), 6,  iterationsPerWorker, keySpace);
-        MultiMapWorker w7  = new MultiMapWorker(catalog.createClient().as(TestClient), 7,  iterationsPerWorker, keySpace);
-        MultiMapWorker w8  = new MultiMapWorker(catalog.createClient().as(TestClient), 8,  iterationsPerWorker, keySpace);
-        MultiMapWorker w9  = new MultiMapWorker(catalog.createClient().as(TestClient), 9,  iterationsPerWorker, keySpace);
-        MultiMapWorker w10 = new MultiMapWorker(catalog.createClient().as(TestClient), 10, iterationsPerWorker, keySpace);
-        MultiMapWorker w11 = new MultiMapWorker(catalog.createClient().as(TestClient), 11, iterationsPerWorker, keySpace);
+        using (new Timeout(Duration:10m)) {
+            Future<Boolean>[] results = new Array();
+            for (Int id : 0 ..< 12) {
+                val worker = new MultiMapWorker(catalog.createClient().as(TestClient), id,
+                        iterationsPerWorker, keySpace);
+                @Future Boolean result = worker.run();
+                results.add(&result);
+            }
+            for (Future<Boolean> result : results) {
+                assert result.get() as "Worker committed no transactions";
+            }
 
-        @Future Boolean r0  = w0.run();
-        @Future Boolean r1  = w1.run();
-        @Future Boolean r2  = w2.run();
-        @Future Boolean r3  = w3.run();
-        @Future Boolean r4  = w4.run();
-        @Future Boolean r5  = w5.run();
-        @Future Boolean r6  = w6.run();
-        @Future Boolean r7  = w7.run();
-        @Future Boolean r8  = w8.run();
-        @Future Boolean r9  = w9.run();
-        @Future Boolean r10 = w10.run();
-        @Future Boolean r11 = w11.run();
-
-        console.print("CHECKPOINT: about to await all worker futures");
-        assert r0 && r1 && r2 && r3 && r4 && r5 && r6 && r7 && r8 && r9 && r10 && r11;
-        console.print("CHECKPOINT: all worker futures resolved");
-
-        console.print("CHECKPOINT: about to read mapData.size");
-        Int mapFinalSize = schema.mapData.size;
-        console.print($"CHECKPOINT: mapData.size = {mapFinalSize}");
-
-        console.print("CHECKPOINT: about to read mapData.keys.toArray()");
-        String[] mapFinalKeys = schema.mapData.keys.toArray();  // <-- hangs here, intermittently, forever
-        console.print($"CHECKPOINT: mapData.keys.toArray() = {mapFinalKeys.size} keys");
+            val keys = schema.mapData.keys.toArray();  // <-- hangs here, intermittently, forever
+            val ids  = schema.people.keys.toArray();
+            assert !keys.empty;
+            assert keys.size == schema.mapData.size == schema.people.size == ids.size;
+            assert new HashSet<Int>(ids).size == ids.size;
+            for (Int id : ids) {
+                String key = $"k{id}";
+                assert keys.contains(key);
+                assert String value := schema.mapData.get(key);
+                String[] parts = value.split('-');
+                assert parts.size == 3 && parts[0] == "v";
+                assert schema.people[id] == new Person($"First{parts[1]}", Null, $"Last{parts[2]}");
+            }
+        }
     }
 
     /**
@@ -760,10 +760,13 @@ class JsonMapStoreTest {
                             schema.people.put(idx, new Person($"First{workerId}", Null, $"Last{i}"));
                         }
                     }
-                } catch (Exception _) {
+                } catch (CommitFailed e) {
                     // concurrent writers hitting the same keys will legitimately conflict
                     // sometimes (for example, oodb:CommitFailed/ConcurrentConflict) --
                     // that is correct OODB behavior, not the bug being probed for
+                    if (e.result != ConcurrentConflict) {
+                        throw e;
+                    }
                     ++conflicts;
                 }
                 if (i % 200 == 0) {
@@ -771,7 +774,7 @@ class JsonMapStoreTest {
                 }
             }
             console.print($"PROGRESS(multi) worker {workerId}: DONE ({iterations}/{iterations}, conflicts: {conflicts})");
-            return True;
+            return conflicts < iterations;
         }
     }
 }
