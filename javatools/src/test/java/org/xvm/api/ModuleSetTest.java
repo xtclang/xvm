@@ -16,6 +16,7 @@ import java.io.File;
 import java.io.IOException;
 
 import java.net.URISyntaxException;
+import java.net.URL;
 
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -145,7 +146,7 @@ class ModuleSetTest {
 
     @BeforeEach
     void configure() throws URISyntaxException {
-        var modules = ModuleSetTest.class.getResource("/xdk-modules");
+        URL modules = ModuleSetTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
         core     = new DirRepository(new File(modules.toURI()), true);
         compiler = new ModuleCompiler(core);
@@ -153,22 +154,22 @@ class ModuleSetTest {
 
     @Test
     void aModuleCompilesAfterTheModuleItImportsWhateverTheOrderGiven() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))));
 
         assertTrue(build.succeeded(), errs::toString);
         assertEquals(List.of("Library", "Importer"), names(build));
         assertEquals(List.of("Importer"), build.outcome("Importer").orElseThrow().group());
         // the importer linked against the library the set compiled, which the core repository lacks
-        var importer = build.outcome("Importer").orElseThrow().file().read();
+        ModuleStructure importer = build.outcome("Importer").orElseThrow().file().read();
         assertTrue(importer.getFileStructure().moduleIds().stream().anyMatch(id -> id.getName().equals("Library")));
     }
 
     @Test
     void modulesThatImportEachOtherCompileTogether() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs), sourceModule("Library", LIBRARY, errs))));
 
         assertTrue(build.succeeded(), errs::toString);
@@ -180,16 +181,16 @@ class ModuleSetTest {
 
     @Test
     void eachModuleHearsItsOwnErrorsAndOnlyItsImportersAreSkipped() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", LIBRARY.replace("\"positive\"", "missing()"), errs),
                 sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Other", "module Other { Int run() = 4; }\n", errs))));
 
         assertFalse(build.succeeded());
-        var library  = build.outcome("Library").orElseThrow();
-        var importer = build.outcome("Importer").orElseThrow();
-        var other    = build.outcome("Other").orElseThrow();
+        Outcome library  = build.outcome("Library").orElseThrow();
+        Outcome importer = build.outcome("Importer").orElseThrow();
+        Outcome other    = build.outcome("Other").orElseThrow();
         assertAll(
                 () -> assertEquals(Status.FAILED, library.status()),
                 () -> assertTrue(errs.get("Library").hasSeriousErrors()),
@@ -202,12 +203,12 @@ class ModuleSetTest {
 
     @Test
     void aModuleThatFailsKeepsTheModulesItCompilesWithFromCompilingAndEachHearsWhy() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Ping", withLast(PING, BROKEN), errs), sourceModule("Pong", PONG, errs))));
 
-        var ping = build.outcome("Ping").orElseThrow();
-        var pong = build.outcome("Pong").orElseThrow();
+        Outcome ping = build.outcome("Ping").orElseThrow();
+        Outcome pong = build.outcome("Pong").orElseThrow();
         assertAll(
                 () -> assertEquals(Status.FAILED, ping.status()),
                 () -> assertTrue(errs.get("Ping").hasSeriousErrors(), errs::toString),
@@ -219,9 +220,9 @@ class ModuleSetTest {
 
     @Test
     void aFailureToGenerateCodeReachesEveryModuleOfTheGroupWithItsCause() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var set   = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs)));
-        var build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
+        var errs = new HashMap<String, ErrorList>();
+        var set  = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs)));
+        ModuleSetBuild build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
                 (module, listener, bindings) -> new Compiler(module, listener, new BindingCollectors(bindings, CursorBinding.Collector.NONE)) {
                     @Override
                     public boolean generateCode(boolean lastAttempt) {
@@ -229,9 +230,9 @@ class ModuleSetTest {
                     }
                 }, ModuleSetCompiler.ModuleFiles.STANDARD).compile();
 
-        for (var name : List.of("Ping", "Pong")) {
+        for (String name : List.of("Ping", "Pong")) {
             assertEquals(Status.FAILED, build.outcome(name).orElseThrow().status(), name);
-            var internal = errs.get(name).getErrors().stream()
+            List<ErrorListener.ErrorInfo> internal = errs.get(name).getErrors().stream()
                     .filter(err -> err.getCode().equals(EmbeddingSupport.ERR_INTERNAL))
                     .toList();
             assertFalse(internal.isEmpty(), () -> name + ": " + errs.get(name));
@@ -242,8 +243,8 @@ class ModuleSetTest {
 
     @Test
     void withWarningsAsErrorsTheModuleWithTheWarningHearsSoAndTheModulesItCompilesWithHearWhichFailed() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(
                 List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", withLast(PONG, WARNED), errs)),
                 null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.AS_ERRORS)));
 
@@ -260,14 +261,14 @@ class ModuleSetTest {
     @Test
     void aModuleThatDoesNotParseStillComesBeforeItsImportersWhichAreSkippedNotCompiledAgainstAnother() throws IOException {
         // the input holds an earlier Library, which the importer must not compile against
-        var stale = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
+        List<File> stale = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
                 .write(work.resolve("stale").toFile(), Naming.SOURCE_FILE);
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(
                 List.of(sourceModule("Importer", IMPORTER, errs), sourceModule("Library", UNPARSED, errs)),
                 new DirRepository(stale.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
 
-        var importer = build.outcome("Importer").orElseThrow();
+        Outcome importer = build.outcome("Importer").orElseThrow();
         assertAll(
                 () -> assertEquals(List.of("Library", "Importer"), names(build)),
                 () -> assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status()),
@@ -281,7 +282,7 @@ class ModuleSetTest {
     void twoModulesOfOneNameBothFailAlsoWhenOneDoesNotParse() throws IOException {
         var parsed   = new ErrorList(25);
         var unparsed = new ErrorList(25);
-        var build    = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", LIBRARY, parsed), sourceModule("Library", UNPARSED, unparsed))));
 
         assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.FAILED), build.outcomes()::toString);
@@ -291,9 +292,9 @@ class ModuleSetTest {
 
     @Test
     void aModuleThatTheCompilerCannotCreateWithoutSayingWhyHearsAnInternalError() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var set   = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
-        var build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
+        var errs = new HashMap<String, ErrorList>();
+        var set  = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
+        ModuleSetBuild build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
                 (module, listener, bindings) -> new Compiler(module, listener, new BindingCollectors(bindings, CursorBinding.Collector.NONE)) {
                     @Override
                     public FileStructure generateInitialFileStructure() {
@@ -307,9 +308,9 @@ class ModuleSetTest {
 
     @Test
     void aModuleWithoutASourceFileHearsSoAndNotThatItsSourceDeclaresNoModule() throws IOException {
-        var errs  = new ErrorList(25);
-        var empty = Files.createDirectories(work.resolve("empty")).toFile();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(new SourceModule(() -> new ModuleInfo(empty, false), errs))));
+        var errs = new ErrorList(25);
+        File empty = Files.createDirectories(work.resolve("empty")).toFile();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(new SourceModule(() -> new ModuleInfo(empty, false), errs))));
 
         assertEquals(Status.FAILED, build.outcomes().getFirst().status());
         assertEquals(List.of(EmbeddingSupport.ERR_SOURCE_MISSING), codes(errs));
@@ -317,10 +318,10 @@ class ModuleSetTest {
 
     @Test
     void aGroupWhoseModuleCannotBeWrittenIsWrittenBackNotAtAll() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var set   = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs),
+        var errs = new HashMap<String, ErrorList>();
+        var set  = new ModuleSet(List.of(sourceModule("Ping", PING, errs), sourceModule("Pong", PONG, errs),
                 sourceModule("UsesPing", "module UsesPing { package ping import Ping; Int run() = ping.ping(2); }\n", errs)));
-        var build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
+        ModuleSetBuild build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
                 ModuleSetCompiler.CompilerFactory.STANDARD, new ModuleSetCompiler.ModuleFiles() {
                     @Override
                     public byte[] write(FileStructure file) throws IOException {
@@ -348,9 +349,9 @@ class ModuleSetTest {
 
     @Test
     void aModuleThatCannotBeReadBackHearsThatAndNotThatItCannotBeWritten() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var set   = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
-        var build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
+        var errs = new HashMap<String, ErrorList>();
+        var set  = new ModuleSet(List.of(sourceModule("Library", LIBRARY, errs)));
+        ModuleSetBuild build = new ModuleSetCompiler(core, set, ModuleSet.Planner.COMPILE_ALL,
                 ModuleSetCompiler.CompilerFactory.STANDARD, new ModuleSetCompiler.ModuleFiles() {
                     @Override
                     public byte[] write(FileStructure file) throws IOException {
@@ -364,17 +365,17 @@ class ModuleSetTest {
                 }).compile();
 
         assertEquals(Status.FAILED, build.outcomes().getFirst().status());
-        var internal = errs.get("Library").getErrors();
+        List<ErrorListener.ErrorInfo> internal = errs.get("Library").getErrors();
         assertEquals(List.of(EmbeddingSupport.ERR_INTERNAL), codes(errs.get("Library")));
         assertTrue(internal.getFirst().getMessage().contains("back from the bytes"), internal::toString);
     }
 
     @Test
     void aModuleWhoseSourceDeclaresNoNameIsNotFoundByTheNameOfItsFile() throws IOException {
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", "class NotAModule {}\n", new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>()))));
 
-        var unnamed = build.outcomes().getFirst();
+        Outcome unnamed = build.outcomes().getFirst();
         assertNull(unnamed.name());
         assertEquals("Library.x", unnamed.source());
         assertEquals(Status.FAILED, unnamed.status());
@@ -383,13 +384,13 @@ class ModuleSetTest {
 
     @Test
     void aModuleSkippedForAModuleThatWasSkippedHearsWhereTheFailureBegan() throws IOException {
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", withLast(LIBRARY, BROKEN), errs), sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs))));
 
         assertEquals(Set.of("Importer"), build.outcome("Top").orElseThrow().failedDependencies());
-        var heard = errs.get("Top").getErrors();
+        List<ErrorListener.ErrorInfo> heard = errs.get("Top").getErrors();
         assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Top")));
         assertTrue(heard.getFirst().getMessage().contains("it needs Importer, which did not compile because Library did not"),
                 heard::toString);
@@ -415,7 +416,7 @@ class ModuleSetTest {
         var blind  = new ErrorList(25);
         var seeing = new ErrorList(25);
         var json   = new ErrorList(25);
-        var build  = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", LIBRARY, new HashMap<>()),
                 seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
                 seeing("Seeing", IMPORTER.replace("module Importer", "module Seeing"), seeing, ModuleSet.Visibility.only(Set.of("Library"))),
@@ -554,7 +555,7 @@ class ModuleSetTest {
     @Test
     void aModuleThatImportsAFailedModuleItMayNotSeeHearsThatAndIsNotSkippedForIt() throws IOException {
         var blind = new ErrorList(25);
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()),
                 seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE))));
 
@@ -565,11 +566,11 @@ class ModuleSetTest {
 
     @Test
     void aModuleOfTheInputItMayNotSeeIsMissingAsADependencyAndOneThatIsNowhereCannotBeFound() throws IOException {
-        var input   = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
+        List<File> input = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
                 .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
         var blind   = new ErrorList(25);
         var nowhere = new ErrorList(25);
-        var build   = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 seeing("Importer", IMPORTER, blind, ModuleSet.Visibility.NONE),
                 seeing("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", nowhere, ModuleSet.Visibility.NONE)),
                 new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
@@ -585,19 +586,19 @@ class ModuleSetTest {
     void aModuleOfTheSetThatAModuleOfTheInputImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
         // the input's Middle was compiled against an earlier Library, which the input holds too
         var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
-        var input  = compiler.compileModuleSet(new ModuleSet(List.of(
+        List<File> input = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
                 .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
         // User reaches Library only through the input's Middle, and uses what the set's Library adds
-        var user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
-        var library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
+        var user = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
+        String library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
 
         // before Library in the set's order, and after it, where no module of the set imports it
-        for (var userFirst : List.of(true, false)) {
-            var errs  = new HashMap<String, ErrorList>();
-            var users = sourceModule("User", user, errs);
-            var lib   = sourceModule("Library", library, errs);
-            var build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
+        for (Boolean userFirst : List.of(true, false)) {
+            var errs = new HashMap<String, ErrorList>();
+            SourceModule users = sourceModule("User", user, errs);
+            SourceModule lib   = sourceModule("Library", library, errs);
+            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
                     new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
 
             assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
@@ -610,7 +611,7 @@ class ModuleSetTest {
      */
     private static void assertNotVisible(ErrorList heard, String importer, String imported) {
         assertEquals(List.of(EmbeddingSupport.ERR_NOT_VISIBLE), codes(heard));
-        var message = heard.getErrors().getFirst().getMessage();
+        String message = heard.getErrors().getFirst().getMessage();
         assertTrue(message.contains('"' + importer + '"') && message.contains('"' + imported + '"'), message);
         assertTrue(message.contains("a dependency of"), message);
     }
@@ -620,15 +621,15 @@ class ModuleSetTest {
         var version = new Version("1.2.3");
         var time    = Instant.parse("2026-01-02T03:04:05Z");
         var errs    = new HashMap<String, ErrorList>();
-        var options = ModuleSet.Options.DEFAULT.withVersion(version).withTimestamp(time);
-        var build   = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSet.Options options = ModuleSet.Options.DEFAULT.withVersion(version).withTimestamp(time);
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs)), null, options));
         assertTrue(build.succeeded(), errs::toString);
 
-        var written = build.write(work.resolve("out").toFile(), Naming.SOURCE_FILE);
+        List<File> written = build.write(work.resolve("out").toFile(), Naming.SOURCE_FILE);
         assertEquals(List.of("Library.xtc", "Importer.xtc"), written.stream().map(File::getName).toList());
-        for (var file : written) {
-            var module = new FileStructure(file).getModule();
+        for (File file : written) {
+            ModuleStructure module = new FileStructure(file).getModule();
             assertEquals(version, module.getVersion(), file::getName);
             assertNotNull(module.getTimestamp(), file::getName);
         }
@@ -636,9 +637,9 @@ class ModuleSetTest {
 
     @Test
     void writingDeletesTheEarlierFileOfAModuleThatDidNotCompile() throws IOException {
-        var out   = Files.createDirectories(work.resolve("out"));
-        var stale = Files.writeString(out.resolve("Library.xtc"), "an earlier Library");
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        Path out   = Files.createDirectories(work.resolve("out"));
+        Path stale = Files.writeString(out.resolve("Library.xtc"), "an earlier Library");
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), sourceModule("Other", "module Other {}\n", new HashMap<>()))));
 
         assertEquals(List.of("Other.xtc"), build.write(out.toFile(), Naming.SOURCE_FILE).stream().map(File::getName).toList());
@@ -648,20 +649,20 @@ class ModuleSetTest {
     @Test
     void writingRefusesTwoModulesThatTheNamingGivesOneFile() throws IOException {
         // two source files of one name in two directories, as a/Main.x and b/Main.x
-        var out       = Files.createDirectories(work.resolve("out"));
-        var earlier   = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
-        var both      = compiler.compileModuleSet(new ModuleSet(List.of(
+        Path out     = Files.createDirectories(work.resolve("out"));
+        Path earlier = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
+        ModuleSetBuild both      = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Main", "module First {}\n", new ErrorList(25)),
                 sourceModule("Main", "module Second {}\n", new ErrorList(25)))));
-        var oneFailed = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild oneFailed = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Main", "module First {}\n", new ErrorList(25)),
                 sourceModule("Main", withLast("module Second {}\n", BROKEN), new ErrorList(25)))));
         assertTrue(both.succeeded());
         assertFalse(oneFailed.succeeded());
 
         // one module's file would replace the other's, or the failed one would delete it
-        for (var build : List.of(both, oneFailed)) {
-            var refused = assertThrows(FileSystemException.class, () -> build.write(out.toFile(), Naming.SOURCE_FILE));
+        for (ModuleSetBuild build : List.of(both, oneFailed)) {
+            FileSystemException refused = assertThrows(FileSystemException.class, () -> build.write(out.toFile(), Naming.SOURCE_FILE));
             assertTrue(refused.getMessage().contains("First") && refused.getMessage().contains("Second"), refused::getMessage);
             assertArrayEquals(new String[] {"Main.xtc"}, out.toFile().list());
             assertEquals("an earlier Main", Files.readString(earlier));
@@ -674,11 +675,11 @@ class ModuleSetTest {
     void writtenFilesHoldTheOutcomesBytesNamedAfterTheSourceFilesOrTheQualifiedName() throws IOException {
         // as runnerClient.x holds runner_client.xtclang.org, whose file is runnerClient.xtc
         var source = "module lib.example.org { Int run() = 1; }\n";
-        var build  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, new HashMap<>()))));
-        var bytes  = build.outcomes().getFirst().file().bytes();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, new HashMap<>()))));
+        byte[] bytes = build.outcomes().getFirst().file().bytes();
 
-        var simple    = build.write(work.resolve("simple").toFile(), Naming.SOURCE_FILE).getFirst();
-        var qualified = build.write(work.resolve("qualified").toFile(), Naming.QUALIFIED).getFirst();
+        File simple    = build.write(work.resolve("simple").toFile(), Naming.SOURCE_FILE).getFirst();
+        File qualified = build.write(work.resolve("qualified").toFile(), Naming.QUALIFIED).getFirst();
         assertEquals("Library.xtc", simple.getName());
         assertEquals("lib.example.org.xtc", qualified.getName());
         assertArrayEquals(bytes, Files.readAllBytes(simple.toPath()));
@@ -687,10 +688,10 @@ class ModuleSetTest {
 
     @Test
     void anOutcomesFileReadsANewModuleOfTheCallersOwnEachTime() throws IOException {
-        var file   = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
+        ModuleSetBuild.ModuleFile file = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))))
                 .outcomes().getFirst().file();
-        var first  = file.read();
-        var second = file.read();
+        ModuleStructure first  = file.read();
+        ModuleStructure second = file.read();
 
         assertNotSame(first, second);
         assertNotSame(first.getConstantPool(), second.getConstantPool());
@@ -705,43 +706,43 @@ class ModuleSetTest {
     void warningsAreReportedSuppressedOrErrorsAsTheOptionsSay() throws IOException {
         var source = "module Warned { Boolean run(Int n) = n.is(Int); }\n";
 
-        var reported = compileWith(ModuleSet.Warnings.REPORT, source);
+        Compiled reported = compileWith(ModuleSet.Warnings.REPORT, source);
         assertEquals(Status.COMPILED, reported.outcome().status());
         assertTrue(reported.errs().getErrors().stream().anyMatch(err -> err.getSeverity() == Severity.WARNING),
                 reported.errs()::toString);
 
-        var suppressed = compileWith(ModuleSet.Warnings.SUPPRESS, source);
+        Compiled suppressed = compileWith(ModuleSet.Warnings.SUPPRESS, source);
         assertEquals(Status.COMPILED, suppressed.outcome().status());
         assertEquals(List.of(), codes(suppressed.errs()));
 
-        var strict = compileWith(ModuleSet.Warnings.AS_ERRORS, source);
+        Compiled strict = compileWith(ModuleSet.Warnings.AS_ERRORS, source);
         assertEquals(Status.FAILED, strict.outcome().status());
         assertTrue(strict.errs().hasError(EmbeddingSupport.ERR_WARNINGS_AS_ERRORS), strict.errs()::toString);
     }
 
     @Test
     void aResourceComesFromTheModulesResourceDirectories() throws IOException {
-        var resources = Files.createDirectories(work.resolve("resources"));
+        Path resources = Files.createDirectories(work.resolve("resources"));
         Files.writeString(resources.resolve("greeting.txt"), "hello");
-        var source = write("Greeter", "module Greeter { String run() = $./greeting.txt; }\n");
+        File source = write("Greeter", "module Greeter { String run() = $./greeting.txt; }\n");
 
         var found = new ErrorList(25);
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(resources.toFile()), found))));
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(resources.toFile()), found))));
         assertTrue(build.succeeded(), found::toString);
 
         var missing = new ErrorList(25);
-        var without = compiler.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(), missing))));
+        ModuleSetBuild without = compiler.compileModuleSet(new ModuleSet(List.of(SourceModule.of(source, List.of(), missing))));
         assertFalse(without.succeeded());
         assertTrue(missing.hasSeriousErrors());
     }
 
     @Test
     void theHostsPlanReusesOrSkipsAModuleBeforeItsGroupCompiles() throws IOException {
-        var earlier = compiledBytes("Library", LIBRARY);
+        byte[] earlier = compiledBytes("Library", LIBRARY);
 
-        var heard  = new ArrayList<String>();
-        var errs   = new HashMap<String, ErrorList>();
-        var reused = compiler.compileModuleSet(new ModuleSet(List.of(
+        var heard = new ArrayList<String>();
+        var errs  = new HashMap<String, ErrorList>();
+        ModuleSetBuild reused = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
                 planner(Map.of("Library", Plan.reuse(earlier)), heard));
         assertTrue(reused.succeeded(), errs::toString);
@@ -754,7 +755,7 @@ class ModuleSetTest {
                 "finished Importer COMPILED with"), heard);
 
         heard.clear();
-        var skipped = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild skipped = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
                 planner(Map.of("Library", Plan.SKIP), heard));
         assertEquals(Status.SKIPPED, skipped.outcome("Library").orElseThrow().status());
@@ -765,9 +766,9 @@ class ModuleSetTest {
 
     @Test
     void aReusedModuleOfAnotherNameFailsItsModule() throws IOException {
-        var other = compiledBytes("Other", "module Other {}\n");
-        var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        byte[] other = compiledBytes("Other", "module Other {}\n");
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))),
                 planner(Map.of("Library", Plan.reuse(other)), new ArrayList<>()));
 
@@ -779,7 +780,7 @@ class ModuleSetTest {
     @Test
     void aModulesTurnNamesItAndTheOutcomesOfTheModulesItNeedsFromTheGroupsBeforeIt() throws IOException {
         var turns = new ArrayList<ModuleSet.Turn>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>()))),
                 new ModuleSet.Planner() {
                     @Override
@@ -795,7 +796,7 @@ class ModuleSetTest {
         assertTrue(build.succeeded());
         assertEquals(List.of("Library", "Importer"), turns.stream().map(ModuleSet.Turn::name).toList());
         assertEquals(Map.of(), turns.getFirst().imports());
-        var importer = turns.getLast().imports();
+        Map<String, Outcome> importer = turns.getLast().imports();
         assertEquals(Set.of("Library"), importer.keySet());
         assertSame(build.outcome("Library").orElseThrow(), importer.get("Library"));
     }
@@ -818,7 +819,7 @@ class ModuleSetTest {
                     }
                 });
 
-        var errs = dones.getFirst().errs();
+        ErrorListener errs = dones.getFirst().errs();
         // it answers for what the compile delivered, and drops warnings as the options say
         assertTrue(errs.hasSeriousErrors());
         int before = heard.getErrors().size();
@@ -946,7 +947,7 @@ class ModuleSetTest {
             var planner = new Throwing(at);
             var set     = new ModuleSet(List.of(sourceModule("Library", LIBRARY, heard)));
 
-            var thrown = assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set, planner));
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set, planner));
             assertSame(planner.thrown, thrown, () -> "at " + at);
             assertEquals(List.of(), planner.finished, () -> "at " + at);
             assertEquals(List.of(), codes(heard), () -> "at " + at);
@@ -984,11 +985,11 @@ class ModuleSetTest {
 
     @Test
     void aModuleReusedFromTheBytesOfItsFileServesCallAfterCall() throws IOException {
-        var bytes = compiledBytes("Library", LIBRARY);
+        byte[] bytes = compiledBytes("Library", LIBRARY);
         var plans = Map.of("Library", Plan.reuse(bytes));
-        var once  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
+        Outcome once  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
                 planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
-        var again = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
+        Outcome again = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
                 planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
 
         assertEquals(Status.REUSED, once.status());
@@ -999,19 +1000,19 @@ class ModuleSetTest {
 
     @Test
     void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
-        var earlier = compiledBytes("Library", LIBRARY);
-        var given   = Arrays.copyOf(earlier, earlier.length);
+        byte[] earlier = compiledBytes("Library", LIBRARY);
+        byte[] given   = Arrays.copyOf(earlier, earlier.length);
         var version = new Version("4.5.6");
-        var build   = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())), null,
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())), null,
                 ModuleSet.Options.DEFAULT.withVersion(version)), planner(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>()));
 
-        var reused = build.outcome("Library").orElseThrow();
+        Outcome reused = build.outcome("Library").orElseThrow();
         assertEquals(Status.REUSED, reused.status());
         assertArrayEquals(given, earlier);
         // its file holds the stamped module that the later groups link against, not the host's bytes
         assertEquals(version, reused.file().read().getVersion());
         assertFalse(Arrays.equals(earlier, reused.file().bytes()));
-        var written = build.write(work.resolve("stamped").toFile(), Naming.SOURCE_FILE).getFirst();
+        File written = build.write(work.resolve("stamped").toFile(), Naming.SOURCE_FILE).getFirst();
         assertArrayEquals(reused.file().bytes(), Files.readAllBytes(written.toPath()));
     }
 
@@ -1044,7 +1045,7 @@ class ModuleSetTest {
 
     @Test
     void aSourceModuleIsInASetOnceAndItsSuppliersAnswerServesOneLoad() throws IOException {
-        var library = sourceModule("Library", LIBRARY, new HashMap<>());
+        SourceModule library = sourceModule("Library", LIBRARY, new HashMap<>());
         assertThrows(IllegalArgumentException.class, () -> new ModuleSet(List.of(library, library)));
 
         // two source modules that answer one ModuleInfo, and a source module that answers one loaded before
@@ -1062,8 +1063,8 @@ class ModuleSetTest {
     void theCallAsksEachSourceModuleForItsSourcesOnlyWhileItRunsOnceToOrderItAndOnceToCompileIt() throws IOException {
         var asked         = new LinkedHashMap<String, AtomicInteger>();
         var sourceModules = new ArrayList<SourceModule>();
-        for (var module : Map.of("Importer", IMPORTER, "Library", LIBRARY).entrySet()) {
-            var file  = write(module.getKey(), module.getValue());
+        for (Map.Entry<String, String> module : Map.of("Importer", IMPORTER, "Library", LIBRARY).entrySet()) {
+            File file = write(module.getKey(), module.getValue());
             var count = new AtomicInteger();
             asked.put(module.getKey(), count);
             sourceModules.add(new SourceModule(() -> {
@@ -1077,7 +1078,7 @@ class ModuleSetTest {
         assertTrue(compiler.compileModuleSet(set).succeeded());
         assertEquals(Map.of("Importer", 2, "Library", 2), counts(asked));
         // a module that its group's turn reuses is not asked again
-        var earlier = compiledBytes("Library", LIBRARY);
+        byte[] earlier = compiledBytes("Library", LIBRARY);
         assertTrue(compiler.compileModuleSet(set, planner(Map.of("Library", Plan.reuse(earlier)), new ArrayList<>())).succeeded());
         assertEquals(Map.of("Importer", 4, "Library", 3), counts(asked));
     }
@@ -1086,15 +1087,15 @@ class ModuleSetTest {
     void aGroupsSourcesLoadAtItsTurnAfterTheGroupBeforeItIsHeard() throws IOException {
         var events        = new ArrayList<String>();
         var sourceModules = new ArrayList<SourceModule>();
-        for (var module : List.of(List.of("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n"),
+        for (List<String> module : List.of(List.of("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n"),
                 List.of("Importer", IMPORTER), List.of("Library", LIBRARY))) {
-            var file = write(module.get(0), module.get(1));
+            File file = write(module.get(0), module.get(1));
             sourceModules.add(new SourceModule(() -> {
                 events.add("asked " + module.get(0));
                 return new ModuleInfo(file, false);
             }, new ErrorList(25)));
         }
-        var build = compiler.compileModuleSet(new ModuleSet(sourceModules), new ModuleSet.Planner() {
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(sourceModules), new ModuleSet.Planner() {
             @Override
             public Plan plan(ModuleSet.Turn turn) {
                 return Plan.COMPILE;
@@ -1114,15 +1115,15 @@ class ModuleSetTest {
 
     @Test
     void aModuleWhoseImportsChangeDuringTheCallFailsInsteadOfCompilingOutOfOrder() throws IOException {
-        var before  = write("Changing", "module Changing { Int run() = 1; }\n");
-        var after   = write("Changing", "module Changing { package library import Library; String run() = library.describe(1); }\n");
+        File before = write("Changing", "module Changing { Int run() = 1; }\n");
+        File after  = write("Changing", "module Changing { package library import Library; String run() = library.describe(1); }\n");
         var answers = new AtomicInteger();
         var heard   = new ErrorList(25);
-        var build   = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 new SourceModule(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
                 sourceModule("Library", LIBRARY, new HashMap<>()))));
 
-        var changing = build.outcome("Changing").orElseThrow();
+        Outcome changing = build.outcome("Changing").orElseThrow();
         assertEquals(Status.FAILED, changing.status());
         assertEquals(List.of(EmbeddingSupport.ERR_SOURCES_CHANGED), codes(heard));
         assertTrue(heard.getErrors().getFirst().getMessage().endsWith(
@@ -1134,18 +1135,18 @@ class ModuleSetTest {
     @Test
     void aModuleThatNoLongerLoadsAsOrderedFailsUnderItsOrderedNameAndItsImportersAreSkipped() throws IOException {
         // renamed at its turn, and then no longer a module at all
-        for (var turn : List.of(LIBRARY.replace("module Library", "module Renamed"), "not a module\n")) {
-            var before  = write("Library", LIBRARY);
-            var after   = write("Library", turn);
+        for (String turn : List.of(LIBRARY.replace("module Library", "module Renamed"), "not a module\n")) {
+            File before = write("Library", LIBRARY);
+            File after  = write("Library", turn);
             var answers = new AtomicInteger();
             var heard   = new ErrorList(25);
             var errs    = new HashMap<String, ErrorList>();
-            var build   = compiler.compileModuleSet(new ModuleSet(List.of(
+            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                     new SourceModule(() -> new ModuleInfo(answers.getAndIncrement() == 0 ? before : after, false), heard),
                     sourceModule("Importer", IMPORTER, errs))));
 
-            var library  = build.outcome("Library").orElseThrow(() -> new AssertionError(names(build)));
-            var importer = build.outcome("Importer").orElseThrow();
+            Outcome library  = build.outcome("Library").orElseThrow(() -> new AssertionError(names(build)));
+            Outcome importer = build.outcome("Importer").orElseThrow();
             assertAll(turn,
                     () -> assertEquals(Status.FAILED, library.status()),
                     () -> assertTrue(heard.hasSeriousErrors(), heard::toString),
@@ -1175,7 +1176,7 @@ class ModuleSetTest {
         var pong     = new ErrorList(25);
         var heard    = new ArrayList<String>();
         var set      = new ModuleSet(List.of(sourceModule("Ping", withLast(PING, BROKEN), throwing), sourceModule("Pong", PONG, pong)));
-        var e        = assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set, planner(Map.of(), heard)));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set, planner(Map.of(), heard)));
 
         assertEquals("thrown 1", e.getMessage());
         assertEquals(1, thrown.get());
@@ -1191,7 +1192,7 @@ class ModuleSetTest {
         });
         var caught   = new ArrayList<String>();
         var set      = new ModuleSet(List.of(sourceModule("Library", LIBRARY, throwing)));
-        var build    = compiler.compileModuleSet(set, new ModuleSet.Planner() {
+        ModuleSetBuild build = compiler.compileModuleSet(set, new ModuleSet.Planner() {
             @Override
             public Plan plan(ModuleSet.Turn turn) {
                 return Plan.COMPILE;
@@ -1216,7 +1217,7 @@ class ModuleSetTest {
     void aListenerThatAsksToStopWithoutAnErrorFailsItsModuleAndCancelsNothing() throws IOException {
         // only the planner cancels: a listener's request to stop ends its own module's compile
         var heard = new ArrayList<String>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Library", LIBRARY, ErrorListener.cancellable(new ErrorList(25), () -> true)),
                 sourceModule("Ping", "module Ping { Int ping() = 1; }\n", new ErrorList(25)))),
                 planner(Map.of(), heard));
@@ -1230,7 +1231,7 @@ class ModuleSetTest {
         // an ErrorList asks to stop once it heard a fatal error, or as many errors as it holds
         var fatal  = new ErrorList(25);
         var budget = new ErrorList(1);
-        var build  = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Lost", "module Lost { package missing import Nowhere; Int run() = 1; }\n", fatal),
                 sourceModule("Library", withLast(LIBRARY, BROKEN), budget))));
 
@@ -1243,7 +1244,7 @@ class ModuleSetTest {
     void aCancelledCallPlansNothingAndItsModulesHearNothing() throws IOException {
         var heard = new ArrayList<String>();
         var errs  = new HashMap<String, ErrorList>();
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> true));
 
@@ -1328,7 +1329,7 @@ class ModuleSetTest {
         var errs    = new HashMap<String, ErrorList>();
         var cancel  = new AtomicBoolean();
         var answers = new AtomicInteger();
-        var build   = compiler.compileModuleSet(new ModuleSet(List.of(
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> {
                     // the host cancels as it hears that Library compiled
@@ -1363,7 +1364,7 @@ class ModuleSetTest {
                         compilations.put(done.outcome().name(), done.compilation());
                     }
                 });
-        var compilation = compilations.get("Library");
+        Compilation compilation = compilations.get("Library");
         assertNotNull(compilation);
         assertNull(compilation.module());
         assertNotNull(compilation.file());
@@ -1372,12 +1373,12 @@ class ModuleSetTest {
 
     @Test
     void theSameSetCompilesToTheSameBytesTwice() throws IOException {
-        var once   = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
+        ModuleSetBuild once  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
                 sourceModule("Library", LIBRARY, new HashMap<>()))));
-        var again  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
+        ModuleSetBuild again = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Importer", IMPORTER, new HashMap<>()),
                 sourceModule("Library", LIBRARY, new HashMap<>()))));
-        var first  = once.write(work.resolve("once").toFile(), Naming.SOURCE_FILE);
-        var second = again.write(work.resolve("again").toFile(), Naming.SOURCE_FILE);
+        List<File> first  = once.write(work.resolve("once").toFile(), Naming.SOURCE_FILE);
+        List<File> second = again.write(work.resolve("again").toFile(), Naming.SOURCE_FILE);
         for (int i = 0; i < first.size(); ++i) {
             assertArrayEquals(Files.readAllBytes(first.get(i).toPath()), Files.readAllBytes(second.get(i).toPath()),
                     first.get(i)::getName);
@@ -1389,8 +1390,8 @@ class ModuleSetTest {
     private record Compiled(Outcome outcome, ErrorList errs) {}
 
     private Compiled compileWith(ModuleSet.Warnings warnings, String source) throws IOException {
-        var errs  = new ErrorList(25);
-        var build = compiler.compileModuleSet(new ModuleSet(
+        var errs = new ErrorList(25);
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(
                 List.of(sourceModule("Warned", source, errs)),
                 null, ModuleSet.Options.DEFAULT.withWarnings(warnings)));
         return new Compiled(build.outcomes().getFirst(), errs);
@@ -1407,7 +1408,7 @@ class ModuleSetTest {
      * A module in a directory of its own, whose supplier makes a new ModuleInfo of it each time.
      */
     private SourceModule sourceModule(String name, String source, ErrorListener errs) throws IOException {
-        var file = write(name, source);
+        File file = write(name, source);
         return new SourceModule(() -> new ModuleInfo(file, false), errs);
     }
 
@@ -1415,7 +1416,7 @@ class ModuleSetTest {
      * A module in a directory of its own that may see only the modules of the set given.
      */
     private SourceModule seeing(String name, String source, ErrorListener errs, ModuleSet.Visibility visible) throws IOException {
-        var file = write(name, source);
+        File file = write(name, source);
         return new SourceModule(() -> new ModuleInfo(file, false), errs, visible);
     }
 
@@ -1423,13 +1424,13 @@ class ModuleSetTest {
      * @return the bytes of the file that the module compiles to, as a host keeps them to reuse it
      */
     private byte[] compiledBytes(String name, String source) throws IOException {
-        var build = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule(name, source, new HashMap<>()))));
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule(name, source, new HashMap<>()))));
         assertTrue(build.succeeded(), name);
         return build.outcomes().getFirst().file().bytes();
     }
 
     private File write(String name, String source) throws IOException {
-        var dir = Files.createDirectories(work.resolve("src").resolve(name + "-" + sources++));
+        Path dir = Files.createDirectories(work.resolve("src").resolve(name + "-" + sources++));
         return Files.writeString(dir.resolve(name + ".x"), source).toFile();
     }
 
@@ -1472,7 +1473,7 @@ class ModuleSetTest {
 
             @Override
             public void finished(ModuleSet.Done done) {
-                var outcome = done.outcome();
+                Outcome outcome = done.outcome();
                 heard.add("finished " + outcome.name() + " " + outcome.status() + (done.compilation() == null ? " without" : " with"));
             }
 

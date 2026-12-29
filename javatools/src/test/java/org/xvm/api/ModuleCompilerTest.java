@@ -184,9 +184,9 @@ class ModuleCompilerTest {
     void aModuleSetTakesItsTurnWithTheOtherCompilationsOverItsCoreRepositoryObject() throws Exception {
         var repo     = new DirRepository(modules(), true);
         var compiler = new ModuleCompiler(repo);
-        var support  = new EmbeddingSupport().configure(repo, null);
-        var heldSet  = set("Held");
-        var otherSet = set("Other");
+        EmbeddingSupport support = new EmbeddingSupport().configure(repo, null);
+        ModuleSet heldSet  = set("Held");
+        ModuleSet otherSet = set("Other");
         assertTakesTurns(hook -> () -> assertBuilds(compiler.compileModuleSet(heldSet, planning(hook))),
                 hook -> () -> assertBuilds(support.compileModuleSet(otherSet, planning(hook))));
     }
@@ -332,8 +332,8 @@ class ModuleCompilerTest {
      * @return a set of one module of that name, in a directory of its own
      */
     private ModuleSet set(String name) throws IOException {
-        var dir    = Files.createDirectories(work.resolve("set").resolve(name));
-        var source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
+        Path dir    = Files.createDirectories(work.resolve("set").resolve(name));
+        File source = Files.writeString(dir.resolve(name + ".x"), "module " + name + " {}\n").toFile();
         return new ModuleSet(List.of(ModuleSet.SourceModule.of(source, List.of(), new ErrorList(25))));
     }
 
