@@ -270,15 +270,25 @@ final class ModuleSetCompiler {
         // a group's modules, their sources, compilers and structures, after its outcomes are
         // heard, but the modules it compiled to, while a later group links against them
         List<List<Unit>> groups = orderedGroups();
-        Map<String, Integer> lastUse = lastUses(groups);
-        var pending  = new ArrayDeque<>(groups);
+        var pending = new ArrayDeque<>(groups);
+        try {
+            return compileGroups(pending, lastUses(groups));
+        } catch (RuntimeException | Error e) {
+            // ordering already ran every listener, including those of groups whose turn
+            // the planner or another listener prevented
+            pending.forEach(group -> suppressWhatListenersThrew(e, group));
+            throw e;
+        }
+    }
+
+    private ModuleSetBuild compileGroups(ArrayDeque<List<Unit>> pending, Map<String, Integer> lastUse) {
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
-        throwWhatThePlannerThrew(groups.stream().flatMap(List::stream).toList());
+        throwWhatThePlannerThrew();
         for (int turn = 0; !pending.isEmpty(); ++turn) {
-            List<Unit> group = pending.removeFirst();
+            List<Unit> group = pending.getFirst();
             List<Result> done = compileGroup(group, statuses);
-            throwWhatThePlannerThrew(group);
+            throwWhatThePlannerThrew();
             done.forEach(result -> {
                 Outcome outcome = result.outcome();
                 outcomes.add(outcome);
@@ -301,16 +311,11 @@ final class ModuleSetCompiler {
             // detach the group's listeners before the host can use them in finished()
             // what the host's own listener throws from now on propagates to the host
             group.forEach(unit -> unit.diagnostics().end());
-            try {
-                // the host hears each module only once the whole group is done, so that what it
-                // hears of a module never changes after it heard it
-                done.forEach(result -> planner.finished(
-                        new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
-            } catch (RuntimeException | Error e) {
-                suppressWhatListenersThrew(e, group);
-                throw e;
-            }
+            // the host hears each module only once the whole group is done
+            done.forEach(result -> planner.finished(
+                    new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
             throwWhatListenersThrew(group);
+            pending.removeFirst();
         }
         return new ModuleSetBuild(outcomes);
     }
@@ -347,7 +352,6 @@ final class ModuleSetCompiler {
             return;
         }
         Throwable first = thrown.getFirst();
-        thrown.stream().skip(1).forEach(other -> suppress(first, other));
         if (first instanceof RuntimeException e) {
             throw e;
         }
@@ -379,16 +383,20 @@ final class ModuleSetCompiler {
      */
     private List<List<Unit>> orderedGroups() {
         var ordered = new ArrayList<Unit>();
-        for (SourceModule sourceModule : set.modules()) {
-            try {
+        try {
+            for (SourceModule sourceModule : set.modules()) {
                 ordered.add(order(sourceModule));
-            } catch (RuntimeException | Error e) {
-                suppressWhatListenersThrew(e, ordered);
-                throw e;
+                // no later supplier is asked once the planner threw
+                throwWhatThePlannerThrew();
             }
-            // no later supplier is asked once the planner threw
-            throwWhatThePlannerThrew(ordered);
+            return orderedGroups(ordered);
+        } catch (RuntimeException | Error e) {
+            suppressWhatListenersThrew(e, ordered);
+            throw e;
         }
+    }
+
+    private List<List<Unit>> orderedGroups(List<Unit> ordered) {
         List<Unit> units = duplicatesFailed(ordered);
         List<List<Unit>> groups = groups(units);
         groups.forEach(group -> group.stream().filter(unit -> unit.known() != null)
@@ -1169,15 +1177,11 @@ final class ModuleSetCompiler {
      * End the call with what the planner threw as it was asked whether the host cancelled it, if
      * it threw, with what a listener of the group threw in the turn suppressed.
      */
-    private void throwWhatThePlannerThrew(List<Unit> group) {
+    private void throwWhatThePlannerThrew() {
         Throwable failure = plannerFailure;
         if (failure == null) {
             return;
         }
-        group.stream()
-                .map(unit -> unit.diagnostics().thrown())
-                .filter(Objects::nonNull)
-                .forEach(thrown -> suppress(failure, thrown));
         if (failure instanceof RuntimeException e) {
             throw e;
         }

@@ -905,6 +905,35 @@ class ModuleSetTest {
     }
 
     @Test
+    void aPlannerFailureKeepsWhatALaterGroupsListenerThrewDuringOrdering() throws IOException {
+        for (boolean inPlan : List.of(true, false)) {
+            var listener = new IllegalStateException("listener");
+            var failure  = new IllegalStateException("planner");
+            var set = new ModuleSet(List.of(
+                    sourceModule("First", "module First {}", new ErrorList(25)),
+                    sourceModule("Later", "module Later {", ErrorListener.collecting(err -> {
+                        throw listener;
+                    }))));
+            var planner = new ModuleSet.Planner() {
+                @Override
+                public Plan plan(ModuleSet.Turn turn) {
+                    if (inPlan) {
+                        throw failure;
+                    }
+                    return Plan.COMPILE;
+                }
+
+                @Override
+                public void finished(ModuleSet.Done done) {
+                    throw failure;
+                }
+            };
+            assertSame(failure, assertThrows(RuntimeException.class, () -> compiler.compileModuleSet(set, planner)));
+            assertEquals(List.of(listener), List.of(failure.getSuppressed()));
+        }
+    }
+
+    @Test
     void whatAListenerThrewIsKeptWhenALaterSupplierThrows() throws IOException {
         var listener = new IllegalStateException("the listener's");
         var supplier = new IllegalStateException("the supplier's");
