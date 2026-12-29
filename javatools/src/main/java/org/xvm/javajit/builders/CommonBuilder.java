@@ -1983,6 +1983,10 @@ public class CommonBuilder
                 addAbstractMethod(classBuilder, prop.ensureSetterJitMethodName(typeSystem),
                         prop.getSetterJitDesc(this, thisType));
             }
+            if (prop.isJitPotentiallyUnassigned()) {
+                classBuilder.withMethod(prop.ensureJitName(typeSystem) + AssignedGet,
+                        MD_xvmBoolean, ClassFile.ACC_PUBLIC | ClassFile.ACC_ABSTRACT, _ -> {});
+            }
             return;
         }
 
