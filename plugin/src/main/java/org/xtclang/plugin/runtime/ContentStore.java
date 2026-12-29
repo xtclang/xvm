@@ -51,7 +51,8 @@ public final class ContentStore {
     private static final Logger LOG = Logging.getLogger(ContentStore.class);
 
     /**
-     * How long a copy stays without use, whatever its kind's bound.
+     * How long a copy stays without use, whatever its kind's bound. Kept runtimes hold their javatools copies, and
+     * hold their cores' copies again on every compile; an idle daemon stops long before.
      */
     static final Duration UNUSED = Duration.ofDays(7);
 

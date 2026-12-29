@@ -3,6 +3,7 @@ package org.xtclang.plugin.runtime;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.net.MalformedURLException;
@@ -17,16 +18,24 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import javax.management.MBeanServer;
+
 import org.gradle.api.GradleException;
+import org.gradle.api.invocation.Gradle;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
+import org.gradle.tooling.events.FinishEvent;
+import org.gradle.tooling.events.OperationCompletionListener;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 
@@ -48,10 +57,19 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * {@code enableAssertions}, so that projects that extracted the same XDK share one, in a
  * loader that never runs a program, apart from the DIRECT runtime, whose runs and tests set
  * the interpreter's JVM-wide state in their loader. A compile-only runtime is build-scoped
- * as well.
+ * as well, unless {@code xtcEmbeddedKeepBetweenBuilds} keeps it for the daemon's later
+ * builds ({@link KeptCompileRuntimes}). A loader that has run a program never outlives its
+ * build.
+ *
+ * <p>The plugin registers the service ({@link #register}) and listens with it for task
+ * completion events, which it ignores, so that every build that applies the plugin has one, and closes it at its end: a
+ * build whose tasks are all up to date, from the cache or ATTACHED still ends what earlier
+ * builds kept, as {@link KeptCompileRuntimes} says.
  */
 public abstract class DirectRuntimeBuildService
-        implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+        implements BuildService<BuildServiceParameters.None>, AutoCloseable, OperationCompletionListener {
+
+    private static final String NAME = "xtcDirectRuntime";
 
     private static final String EXECUTOR_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedDirectExecutor";
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
@@ -59,10 +77,43 @@ public abstract class DirectRuntimeBuildService
     private static final String COPIED_JAR = "javatools.jar";
     private static final Logger LOG = Logging.getLogger(DirectRuntimeBuildService.class);
 
+    // when, in the sequence of the kept compile-only runtimes of this loader, the service was made, and the build it
+    // is of, as its compiles know it: the time Gradle started it
+    private final long made = KeptCompileRuntimes.nextSequence();
+    private final AtomicLong build = new AtomicLong(KeptCompileRuntimes.UNKNOWN);
     private final Map<DirectRuntimeFingerprint, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
     // by content, so that projects that each extracted the same XDK share one
     private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
+
+    // the kept compile-only runtimes that this build used, which its end trims, and whether any compile asked to keep
+    private final Set<CompileRuntimeEntry> keptRuntimes = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean keepAsked = new AtomicBoolean();
+    private final AtomicBoolean keepRefusalLogged = new AtomicBoolean();
     private final Set<String> embeddedNotes = ConcurrentHashMap.newKeySet();
+
+    /**
+     * The smallest configured maximum heap with which compile-only runtimes are kept between builds: below it, nothing
+     * is kept. In a 1 GiB daemon the XDK's libraries compiled with their runtime kept through three builds.
+     */
+    static final long KEEP_MIN_HEAP = 1L << 30;
+
+    /**
+     * Registers the build's service, once for the build.
+     *
+     * @param gradle the build
+     * @return the service
+     */
+    public static Provider<DirectRuntimeBuildService> register(final Gradle gradle) {
+        return gradle.getSharedServices().registerIfAbsent(NAME, DirectRuntimeBuildService.class, spec -> {
+        });
+    }
+
+    /**
+     * Ignores a task's completion: the service listens only so that it exists for every build, and is closed at its end.
+     */
+    @Override
+    public void onFinish(final FinishEvent event) {
+    }
 
     /**
      * Compiles in the isolated runtime. The compiles of this build that use the same runtime share the library modules
@@ -122,10 +173,25 @@ public abstract class DirectRuntimeBuildService
      * @param options what the compile takes from its task besides the request
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    @SuppressWarnings("unchecked")
     public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
             final EmbeddedCompileOptions options, final Logger logger) {
-        final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, options, logger);
+        return executeEmbeddedCompile(runtime, request, options, DaemonHeap.maximum(), logger);
+    }
+
+    /**
+     * As {@link #executeEmbeddedCompile(XtcLauncherRuntime, DirectCompileRequest, EmbeddedCompileOptions, Logger)},
+     * with the daemon's maximum heap given.
+     */
+    @SuppressWarnings("unchecked")
+    List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
+            final EmbeddedCompileOptions options, final long maxHeap, final Logger logger) {
+        build.set(options.build());
+        if (options.keepBetweenBuilds()) {
+            keepAsked.set(true);
+        }
+        final CompileRuntimeEntry entry = options.keepBetweenBuilds() && heapAllowsKeeping(maxHeap, logger)
+            ? getOrCreateKeptRuntime(runtime, options, logger)
+            : getOrCreateCompileRuntime(runtime, options, logger);
         final var failures = (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
         entry.compiles().incrementAndGet();
         return failures;
@@ -176,6 +242,25 @@ public abstract class DirectRuntimeBuildService
         return DirectRuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
     }
 
+    private CompileRuntimeEntry getOrCreateKeptRuntime(final XtcLauncherRuntime runtime,
+            final EmbeddedCompileOptions options, final Logger logger) {
+        final Optional<KeptCompileRuntimes.KeptRuntime> kept =
+            KeptCompileRuntimes.instance().getOrCreate(ManagementFactory.getPlatformMBeanServer(),
+            options.build(),
+            DirectRuntimeFingerprint.from(runtime, codeSourceUrl()), options.enableAssertions(),
+            () -> createCompileRuntimeEntry(runtime, options, "kept", logger));
+        if (kept.isEmpty()) {
+            // another plugin class loader keeps in this build
+            return getOrCreateCompileRuntime(runtime, options, logger);
+        }
+        final var entry = (CompileRuntimeEntry) kept.get();
+        if (keptRuntimes.add(entry) && entry.compiles().get() > 0) {
+            logger.info("[plugin] [EMBEDDED] Reusing the compile-only runtime '{}' kept from an earlier build, after" +
+                " {} compile(s)", runtime.source(), entry.compiles().get());
+        }
+        return entry;
+    }
+
     /**
      * Logs a line about EMBEDDED compiles, such as why they run ATTACHED instead, once per build.
      *
@@ -187,14 +272,38 @@ public abstract class DirectRuntimeBuildService
         }
     }
 
+    /**
+     * Tells whether the daemon's heap allows keeping compile-only runtimes between builds, and if not, says why, once
+     * per build.
+     *
+     * @param maxHeap the daemon's configured maximum heap, in bytes
+     * @return true if it allows keeping them
+     */
+    boolean heapAllowsKeeping(final long maxHeap, final Logger logger) {
+        if (maxHeap >= KEEP_MIN_HEAP) {
+            return true;
+        }
+        if (keepRefusalLogged.compareAndSet(false, true)) {
+            logger.lifecycle("[plugin] EMBEDDED compiles keep nothing between builds: the daemon's maximum heap is" +
+                " {} MiB, below the {} MiB that xtcEmbeddedKeepBetweenBuilds needs", maxHeap >> 20,
+                KEEP_MIN_HEAP >> 20);
+        }
+        return false;
+    }
+
     private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
             final EmbeddedCompileOptions options, final Logger logger) {
+        return createCompileRuntimeEntry(runtime, options, "build-scoped", logger);
+    }
+
+    private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
+            final EmbeddedCompileOptions options, final String scope, final Logger logger) {
         final List<ContentStore.Hold> copies = copyJavatools(runtime, new ContentStore(options.copies().toPath()));
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
                 copies.stream().map(copy -> toUrl(copy.dir().resolve(COPIED_JAR).toFile()))).toArray(URL[]::new);
-            logger.info("[plugin] [EMBEDDED] Creating build-scoped compile-only runtime '{}' with {} entries," +
-                " assertions {}", runtime.source(), runtimeUrls.length, options.enableAssertions() ? "enabled" : "disabled");
+            logger.info("[plugin] [EMBEDDED] Creating {} compile-only runtime '{}' with {} entries, assertions {}",
+                scope, runtime.source(), runtimeUrls.length, options.enableAssertions() ? "enabled" : "disabled");
             final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
             // before any class of it loads: a forked compile runs with -ea as enableAssertions says, so that a compiler
             // assertion that fails a forked compile fails this one too; the daemon's own -ea: and -da: options for
@@ -219,6 +328,7 @@ public abstract class DirectRuntimeBuildService
                 loader,
                 compilerType.getMethod("executeCompile", DirectCompileRequest.class, Logger.class, compilers.getClass(),
                     EmbeddedCompileOptions.class),
+                compilerType.getMethod("endBuild", compilers.getClass(), int.class),
                 (AutoCloseable) compilers,
                 copies,
                 new AtomicInteger()
@@ -238,6 +348,13 @@ public abstract class DirectRuntimeBuildService
      */
     Optional<CompileRuntimeEntry> findCompileRuntime(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         return Optional.ofNullable(compileRuntimes.get(compileRuntimeKey(runtime, enableAssertions)));
+    }
+
+    /**
+     * @return the fingerprint by which a launcher runtime's compile-only runtime is kept, for tests
+     */
+    static DirectRuntimeFingerprint fingerprint(final XtcLauncherRuntime runtime) {
+        return DirectRuntimeFingerprint.from(runtime, codeSourceUrl());
     }
 
     /**
@@ -342,16 +459,36 @@ public abstract class DirectRuntimeBuildService
     @Override
     public void close() {
         LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
-            " compile-only runtime(s)", runtimes.size(), compileRuntimes.size());
+            " compile-only runtime(s); {} kept compile-only runtime(s) used; build {}", runtimes.size(),
+            compileRuntimes.size(), keptRuntimes.size(), build.get() == KeptCompileRuntimes.UNKNOWN
+                ? "unknown" : build.get());
         if (LOG.isDebugEnabled()) {
             runtimes.keySet().forEach(fingerprint ->
                 LOG.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
         }
+        final MBeanServer server = ManagementFactory.getPlatformMBeanServer();
         try {
-            closeEntries(Stream.concat(compileRuntimes.values().stream(), runtimes.values().stream()).toList());
+            if (keepAsked.get()) {
+                LOG.info("[plugin] [EMBEDDED] Ended the build for the kept compile-only runtimes: {} compiler(s) dropped or runtime(s) closed",
+                    KeptCompileRuntimes.instance().endBuild(List.copyOf(keptRuntimes)));
+            } else {
+                // no compile of this loader asked to keep: what it kept closes, and what another loader kept, unless
+                // that one kept in this build
+                final int closed = KeptCompileRuntimes.instance().endBuildWithoutKeeping(server, build.get(), made);
+                if (closed > 0) {
+                    LOG.info("[plugin] [EMBEDDED] Closed {} kept compile-only runtime(s): no compile of this build" +
+                        " asked to keep them", closed);
+                }
+            }
         } finally {
-            compileRuntimes.clear();
-            runtimes.clear();
+            try {
+                closeEntries(Stream.concat(compileRuntimes.values().stream(), runtimes.values().stream()).toList());
+            } finally {
+                keptRuntimes.clear();
+                keepAsked.set(false);
+                compileRuntimes.clear();
+                runtimes.clear();
+            }
         }
     }
 
@@ -412,9 +549,15 @@ public abstract class DirectRuntimeBuildService
     record CompileRuntimeEntry(
             PluginRuntimeClassLoader classLoader,
             Method compileMethod,
+            Method endBuildMethod,
             AutoCloseable compilers,
             List<ContentStore.Hold> copies,
-            AtomicInteger compiles) implements IsolatedRuntime {
+            AtomicInteger compiles) implements KeptCompileRuntimes.KeptRuntime {
+
+        @Override
+        public int endBuild(final int maxCores) {
+            return (Integer) invoke("end of a build with a kept EMBEDDED runtime", endBuildMethod, compilers, maxCores);
+        }
 
         @Override
         public void close() {

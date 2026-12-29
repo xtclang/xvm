@@ -74,6 +74,16 @@ class EmbeddedByteIdentityTest {
         final Map<String, byte[]> inDaemon = modules();
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
+
+        // a build that runs no task of the plugin still has its runtime service, which ends what earlier builds kept
+        final BuildResult help = GradleRunner.create()
+            .withProjectDir(project.toFile())
+            .withPluginClasspath()
+            .withArguments("help", "--info", "--configuration-cache", "--configuration-cache-problems=fail",
+                "--no-watch-fs")
+            .build();
+        assertTrue(help.getOutput().contains("[plugin] [DIRECT] Closing build-scoped runtime service"),
+            help.getOutput());
     }
 
     private BuildResult build(final String mode) {
