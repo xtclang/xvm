@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.Constant
 import org.xvm.asm.Constants.Access
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.ErrorList
 import org.xvm.asm.constants.ClassConstant
 import org.xvm.asm.constants.IdentityConstant
@@ -128,7 +129,7 @@ internal object XdkAutoImports {
                 declaration = ""
             }
 
-            "ecstasy.xtclang.org" -> {
+            ECSTASY_MODULE -> {
                 prefix = "ecstasy."
                 declaration = ""
             }

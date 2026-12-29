@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.ClassStructure
 import org.xvm.asm.Component
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ModuleStructure
 import org.xvm.asm.PackageStructure
@@ -140,7 +141,7 @@ private fun member(
 /** The classes the language imports implicitly, by the name they are imported as. */
 private val implicitImports: Map<String, ClassConstant> by lazy {
     XdkLibraries
-        .module("ecstasy.xtclang.org")
+        .module(ECSTASY_MODULE)
         .constantPool.constants
         .filterIsInstance<ClassConstant>()
         .mapNotNull { constant -> constant.implicitImportName?.let { it to constant } }
