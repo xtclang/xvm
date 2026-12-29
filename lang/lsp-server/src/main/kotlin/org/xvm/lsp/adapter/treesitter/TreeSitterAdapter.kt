@@ -1382,19 +1382,11 @@ class TreeSitterAdapter : AbstractAdapter() {
         val tree = parsedTrees[uri] ?: return emptyList()
         val queryData =
             CodeActionQueryData(
-                imports = queryEngine.findImports(tree),
                 importLocations = queryEngine.findImportLocations(tree, uri),
                 declarations = queryEngine.findAllDeclarations(tree, uri),
                 findIdentifiers = { name -> queryEngine.findAllIdentifiers(tree, name, uri) },
             )
-        return codeActions.getCodeActions(
-            tree,
-            uri,
-            range,
-            queryData,
-            workspaceIndex,
-            indexReady.get(),
-        )
+        return codeActions.getCodeActions(tree, uri, range, queryData)
     }
 
     // ========================================================================

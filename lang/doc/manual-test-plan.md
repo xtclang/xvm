@@ -3268,7 +3268,7 @@ has more detail.
 | Selection ranges | 9, X1 | The parsed AST | The syntax tree | — |
 | Folding | 10, X1 | Blocks, declarations, comment runs and imports | The syntax tree | Braces |
 | Rename | 11, X53–X58, X109–X121 | Proven across files, modules and the source graph, with file and directory moves | The same file | The same file |
-| Code actions | 12, X105, X122, X173–X250 | Proven import cleanup, quick fixes and refactorings | Organize imports, auto-import and doc-comment generation | Organize imports, by sorting |
+| Code actions | 12, X105, X122, X173–X250 | Proven import cleanup, quick fixes and refactorings | Organize imports and doc-comment generation | Organize imports, by sorting |
 | Formatting | 13, X31, X361–X365 | Indentation, continuations and wrapping from the compiler's lexer, trailing whitespace, the final newline and `.editorconfig` | From the syntax tree, `.editorconfig` included | Trailing whitespace and the final newline |
 | On-type formatting | 13a, X290 | The current line's indentation and whitespace | Indentation from the syntax tree | — |
 | Code style settings | 13b, 13c | IntelliJ's Code Style page and VS Code's `xtc.formatting.*`, sent to the server | The same | The same |

@@ -69,7 +69,7 @@ formatting and import links.
 | Inlay hints | Inferred types and parameter names | No |
 | Inline values while debugging | Yes | No |
 | Rename | Checked by recompiling the source graph; also moves files | Syntax-based |
-| Code actions | Quick fixes, imports, extract, inline, safe delete, doc comments | Organize imports, auto-import, doc comments |
+| Code actions | Quick fixes, imports, extract, inline, safe delete, doc comments | Organize imports, doc comments |
 | Formatting: document, range, on type | Yes | Yes |
 | Document links | URLs and import targets | URLs |
 | Code lenses | Run and reference counts | Run |

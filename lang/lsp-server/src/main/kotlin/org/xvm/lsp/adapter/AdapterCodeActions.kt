@@ -3,7 +3,6 @@ package org.xvm.lsp.adapter
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.CodeAction.CodeActionKind
-import org.xvm.lsp.index.WorkspaceIndex
 import org.xvm.lsp.model.Location
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.model.SymbolInfo.SymbolKind
@@ -16,7 +15,8 @@ import org.xvm.lsp.model.SymbolInfo.SymbolKind
  * - Organize imports (sort alphabetically)
  * - Remove unused imports (names not referenced elsewhere in the file)
  * - Generate documentation comment (insert skeleton with @param entries)
- * - Auto-import (add import for unresolved type names found in workspace index)
+ *
+ * It adds no import: that needs the path of the type and of its module, which the syntax alone does not give.
  *
  * Query-engine-specific data (imports, declarations, identifier lookups) is passed via
  * [CodeActionQueryData] so that both tree-sitter and compiler adapters can provide the same
@@ -27,36 +27,12 @@ import org.xvm.lsp.model.SymbolInfo.SymbolKind
 class AdapterCodeActions {
     private val logger: Logger = LoggerFactory.getLogger(AdapterCodeActions::class.java)
 
-    companion object {
-        /** Type declaration kinds eligible for auto-import. */
-        private val typeKinds =
-            setOf(
-                SymbolKind.CLASS,
-                SymbolKind.INTERFACE,
-                SymbolKind.MIXIN,
-                SymbolKind.SERVICE,
-                SymbolKind.CONST,
-                SymbolKind.ENUM,
-                SymbolKind.MODULE,
-            )
-
-        /** Node types that indicate a type position in the AST. */
-        private val typePositionParentTypes =
-            setOf(
-                "type_expression",
-                "type_name",
-                "generic_type",
-            )
-    }
-
     /** Build all available code actions for the given document. */
     fun getCodeActions(
         tree: AdapterTree,
         uri: String,
         range: Range,
         queryData: CodeActionQueryData,
-        workspaceIndex: WorkspaceIndex?,
-        indexReady: Boolean,
     ): List<CodeAction> =
         buildList {
             buildOrganizeImportsAction(tree, uri)?.let {
@@ -74,10 +50,6 @@ class AdapterCodeActions {
             val docComments = buildGenerateDocCommentActions(tree, uri, range, queryData.declarations)
             logger.info("getCodeActions: doc-comment candidates={}", docComments.map { it.title })
             addAll(docComments)
-
-            val autoImports = buildAutoImportActions(tree, uri, queryData, workspaceIndex, indexReady)
-            logger.info("getCodeActions: auto-import candidates={}", autoImports.map { it.title })
-            addAll(autoImports)
         }.also {
             logger.info("getCodeActions -> {} actions", it.size)
         }
@@ -119,10 +91,8 @@ class AdapterCodeActions {
     private fun buildRemoveUnusedImportActions(
         uri: String,
         queryData: CodeActionQueryData,
-    ): List<CodeAction> {
-        if (queryData.imports.isEmpty()) return emptyList()
-
-        return queryData.importLocations.mapNotNull { (importPath, loc) ->
+    ): List<CodeAction> =
+        queryData.importLocations.mapNotNull { (importPath, loc) ->
             val simpleName = importPath.substringAfterLast(".")
             val allOccurrences = queryData.findIdentifiers(simpleName)
             // If the name appears only in the import itself (or not at all), it's unused
@@ -145,7 +115,6 @@ class AdapterCodeActions {
             )
             CodeAction("Remove unused import '$simpleName'", CodeActionKind.SOURCE, edit = edit)
         }
-    }
 
     // ========================================================================
     // Generate documentation comment
@@ -231,96 +200,6 @@ class AdapterCodeActions {
         sb.appendLine("$indent */")
         return sb.toString()
     }
-
-    // ========================================================================
-    // Auto-import code action
-    // ========================================================================
-
-    private fun buildAutoImportActions(
-        tree: AdapterTree,
-        uri: String,
-        queryData: CodeActionQueryData,
-        workspaceIndex: WorkspaceIndex?,
-        indexReady: Boolean,
-    ): List<CodeAction> {
-        if (workspaceIndex == null || !indexReady) return emptyList()
-
-        val localNames = queryData.declarations.map { it.name }.toSet()
-        val imports = queryData.imports.map { it.substringAfterLast(".") }.toSet()
-        val knownNames = localNames + imports
-
-        val candidates = mutableListOf<String>()
-        collectUnresolvedTypeNames(tree.root, knownNames, candidates)
-
-        // Deduplicate candidate names
-        val uniqueCandidates = candidates.distinct()
-        logger.info(
-            "getCodeActions: auto-import unresolvedCandidates={} knownNamesCount={}",
-            uniqueCandidates,
-            knownNames.size,
-        )
-
-        return uniqueCandidates.flatMap { name ->
-            val indexed = workspaceIndex.findByName(name).filter { it.kind in typeKinds }
-            logger.info(
-                "getCodeActions: auto-import lookup '{}' -> {} match(es): {}",
-                name,
-                indexed.size,
-                indexed.map { it.qualifiedName },
-            )
-            if (indexed.isEmpty()) {
-                logger.info(
-                    "getCodeActions: no indexed candidates available for unresolved type '{}'",
-                    name,
-                )
-            }
-            indexed.map { symbol ->
-                val importText = "import ${symbol.qualifiedName};"
-                val insertLine = findImportInsertLine(tree)
-                val insertEdit =
-                    TextEdit(
-                        range = Range(Position(insertLine, 0), Position(insertLine, 0)),
-                        newText = "$importText\n",
-                    )
-                CodeAction(
-                    title = "Add import for '${symbol.name}'",
-                    kind = CodeActionKind.SOURCE,
-                    edit = WorkspaceEdit(mapOf(uri to listOf(insertEdit))),
-                )
-            }
-        }
-    }
-
-    private fun collectUnresolvedTypeNames(
-        node: AdapterNode,
-        knownNames: Set<String>,
-        result: MutableList<String>,
-    ) {
-        // Look for identifiers in type positions that aren't locally known
-        if (node.type == "identifier" || node.type == "type_name") {
-            val parent = node.parent
-            if (parent != null && parent.type in typePositionParentTypes) {
-                val name = node.text
-                if (name.isNotEmpty() && name[0].isUpperCase() && name !in knownNames) {
-                    result.add(name)
-                }
-            }
-        }
-        node.children.forEach { collectUnresolvedTypeNames(it, knownNames, result) }
-    }
-
-    /**
-     * Find the line where a new import statement should be inserted. Inserts after the last
-     * existing import, or at line 0 if there are none.
-     */
-    private fun findImportInsertLine(tree: AdapterTree): Int {
-        val importNodes = tree.root.children.filter { it.type == "import_statement" }
-        return if (importNodes.isNotEmpty()) {
-            importNodes.last().endLine + 1
-        } else {
-            0
-        }
-    }
 }
 
 /**
@@ -330,13 +209,11 @@ class AdapterCodeActions {
  * The adapter (tree-sitter, compiler, etc.) populates this from its own backend before calling code
  * action methods.
  *
- * @property imports All import paths in the document (e.g., "ecstasy.collections.List")
  * @property importLocations Import path → source location pairs for each import statement
  * @property declarations All declarations found in the document
  * @property findIdentifiers Callback to find all occurrences of a given identifier name
  */
 data class CodeActionQueryData(
-    val imports: List<String>,
     val importLocations: List<Pair<String, Location>>,
     val declarations: List<SymbolInfo>,
     val findIdentifiers: (name: String) -> List<Location>,

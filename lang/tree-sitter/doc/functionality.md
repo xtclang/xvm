@@ -15,7 +15,7 @@ compiler adapter is the default:
 - same-file navigation and references by syntax/name
 - selection ranges and folding ranges
 - syntax-aware completion context classification
-- syntax-aware code actions such as organize imports, auto-import candidates, and doc comments
+- syntax-aware code actions such as organize imports and doc comments
 - semantic-token classification from AST context
 - on-type formatting and document/range formatting
 
@@ -25,7 +25,7 @@ The implementation is `TreeSitterAdapter` in [`lang/lsp-server`](../../lsp-serve
 
 Tree-sitter does not compile. Without the compiler adapter it cannot:
 
-- resolve exact receiver types across files
+- resolve exact receiver types across files, or add an import of a type in another file
 - compute truly semantic member completions
 - resolve declarations/implementations with full type awareness
 - produce semantic diagnostics
@@ -34,8 +34,7 @@ Tree-sitter does not compile. Without the compiler adapter it cannot:
 ## Other features
 
 - context-aware completions
-- auto-imports from the workspace index; document links only for URLs in comments and strings,
-  not for imports
+- document links only for URLs in comments and strings, not for imports
 - read and write kinds in document highlights
 - semantic tokens, on by default
 - IntelliJ-side Enter repair to complement LSP on-type formatting where the editor does not
