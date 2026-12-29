@@ -127,6 +127,26 @@ class EmbeddedTestRunsTest {
     }
 
     @Test
+    fun `a test is a method whose annotation is a Test of a group other than Omit, as xunit's discovery takes it`() {
+        val grouped = source("Grouped.x", GROUPED)
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceSourceModules(listOf(XdkSourceModule("Grouped", grouped)))
+            val compiled = adapter.compile(grouped, GROUPED)
+            assertThat(compiled.success).describedAs(compiled.diagnostics.toString()).isTrue()
+
+            // not those of Test.Omit, by name or not, nor xunit's BeforeEach, which extends Test as Test.Omit
+            assertThat(
+                adapter
+                    .tests()
+                    .single()
+                    .tests.children
+                    .map { it.selector },
+            ).containsExactly("unit", "slow", "repeated", "smoke")
+        }
+    }
+
+    @Test
     fun `a module without tests has none to run`() {
         val app = source("App.x", "module App { void run() {} }")
         XdkAdapter().use { adapter ->
@@ -602,6 +622,41 @@ class EmbeddedTestRunsTest {
                         console.print("inside works");
                     }
                 }
+            }
+            """.trimIndent() + "\n"
+
+        /**
+         * Methods whose annotations are or are not tests: `Test` of the default group and of another, of `Test.Omit` by
+         * position and by name, xunit's `BeforeEach` and `RepeatedTest`, and an annotation of its own that extends `Test`.
+         */
+        val GROUPED =
+            """
+            module Grouped {
+                package xunit import xunit.xtclang.org;
+
+                @Test
+                void unit() {}
+
+                @Test("slow")
+                void slow() {}
+
+                @Test(Test.Omit)
+                void omitted() {}
+
+                @Test(group=Test.Omit)
+                void named() {}
+
+                @xunit.annotations.BeforeEach
+                void setUp() {}
+
+                @xunit.annotations.RepeatedTest(2)
+                void repeated() {}
+
+                @Smoke
+                void smoke() {}
+
+                annotation Smoke(String group = Test.Unit)
+                        extends Test(group);
             }
             """.trimIndent() + "\n"
 
