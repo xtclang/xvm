@@ -5,10 +5,11 @@ import org.xvm.lsp.server.QualifiedSymbol
 import org.xvm.lsp.server.XtcLanguageServer
 
 /** The arguments of a tool that takes a declaration by its handle ([declarations]). */
-internal abstract class SymbolArguments : ToolArguments() {
-    val symbol by text(
+internal abstract class SymbolArguments(
+    symbol: String =
         "A qualified name as $XTC_SEARCH lists it, such as ecstasy:maps.Map.getOrDefault, or an end of it, such as Map.getOrDefault.",
-    )
+) : ToolArguments() {
+    val symbol by text(symbol)
     val at by text("The path:line of the declaration, as $XTC_SEARCH lists it, when several share the name.").optional()
 }
 

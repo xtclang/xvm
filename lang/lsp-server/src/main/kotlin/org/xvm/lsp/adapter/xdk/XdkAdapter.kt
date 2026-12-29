@@ -11,6 +11,7 @@ import org.xvm.asm.ModuleRepository
 import org.xvm.asm.ModuleStructure
 import org.xvm.asm.MultiMethodStructure
 import org.xvm.asm.constants.TypeInfo
+import org.xvm.compiler.BuildRepository
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
@@ -208,7 +209,88 @@ class XdkAdapter
         internal fun <T> onCompilerWorker(
             name: String,
             work: () -> T,
-        ): CompletableFuture<T> = libraryQuery(name, "server", work)
+        ): CompletableFuture<T> = libraryQuery(name, "server") { work() }
+
+        /**
+         * The members of the type that [type] names in the module-colon form, as `ecstasy:maps.Map`, as the compiler's
+         * type information has them, at private access or at public, from [membersAsync]. The module is the workspace's
+         * that has the type's declaration in [uri]; for a type declared elsewhere, the dependency or bundled library whose
+         * unqualified name the form starts with: null when none has it, and unavailable when several have it.
+         */
+        internal fun typeMembersAsync(
+            type: String,
+            uri: String,
+            private: Boolean,
+        ): CompletableFuture<XdkTypeMembers?> {
+            val unqualified = type.substringBefore(':')
+            val path = type.substringAfter(':', "").split('.').filter(String::isNotEmpty)
+            val modules =
+                synchronized(lifecycle) {
+                    project.scope(uri)?.let { root ->
+                        project.modules.values
+                            .filter { it.uri == root }
+                            .map { it.name }
+                    }
+                        ?: (dependencies.modules.keys + XdkLibraries.moduleNames).filter { it.substringBefore('.') == unqualified }
+                }
+            val name = modules.singleOrNull()
+            return when {
+                name != null -> {
+                    membersAsync(name, path, private)
+                }
+
+                modules.isEmpty() -> {
+                    CompletableFuture.completedFuture(null)
+                }
+
+                else -> {
+                    CompletableFuture.completedFuture(
+                        XdkTypeMembers.Unavailable("Several modules are named `$unqualified`: ${modules.sorted().joinToString()}."),
+                    )
+                }
+            }
+        }
+
+        /**
+         * The members of the type at [path] in the module [name] ([XdkTypeMembers.of]), from a compile on the compiler's
+         * worker of a module that only imports it, against trees of their own of the modules that it imports. A workspace
+         * module's come from its build in memory ([buildAsync]), of its sources as they are now, saved or not, which writes
+         * no file and fails as a build does, refused or [XdkTypeMembers.NotCompiled]; a binary dependency's and a bundled
+         * library's from its module.
+         */
+        private fun membersAsync(
+            name: String,
+            path: List<String>,
+            private: Boolean,
+        ): CompletableFuture<XdkTypeMembers?> {
+            fun membersOf(
+                modules: Collection<XdkDependency>,
+                origin: XdkModuleOrigin,
+            ) = libraryQuery<XdkTypeMembers?>("type-members", "server") {
+                val repository = BuildRepository().apply { modules.forEach { storeModule(it.open().module) } }
+                val errors = ErrorList()
+                val compilation = compiler.compileSource(XdkTypeMembers.importing(name), repository, errors)
+                XdkTypeMembers.of(compilation, name, path, private, origin, errors)
+            }
+            val (source, inputs) = synchronized(lifecycle) { (name in project.modules) to dependencies }
+            return when {
+                source -> {
+                    buildAsync(name, rebuild = false).thenCompose { built ->
+                        when {
+                            built.cancelled -> CompletableFuture.failedFuture(CancellationException("The build of `$name` stopped"))
+                            built.succeeded -> membersOf(built.artifacts, XdkModuleOrigin.SOURCES)
+                            else -> CompletableFuture.completedFuture(XdkTypeMembers.NotCompiled(built.diagnostics))
+                        }
+                    }
+                }
+
+                // a bundled library imports only the others, which the compile takes from them as any compile does
+                else -> {
+                    inputs.modules[name]?.let { membersOf(inputs.modules.values, XdkModuleOrigin.DEPENDENCY) }
+                        ?: membersOf(emptyList(), XdkModuleOrigin.BUNDLED)
+                }
+            }
+        }
 
         /**
          * What the adapter holds, as a heap report's roots, in the order in which it counts them: the bundled libraries and
@@ -582,11 +664,14 @@ class XdkAdapter
                 }
             }
 
-        /** Library queries share compiler serialization, cancellation, tracing and shutdown. */
+        /**
+         * Library queries share compiler serialization, cancellation, tracing and shutdown; [query] can ask whether its
+         * own was cancelled while it runs.
+         */
         private fun <T> libraryQuery(
             name: String,
             uri: String,
-            query: () -> T,
+            query: (cancelled: () -> Boolean) -> T,
         ): CompletableFuture<T> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
@@ -594,7 +679,7 @@ class XdkAdapter
                 val task =
                     queueTrace.task(name, uri, result) {
                         try {
-                            if (!result.isDone) result.complete(query())
+                            if (!result.isDone) result.complete(query(result::isCancelled))
                         } catch (failure: Exception) {
                             result.completeExceptionally(failure)
                         } catch (failure: Error) {
@@ -4178,21 +4263,27 @@ class XdkAdapter
             if (hasProject(uri)) {
                 workspaceNavigation(uri)?.prepareCalls(uri, line, column).orEmpty()
             } else {
-                module(uri)?.callables(uri, line, column).orEmpty()
+                module(uri)
+                    ?.callables(uri, line, column)
+                    .orEmpty()
+                    .ifEmpty { ofLibrary(uri, line, column, XdkWorkspaceNavigation::libraryCallables) }
             }
 
         override fun getIncomingCalls(item: CallHierarchyItem): List<CallHierarchyIncomingCall> =
             if (hasProject(item.uri)) {
                 workspaceNavigation(item.uri)?.incoming(item).orEmpty()
             } else {
-                // of an item from an earlier analysis, neither the library's calls nor the workspace's
                 val name = item.selectionRange.start
-                module(item.uri)
-                    ?.takeIf { it.own(item) in it.calls }
-                    ?.let {
-                        it.calls.incoming(it.own(item)) +
-                            ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
-                    }.orEmpty()
+                val module = module(item.uri)?.takeIf { it.own(item) in it.calls }
+                if (module != null) {
+                    module.calls.incoming(module.own(item)) +
+                        ofLibrary(item.uri, name.line, name.column, XdkWorkspaceNavigation::libraryCallers)
+                } else {
+                    // no compile of the document has the callable, as of a library's source that no editor has open or whose
+                    // compile has none there, so the item is the workspace's ([prepareCallHierarchy]); an item of an earlier
+                    // analysis or graph has no calls
+                    ofLibrary(item.uri, name.line, name.column) { libraryCallers(item, it) }
+                }
             }
 
         override fun getOutgoingCalls(item: CallHierarchyItem): List<CallHierarchyOutgoingCall> =

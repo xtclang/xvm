@@ -180,6 +180,10 @@ class XdkWorkspaceNavigationTest {
                 service Ticker implements Closeable {
                     @Override void close(Exception? cause = Null) {}
                 }
+
+                void stop(Closeable resource) {
+                    resource.close();
+                }
             }
             """.trimIndent()
         val app = directory.source("App", text)
@@ -239,6 +243,13 @@ class XdkWorkspaceNavigationTest {
                 // the editor hands back the item with its own name of the document
                 val again = item.copy(uri = shown(closeable).uri)
                 assertThat(adapter.getSubtypes(again).map { it.name to it.uri }).containsExactly("Ticker" to app)
+            }
+            // and a library's method to its callers there, of a call through the library's type
+            val close = declared("Closeable.close")
+            for (at in listOf(close, shown(close))) {
+                val item = adapter.prepareCallHierarchy(at.uri, at.startLine, at.startColumn).single()
+                assertThat(item.name).isEqualTo("close")
+                assertThat(adapter.getIncomingCalls(item).map { it.from.name to it.from.uri }).containsExactly("stop" to app)
             }
             val vault = adapter.getSubtypes(type(provider)).single()
             assertThat(vault.name).isEqualTo("Vault")

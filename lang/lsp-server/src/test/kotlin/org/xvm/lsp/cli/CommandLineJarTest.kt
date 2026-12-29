@@ -145,8 +145,10 @@ class CommandLineJarTest {
             directory.resolve("Hello.x"),
             "module Hello {\n    void run() {\n        @Inject Console console;\n        console.print(\"hello\");\n    }\n}\n",
         )
-        // the debugger's tools are off unless the command line turns them on, which one of the two runs does
+        // --tools names the groups that are on: one of the two runs names the debugger's alone, the other has the default
         val debugger = if (loggingToStdout) listOf("--tools=debug") else emptyList()
+        val explore =
+            if (debugger.isEmpty()) listOf("xtc_hierarchy", "xtc_implementations", "xtc_members", "xtc_inferred_types") else emptyList()
         // no folder: the working directory is the workspace
         val process =
             ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp") + debugger)
@@ -184,6 +186,7 @@ class CommandLineJarTest {
         assertThat(results[2].entrySet()).isEmpty()
         assertThat(results[3].has("resultType")).isFalse()
         assertThat("xtc_debug" in results[1]["instructions"].asString).isEqualTo(debugger.isNotEmpty())
+        assertThat("xtc_hierarchy" in results[1]["instructions"].asString).isEqualTo(explore.isNotEmpty())
         assertThat(results[3]["tools"].asJsonArray.map { it.asJsonObject["name"].asString })
             .containsExactly(
                 "xtc_status",
@@ -192,6 +195,7 @@ class CommandLineJarTest {
                 "xtc_describe",
                 "xtc_references",
                 "xtc_outline",
+                *explore.toTypedArray(),
                 "xtc_rename",
                 "xtc_fix",
                 "xtc_format",
@@ -209,7 +213,7 @@ class CommandLineJarTest {
                 .asString
         assertThat(text(results[5])).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
         assertThat(text(results[4])).startsWith("1 error in 1 file in the workspace, of 2 compiled.\n\nBroken.x\n  2:")
-        assertThat(err.readText()).contains("Ecstasy MCP server v")
+        assertThat(err.readText()).contains("Ecstasy MCP server v", "with the tools of ${if (debugger.isEmpty()) "explore" else "debug"}")
         if (loggingToStdout) {
             assertThat(err.readText()).contains("a legacy client, unnamed, starts with 2025-11-25")
         }
@@ -219,7 +223,7 @@ class CommandLineJarTest {
     @ValueSource(booleans = [true, false])
     fun `the MCP mode over HTTP says its address and any token that it makes up, and serves requests with the token`(given: Boolean) {
         val home = Files.createDirectory(directory.resolve("home"))
-        val groups = if (given) listOf("--tools=debug") else emptyList()
+        val groups = if (given) listOf("--tools=none") else emptyList()
         val process =
             ProcessBuilder(listOf(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=0") + groups + "$directory")
                 .apply { if (given) environment()[TOKEN] = "secret" else environment().remove(TOKEN) }
@@ -256,7 +260,8 @@ class CommandLineJarTest {
                 assertThat(list("guess").statusCode()).isEqualTo(HTTP_UNAUTHORIZED)
                 val tools = list(if (given) "secret" else shown).body()
                 assertThat(tools).contains("\"xtc_status\"")
-                assertThat("\"xtc_debug\"" in tools).isEqualTo(given)
+                assertThat("\"xtc_members\"" in tools).isEqualTo(!given)
+                assertThat(tools).doesNotContain("\"xtc_debug\"")
 
                 val second = outcome(currentJava(), "-Duser.home=$home", "-jar", jar, "--mcp", "--http=${uri.port}", "$directory")
                 assertThat(second.code).isEqualTo(2)

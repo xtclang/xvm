@@ -62,8 +62,13 @@ internal fun statusTool(
                         appendLine("State: stopped.")
                     }
                 }
-                (ToolGroup.entries - groups).forEach {
-                    appendLine("Not on: ${it.gist}. The user can turn it on with `--tools=${it.flag}` in the server's command line.")
+                val off = ToolGroup.entries - groups
+                if (off.isNotEmpty()) {
+                    val all = ToolGroup.entries.joinToString(",") { it.flag }
+                    appendLine(
+                        "Not on: the tools of ${off.joinToString { "${it.flag} (${it.gist})" }}. The user can turn them on " +
+                            "with `--tools=$all` in the server's command line.",
+                    )
                 }
                 append("Log: ${ServerLogs.directory.resolve("server.log")}")
             }

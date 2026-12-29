@@ -280,16 +280,28 @@ internal class XdkWorkspaceNavigation(
     /** The type that a library's source declares at [declaration], as an item whose subtypes [librarySubtypes] gives. */
     fun libraryTypes(declaration: Location): List<TypeHierarchyItem> =
         librarySymbols(declaration).filter { it.kind == SemanticModel.SymbolKind.TYPE }.take(1).mapNotNull { symbol ->
-            hierarchy.libraryItem(symbol, declaration.uri)
+            hierarchy.libraryItem(symbol, declaration.uri)?.copy(data = revision)
         }
 
     /** The workspace's types that extend or implement the type that a library's source declares at [declaration]. */
     fun librarySubtypes(declaration: Location): List<TypeHierarchyItem> =
         hierarchy.subtypes(librarySymbols(declaration).map { it.id }).map { it.copy(data = revision) }
 
+    /** The method that a library's source declares at [declaration], as an item whose callers [libraryCallers] gives. */
+    fun libraryCallables(declaration: Location): List<CallHierarchyItem> =
+        librarySymbols(declaration).filter { it.kind == SemanticModel.SymbolKind.METHOD }.take(1).mapNotNull { symbol ->
+            calls.libraryItem(symbol, declaration.uri)?.copy(data = revision)
+        }
+
     /** The workspace's calls of the method that a library's source declares at [declaration]. */
     fun libraryCallers(declaration: Location): List<CallHierarchyIncomingCall> =
         bound(calls.incoming(librarySymbols(declaration).map { it.id }))
+
+    /** [libraryCallers] of [item], one of [libraryCallables]: none once the graph is another than the one that gave it. */
+    fun libraryCallers(
+        item: CallHierarchyItem,
+        declaration: Location,
+    ): List<CallHierarchyIncomingCall> = if (item.data == revision) libraryCallers(declaration) else emptyList()
 
     /**
      * The graph's symbols of what a library's source declares under the name at [declaration]'s start: normally one, as the
