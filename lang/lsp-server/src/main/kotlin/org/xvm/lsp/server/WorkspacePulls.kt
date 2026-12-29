@@ -2,6 +2,9 @@ package org.xvm.lsp.server
 
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Paces a client's pulls of the workspace's diagnostics. A client pulls again as soon as the server answers, as the
@@ -9,20 +12,26 @@ import java.util.concurrent.TimeUnit
  * after. Each answer reads every source of the graph again, which in the XDK's sixty-odd modules keeps the compiler's
  * worker busy for half a second, so an idle editor kept it busy a third of the time. A pull from a client that already
  * holds the reports ([hold]'s known), with no change of the diagnostics since the last answer ([changed]), now waits
- * for a change, or until [interval] nanoseconds have passed since that answer: only a pull reads the sources again,
+ * for a change, or until [interval] has passed since that answer: only a pull reads the sources again,
  * which finds a change that no watcher reported. Any other pull starts at once.
  */
 internal class WorkspacePulls(
-    private val interval: Long,
-    private val clock: () -> Long = System::nanoTime,
+    private val interval: Duration,
+    private val time: TimeSource = TimeSource.Monotonic,
 ) {
     private val lock = Any()
 
     /** Under lock: how many times the diagnostics changed. */
     private var changes = 0L
 
-    /** Under lock: the [changes] as the last answered pull started, and when it was answered; null before an answer. */
-    private var answered: Pair<Long, Long>? = null
+    /** Under lock: the last answered pull; null before an answer. */
+    private var answered: Answer? = null
+
+    /** A pull that was answered: the [changes] as it started, and when [at] it was answered. */
+    private class Answer(
+        val changes: Long,
+        val at: TimeMark,
+    )
 
     /** Under lock: the pulls that wait. */
     private val waiting = mutableSetOf<CompletableFuture<Unit>>()
@@ -32,7 +41,7 @@ internal class WorkspacePulls(
 
     /** Records the answer of a pull that started at [start]. */
     fun answered(start: Long) {
-        synchronized(lock) { answered = start to clock() }
+        synchronized(lock) { answered = Answer(start, time.markNow()) }
     }
 
     /** The diagnostics changed: a pull that waits starts now, and the next one does not wait. */
@@ -52,10 +61,10 @@ internal class WorkspacePulls(
      */
     fun hold(known: Boolean): CompletableFuture<Unit> =
         synchronized(lock) {
-            val (start, at) = answered ?: return NOW
-            val left = interval - (clock() - at)
-            if (!known || start != changes || left <= 0) return NOW
-            CompletableFuture<Unit>().completeOnTimeout(Unit, left, TimeUnit.NANOSECONDS).also { held ->
+            val last = answered ?: return NOW
+            val left = interval - last.at.elapsedNow()
+            if (!known || last.changes != changes || !left.isPositive()) return NOW
+            CompletableFuture<Unit>().completeOnTimeout(Unit, left.inWholeNanoseconds, TimeUnit.NANOSECONDS).also { held ->
                 waiting += held
                 held.whenComplete { _, _ -> synchronized(lock) { waiting -= held } }
             }

@@ -144,7 +144,7 @@ import java.util.concurrent.CompletionException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit.SECONDS
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.time.Duration.Companion.nanoseconds
+import kotlin.time.TimeSource
 import org.xvm.lsp.adapter.CallHierarchyItem as AdapterCallHierarchyItem
 import org.xvm.lsp.adapter.CodeAction.CodeActionKind as AdapterCodeActionKind
 import org.xvm.lsp.adapter.CodeLens as AdapterCodeLens
@@ -546,7 +546,7 @@ class XtcTextDocumentService(
 
         // work that the server retired, not the client, whose cancel completes the result first ([queryAsync])
         fun retired() = if (cancelsWhenRetired) result.cancel(false) else result.completeExceptionally(contentModified(query.retirement()))
-        val started = System.nanoTime()
+        val started = TimeSource.Monotonic.markNow()
         RequestLog.started(logger, method, uri)
         // A JSON-RPC cancellation can complete this future under the transport's request lock.
         // Release that thread before entering either the document or compiler lifecycle.
@@ -556,7 +556,7 @@ class XtcTextDocumentService(
             if (outcome == RequestLog.FAILED) logger.error("$method: request failed for $uri", cause)
             ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome) + phases.fields() + answer.get())
             server.answered()
-            RequestLog.ended(logger, method, outcome, (System.nanoTime() - started).nanoseconds)
+            RequestLog.ended(logger, method, outcome, started.elapsedNow())
         }
         val ready =
             if (sourceOnly) {
@@ -1509,14 +1509,14 @@ class XtcTextDocumentService(
     ): CompletableFuture<R> {
         val trace = ExecutionTrace.span("lsp-query", method, uri)
         ExecutionTrace.event(trace, "start", mapOf("joined" to true))
-        val started = System.nanoTime()
+        val started = TimeSource.Monotonic.markNow()
         RequestLog.started(logger, method, uri)
         answer.whenCompleteAsync { value, failure ->
             val outcome = RequestLog.outcome(failure)
             val details = if (failure == null) repeated(method, uri, ExecutionTrace.details { traced(value) }) else emptyMap()
             ExecutionTrace.event(trace, "end", mapOf("outcome" to outcome, "joined" to true) + details)
             server.answered()
-            RequestLog.ended(logger, method, outcome, (System.nanoTime() - started).nanoseconds)
+            RequestLog.ended(logger, method, outcome, started.elapsedNow())
         }
         return server.observeQuery(method, progress, answer, uri)
     }

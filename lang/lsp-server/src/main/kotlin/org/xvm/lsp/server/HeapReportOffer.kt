@@ -9,11 +9,14 @@ import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
 import java.util.concurrent.ForkJoinPool
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Offers the user a heap report with a warning about the heap: `window/showMessageRequest`, whose two actions make the
  * report, as `xtc/heapReport` does, with or without a heap dump, and open it in the editor (`window/showDocument`), or
- * log its path where the client cannot open it. It asks at most once every [INTERVAL_MILLIS], and not while the user
+ * log its path where the client cannot open it. It asks at most once every [INTERVAL], and not while the user
  * has not answered the last request, so that a heap that keeps growing does not ask again and again.
  *
  * [warned] is called on the thread that tells of a collection, under the heap's lock; the request is sent from
@@ -26,7 +29,7 @@ internal class HeapReportOffer(
     private val report: (dump: Boolean) -> CompletableFuture<HeapReportResponse>,
     /** Opens the file at the URI in the editor, as `window/showDocument` does; false where the client cannot. */
     private val show: (uri: String) -> Boolean,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val time: TimeSource = TimeSource.Monotonic,
     private val executor: Executor = ForkJoinPool.commonPool(),
 ) {
     private val lock = Any()
@@ -34,16 +37,15 @@ internal class HeapReportOffer(
     /** Under [lock]: whether a request has not been answered yet. */
     private var asking = false
 
-    /** Under [lock]: when the last request was sent, in milliseconds; null before the first. */
-    private var asked: Long? = null
+    /** Under [lock]: when the last request was sent; null before the first. */
+    private var asked: TimeMark? = null
 
     /** Offers the report with the heap's warning [text], unless the last offer is too recent or not yet answered. */
     fun warned(text: String) {
-        val now = clock()
         synchronized(lock) {
-            if (asking || asked?.let { now - it < INTERVAL_MILLIS } == true) return
+            if (asking || asked?.let { it.elapsedNow() < INTERVAL } == true) return
             asking = true
-            asked = now
+            asked = time.markNow()
         }
         executor.execute {
             val answer =
@@ -87,8 +89,8 @@ internal class HeapReportOffer(
     }
 
     companion object {
-        /** How long after an offer the next may come, at the earliest: ten minutes. */
-        const val INTERVAL_MILLIS = 10 * 60_000L
+        /** How long after an offer the next may come, at the earliest. */
+        val INTERVAL = 10.minutes
 
         /** The action that makes the report of what the caches hold. */
         const val REPORT = "Heap Report"

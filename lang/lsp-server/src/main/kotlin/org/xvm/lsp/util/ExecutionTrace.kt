@@ -7,6 +7,9 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.DurationUnit
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Timing metadata, and at DEBUG [details], such as what a diagnostic report answered by result IDs and item codes:
@@ -31,7 +34,7 @@ internal object ExecutionTrace {
         val kind: String,
         val operation: String,
         val uri: String?,
-        val created: Long = System.nanoTime(),
+        val created: TimeMark = TimeSource.Monotonic.markNow(),
     )
 
     /**
@@ -113,7 +116,8 @@ internal object ExecutionTrace {
             }
         }
 
-    fun elapsed(start: Long): Double = (System.nanoTime() - start) / 1_000_000.0
+    /** The milliseconds since [start], as the events give a time. */
+    fun elapsed(start: TimeMark): Double = start.elapsedNow().toDouble(DurationUnit.MILLISECONDS)
 
     fun current(): Span? = context.get()?.span
 

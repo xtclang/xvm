@@ -11,6 +11,7 @@ import org.eclipse.lsp4j.jsonrpc.messages.RequestMessage
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseMessage
 import org.xvm.lsp.util.ExecutionTrace
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.TimeSource
 
 /**
  * Server-side receive-to-write latency, including asynchronous waits and response serialization.
@@ -72,7 +73,7 @@ internal class ProtocolTrace(
                         messages?.answered(message.rawId)
                     }
                     // when the reply was ready is the end's elapsedMs less its writeMs
-                    val writeStarted = System.nanoTime()
+                    val writeStarted = TimeSource.Monotonic.markNow()
                     try {
                         next.consume(message)
                         span?.let {

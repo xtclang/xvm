@@ -6,6 +6,7 @@ import com.sun.management.VMOption
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.slf4j.event.Level
+import org.xvm.lsp.util.inSeconds
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
 import java.time.Instant
@@ -17,6 +18,7 @@ import javax.management.Notification
 import javax.management.NotificationEmitter
 import javax.management.NotificationListener
 import javax.management.openmbean.CompositeData
+import kotlin.time.Duration.Companion.nanoseconds
 import com.sun.management.OperatingSystemMXBean as ProcessCpu
 import com.sun.management.ThreadMXBean as ThreadCpu
 
@@ -468,7 +470,7 @@ internal class ActivityWatch(
         val seconds = (now.at - previous.at) / 1000
         val share = cpu * 100 / maxOf(1, (now.at - previous.at) * 1_000_000)
         log(
-            "activity in the last $seconds s: CPU ${seconds(cpu)} ($share% of a core), " +
+            "activity in the last $seconds s: CPU ${cpu.nanoseconds.inSeconds()} ($share% of a core), " +
                 "${now.collections - previous.collections} collections in ${(now.collectionMillis - previous.collectionMillis)} ms, " +
                 "heap left in use ${heap?.let { "${mb(it.first)} to ${mb(it.last)}" } ?: "unknown"} of ${mb(max)}, " +
                 "${now.requests - previous.requests} requests answered",
@@ -493,7 +495,7 @@ internal class ActivityWatch(
     ) {
         val minutes = (now.at - start.at) / 60_000
         log(
-            "session of ${minutes / 60} h ${minutes % 60} min: CPU ${seconds(now.cpuNanos - start.cpuNanos)}, " +
+            "session of ${minutes / 60} h ${minutes % 60} min: CPU ${(now.cpuNanos - start.cpuNanos).nanoseconds.inSeconds()}, " +
                 "${now.collections - start.collections} collections in ${(now.collectionMillis - start.collectionMillis) / 1000} s, " +
                 "heap left in use at most ${peak?.let(::mb) ?: "unknown"} of ${mb(max)}, " +
                 "${now.requests - start.requests} requests answered",
@@ -507,8 +509,6 @@ internal class ActivityWatch(
         /** The CPU in a minute below which the server is idle: under 2% of a core. */
         const val BUSY_CPU_NANOS = 1_000_000_000L
         private val logger = LoggerFactory.getLogger(ServerHealth::class.java)
-
-        private fun seconds(nanos: Long) = "%.1f s".format(nanos / 1e9)
     }
 }
 
