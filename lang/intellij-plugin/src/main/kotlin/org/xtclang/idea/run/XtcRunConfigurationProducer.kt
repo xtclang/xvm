@@ -72,11 +72,8 @@ class XtcRunConfigurationProducer :
      * Extract the module name from an Ecstasy source file. Looks for "module <name>" declaration in the
      * file content.
      */
-    private fun extractModuleName(file: PsiFile): String? {
-        val text = file.text
-        // Simple regex to find module declaration: module <name> {
-        val modulePattern = Regex("""^\s*module\s+(\w+)""", RegexOption.MULTILINE)
-        val match = modulePattern.find(text)
-        return match?.groupValues?.get(1)
-    }
+    private fun extractModuleName(file: PsiFile): String? = MODULE_NAME.find(file.text)?.groupValues?.get(1)
 }
+
+/** A module declaration, `module <name>`, and the simple name it declares. */
+private val MODULE_NAME = Regex("""^\s*module\s+(\w+)""", RegexOption.MULTILINE)
