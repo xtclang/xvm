@@ -1,6 +1,5 @@
 package org.xvm.lsp.adapter.xdk
 
-import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AnnotatedTypeExpression
 import org.xvm.compiler.ast.AssignmentStatement
@@ -39,11 +38,7 @@ internal object XdkLocalDeclarations {
         // Inference and Ref/Var annotations can change construction and storage semantics.
         if (type is VariableTypeExpression || type is AnnotatedTypeExpression) return null
 
-        fun offset(position: Long) =
-            XdkRename.offset(
-                text,
-                SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)),
-            )
+        val offset = XdkRename.offsets(text)
         val start = offset(statement.startPosition) ?: return null
         val typeStart = offset(type.startPosition) ?: return null
         val typeEnd = offset(type.endPosition) ?: return null

@@ -23,6 +23,7 @@ import org.xvm.compiler.ast.VariableDeclarationStatement
 import org.xvm.compiler.ast.VariableTypeExpression
 import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.firstLineBreak
 
 /** Same-owner expression extraction. Syntax proposes the helper; compiler facts prove the edit. */
 internal object XdkMethodExtraction {
@@ -68,9 +69,8 @@ internal object XdkMethodExtraction {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "extract-method") ?: return null
 
-        fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-
-        fun offset(value: Long) = XdkRename.offset(text, position(value))
+        val position = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
 
         fun spelling(node: AstNode): String? {
             val from = offset(node.startPosition) ?: return null
@@ -279,7 +279,7 @@ internal object XdkMethodExtraction {
         val insertionAt = offset(method.endPosition) ?: return null
         val tail = text.substring(insertionAt).takeWhile { it != '\r' && it != '\n' }
         if (tail.isNotBlank()) return null
-        val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         val modifiers = if (SemanticModel.Modifier.STATIC in owner.modifiers) "private static" else "private"
         val result = results.singleOrNull()
         val header = "$newline$newline$indent$modifiers ${result?.type ?: resultType} "

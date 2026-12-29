@@ -1,7 +1,6 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.ErrorList
-import org.xvm.compiler.Source
 import org.xvm.compiler.ast.AssignmentStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.lsp.adapter.Range
@@ -29,9 +28,8 @@ internal object XdkLocalRemoval {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "remove-local") ?: return null
 
-        fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-
-        fun offset(value: Long) = XdkRename.offset(text, position(value))
+        val position = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
         val candidate =
             XdkRefactoringSyntax
                 .tree(root)

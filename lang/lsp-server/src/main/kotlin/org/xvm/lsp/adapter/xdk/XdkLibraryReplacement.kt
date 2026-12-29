@@ -2,6 +2,8 @@ package org.xvm.lsp.adapter.xdk
 
 import org.slf4j.LoggerFactory
 import org.xvm.asm.Constants.ECSTASY_MODULE
+import org.xvm.asm.Constants.NATIVE_MODULE
+import org.xvm.asm.Constants.TURTLE_MODULE
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -34,7 +36,7 @@ internal object XdkLibraryReplacement {
         NoEmbeddedBuild("replaces the bundled libraries ${libraries.sorted().joinToString()} with its own modules", NO_EMBEDDED_RUNS)
 
     /** The bundled modules that a workspace's sources never replace. */
-    val BOOTSTRAP = setOf("mack.xtclang.org", "_native.xtclang.org")
+    val BOOTSTRAP = setOf(TURTLE_MODULE, NATIVE_MODULE)
 
     private val logger = LoggerFactory.getLogger(XdkLibraryReplacement::class.java)
     private val smallHeapLogged = AtomicBoolean()

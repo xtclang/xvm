@@ -7,8 +7,6 @@ import com.intellij.util.xmlb.XmlSerializerUtil
 import com.redhat.devtools.lsp4ij.settings.ProjectLanguageServerSettings
 import org.xtclang.idea.lsp.CompilerBuildModel
 import org.xtclang.idea.lsp.CompilerProjectConfigurable
-import java.awt.Component
-import java.awt.Container
 import javax.swing.DefaultListModel
 import javax.swing.JButton
 import javax.swing.JCheckBox
@@ -19,12 +17,6 @@ import javax.swing.table.DefaultTableModel
 /** Operates the installed settings components; no replacement compiler settings implementation. */
 object CompilerLibrariesPage {
     private const val SERVER = "xtcLanguageServer"
-
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
 
     @JvmStatic
     fun content(project: Project): String? =

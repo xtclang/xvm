@@ -43,7 +43,7 @@ internal object XdkAst {
         source.rewind()
         val insertion = source.position
         if (source.next() != '}') return null
-        return SemanticModel.Position(Source.calculateLine(insertion), Source.calculateOffset(insertion))
+        return modelPositionOf(insertion)
     }
 
     /**
@@ -186,6 +186,15 @@ internal object XdkAst {
             start = Position(lineOf(start), columnOf(start)),
             end = Position(lineOf(end), columnOf(end)),
         )
+
+    /** The compiler's packed source [position] as a semantic model position. */
+    fun modelPositionOf(position: Long): SemanticModel.Position = SemanticModel.Position(lineOf(position), columnOf(position))
+
+    /** The text from the compiler's packed source position [start] to [end] as a semantic model range. */
+    fun modelSpanOf(
+        start: Long,
+        end: Long,
+    ): SemanticModel.Range = SemanticModel.Range(modelPositionOf(start), modelPositionOf(end))
 
     private fun lineOf(position: Long): Int = Source.calculateLine(position)
 

@@ -2,23 +2,18 @@ package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
-import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.testing.awaited
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
  * Checks source-graph and resource ownership during container relocation. A proposal must preserve
  * dependencies and resource values, including disabled or missing roots, rather than succeeding against the
  * old filesystem layout.
  */
-class XdkGraphMoveTest {
-    @TempDir lateinit var directory: Path
-
+class XdkGraphMoveTest : XdkWorkspaceTestBase() {
     @Test
     fun `container proposal remaps explicit source and resource roots while preserving dependencies`() {
         write("old/App.x", "module App { Box make() = new Box(); static String text() = $./data.txt; }")
@@ -415,31 +410,4 @@ class XdkGraphMoveTest {
             ).contains("module Client", "package lib import Api", "lib.Item")
         }
     }
-
-    private fun session(body: (XdkAdapter) -> Unit) {
-        CompilerTestSupport.configure()
-        directory = directory.toRealPath()
-        XdkAdapter().use { adapter ->
-            adapter.initializeWorkspace(listOf(directory.toString()))
-            body(adapter)
-        }
-    }
-
-    private fun write(
-        file: String,
-        source: String,
-    ) {
-        directory.resolve(file).toFile().apply {
-            parentFile.mkdirs()
-            writeText(source)
-        }
-    }
-
-    private fun uri(file: String) =
-        directory
-            .resolve(file)
-            .toFile()
-            .toURI()
-            .toString()
-            .removeSuffix("/")
 }

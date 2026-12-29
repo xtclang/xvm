@@ -1,17 +1,13 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions
-import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestInstance
-import org.xvm.lsp.TreeSitter
-import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
-import java.util.concurrent.atomic.AtomicInteger
+import org.xvm.lsp.adapter.FormattingOptions
+import org.xvm.lsp.adapter.Position
+import org.xvm.lsp.adapter.Range
+import org.xvm.lsp.adapter.apply
 import kotlin.time.measureTimedValue
 
 /**
@@ -22,38 +18,13 @@ import kotlin.time.measureTimedValue
  *
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable.
  */
-@TreeSitter
 @DisplayName("DocumentFormatting")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class DocumentFormattingTest {
-    private var adapter: TreeSitterAdapter? = null
-    private val uriCounter = AtomicInteger(0)
-
-    private val ts: TreeSitterAdapter
-        get() = adapter!!
-
-    private fun freshUri(): String = "file:///docfmt${uriCounter.incrementAndGet()}.x"
-
+class DocumentFormattingTest : TreeSitterTestBase() {
     private val defaultOptions =
         FormattingOptions(
             tabSize = 4,
             insertSpaces = true,
         )
-
-    @BeforeAll
-    fun setUpAdapter() {
-        adapter = runCatching { TreeSitterAdapter() }.getOrNull()
-    }
-
-    @BeforeEach
-    fun assumeAvailable() {
-        Assumptions.assumeTrue(adapter != null, "Tree-sitter native library not available")
-    }
-
-    @AfterAll
-    fun tearDown() {
-        adapter?.close()
-    }
 
     // ========================================================================
     // Test helpers

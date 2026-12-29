@@ -69,11 +69,6 @@ internal fun libraryDeclarations(
             val module = node is TypeCompositionStatement && node.category.id == Token.Id.MODULE
             val names = if (token == null || module) parents else parents + token.valueText
             if (token != null) {
-                fun at(position: Long) =
-                    SemanticModel.Position(
-                        Source.calculateLine(position),
-                        Source.calculateOffset(position),
-                    )
                 // a method's parameters, its type parameters among them, as its compiled structure has them, but not the
                 // names of its return values, which no argument names
                 val parameters =
@@ -84,7 +79,7 @@ internal fun libraryDeclarations(
                             .filterIsInstance<Parameter>()
                             .filter { parameter -> returns.none { it === parameter } }
                             .mapNotNull { parameter ->
-                                parameter.nameToken?.let { parameter.name to SemanticModel.Range(at(it.startPosition), at(it.endPosition)) }
+                                parameter.nameToken?.let { parameter.name to XdkAst.modelSpanOf(it.startPosition, it.endPosition) }
                             }.toMap()
                     } else {
                         emptyMap()
@@ -92,7 +87,7 @@ internal fun libraryDeclarations(
                 add(
                     LibraryDeclaration(
                         names,
-                        SemanticModel.Range(at(token.startPosition), at(token.endPosition)),
+                        XdkAst.modelSpanOf(token.startPosition, token.endPosition),
                         Source.calculateLine(node.startPosition),
                         Source.calculateLine(node.endPosition),
                         documentation?.trim()?.takeIf { it.isNotEmpty() },

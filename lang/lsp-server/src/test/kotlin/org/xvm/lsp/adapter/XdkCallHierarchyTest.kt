@@ -24,7 +24,7 @@ class XdkCallHierarchyTest {
                 Int /*recursive*/recursive(Int n) { if (n == 0) { return 0; } return recursive(n - 1); }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val target = prepare(adapter, source, "integer")
             val incoming = adapter.getIncomingCalls(target).single()
             assertThat(incoming.from.name).isEqualTo("run")
@@ -52,7 +52,7 @@ class XdkCallHierarchyTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val leaf = prepare(adapter, source, "leaf")
             val caller = adapter.getIncomingCalls(leaf).single().from
             assertThat(caller.name).isEqualTo("<lambda>")
@@ -74,7 +74,7 @@ class XdkCallHierarchyTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val incoming = adapter.getIncomingCalls(prepare(adapter, source, "leaf")).single()
             assertThat(incoming.from.selectionRange).isEqualTo(range(source, "body", "read"))
             assertThat(adapter.getOutgoingCalls(prepare(adapter, source, "factory"))).isEmpty()
@@ -91,7 +91,7 @@ class XdkCallHierarchyTest {
                 String /*caller*/run(Named value) = value.name();
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val outgoing = adapter.getOutgoingCalls(prepare(adapter, source, "caller")).single()
             assertThat(outgoing.to).isEqualTo(prepare(adapter, source, "interface"))
             assertThat(adapter.getIncomingCalls(prepare(adapter, source, "override"))).isEmpty()
@@ -127,17 +127,6 @@ class XdkCallHierarchyTest {
             assertThat(adapter.compile(member.toURI().toString(), "class Worker {").success)
                 .isFalse()
             assertThat(adapter.getIncomingCalls(current)).isEmpty()
-        }
-    }
-
-    private fun withSource(
-        source: String,
-        test: (XdkAdapter) -> Unit,
-    ) {
-        XdkAdapter().use { adapter ->
-            val result = adapter.compile(URI, source)
-            assertThat(result.success).describedAs(result.diagnostics.toString()).isTrue()
-            test(adapter)
         }
     }
 

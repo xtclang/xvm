@@ -2,6 +2,7 @@ package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.Constant
 import org.xvm.asm.Constants.Access
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.ErrorList
 import org.xvm.asm.constants.ClassConstant
 import org.xvm.asm.constants.IdentityConstant
@@ -112,14 +113,7 @@ internal object XdkAutoImports {
         val insertion =
             if (type.category.id == Token.Id.MODULE) {
                 val position = type.ensureBody().startPosition
-                val at =
-                    XdkRename.offset(
-                        text,
-                        SemanticModel.Position(
-                            Source.calculateLine(position),
-                            Source.calculateOffset(position),
-                        ),
-                    ) ?: return null
+                val at = XdkRename.offset(text, XdkAst.modelPositionOf(position)) ?: return null
                 if (text.getOrNull(at) != '{') return null
                 at + 1
             } else {
@@ -135,7 +129,7 @@ internal object XdkAutoImports {
                 declaration = ""
             }
 
-            "ecstasy.xtclang.org" -> {
+            ECSTASY_MODULE -> {
                 prefix = "ecstasy."
                 declaration = ""
             }

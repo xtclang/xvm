@@ -17,10 +17,7 @@ import com.redhat.devtools.lsp4ij.internal.CompletableFutures
 import org.eclipse.lsp4j.PrepareRenameParams
 import org.eclipse.lsp4j.RenameOptions
 import org.eclipse.lsp4j.TextDocumentIdentifier
-import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.Either
-import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
 // The Ecstasy rename, not LSP4IJ's: it asks the Ecstasy server with xtc/rename, whose proposal carries the change of the
@@ -243,19 +240,4 @@ internal const val RENAME_OVERTAKEN = "The project changed during the rename; in
  * proof, as its ContentModified says, so that the same rename invoked again is proven of the project as it then is;
  * otherwise the server's reason, as that it can't prove the rename while a module does not compile.
  */
-internal fun renameFailure(error: Throwable): String? {
-    val causes = generateSequence(error) { it.cause }
-    return when {
-        causes.any { it is CancellationException } -> {
-            null
-        }
-
-        causes.any { it is ResponseErrorException && it.responseError.code == ResponseErrorCode.ContentModified.value } -> {
-            RENAME_OVERTAKEN
-        }
-
-        else -> {
-            "Rename failed: ${error.cause?.message ?: error.message}"
-        }
-    }
-}
+internal fun renameFailure(error: Throwable): String? = serverFailure("Rename", RENAME_OVERTAKEN, error)

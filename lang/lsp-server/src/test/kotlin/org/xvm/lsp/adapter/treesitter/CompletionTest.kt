@@ -1,4 +1,4 @@
-package org.xvm.lsp.adapter
+package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
@@ -6,7 +6,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
-import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
+import org.xvm.lsp.adapter.LanguageConstants
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import kotlin.io.path.writeText

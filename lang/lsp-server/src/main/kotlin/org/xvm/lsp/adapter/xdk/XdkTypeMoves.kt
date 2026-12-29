@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.Constant
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.ErrorListener.ErrorInfo
 import java.io.File
 
@@ -110,7 +111,7 @@ internal object XdkTypeMoves {
                     val file = name.location.sourceName ?: return null
                     val local = movedOwner(file) ?: return null
                     val module = target(name)?.module ?: name.module
-                    if (local == module || module == "ecstasy.xtclang.org") null else local to module
+                    if (local == module || module == ECSTASY_MODULE) null else local to module
                 }.groupBy({ it.first }, { it.second })
                 .mapValues { it.value.toSet() }
         val imports =
@@ -155,7 +156,7 @@ internal object XdkTypeMoves {
                             desired.drop(imported.path.size - 1)
                         } else if (localModule == targetModule) {
                             desired
-                        } else if (changesModule(name) && targetModule != "ecstasy.xtclang.org") {
+                        } else if (changesModule(name) && targetModule != ECSTASY_MODULE) {
                             listOf(imports.getValue(localModule).aliases.getValue(targetModule)) + desired
                         } else {
                             // Preserve the importing module's alias. A bare imported name remains bound

@@ -582,10 +582,7 @@ internal fun XdkDependencies.Open.missingMethodDestinations(
 private fun AstNode.location(
     start: Long = startPosition,
     end: Long = endPosition,
-): SemanticModel.SourceLocation {
-    fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-    return SemanticModel.SourceLocation(source.fileName, SemanticModel.Range(position(start), position(end)))
-}
+): SemanticModel.SourceLocation = SemanticModel.SourceLocation(source.fileName, XdkAst.modelSpanOf(start, end))
 
 private fun VariableDeclarationStatement.declarationLocation() = location(nameToken.startPosition, nameToken.endPosition)
 

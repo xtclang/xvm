@@ -79,7 +79,7 @@ class XdkPresentationTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val tokens = decode(adapter.getSemanticTokens(URI)!!)
 
             fun token(marker: String): List<Int> =
@@ -129,7 +129,7 @@ class XdkPresentationTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val hints = adapter.getInlayHints(URI, wholeFile)
             assertThat(hints.map { it.label })
                 .containsExactly(": Int", "first:", ": String", "text:")
@@ -165,7 +165,7 @@ class XdkPresentationTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val outer = at(source, "outer")
             val highlights = adapter.getDocumentHighlights(URI, outer.line, outer.column)
             assertThat(highlights.map { it.range.start })
@@ -193,7 +193,7 @@ class XdkPresentationTest {
     @Test
     fun `failed replacement and close never keep previous tokens or hints`() {
         val source = "module Presentation { Int run() { var count = 1; return count; } }"
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getInlayHints(URI, wholeFile)).hasSize(1)
             assertThat(adapter.compile(URI, "module Presentation {").success).isFalse()
             assertThat(adapter.getInlayHints(URI, wholeFile)).isEmpty()
@@ -208,17 +208,6 @@ class XdkPresentationTest {
             ).doesNotContain(listOf(0, source.indexOf("count")))
             adapter.closeDocument(URI)
             assertThat(adapter.getSemanticTokens(URI)).isNull()
-        }
-    }
-
-    private fun withSource(
-        source: String,
-        test: (XdkAdapter) -> Unit,
-    ) {
-        XdkAdapter().use { adapter ->
-            val result = adapter.compile(URI, source)
-            assertThat(result.success).describedAs(result.diagnostics.toString()).isTrue()
-            test(adapter)
         }
     }
 

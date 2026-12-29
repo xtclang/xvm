@@ -23,7 +23,7 @@ class XdkRenameTest {
         val text =
             "module Rename { Int run() { Int local = 1; function Int() f = () -> local; " +
                 "function Int(Int) g = (Int local) -> local; return f() + g(2); } }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             val edit = requireNotNull(adapter.rename(URI, 0, text.indexOf("local"), "renamed"))
             assertThat(edit.versioned).isTrue()
             val changed = apply(text, edit.changes.getValue(URI))
@@ -40,7 +40,7 @@ class XdkRenameTest {
     fun `successful compilation alone does not allow capturing an untouched property`() {
         val text =
             "module Rename { Int value = 10; Int run() { Int local = 1; return local + value; } }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             assertThat(adapter.rename(URI, 0, text.indexOf("local"), "value")).isNull()
             assertThat(adapter.getCachedResult(URI)?.diagnostics).isEmpty()
         }
@@ -50,7 +50,7 @@ class XdkRenameTest {
     fun `private parameter rename covers reordered named defaults and generic visible indices`() {
         val text =
             "module Rename { private <T> T pick(T input, Int count = 1) = input; String run() = pick(count = 2, input = \"yes\"); }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             val edit = requireNotNull(adapter.rename(URI, 0, text.lastIndexOf("input"), "value"))
             assertThat(edit.changes.getValue(URI)).hasSize(3)
             val changed = apply(text, edit.changes.getValue(URI))
@@ -64,7 +64,7 @@ class XdkRenameTest {
         val text =
             "module Rename { private Int pick(Int input) = input; private String pick(String input) = input; " +
                 "Int run() = pick(input = 1); String text() = pick(input = \"one\"); }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             val edit = requireNotNull(adapter.rename(URI, 0, text.indexOf("input"), "number"))
             val changed = apply(text, edit.changes.getValue(URI))
             assertThat(changed)
@@ -83,7 +83,7 @@ class XdkRenameTest {
         val text =
             "module Rename { class Item(Int value) {} " +
                 "Int run(Int input) { function Int(Int) f = (Int argument) -> argument; return f(input); } }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             for (name in listOf("Item", "value", "run", "input")) {
                 assertThat(adapter.prepareRename(URI, 0, text.indexOf(name)))
                     .describedAs(name)
@@ -99,7 +99,7 @@ class XdkRenameTest {
     fun `private parameter rename preserves positional method value calls`() {
         val text =
             "module Rename { private Int pick(Int input) = input; Int run() { function Int(Int) f = &pick; return f(1); } }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             val edit = requireNotNull(adapter.rename(URI, 0, text.indexOf("input"), "value"))
             assertThat(apply(text, edit.changes.getValue(URI)))
                 .isEqualTo(text.replace("input", "value"))
@@ -110,7 +110,7 @@ class XdkRenameTest {
     fun `collisions keywords and non-identifiers produce no edits or live diagnostics`() {
         val text =
             "module Rename { Int run() { Int local = 1; Int other = 2; return local + other; } }"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             for (name in listOf("other", "return", "", "two words", "x.y", "x/*comment*/")) {
                 assertThat(adapter.rename(URI, 0, text.indexOf("local"), name))
                     .describedAs(name)
@@ -124,7 +124,7 @@ class XdkRenameTest {
     fun `UTF16 positions and CRLF newlines survive a longer name`() {
         val text =
             "module Rename {\r\n    Int run() { String emoji = \"🙂\"; Int local = 1; return local; }\r\n}"
-        withSource(text) { adapter ->
+        withCompiled(URI, text) { adapter ->
             val column = text.lines()[1].indexOf("local")
             val edit = requireNotNull(adapter.rename(URI, 1, column, "longerName"))
             val changed = apply(text, edit.changes.getValue(URI))
@@ -250,17 +250,6 @@ class XdkRenameTest {
         } finally {
             release.countDown()
             adapter.close()
-        }
-    }
-
-    private fun withSource(
-        text: String,
-        test: (XdkAdapter) -> Unit,
-    ) {
-        XdkAdapter().use { adapter ->
-            val result = adapter.compile(URI, text)
-            assertThat(result.success).describedAs(result.diagnostics.toString()).isTrue()
-            test(adapter)
         }
     }
 

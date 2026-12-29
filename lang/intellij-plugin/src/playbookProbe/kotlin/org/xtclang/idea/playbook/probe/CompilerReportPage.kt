@@ -5,8 +5,6 @@ import com.intellij.openapi.project.Project
 import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
 import org.xtclang.idea.lsp.CompilerProjectConfigurable
 import org.xvm.lsp.protocol.SourceModuleConfiguration
-import java.awt.Component
-import java.awt.Container
 import java.util.concurrent.CompletableFuture
 import javax.swing.JList
 import javax.swing.JTextArea
@@ -72,12 +70,6 @@ class CompilerReportPage private constructor(
             .restart()
         return barrier
     }
-
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
 
     companion object {
         @JvmStatic

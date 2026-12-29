@@ -1,5 +1,8 @@
 package org.xvm.lsp.adapter
 
+import org.assertj.core.api.Assertions.assertThat
+import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.util.lineStarts
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -18,12 +21,25 @@ internal fun Path.source(
         .toURI()
         .toString()
 
+/** Runs [test] with a compiler adapter that compiled [source] at [uri] without an error. */
+internal fun withCompiled(
+    uri: String,
+    source: String,
+    test: (XdkAdapter) -> Unit,
+) {
+    XdkAdapter().use { adapter ->
+        val result = adapter.compile(uri, source)
+        assertThat(result.success).describedAs(result.diagnostics.toString()).isTrue()
+        test(adapter)
+    }
+}
+
 /** The text with the edits applied, as a client applies them: at their ranges' offsets, whether lines end in LF, CRLF or CR. */
 internal fun apply(
     text: String,
     edits: List<TextEdit>,
 ): String {
-    val starts = listOf(0) + Regex("\r\n|\r|\n").findAll(text).map { it.range.last + 1 }
+    val starts = text.lineStarts()
 
     fun offset(position: Position) = starts[position.line] + position.column
     return edits.sortedByDescending { offset(it.range.start) }.fold(text) { result, edit ->

@@ -1,17 +1,14 @@
 package org.xvm.lsp.adapter
 
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.AppenderBase
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.uncompiledRename
+import org.xvm.lsp.logged
 import org.xvm.testing.awaited
 import java.io.File
 import java.nio.file.Path
@@ -210,26 +207,6 @@ class XdkRenameReuseTest {
     private fun String.at(name: String): Pair<Int, Int> {
         val line = lines().indexOfFirst { name in it }
         return line to lines()[line].indexOf(name)
-    }
-
-    /** The lines that the server's loggers log at INFO while [body] runs. */
-    private fun logged(body: () -> Unit): List<String> {
-        val lines = CopyOnWriteArrayList<String>()
-        val logger = LoggerFactory.getLogger("org.xvm.lsp") as Logger
-        val appender =
-            object : AppenderBase<ILoggingEvent>() {
-                override fun append(event: ILoggingEvent) {
-                    lines += event.formattedMessage
-                }
-            }.apply { start() }
-        logger.addAppender(appender)
-        try {
-            body()
-        } finally {
-            logger.detachAppender(appender)
-            appender.stop()
-        }
-        return lines
     }
 
     private companion object {

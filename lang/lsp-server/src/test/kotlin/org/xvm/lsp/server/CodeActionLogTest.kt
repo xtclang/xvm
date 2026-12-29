@@ -1,8 +1,5 @@
 package org.xvm.lsp.server
 
-import ch.qos.logback.classic.Logger
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.AppenderBase
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.ClientCapabilities
@@ -33,7 +30,6 @@ import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
-import org.slf4j.LoggerFactory
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CodeAction
@@ -41,12 +37,12 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.mock.MockAdapter
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
+import org.xvm.lsp.logged
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -223,30 +219,6 @@ class CodeActionLogTest {
             }
         }
         assertThat(answeredBeforeLine.awaited()).isFalse()
-    }
-
-    /** The lines that the server's loggers log at INFO while [body] runs, each given to [seen] as it is logged. */
-    private fun logged(
-        seen: (String) -> Unit = {},
-        body: () -> Unit,
-    ): List<String> {
-        val lines = CopyOnWriteArrayList<String>()
-        val logger = LoggerFactory.getLogger("org.xvm.lsp") as Logger
-        val appender =
-            object : AppenderBase<ILoggingEvent>() {
-                override fun append(event: ILoggingEvent) {
-                    lines += event.formattedMessage
-                    seen(event.formattedMessage)
-                }
-            }.apply { start() }
-        logger.addAppender(appender)
-        try {
-            body()
-        } finally {
-            logger.detachAppender(appender)
-            appender.stop()
-        }
-        return lines
     }
 
     private fun parameters(folder: String) =

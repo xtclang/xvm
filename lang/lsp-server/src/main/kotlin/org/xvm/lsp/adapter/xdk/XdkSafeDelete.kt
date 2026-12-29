@@ -43,12 +43,11 @@ internal object XdkSafeDelete {
 
         val parents = XdkRefactoringSyntax.tree(root).toMap()
 
-        fun at(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
         val member =
             when (symbol.kind) {
                 SemanticModel.SymbolKind.METHOD -> {
                     parents.keys.filterIsInstance<MethodDeclarationStatement>().singleOrNull {
-                        it.nameToken?.startPosition?.let(::at) == declaration.start &&
+                        it.nameToken?.startPosition?.let(XdkAst::modelPositionOf) == declaration.start &&
                             !it.isConstructor && !it.isConstructorFinally && it.childNodes().any { child -> child is StatementBlock }
                     }
                 }
@@ -56,7 +55,7 @@ internal object XdkSafeDelete {
                 SemanticModel.SymbolKind.PROPERTY -> {
                     if (SemanticModel.SourceLocation(source, declaration) !in facts.constantProperties) return null
                     parents.keys.filterIsInstance<PropertyDeclarationStatement>().singleOrNull {
-                        at(it.nameToken.startPosition) == declaration.start && it.isStatic &&
+                        XdkAst.modelPositionOf(it.nameToken.startPosition) == declaration.start && it.isStatic &&
                             it.childNodes().none { child -> child is StatementBlock }
                     }
                 }
@@ -86,7 +85,7 @@ internal object XdkSafeDelete {
             return null
         }
         val edit = removal(text, member) ?: return null
-        val members = SemanticModel.Range(at(member.startPosition), at(member.endPosition))
+        val members = XdkAst.modelSpanOf(member.startPosition, member.endPosition)
 
         fun inside(
             path: String?,
@@ -119,9 +118,9 @@ internal object XdkSafeDelete {
         text: String,
         member: AstNode,
     ): XdkRename.Edit? {
-        fun at(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-        val start = XdkRename.offset(text, at(member.startPosition)) ?: return null
-        val end = XdkRename.offset(text, at(member.endPosition)) ?: return null
+        val offset = XdkRename.offsets(text)
+        val start = offset(member.startPosition) ?: return null
+        val end = offset(member.endPosition) ?: return null
         val terminator = Regex("[ \t]*;").find(text, end)?.takeIf { it.range.first == end }
         val syntaxEnd = terminator?.range?.last?.plus(1) ?: end
         val lineStart = maxOf(text.lastIndexOf('\n', start - 1), text.lastIndexOf('\r', start - 1)) + 1

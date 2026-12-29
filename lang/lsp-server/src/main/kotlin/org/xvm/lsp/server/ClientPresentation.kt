@@ -7,6 +7,7 @@ import org.eclipse.lsp4j.InsertTextMode
 import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.MarkupKind
 import org.eclipse.lsp4j.SymbolKind
+import org.xvm.lsp.util.firstLineBreak
 import java.nio.file.Path
 
 /** Immutable wire-format choices, independent of compiler semantics and editor preferences. */
@@ -81,7 +82,7 @@ internal data class ClientPresentation(
     /** Templates contain source indentation. Avoid a second indent by clients that always adjust it. */
     fun completionTemplate(text: String): String {
         if (completionAsIs || !completionAdjustIndentation) return text
-        val newline = lineBreaks.find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         val lines = text.split(newline)
         val indent = lines.drop(1).filter(String::isNotBlank).minOfOrNull { it.takeWhile(Char::isWhitespace).length } ?: 0
         return (lines.take(1) + lines.drop(1).map { it.drop(indent.coerceAtMost(it.takeWhile(Char::isWhitespace).length)) })
@@ -93,7 +94,6 @@ internal data class ClientPresentation(
 
         /** The command a code action runs after its edit, to show its [outsideUses] message, its one argument. */
         const val OUTSIDE_USES = "xtc.outsideUses"
-        private val lineBreaks = Regex("\\r\\n|\\r|\\n")
         private val legacyCompletionKinds =
             CompletionItemKind.entries
                 .filter { it.value <= CompletionItemKind.Reference.value }

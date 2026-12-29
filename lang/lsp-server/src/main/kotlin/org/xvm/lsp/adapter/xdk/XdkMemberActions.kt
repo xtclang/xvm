@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.lsp.adapter.Range
+import org.xvm.lsp.util.firstLineBreak
 
 /** Immutable contracts and atomic class-member edits. */
 internal object XdkMemberActions {
@@ -115,7 +116,7 @@ internal object XdkMemberActions {
         text: String,
         imports: List<Import>,
     ): List<XdkRename.Edit>? {
-        val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         return imports.distinct().groupBy { it.position }.map { (position, declarations) ->
             val offset = XdkRename.offset(text, position) ?: return null
             if (offset != 0 && text.getOrNull(offset - 1) != '{') return null

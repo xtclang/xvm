@@ -65,7 +65,6 @@ import org.xvm.compiler.ast.partial.IncompleteStatement
 import org.xvm.lsp.adapter.xdk.SemanticModel.ExpressionType
 import org.xvm.lsp.adapter.xdk.SemanticModel.Occurrence
 import org.xvm.lsp.adapter.xdk.SemanticModel.Place
-import org.xvm.lsp.adapter.xdk.SemanticModel.Position
 import org.xvm.lsp.adapter.xdk.SemanticModel.Range
 import org.xvm.lsp.adapter.xdk.SemanticModel.Role
 import org.xvm.lsp.adapter.xdk.SemanticModel.Signature
@@ -1328,10 +1327,7 @@ private class SemanticModelBuilder(
                     separators =
                         immutableList(
                             operation.separators.map {
-                                Position(
-                                    Source.calculateLine(it.startPosition),
-                                    Source.calculateOffset(it.startPosition),
-                                )
+                                XdkAst.modelPositionOf(it.startPosition)
                             },
                         ),
                     members = immutableList(members),
@@ -2458,14 +2454,7 @@ private class SemanticModelBuilder(
         source: Source?,
         start: Long,
         end: Long,
-    ): SourceLocation =
-        SourceLocation(
-            source?.fileName,
-            Range(
-                Position(Source.calculateLine(start), Source.calculateOffset(start)),
-                Position(Source.calculateLine(end), Source.calculateOffset(end)),
-            ),
-        )
+    ): SourceLocation = SourceLocation(source?.fileName, XdkAst.modelSpanOf(start, end))
 }
 
 /**

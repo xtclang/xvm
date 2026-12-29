@@ -10,7 +10,6 @@ import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.FileStructure
 import org.xvm.asm.LinkedRepository
-import org.xvm.asm.ModuleStructure
 import org.xvm.asm.MultiMethodStructure
 import org.xvm.asm.constants.TypeConstant
 import org.xvm.compiler.InstantRepository
@@ -34,7 +33,7 @@ class CompilerFunctionTypingTest {
     @ValueSource(strings = ["id", "&id", "pick", "&pick", "plain", "&plain"])
     fun `bound callable references retain their callable type and execute after serialization`(reference: String) {
         val module =
-            compile(
+            CompilerTestSupport.compiled(
                 "module FunctionTypes { static <T> T id(T value) = value; <T> T pick(T value) = value; Int plain(Int value) = value; " +
                     "function Int(Int) make() = $reference; Int run() = make()(42); }",
             )
@@ -80,7 +79,7 @@ class CompilerFunctionTypingTest {
     @ParameterizedTest
     @ValueSource(strings = ["valid", "missing", "excess", "wrong type"])
     fun `matching return types do not erase argument fitting failures`(case: String) {
-        val module = compile("module FunctionFit {}")
+        val module = CompilerTestSupport.compiled("module FunctionFit {}")
         val pool = module.constantPool
         val source = Source("fn(\"x\")")
 
@@ -138,13 +137,5 @@ class CompilerFunctionTypingTest {
             requiredReturn: TypeConstant,
             errors: ErrorList,
         ): TypeConstant? = testFunction(context, function, 0, 0, arrayOf(requiredReturn), errors)
-    }
-
-    private fun compile(source: String): ModuleStructure {
-        CompilerTestSupport.configure()
-        val errors = ErrorList(100)
-        val module = EmbeddingSupport.instance().compile(source, null, errors)
-        assertThat(errors.errors).isEmpty()
-        return requireNotNull(module) { "Compilation failed: ${errors.errors}" }
     }
 }

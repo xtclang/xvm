@@ -4,8 +4,6 @@ import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.editor.Editor
 import com.intellij.ui.GotItTooltip
-import java.awt.Component
-import java.awt.Container
 import java.awt.Window
 import javax.swing.AbstractButton
 
@@ -44,11 +42,5 @@ object GotItUi {
             }
         } finally {
             System.setProperty(DISABLED, "true")
-        }
-
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
         }
 }

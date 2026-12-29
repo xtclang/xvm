@@ -15,6 +15,7 @@ import org.xvm.compiler.ast.AstNode
 import org.xvm.lsp.adapter.xdk.compilerMethodRelations
 import org.xvm.lsp.adapter.xdk.compilerPropertyRelations
 import org.xvm.lsp.adapter.xdk.compilerSourceTypes
+import org.xvm.lsp.adapter.xdk.descendants
 import org.xvm.lsp.adapter.xdk.dispatch
 import org.xvm.lsp.adapter.xdk.methodImplementation
 
@@ -39,8 +40,7 @@ class CompilerDispatchRoutesTest {
         val compilation = EmbeddingSupport.instance().compileModule(Source(text, "Routes.x"), null, errors)
         assertThat(compilation.succeeded()).describedAs(errors.errors.toString()).isTrue()
 
-        fun nodes(node: AstNode): List<AstNode> = listOf(node) + node.childNodes().flatMap(::nodes)
-        val nodes = nodes(requireNotNull(compilation.parsed()))
+        val nodes = requireNotNull(compilation.parsed()).descendants().toList()
         ConstantPool.withPool(compilation.pool()).use {
             val methods = compilerMethodRelations(nodes, errors).chains.filter { it.owner.name == "Box" }
             assertThat(methods).anySatisfy { chain ->
@@ -297,8 +297,7 @@ class CompilerDispatchRoutesTest {
                 .compileModule(Source("module Routes { $body }", "Routes.x"), null, errors)
         assertThat(compilation.succeeded()).describedAs(errors.errors.toString()).isTrue()
 
-        fun nodes(node: AstNode): List<AstNode> = listOf(node) + node.childNodes().flatMap(::nodes)
-        val nodes = nodes(requireNotNull(compilation.parsed()))
+        val nodes = requireNotNull(compilation.parsed()).descendants().toList()
         ConstantPool.withPool(compilation.pool()).use {
             check(requireNotNull(compilation.file()).module, nodes, errors)
         }

@@ -7,6 +7,7 @@ import org.xvm.lsp.adapter.FormattingConfig
 import org.xvm.lsp.adapter.FormattingOptions
 import org.xvm.lsp.adapter.xdk.XdkLexical
 import org.xvm.lsp.adapter.xdk.XdkLexical.Formatted
+import org.xvm.lsp.util.lineBreaks
 import java.io.FileDescriptor
 import java.io.FileOutputStream
 import java.io.IOException
@@ -333,7 +334,7 @@ internal fun formatted(
             FormattedFile(
                 file,
                 text,
-                EditorConfig.endOfLine(uri, editor = null)?.let { edited.replace(LINE_BREAK, LINE_ENDS.getValue(it)) } ?: edited,
+                EditorConfig.endOfLine(uri, editor = null)?.let { edited.replace(lineBreaks, LINE_ENDS.getValue(it)) } ?: edited,
             )
         }
     }
@@ -341,8 +342,6 @@ internal fun formatted(
 
 /** The options of an editor that sets nothing itself. */
 private val DEFAULTS = FormattingOptions(FormattingConfig.DEFAULT.indentSize, FormattingConfig.DEFAULT.insertSpaces)
-
-private val LINE_BREAK = Regex("\r\n|\r|\n")
 
 /** The line ends that `.editorconfig`'s `end_of_line` names. */
 private val LINE_ENDS = mapOf("lf" to "\n", "crlf" to "\r\n", "cr" to "\r")

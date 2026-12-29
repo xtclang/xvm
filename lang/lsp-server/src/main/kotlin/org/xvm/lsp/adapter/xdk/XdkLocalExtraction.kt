@@ -15,6 +15,7 @@ import org.xvm.compiler.ast.ReturnStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.firstLineBreak
 
 /**
  * Move a complete return expression or typed local initializer to an immediately preceding local
@@ -44,8 +45,7 @@ internal object XdkLocalExtraction {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "extract-local") ?: return null
 
-        fun offset(position: Long): Int? =
-            XdkRename.offset(text, SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)))
+        val offset = XdkRename.offsets(text)
 
         fun expressions(
             node: AstNode,
@@ -105,7 +105,7 @@ internal object XdkLocalExtraction {
             }
         if (errors.hasSeriousErrors()) return null
         val name = generateSequence(0) { it + 1 }.map { if (it == 0) "extractedValue" else "extractedValue$it" }.first { it !in names }
-        val newline = Regex("\\r\\n|\\r|\\n").find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         val prefix = "$type $name = "
         val declaration = XdkRename.Edit(insertion, insertion, "$prefix${text.substring(start, end)};$newline$indent")
         return Candidate(
@@ -127,11 +127,7 @@ internal object XdkLocalExtraction {
                 .filterIsInstance<Parameter>()
                 .singleOrNull { it.type != null && it.endPosition <= name.startPosition } ?: return null
 
-        fun offset(position: Long) =
-            XdkRename.offset(
-                text,
-                SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)),
-            )
+        val offset = XdkRename.offsets(text)
         return text.substring(
             offset(result.type.startPosition) ?: return null,
             offset(result.type.endPosition) ?: return null,

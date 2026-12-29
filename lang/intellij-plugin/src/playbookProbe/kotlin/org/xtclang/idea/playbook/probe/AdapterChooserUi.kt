@@ -4,8 +4,6 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.KeyboardShortcut
 import com.intellij.openapi.keymap.KeymapManager
-import java.awt.Component
-import java.awt.Container
 import java.awt.Window
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
@@ -16,12 +14,6 @@ import javax.swing.SwingUtilities
 
 /** Invoke the adapter action from the editor and answer its real chooser, without a desktop keystroke. */
 object AdapterChooserUi {
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
-
     /**
      * Whether the active keymap binds [actionId] to [shortcut], written as VS Code writes keybindings so both
      * editors are checked against one value: `+` joins a key to its modifiers, a space separates chord parts.
