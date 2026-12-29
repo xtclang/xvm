@@ -143,6 +143,29 @@ this their *embedded* build mode. Other adapters refuse these requests.
 The [user guide](../doc/user-guide/building-and-running.md) describes the build modes and runs from
 the editor's side, and [the debugger](../doc/user-guide/debugging.md) the debugging features.
 
+#### How a build uses the module-set call
+
+A build makes one `EmbeddingSupport.compileModuleSet` call for the folder's modules, in the order
+of their dependencies (`XdkAdapter`'s `buildClosure`):
+
+- If earlier compiles of the same sources and dependencies answer every module, and the build does
+  not ask to rebuild, it makes no call.
+- Each module whose sources the server could read becomes a source module of the set. It reads the
+  captured text, unsaved buffers included, and sees only the project modules of its configured
+  dependencies and the binary dependencies, as Gradle's build of it does. The binary dependencies
+  are the set's input. A module whose sources could not be read is not in the set, and reports why.
+- The call orders the modules by their imports and compiles them group by group, in memory, each
+  against what the groups before it compiled to.
+- The server's planner decides each module's turn as an editor's compile does. A module that lacks
+  a declared dependency is skipped. One whose sources and dependencies match an earlier compile
+  reuses that compile's module, unless the build asks to rebuild. Every other module compiles.
+- As each module's group finishes, the planner records its outcome, so that the next compile can
+  reuse it, and turns it into the build's answer for the module. When the build is cancelled, by
+  the client or by a change to its modules' files on disk, the planner cancels the call.
+- `XdkLibraries.support`, the embedding of the bundled libraries, makes the call. It also compiles
+  the editors' analyses, so a build and an analysis take turns over the one repository of the
+  bundled libraries.
+
 ## Clients without an editor
 
 A client without an editor, such as a coding agent or a CI script, can ask the server for every
