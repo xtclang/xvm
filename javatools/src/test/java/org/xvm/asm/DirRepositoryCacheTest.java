@@ -167,6 +167,29 @@ public class DirRepositoryCacheTest {
     }
 
     /**
+     * A module file that the saved index has as readable, and that cannot be read when its module
+     * is asked for, is reported once, however often the module is asked for.
+     */
+    @Test
+    public void fileThatTheIndexTakesForReadableIsReportedOnce() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        Path file     = dirRepo.resolve("one.xtc");
+        assertEquals(Set.of(name("one")), new CountingRepository(dirRepo, dirCache).getModuleNames());
+
+        // the same size and time, which is all that the index compares
+        var time = Files.getLastModifiedTime(file);
+        Files.write(file, new byte[(int) Files.size(file)]);
+        Files.setLastModifiedTime(file, time);
+
+        List<String>  reports = new ArrayList<>();
+        DirRepository repo    = new CountingRepository(dirRepo, dirCache, err -> reports.add(err.getCode()));
+        assertNull(repo.loadModule(name("one")));
+        assertNull(repo.loadModule(name("one")));
+        assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), reports);
+    }
+
+    /**
      * Two repositories whose canonical paths have the same {@link String#hashCode} keep their
      * caches in two files.
      */

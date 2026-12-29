@@ -539,7 +539,10 @@ public class DirRepository
                 FileStructure struct = new FileStructure(file);
                 return struct.getModule();
             } catch (Exception e) {
-                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
+                if (!reported) {
+                    reported = true;
+                    errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
+                }
             }
 
             return null;
@@ -568,6 +571,11 @@ public class DirRepository
          * The repository's ErrorListener, which a file that cannot be read is reported to.
          */
         private final ErrorListener errs;
+
+        /**
+         * True once the file was reported, as each lookup of its module tries to read it again.
+         */
+        private boolean reported;
 
         /**
          * Cached instance of the module struct. If the caller changes it, we will detect it and
