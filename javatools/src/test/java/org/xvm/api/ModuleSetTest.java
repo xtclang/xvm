@@ -1256,6 +1256,46 @@ class ModuleSetTest {
     }
 
     @Test
+    void aHostThatThrowsOneObjectFromSeveralOfItsMethodsGetsThatObject() throws IOException {
+        var thrown   = new IllegalStateException("the host's own failure");
+        var throwing = ErrorListener.collecting(err -> {
+            throw thrown;
+        });
+        // from the listeners of two modules of one group
+        var both = new ModuleSet(List.of(sourceModule("Ping", withLast(PING, BROKEN), throwing),
+                sourceModule("Pong", withLast(PONG, BROKEN), throwing)));
+        assertSame(thrown, assertThrows(RuntimeException.class, () -> compiler.compileModuleSet(both)));
+
+        // from a listener and finished(), and from a listener and cancelled()
+        for (boolean asked : List.of(false, true)) {
+            var heard = new AtomicInteger();
+            var one   = new ModuleSet(List.of(sourceModule("Library", withLast(LIBRARY, BROKEN), ErrorListener.collecting(err -> {
+                heard.incrementAndGet();
+                throw thrown;
+            }))));
+            assertSame(thrown, assertThrows(RuntimeException.class, () -> compiler.compileModuleSet(one, new ModuleSet.Planner() {
+                @Override
+                public Plan plan(ModuleSet.Turn turn) {
+                    return Plan.COMPILE;
+                }
+
+                @Override
+                public void finished(ModuleSet.Done done) {
+                    throw thrown;
+                }
+
+                @Override
+                public boolean cancelled() {
+                    if (asked && heard.get() > 0) {
+                        throw thrown;
+                    }
+                    return false;
+                }
+            })));
+        }
+    }
+
+    @Test
     void whatAListenerThrowsAsTheHostLogsToItOnHearingOfItsModuleReachesTheHost() throws IOException {
         var throwing = ErrorListener.collecting(err -> {
             throw new IllegalStateException("thrown for " + err.getCode());

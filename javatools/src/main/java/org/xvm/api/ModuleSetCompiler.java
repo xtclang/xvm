@@ -302,7 +302,7 @@ final class ModuleSetCompiler {
                 group.stream()
                         .map(unit -> unit.diagnostics().thrown())
                         .filter(Objects::nonNull)
-                        .forEach(e::addSuppressed);
+                        .forEach(thrown -> suppress(e, thrown));
                 throw e;
             }
             throwWhatListenersThrew(group);
@@ -356,11 +356,21 @@ final class ModuleSetCompiler {
             return;
         }
         Throwable first = thrown.getFirst();
-        thrown.stream().skip(1).forEach(first::addSuppressed);
+        thrown.stream().skip(1).forEach(other -> suppress(first, other));
         if (first instanceof RuntimeException e) {
             throw e;
         }
         throw (Error) first;
+    }
+
+    /**
+     * Keep another throwable under the one that ends the call; a host that throws one object from
+     * several of its methods has it already, and no throwable can be suppressed under itself.
+     */
+    private static void suppress(Throwable thrown, Throwable other) {
+        if (other != thrown) {
+            thrown.addSuppressed(other);
+        }
     }
 
     /**
@@ -1096,7 +1106,7 @@ final class ModuleSetCompiler {
         group.stream()
                 .map(unit -> unit.diagnostics().thrown())
                 .filter(Objects::nonNull)
-                .forEach(failure::addSuppressed);
+                .forEach(thrown -> suppress(failure, thrown));
         if (failure instanceof RuntimeException e) {
             throw e;
         }
