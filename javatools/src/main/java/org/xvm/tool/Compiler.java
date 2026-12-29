@@ -804,8 +804,9 @@ public class Compiler extends Launcher<CompilerOptions> {
     /**
      * @return a key that two output files share if a file system may take them for one: the
      *         directory as the file system names it, where two that exist are never confused, and
-     *         the file's name without its case, in upper case first, as "\u00DF" is "SS" there,
-     *         and without how its letters are composed
+     *         the file's name without its case, through upper case, as "\u00DF" is "SS" there, and
+     *         from lower case, as "\u1E9E" is "\u00DF" only there; and without how its letters are
+     *         composed
      */
     private static String fileKey(File file) {
         File   dir = file.getAbsoluteFile().getParentFile();
@@ -817,7 +818,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         }
         String name = Normalizer.normalize(file.getName(), Normalizer.Form.NFC);
         return path + File.separator + Normalizer.normalize(
-                name.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+                name.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     // ----- accessors -----------------------------------------------------------------------------
