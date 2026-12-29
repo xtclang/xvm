@@ -126,11 +126,12 @@ class XtcQueryEngine(
      *   the cursor position, an `assert`'s conditional declarations among them. Forward references
      *   are not allowed for locals.
      * - A statement or lambda that binds names for the code inside it contributes them ([bindings]).
-     * - A `method_declaration` / `function_declaration` contributes its parameters.
-     * - A `class_body` / `module_body` / `package_body` / `interface_body` / `enum_body` /
-     *   `mixin_body` / `service_body` / `const_body` contributes its declared members (properties,
-     *   methods, getters, nested types). Class/module members are visible throughout the body, so
-     *   no before-cursor restriction applies.
+     * - A function's declaration ([parameterScopes]) contributes its parameters.
+     * - A type's body ([memberScopes]) contributes its declared members (properties, methods,
+     *   getters, nested types). Members are visible throughout the body, so no before-cursor
+     *   restriction applies.
+     * - A type's declaration ([shorthandScopes]) contributes the properties that its shorthand
+     *   constructor parameters declare.
      *
      * The first matching declaration in the enclosing chain wins, modeling shadowing. The returned
      * [Location] points at the declaration's `name` field (the identifier), so cmd-click lands on
@@ -158,32 +159,15 @@ class XtcQueryEngine(
                         bindings(current).firstOrNull { it.text == name }
                     }
 
-                    "method_declaration",
-                    "function_declaration",
-                    "constructor_declaration",
-                    -> findParameterInMethod(current, name)
+                    in parameterScopes -> {
+                        findParameterInMethod(current, name)
+                    }
 
-                    "class_body",
-                    "module_body",
-                    "package_body",
-                    "interface_body",
-                    "enum_body",
-                    "mixin_body",
-                    "service_body",
-                    "const_body",
-                    -> {
+                    in memberScopes -> {
                         findMemberInBody(current, name)
                     }
 
-                    "class_declaration",
-                    "const_declaration",
-                    "service_declaration",
-                    "mixin_declaration",
-                    "enum_declaration",
-                    "annotation_declaration",
-                    -> {
-                        // Shorthand constructor parameters (`const Point(Int x, Int y)`)
-                        // declare properties, visible throughout the class body.
+                    in shorthandScopes -> {
                         findShorthandProperty(current, name)
                     }
 
@@ -235,30 +219,15 @@ class XtcQueryEngine(
                         bindings(current).map { it.toSymbolInfo(it.text, kind, uri) }.toList()
                     }
 
-                    "method_declaration",
-                    "function_declaration",
-                    "constructor_declaration",
-                    -> enumerateParameters(current, uri)
+                    in parameterScopes -> {
+                        enumerateParameters(current, uri)
+                    }
 
-                    "class_body",
-                    "module_body",
-                    "package_body",
-                    "interface_body",
-                    "enum_body",
-                    "mixin_body",
-                    "service_body",
-                    "const_body",
-                    -> {
+                    in memberScopes -> {
                         enumerateMembers(current, uri)
                     }
 
-                    "class_declaration",
-                    "const_declaration",
-                    "service_declaration",
-                    "mixin_declaration",
-                    "enum_declaration",
-                    "annotation_declaration",
-                    -> {
+                    in shorthandScopes -> {
                         enumerateShorthandProperties(current, uri)
                     }
 
@@ -456,6 +425,34 @@ class XtcQueryEngine(
                 "switch_expression",
                 "catch_clause",
                 "lambda_expression",
+            )
+
+        // The functions whose parameters the code inside them sees.
+        private val parameterScopes = setOf("method_declaration", "function_declaration", "constructor_declaration")
+
+        // The bodies whose members the code inside them sees.
+        private val memberScopes =
+            setOf(
+                "class_body",
+                "module_body",
+                "package_body",
+                "interface_body",
+                "enum_body",
+                "mixin_body",
+                "service_body",
+                "const_body",
+            )
+
+        // The type declarations whose shorthand constructor parameters (`const Point(Int x, Int y)`) declare
+        // properties, visible throughout the class body.
+        private val shorthandScopes =
+            setOf(
+                "class_declaration",
+                "const_declaration",
+                "service_declaration",
+                "mixin_declaration",
+                "enum_declaration",
+                "annotation_declaration",
             )
 
         // The parts of a binding scope's head that hold its declarations, which bindings searches.
