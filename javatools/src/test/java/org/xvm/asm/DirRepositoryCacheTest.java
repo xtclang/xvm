@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import java.util.function.BiConsumer;
+
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -61,36 +63,31 @@ public class DirRepositoryCacheTest {
         Path         moved    = temp.resolve("moved");
         Path         other    = temp.resolve("other");
         List<String> warnings = new ArrayList<>();
+        BiConsumer<String, String> refuse = (name, value) -> warnings.add(name + "=" + value);
 
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(moved.toString(), null, home, warnings::add));
+                DirRepository.getCacheDir(moved.toString(), null, home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(null, moved.toString(), home, warnings::add));
+                DirRepository.getCacheDir(null, moved.toString(), home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(moved.toString(), other.toString(), home, warnings::add));
+                DirRepository.getCacheDir(moved.toString(), other.toString(), home, refuse));
         assertEquals(moved.resolve("dir-repository"),
-                DirRepository.getCacheDir(" ", moved.toString(), home, warnings::add));
+                DirRepository.getCacheDir(" ", moved.toString(), home, refuse));
 
-        assertNull(DirRepository.getCacheDir("off", moved.toString(), home, warnings::add));
-        assertNull(DirRepository.getCacheDir(null, "off", home, warnings::add));
+        assertNull(DirRepository.getCacheDir("off", moved.toString(), home, refuse));
+        assertNull(DirRepository.getCacheDir(null, "off", home, refuse));
 
         Path dirDefault = DirRepository.getUserCacheDir(home);
-        assertEquals(dirDefault, DirRepository.getCacheDir(null, null, home, warnings::add));
-        assertEquals(dirDefault, DirRepository.getCacheDir(null, "", home, warnings::add));
-        assertEquals(dirDefault, DirRepository.getCacheDir("", " ", home, warnings::add));
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, null, home, refuse));
+        assertEquals(dirDefault, DirRepository.getCacheDir(null, "", home, refuse));
+        assertEquals(dirDefault, DirRepository.getCacheDir("", " ", home, refuse));
         assertEquals(List.of(), warnings);
 
-        assertNull(DirRepository.getCacheDir(null, "relative", home, warnings::add));
-        assertNull(DirRepository.getCacheDir("~/cache", moved.toString(), home, warnings::add));
-        assertNull(DirRepository.getCacheDir(null, "/x\0y", home, warnings::add));
-        assertEquals(List.of(
-                "WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the module index"
-                        + " cache is off; \"off\" turns it off without this warning",
-                "WARNING: xtc.cache.directory=\"~/cache\" is not an absolute path, so the module"
-                        + " index cache is off; \"off\" turns it off without this warning",
-                "WARNING: XTC_CACHE_DIR=\"/x\0y\" is not an absolute path, so the module index"
-                        + " cache is off; \"off\" turns it off without this warning"),
-                warnings);
+        assertNull(DirRepository.getCacheDir(null, "relative", home, refuse));
+        assertNull(DirRepository.getCacheDir("~/cache", moved.toString(), home, refuse));
+        assertNull(DirRepository.getCacheDir(null, "/x\0y", home, refuse));
+        assertEquals(List.of("XTC_CACHE_DIR=relative", "xtc.cache.directory=~/cache",
+                "XTC_CACHE_DIR=/x\0y"), warnings);
     }
 
     /**
@@ -116,8 +113,9 @@ public class DirRepositoryCacheTest {
         assertEquals(before, paths());
 
         // the warning and the listing share the output, in either order
-        assertEquals(List.of("WARNING: XTC_CACHE_DIR=\"relative\" is not an absolute path, so the"
-                        + " module index cache is off; \"off\" turns it off without this warning", listed),
+        assertEquals(List.of("WARNING: REPOSITORY-03: XTC_CACHE_DIR=\"relative\" is not an"
+                        + " absolute path, so the module index cache is off; \"off\" turns it off"
+                        + " without this warning", listed),
                 probe(dirRepo, null, "relative").lines().sorted().toList());
         assertEquals(before, paths());
 

@@ -159,4 +159,11 @@ public interface ModuleRepository {
      * reads, so that it is not loaded: {0} is the module's name, and {1} why.
      */
     String UNCOPIED_MODULE = "REPOSITORY-02";
+
+    /**
+     * A setting of the module index cache's directory that turns the cache off without saying
+     * {@code off}, as one that is not an absolute path does: {0} is the system property or
+     * environment variable, and {1} its value.
+     */
+    String UNUSABLE_CACHE_SETTING = "REPOSITORY-03";
 }

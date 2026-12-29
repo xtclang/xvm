@@ -18,15 +18,17 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -63,14 +65,20 @@ public class DirRepository
      * Construct a File System ModuleRepository. It saves its index of module names in
      * {@code ~/.xtc/cache/dir-repository}, unless the system property
      * {@code xtc.cache.directory}, or else the environment variable {@code XTC_CACHE_DIR}, moves
-     * that cache or turns it off; the setting is read once, when this class loads.
+     * that cache or turns it off; the setting is read once, when this class loads. A setting that
+     * turns the cache off without saying {@code off} is reported to the listener of each
+     * repository made so, as {@link ModuleRepository#UNUSABLE_CACHE_SETTING}.
      *
      * @param dir        the directory that contains the repository contents
      * @param fReadOnly  true to make the repository "read-only"
-     * @param errs       the ErrorListener to report a module file that cannot be read to
+     * @param errs       the ErrorListener to report a module file that cannot be read to, and an
+     *                   unusable cache setting
      */
     public DirRepository(File dir, boolean fReadOnly, @NotNull ErrorListener errs) {
-        this(dir, fReadOnly, CACHE_DIR, TEMP_DIR, errs);
+        this(dir, fReadOnly, CACHE.dir(), TEMP_DIR, errs);
+        if (!CACHE.refused().isEmpty()) {
+            errs.log(WARNING, UNUSABLE_CACHE_SETTING, NOWHERE, CACHE.refused().toArray());
+        }
     }
 
     /**
@@ -385,8 +393,8 @@ public class DirRepository
      * @param sProperty  the value of the system property {@link #CACHE_PROPERTY}, or null
      * @param sEnv       the value of the environment variable {@link #CACHE_ENV}, or null
      * @param sHome      the user's home directory, or null
-     * @param warn       takes the warning for a setting that turns the cache off without saying
-     *                   {@code off}
+     * @param refuse     takes the name and the value of a setting that turns the cache off
+     *                   without saying {@code off}
      *
      * @return the directory for this cache: in the root that the setting names, the property's
      *         before the environment's, a blank value being none; without a setting, in the
@@ -394,7 +402,8 @@ public class DirRepository
      *         and, with a warning, any other value but an absolute path do, {@code ~/...}
      *         included, or if there is no setting and no usable home directory
      */
-    static Path getCacheDir(String sProperty, String sEnv, String sHome, Consumer<String> warn) {
+    static Path getCacheDir(String sProperty, String sEnv, String sHome,
+                            BiConsumer<String, String> refuse) {
         boolean fProperty = sProperty != null && !sProperty.isBlank();
         String  sRoot     = fProperty ? sProperty : sEnv;
         if (sRoot == null || sRoot.isBlank()) {
@@ -412,9 +421,7 @@ public class DirRepository
         } catch (RuntimeException _) {
             // not a path at all, which the warning covers too
         }
-        warn.accept("WARNING: " + (fProperty ? CACHE_PROPERTY : CACHE_ENV) + "=\"" + sRoot
-                + "\" is not an absolute path, so the module index cache is off; \"" + CACHE_OFF
-                + "\" turns it off without this warning");
+        refuse.accept(fProperty ? CACHE_PROPERTY : CACHE_ENV, sRoot);
         return null;
     }
 
@@ -432,6 +439,25 @@ public class DirRepository
         } catch (RuntimeException _) {
             return null;
         }
+    }
+
+    /**
+     * The module index cache's directory, as the setting names it when this class loads, or null
+     * if there is none.
+     *
+     * @param dir      the directory, or null
+     * @param refused  the name and the value of a setting that turned the cache off without
+     *                 saying {@code off}, the parameters of
+     *                 {@link ModuleRepository#UNUSABLE_CACHE_SETTING}; empty if none did
+     */
+    private record Cache(Path dir, List<String> refused) {}
+
+    private static Cache readCacheSetting() {
+        var refused = new ArrayList<String>();
+        Path dir = getCacheDir(System.getProperty(CACHE_PROPERTY), System.getenv(CACHE_ENV),
+                System.getProperty("user.home"),
+                (name, value) -> refused.addAll(List.of(name, value)));
+        return new Cache(dir, List.copyOf(refused));
     }
 
     private static Path getTempDir() {
@@ -561,9 +587,7 @@ public class DirRepository
     private static final String CACHE_PROPERTY        = "xtc.cache.directory";
     private static final String CACHE_ENV             = "XTC_CACHE_DIR";
     private static final String CACHE_OFF             = "off";
-    private static final Path   CACHE_DIR             =
-            getCacheDir(System.getProperty(CACHE_PROPERTY), System.getenv(CACHE_ENV),
-                    System.getProperty("user.home"), System.err::println);
+    private static final Cache  CACHE                 = readCacheSetting();
     private static final Path   TEMP_DIR              = getTempDir();
 
     // ----- fields --------------------------------------------------------------------------------
