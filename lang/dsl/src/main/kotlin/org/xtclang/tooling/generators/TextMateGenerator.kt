@@ -1,6 +1,7 @@
 package org.xtclang.tooling.generators
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArrayBuilder
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -102,18 +103,8 @@ class TextMateGenerator(
                                 put("begin", "\\$\"")
                                 put("end", "\"")
                                 putJsonArray("patterns") {
-                                    addJsonObject {
-                                        put("name", "constant.character.escape.xtc")
-                                        put("match", "\\\\.")
-                                    }
-                                    addJsonObject {
-                                        put("name", "variable.other.interpolated.xtc")
-                                        put("begin", "\\{")
-                                        put("end", "\\}")
-                                        putJsonArray("patterns") {
-                                            addJsonObject { put("include", "#expression") }
-                                        }
-                                    }
+                                    escape()
+                                    interpolation()
                                 }
                             }
                             // Multiline template strings: from $| to the end of the line, and on each next line
@@ -123,18 +114,8 @@ class TextMateGenerator(
                                 put("begin", "\\$\\|")
                                 put("while", MULTILINE_CONTINUED)
                                 putJsonArray("patterns") {
-                                    addJsonObject {
-                                        put("name", "constant.character.escape.xtc")
-                                        put("match", "\\\\.")
-                                    }
-                                    addJsonObject {
-                                        put("name", "variable.other.interpolated.xtc")
-                                        put("begin", "\\{")
-                                        put("end", "\\}")
-                                        putJsonArray("patterns") {
-                                            addJsonObject { put("include", "#expression") }
-                                        }
-                                    }
+                                    escape()
+                                    interpolation()
                                 }
                             }
                             // Multiline strings: from \| on the same lines, with neither escapes nor expressions
@@ -149,10 +130,7 @@ class TextMateGenerator(
                                 put("begin", "\"")
                                 put("end", "\"")
                                 putJsonArray("patterns") {
-                                    addJsonObject {
-                                        put("name", "constant.character.escape.xtc")
-                                        put("match", "\\\\.")
-                                    }
+                                    escape()
                                 }
                             }
                             // Character literals
@@ -161,10 +139,7 @@ class TextMateGenerator(
                                 put("begin", "'")
                                 put("end", "'")
                                 putJsonArray("patterns") {
-                                    addJsonObject {
-                                        put("name", "constant.character.escape.xtc")
-                                        put("match", "\\\\.")
-                                    }
+                                    escape()
                                 }
                             }
                         }
@@ -292,8 +267,8 @@ class TextMateGenerator(
                             }
                         }
                         putJsonArray("patterns") {
-                            addJsonObject { put("include", "#type-parameters") }
-                            addJsonObject { put("include", "#inheritance") }
+                            include("type-parameters")
+                            include("inheritance")
                         }
                     }
 
@@ -357,12 +332,12 @@ class TextMateGenerator(
                             }
                         }
                         putJsonArray("patterns") {
-                            addJsonObject { put("include", "#parameter-declaration") }
-                            addJsonObject { put("include", "#types") }
-                            addJsonObject { put("include", "#constants") }
-                            addJsonObject { put("include", "#operators") }
-                            addJsonObject { put("include", "#strings") }
-                            addJsonObject { put("include", "#numbers") }
+                            include("parameter-declaration")
+                            include("types")
+                            include("constants")
+                            include("operators")
+                            include("strings")
+                            include("numbers")
                         }
                     }
 
@@ -394,7 +369,7 @@ class TextMateGenerator(
                             }
                         }
                         putJsonArray("patterns") {
-                            addJsonObject { put("include", "#parameters") }
+                            include("parameters")
                         }
                     }
 
@@ -466,4 +441,24 @@ class TextMateGenerator(
 
     private fun operatorsByCategory(category: OperatorCategory) =
         model.operators.filter { it.category == category }.map { escapeRegex(it.symbol) }
+}
+
+/** A string's escape, a backslash and the character after it. */
+private fun JsonArrayBuilder.escape() {
+    addJsonObject {
+        put("name", "constant.character.escape.xtc")
+        put("match", "\\\\.")
+    }
+}
+
+/** A template string's expression, in braces. */
+private fun JsonArrayBuilder.interpolation() {
+    addJsonObject {
+        put("name", "variable.other.interpolated.xtc")
+        put("begin", "\\{")
+        put("end", "\\}")
+        putJsonArray("patterns") {
+            include("expression")
+        }
+    }
 }
