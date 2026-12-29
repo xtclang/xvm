@@ -11,13 +11,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 /**
  * Leases of a core's pool of members, by counts and identities of members made and closed.
  */
+@Timeout(value = 2, unit = TimeUnit.MINUTES)
 class LeasePoolTest {
     private final List<Object> made = new ArrayList<>();
     private final List<Object> closed = new ArrayList<>();
