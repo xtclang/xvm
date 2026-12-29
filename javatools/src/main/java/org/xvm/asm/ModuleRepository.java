@@ -15,17 +15,6 @@ import static java.util.Objects.requireNonNull;
  */
 public interface ModuleRepository {
     /**
-     * A module file that a repository cannot read: {0} is the file, and {1} why.
-     */
-    String UNREADABLE_MODULE = "REPOSITORY-01";
-
-    /**
-     * A module that a repository found but cannot copy into the one that keeps the modules it
-     * reads, so that it is not loaded: {0} is the module's name, and {1} why.
-     */
-    String UNCOPIED_MODULE = "REPOSITORY-02";
-
-    /**
      * Create a filesystem repository. An existing directory selects a directory repository; every
      * other path selects a file repository. A file need not exist yet, allowing a writable
      * repository to create it.
@@ -159,4 +148,15 @@ public interface ModuleRepository {
      * A constant empty array of <code>ModuleRepository</code>.
      */
     ModuleRepository[] NO_REPOS = new ModuleRepository[0];
+
+    /**
+     * A module file that a repository cannot read: {0} is the file, and {1} why.
+     */
+    String UNREADABLE_MODULE = "REPOSITORY-01";
+
+    /**
+     * A module that a repository found but cannot copy into the one that keeps the modules it
+     * reads, so that it is not loaded: {0} is the module's name, and {1} why.
+     */
+    String UNCOPIED_MODULE = "REPOSITORY-02";
 }
