@@ -9,7 +9,6 @@ import org.xtclang.idea.lsp.MemoryPolicy
 import org.xtclang.idea.lsp.ServerRuntimeConfigurable
 import org.xtclang.idea.lsp.exportServerLogs
 import java.awt.Component
-import java.awt.Container
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit.SECONDS
 import javax.swing.JButton
@@ -23,12 +22,6 @@ object ServerRuntimePage {
     /** The names of the memory policy's and the maximum heap's controls, and of their values in [content] and [edit]. */
     private const val POLICY = "xtc.runtime.memoryPolicy"
     private const val MAX_HEAP = "xtc.runtime.maxHeap"
-
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
 
     private fun policy(controls: List<Component>): JComboBox<*> = controls.filterIsInstance<JComboBox<*>>().single { it.name == POLICY }
 

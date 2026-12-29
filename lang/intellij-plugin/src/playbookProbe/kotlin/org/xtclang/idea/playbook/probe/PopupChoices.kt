@@ -105,12 +105,6 @@ object PopupChoices {
             .filter { type.isInstance(it) && it.isShowing }
             .map(type::cast)
 
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
-
     @Suppress("UNCHECKED_CAST")
     private fun texts(popup: ListPopupImpl): List<String> {
         val step = popup.listStep as ListPopupStep<Any?>

@@ -131,7 +131,6 @@ import org.xtclang.idea.run.XtcRunMode
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.awt.AWTEvent
 import java.awt.Component
-import java.awt.Container
 import java.awt.Dialog
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
@@ -2413,12 +2412,6 @@ object TourUi {
         val window = checkNotNull(ToolWindowManager.getInstance(project()).getToolWindow(id)?.component) { "No tool window $id" }
         return descendants(window).filterIsInstance<JTree>().filter { it.isShowing }
     }
-
-    private fun descendants(component: Component): Sequence<Component> =
-        sequence {
-            yield(component)
-            if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-        }
 
     /** Chooses the row of the showing list popup, such as Show Intention Actions, that contains [text]. */
     @JvmStatic

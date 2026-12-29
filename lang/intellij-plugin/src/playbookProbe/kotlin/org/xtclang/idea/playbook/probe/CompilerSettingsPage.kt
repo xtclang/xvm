@@ -10,8 +10,6 @@ import com.redhat.devtools.lsp4ij.settings.GlobalLanguageServerSettings
 import com.redhat.devtools.lsp4ij.settings.ProjectLanguageServerSettings
 import org.xtclang.idea.lsp.CompilerBuildModel
 import org.xtclang.idea.lsp.CompilerProjectConfigurable
-import java.awt.Component
-import java.awt.Container
 import java.net.URI
 import java.nio.file.Path
 import javax.swing.JCheckBox
@@ -25,11 +23,6 @@ object CompilerSettingsPage {
     fun useBuildModel(project: Project): String {
         val page = CompilerProjectConfigurable(project)
 
-        fun descendants(component: Component): Sequence<Component> =
-            sequence {
-                yield(component)
-                if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-            }
         descendants(page.createComponent())
             .filterIsInstance<JCheckBox>()
             .single {
@@ -65,11 +58,6 @@ object CompilerSettingsPage {
         val component = page.createComponent()
         check(!page.isModified())
 
-        fun descendants(component: Component): Sequence<Component> =
-            sequence {
-                yield(component)
-                if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-            }
         val discovery =
             descendants(component).filterIsInstance<JCheckBox>().single {
                 it.text ==
@@ -135,11 +123,6 @@ object CompilerSettingsPage {
         ApplicationManager.getApplication().assertIsDispatchThread()
         val page = CompilerProjectConfigurable(project)
 
-        fun descendants(component: Component): Sequence<Component> =
-            sequence {
-                yield(component)
-                if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
-            }
         val table = descendants(page.createComponent()).filterIsInstance<JTable>().single { it.name == "Ecstasy source modules" }
         val original = table.model.getValueAt(0, 3)
         table.model.setValueAt("[]", 0, 3)

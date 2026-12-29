@@ -119,7 +119,8 @@ private fun holdingDialog(): String? {
     return "\"${dialog.title.orEmpty().ifEmpty { (dialog as? JDialog)?.name.orEmpty() }}\": $text"
 }
 
-private fun descendants(component: Component): Sequence<Component> =
+/** The component and every component in it, depth first, as the containers hold them. */
+internal fun descendants(component: Component): Sequence<Component> =
     sequence {
         yield(component)
         if (component is Container) component.components.forEach { yieldAll(descendants(it)) }
