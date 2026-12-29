@@ -19,10 +19,15 @@ import static org.junit.jupiter.api.Assertions.fail;
 public final class XdkModules {
     /**
      * The ErrorListener of a test's module repositories, whose module files the build or the test
-     * writes: a file that one of them cannot read fails the test.
+     * writes: a file that one of them cannot read fails the test. An unusable cache setting, which
+     * is the developer's own, does not.
      */
     public static final ErrorListener FAIL_ON_UNREADABLE =
-            err -> fail(err.toString());
+            err -> {
+                if (!err.getCode().equals(ModuleRepository.UNUSABLE_CACHE_SETTING)) {
+                    fail(err.toString());
+                }
+            };
 
     private XdkModules() {
     }

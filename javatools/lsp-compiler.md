@@ -102,8 +102,8 @@ If the host leaves the singleton unconfigured, it looks for libraries in `XDK_HO
 native bridge (`_native.xtclang.org`) before it can analyze the user's source.
 
 To compile against another set of libraries, use `new ModuleCompiler(coreRepository)` or
-`ModuleCompiler.forModulePath(path)`. The latter searches directories and `.xtc` files in the
-order supplied. Neither changes the singleton's configuration.
+`ModuleCompiler.forModulePath(path, errs)`. The latter searches directories and `.xtc` files in the
+order supplied, and reports a module file that it cannot read to `errs`. Neither changes the singleton's configuration.
 
 ### Sharing repositories across compilations
 
@@ -913,7 +913,7 @@ compiler use, including deferred TypeInfo state; it makes no claim of compiler t
 an unreadable candidate is unavailable, and another candidate or repository may still satisfy
 the request. A damaged unrelated file does not prove why a requested module is absent.
 
-Repositories have no error callback or progress API. For explicit dependency inputs,
+Repositories report a file that they cannot read to their `ErrorListener`, as a warning. For explicit dependency inputs,
 the LSP validates owned bytes through `FileStructure` before accepting them into
 [XdkDependency](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkDependency.kt). It can
 then retain immutable bytes and reopen compiler-owned structures for an attempt. This keeps useful
