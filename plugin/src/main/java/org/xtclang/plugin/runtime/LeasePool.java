@@ -52,7 +52,7 @@ public final class LeasePool<M> {
         if (!idle.isEmpty()) {
             return idle.pop();
         }
-        final var member = factory.get();
+        final M member = factory.get();
         members.add(member);
         return member;
     }
@@ -95,12 +95,12 @@ public final class LeasePool<M> {
         if (idle.isEmpty()) {
             return 0;
         }
-        final var kept = idle.pop();
-        final var others = members.stream().filter(member -> member != kept).toList();
+        final M kept = idle.pop();
+        final List<M> others = members.stream().filter(member -> member != kept).toList();
         members.clear();
         idle.clear();
         others.forEach(closer);
-        final var renewed = renew.apply(kept);
+        final M renewed = renew.apply(kept);
         members.add(renewed);
         idle.push(renewed);
         return others.size();

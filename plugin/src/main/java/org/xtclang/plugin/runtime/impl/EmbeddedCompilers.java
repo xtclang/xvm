@@ -117,7 +117,7 @@ final class EmbeddedCompilers implements AutoCloseable {
         }
         // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done,
         // which holds the core's copy itself
-        final var core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
+        final CorePool core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
             () -> newMember(split.core()), member -> {}), copy.retain()));
         lastLeases.put(split.key(), leases.incrementAndGet());
         return new Lease(core.pool(), core.pool().acquire());
@@ -168,12 +168,12 @@ final class EmbeddedCompilers implements AutoCloseable {
      * @return how many compilers were dropped
      */
     int trim(final int maxCores) {
-        final var byRecency = pools.keySet().stream()
+        final List<String> byRecency = pools.keySet().stream()
             .sorted((a, b) -> Long.compare(lastLeases.getOrDefault(b, 0L), lastLeases.getOrDefault(a, 0L)))
             .toList();
         int dropped = 0;
         for (int i = 0; i < byRecency.size(); i++) {
-            final var key = byRecency.get(i);
+            final String key = byRecency.get(i);
             if (i < maxCores) {
                 dropped += pools.get(key).pool().trimToOne(member -> new Member(member.compiler(), new LibraryModules()));
             } else {

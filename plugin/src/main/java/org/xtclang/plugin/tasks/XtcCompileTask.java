@@ -50,6 +50,7 @@ import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
+import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
 import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 
 @CacheableTask
@@ -396,14 +397,14 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
-        final var service = getDirectRuntimeService().get();
+        final DirectRuntimeBuildService service = getDirectRuntimeService().get();
         final var reason = EmbeddedFallback.reason(resolveLauncherRuntime().launcherJar(),
             EmbeddedFallback.Daemon.current(), toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
             service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
-        final var jvmArgs = getJvmArgs().get();
+        final List<String> jvmArgs = getJvmArgs().get();
         if (!jvmArgs.isEmpty()) {
             service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs " +
                 jvmArgs + ": they configure a forked compile's JVM", logger);

@@ -25,6 +25,8 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import javax.management.MBeanServer;
+
 import org.gradle.api.GradleException;
 import org.gradle.api.invocation.Gradle;
 import org.gradle.api.logging.Logger;
@@ -187,7 +189,7 @@ public abstract class DirectRuntimeBuildService
         if (options.keepBetweenBuilds()) {
             keepAsked.set(true);
         }
-        final var entry = options.keepBetweenBuilds() && heapAllowsKeeping(maxHeap, logger)
+        final CompileRuntimeEntry entry = options.keepBetweenBuilds() && heapAllowsKeeping(maxHeap, logger)
             ? getOrCreateKeptRuntime(runtime, options, logger)
             : getOrCreateCompileRuntime(runtime, options, logger);
         final var failures = (List<String>) invoke(entry.compileMethod(), request, logger, entry.compilers(), options);
@@ -224,8 +226,8 @@ public abstract class DirectRuntimeBuildService
 
     private CompileRuntimeEntry getOrCreateCompileRuntime(final XtcLauncherRuntime runtime,
             final EmbeddedCompileOptions options, final Logger logger) {
-        final var key = compileRuntimeKey(runtime, options.enableAssertions());
-        final var existing = compileRuntimes.get(key);
+        final String key = compileRuntimeKey(runtime, options.enableAssertions());
+        final CompileRuntimeEntry existing = compileRuntimes.get(key);
         if (existing != null) {
             logger.info("[plugin] [EMBEDDED] Reusing compile-only runtime '{}' after {} compile(s)",
                 runtime.source(), existing.compiles().get());
@@ -242,7 +244,8 @@ public abstract class DirectRuntimeBuildService
 
     private CompileRuntimeEntry getOrCreateKeptRuntime(final XtcLauncherRuntime runtime,
             final EmbeddedCompileOptions options, final Logger logger) {
-        final var kept = KeptCompileRuntimes.instance().getOrCreate(ManagementFactory.getPlatformMBeanServer(),
+        final Optional<KeptCompileRuntimes.KeptRuntime> kept =
+            KeptCompileRuntimes.instance().getOrCreate(ManagementFactory.getPlatformMBeanServer(),
             options.build(),
             DirectRuntimeFingerprint.from(runtime, codeSourceUrl()), options.enableAssertions(),
             () -> createCompileRuntimeEntry(runtime, options, "kept", logger));
@@ -295,7 +298,7 @@ public abstract class DirectRuntimeBuildService
 
     private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
             final EmbeddedCompileOptions options, final String scope, final Logger logger) {
-        final var copies = copyJavatools(runtime, new ContentStore(options.copies().toPath()));
+        final List<ContentStore.Hold> copies = copyJavatools(runtime, new ContentStore(options.copies().toPath()));
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
                 copies.stream().map(copy -> toUrl(copy.dir().resolve(COPIED_JAR).toFile()))).toArray(URL[]::new);
@@ -318,8 +321,9 @@ public abstract class DirectRuntimeBuildService
     static CompileRuntimeEntry loadCompileRuntimeEntry(final PluginRuntimeClassLoader loader,
             final List<ContentStore.Hold> copies) throws ReflectiveOperationException {
         try {
-            final var compilerType = loader.loadClass(EMBEDDED_COMPILER_CLASS);
-            final var compilers = compilerType.getMethod("newCompilers", long.class).invoke(null, DaemonHeap.maximum());
+            final Class<?> compilerType = loader.loadClass(EMBEDDED_COMPILER_CLASS);
+            final Object compilers =
+                compilerType.getMethod("newCompilers", long.class).invoke(null, DaemonHeap.maximum());
             return new CompileRuntimeEntry(
                 loader,
                 compilerType.getMethod("executeCompile", DirectCompileRequest.class, Logger.class, compilers.getClass(),
@@ -423,7 +427,7 @@ public abstract class DirectRuntimeBuildService
     private static List<ContentStore.Hold> copyJavatools(final XtcLauncherRuntime runtime, final ContentStore store) {
         final List<ContentStore.Hold> copies = new ArrayList<>();
         try {
-            for (final var jar : runtime.classpath()) {
+            for (final File jar : runtime.classpath()) {
                 // named for the copy's place, not the jar's name: jars of one content under other names share it
                 copies.add(store.hold(ContentStore.JAVATOOLS, DirectRuntimeFingerprint.sha256(jar),
                     target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
@@ -462,7 +466,7 @@ public abstract class DirectRuntimeBuildService
             runtimes.keySet().forEach(fingerprint ->
                 LOG.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
         }
-        final var server = ManagementFactory.getPlatformMBeanServer();
+        final MBeanServer server = ManagementFactory.getPlatformMBeanServer();
         try {
             if (keepAsked.get()) {
                 LOG.info("[plugin] [EMBEDDED] Ended the build for the kept compile-only runtimes: {} compiler(s) dropped or runtime(s) closed",

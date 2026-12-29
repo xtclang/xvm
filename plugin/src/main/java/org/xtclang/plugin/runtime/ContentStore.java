@@ -203,7 +203,7 @@ public final class ContentStore {
      * @throws UncheckedIOException if the copy cannot be made, or its files are not the content's
      */
     public Hold hold(final Kind kind, final String key, final Writer writer, final Checker checker) {
-        final var dir = root.resolve(kind.name()).resolve(key);
+        final Path dir = root.resolve(kind.name()).resolve(key);
         try {
             return locked(() -> {
                 final boolean make = !Files.isRegularFile(dir.resolve(COMPLETE));
@@ -213,7 +213,7 @@ public final class ContentStore {
                     make(dir, key, writer, checker);
                 }
                 Files.setLastModifiedTime(dir, FileTime.from(Instant.now()));
-                final var hold = acquire(dir, held(kind, key).resolve(HOLDER));
+                final Hold hold = acquire(dir, held(kind, key).resolve(HOLDER));
                 if (make) {
                     try {
                         prune(kind);
@@ -234,9 +234,9 @@ public final class ContentStore {
     // interned string is one monitor for the whole JVM, whichever class loader loaded this class
     private <T> T locked(final Locked<T> action) throws IOException {
         Files.createDirectories(root);
-        final var lock = root.resolve(LOCK).toAbsolutePath().normalize();
+        final Path lock = root.resolve(LOCK).toAbsolutePath().normalize();
         synchronized (lock.toString().intern()) {
-            try (var channel = FileChannel.open(lock, CREATE, WRITE); var _ = channel.lock()) {
+            try (var channel = FileChannel.open(lock, CREATE, WRITE); FileLock _ = channel.lock()) {
                 return action.run();
             }
         }
@@ -249,11 +249,11 @@ public final class ContentStore {
     private static void make(final Path dir, final String key, final Writer writer, final Checker checker)
             throws IOException {
         Files.createDirectories(dir.getParent());
-        final var temporary = temporary(dir);
+        final Path temporary = temporary(dir);
         Files.createDirectory(temporary);
         try {
             writer.write(temporary);
-            final var copied = checker.key(temporary);
+            final String copied = checker.key(temporary);
             if (!copied.equals(key)) {
                 throw new IOException("Its files changed while they were copied: " + copied + " is not " + key);
             }
@@ -274,7 +274,7 @@ public final class ContentStore {
     // a hold's marker, made and locked if this loader holds it no more, or if it was deleted, as with the whole store
     private static Hold acquire(final Path dir, final Path marker) throws IOException {
         synchronized (HOLDS) {
-            var held = HOLDS.get(marker);
+            Marker held = HOLDS.get(marker);
             if (held == null || !Files.exists(marker)) {
                 Files.createDirectories(marker.getParent());
                 final var channel = FileChannel.open(marker, CREATE, READ, WRITE);
@@ -300,7 +300,7 @@ public final class ContentStore {
 
     private static void release(final Path marker) {
         synchronized (HOLDS) {
-            final var held = HOLDS.get(marker);
+            final Marker held = HOLDS.get(marker);
             if (held == null || --held.holds > 0) {
                 return;
             }
@@ -322,10 +322,10 @@ public final class ContentStore {
     // best effort, each on its own: what cannot be removed now, such as a copy that another process on Windows has
     // open, is removed when the next copy is made
     private void prune(final Kind kind) {
-        final var expired = Instant.now().minus(UNUSED);
+        final Instant expired = Instant.now().minus(UNUSED);
         final List<Copy> copies = new ArrayList<>();
         try (Stream<Path> paths = Files.list(root.resolve(kind.name()))) {
-            for (final var path : paths.toList()) {
+            for (final Path path : paths.toList()) {
                 if (path.getFileName().toString().contains(TEMPORARY)) {
                     tryTo(() -> deleteTree(path));
                 } else {
@@ -337,8 +337,8 @@ public final class ContentStore {
         }
         copies.sort(Comparator.comparing(Copy::used).reversed());
         for (int i = 0; i < copies.size(); i++) {
-            final var copy = copies.get(i);
-            final var markers = held(kind, copy.dir().getFileName().toString());
+            final Copy copy = copies.get(i);
+            final Path markers = held(kind, copy.dir().getFileName().toString());
             if (i >= kind.mostRecent() || copy.used().isBefore(expired)) {
                 tryTo(() -> {
                     if (!isHeld(markers)) {
@@ -368,7 +368,7 @@ public final class ContentStore {
         if (!Files.exists(dir)) {
             return;
         }
-        final var away = temporary(dir);
+        final Path away = temporary(dir);
         move(dir, away);
         deleteTree(away);
     }
@@ -392,7 +392,7 @@ public final class ContentStore {
         }
         boolean held = false;
         try (Stream<Path> files = Files.list(markers)) {
-            for (final var marker : files.toList()) {
+            for (final Path marker : files.toList()) {
                 if (isLocked(marker)) {
                     held = true;
                 } else {
@@ -417,7 +417,7 @@ public final class ContentStore {
             return true;
         }
         try (var channel = FileChannel.open(marker, WRITE)) {
-            final var lock = channel.tryLock(0, Long.MAX_VALUE, false);
+            final FileLock lock = channel.tryLock(0, Long.MAX_VALUE, false);
             if (lock == null) {
                 return true;
             }
@@ -435,7 +435,7 @@ public final class ContentStore {
             return;
         }
         try (Stream<Path> paths = Files.walk(dir)) {
-            for (final var path : paths.sorted(Comparator.reverseOrder()).toList()) {
+            for (final Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
         }

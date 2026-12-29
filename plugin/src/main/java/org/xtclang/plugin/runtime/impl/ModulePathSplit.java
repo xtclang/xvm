@@ -88,7 +88,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         if (core.isEmpty() || key.startsWith(CORE_KEY + UNREADABLE)) {
             return new Copied(this, ContentStore.Hold.none());
         }
-        final var hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
+        final ContentStore.Hold hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
             copy -> digest(entriesIn(copy)));
         return new Copied(new ModulePathSplit(entriesIn(hold.dir()), key, input), hold);
     }
@@ -96,8 +96,8 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     // each core entry into a directory of its own, numbered in module path order
     private void writeCore(final Path dir) throws IOException {
         for (int i = 0; i < core.size(); i++) {
-            final var target = Files.createDirectories(dir.resolve(String.valueOf(i)));
-            for (final var file : moduleFiles(core.get(i))) {
+            final Path target = Files.createDirectories(dir.resolve(String.valueOf(i)));
+            for (final File file : moduleFiles(core.get(i))) {
                 Files.copy(file.toPath(), target.resolve(file.getName()));
             }
         }
@@ -107,8 +107,8 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     private List<File> entriesIn(final Path dir) {
         final List<File> entries = new ArrayList<>();
         for (int i = 0; i < core.size(); i++) {
-            final var entry = core.get(i);
-            final var copy = dir.resolve(String.valueOf(i));
+            final File entry = core.get(i);
+            final Path copy = dir.resolve(String.valueOf(i));
             entries.add((entry.isDirectory() ? copy : copy.resolve(entry.getName())).toFile());
         }
         return entries;
@@ -141,9 +141,9 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     private static String digest(final List<File> core) {
         try {
             final var digest = MessageDigest.getInstance("SHA-256");
-            for (final var entry : core) {
+            for (final File entry : core) {
                 digest.update((entry.isDirectory() ? "dir\0" : "file\0").getBytes(StandardCharsets.UTF_8));
-                for (final var file : moduleFiles(entry)) {
+                for (final File file : moduleFiles(entry)) {
                     digest.update((file.getName() + '\0').getBytes(StandardCharsets.UTF_8));
                     digest.update(Files.readAllBytes(file.toPath()));
                 }

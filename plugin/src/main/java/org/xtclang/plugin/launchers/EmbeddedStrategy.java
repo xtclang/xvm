@@ -2,6 +2,8 @@ package org.xtclang.plugin.launchers;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
+import java.util.List;
+
 import org.gradle.api.logging.Logger;
 import org.gradle.api.provider.Provider;
 
@@ -40,7 +42,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     @Override
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
-        final var failures = directRuntimeService.get().executeEmbeddedCompile(task.resolveLauncherRuntime(),
+        final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(task.resolveLauncherRuntime(),
             DirectStrategy.createCompileRequest(task), options, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed: {} module(s) did not compile:\n  {}", failures.size(),

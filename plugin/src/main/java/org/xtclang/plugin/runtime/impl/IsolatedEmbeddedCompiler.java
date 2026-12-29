@@ -166,28 +166,28 @@ public final class IsolatedEmbeddedCompiler {
 
     private static List<String> compile(final DirectCompileRequest request, final DeferredLog log,
             final EmbeddedCompilers compilers, final EmbeddedCompileOptions options, final CountDownLatch cancelled) {
-        final var hook = beforeCompile;
+        final Consumer<CountDownLatch> hook = beforeCompile;
         if (hook != null) {
             hook.accept(cancelled);
         }
-        final var resourceDir = request.resourceDir();
+        final File resourceDir = request.resourceDir();
         final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         final List<SourceModule> modules = request.sourceFiles().stream()
             .map(source -> SourceModule.of(source, resources, new ErrorList(DEFAULT_ERROR_LIMIT)))
             .toList();
         // as the command line names a module's file in an output directory: after its qualified name under --qualify,
         // which qualifiedOutputName gives a forked compile, and after its source file otherwise
-        final var naming = request.qualifiedOutputName() ? Naming.QUALIFIED : Naming.SOURCE_FILE;
-        final var clashes = naming == Naming.SOURCE_FILE ? clashes(request) : List.<String>of();
+        final Naming naming = request.qualifiedOutputName() ? Naming.QUALIFIED : Naming.SOURCE_FILE;
+        final List<String> clashes = naming == Naming.SOURCE_FILE ? clashes(request) : List.<String>of();
         if (!clashes.isEmpty()) {
             return clashes;
         }
         final var writer = new OutputWriter(request.outputDir().toPath(), naming, log, cancelled);
         final long start = System.nanoTime();
-        try (var copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
+        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
                 .copiedTo(new ContentStore(options.copies().toPath()));
-             var lease = compilers.lease(copied.split(), copied.hold())) {
-            final var split = copied.split();
+             EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
+            final ModulePathSplit split = copied.split();
             final long leased = System.nanoTime();
             final int reads = lease.inputs().fileReads();
             final int reuses = lease.inputs().reuses();
@@ -219,13 +219,13 @@ public final class IsolatedEmbeddedCompiler {
     private static List<String> clashes(final DirectCompileRequest request) {
         final var sources = new HashMap<String, File>();
         final var clashes = new ArrayList<String>();
-        for (final var source : request.sourceFiles()) {
-            final var name = source.getName();
+        for (final File source : request.sourceFiles()) {
+            final String name = source.getName();
             if (!name.endsWith(".x")) {
                 continue;
             }
-            final var file = name.substring(0, name.length() - 2) + ".xtc";
-            final var other = sources.putIfAbsent(file, source);
+            final String file = name.substring(0, name.length() - 2) + ".xtc";
+            final File other = sources.putIfAbsent(file, source);
             if (other != null && !other.getAbsoluteFile().equals(source.getAbsoluteFile())) {
                 clashes.add("The modules of " + other + " and " + source + " would both be written to " +
                     new File(request.outputDir(), file) + "; set qualifiedOutputName (--qualify) to name each file " +
@@ -256,14 +256,14 @@ public final class IsolatedEmbeddedCompiler {
 
     static Options options(final DirectCompileRequest request) {
         // the command line takes --strict and --nowarn only apart
-        var options = Options.DEFAULT.withWarnings(request.strict()
+        Options options = Options.DEFAULT.withWarnings(request.strict()
             ? Warnings.AS_ERRORS
             : request.disableWarnings() ? Warnings.SUPPRESS : Warnings.REPORT);
-        final var version = request.xtcVersion();
+        final String version = request.xtcVersion();
         if (version != null && !version.isBlank()) {
             options = options.withVersion(new Version(version));
         }
-        final var timestamp = request.timestamp();
+        final String timestamp = request.timestamp();
         if (timestamp != null && !timestamp.isBlank()) {
             options = options.withTimestamp(TIMESTAMP_NOW.equalsIgnoreCase(timestamp) ? Instant.now() : Instant.parse(timestamp));
         }
@@ -319,16 +319,16 @@ public final class IsolatedEmbeddedCompiler {
 
         @Override
         public void finished(final Done done) {
-            final var outcome = done.outcome();
+            final Outcome outcome = done.outcome();
             if (isCancelled(cancelled)) {
                 // the task has failed: a cancelled compile writes and deletes nothing
                 failures.add(moduleName(outcome) + ": cancelled");
                 return;
             }
             // the source module's own listener, which got what the warnings option let through
-            final var errors = errors(outcome.sourceModule().errs());
+            final List<ErrorInfo> errors = errors(outcome.sourceModule().errs());
             errors.forEach(this::report);
-            final var file = outputDir.resolve(outcome.fileName(naming));
+            final Path file = outputDir.resolve(outcome.fileName(naming));
             try {
                 if (outcome.file() == null) {
                     Files.deleteIfExists(file);
@@ -370,7 +370,7 @@ public final class IsolatedEmbeddedCompiler {
         }
 
         private static String describe(final Outcome outcome, final List<ErrorInfo> errors) {
-            final var serious = errors.stream()
+            final List<String> serious = errors.stream()
                 .filter(error -> error.getSeverity().compareTo(Severity.ERROR) >= 0)
                 .map(ErrorInfo::getMessage)
                 .toList();
