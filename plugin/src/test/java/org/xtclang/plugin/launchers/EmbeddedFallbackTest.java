@@ -52,6 +52,9 @@ class EmbeddedFallbackTest {
         final String reason = EmbeddedFallback.reason(preview, DAEMON, 25).orElseThrow();
         assertTrue(reason.contains("javatools uses preview features of Java 25"), reason);
         assertEquals(Optional.empty(), EmbeddedFallback.reason(preview, new Daemon(25, true, HEAP), 25));
+        // enabling the preview features of a newer Java does not help
+        final String newer = EmbeddedFallback.reason(preview, new Daemon(26, true, HEAP), 25).orElseThrow();
+        assertTrue(newer.contains("which only Java 25 runs, and the daemon runs Java 26"), newer);
     }
 
     @Test
