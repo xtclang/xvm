@@ -378,9 +378,11 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * @param name          its name, as its source declares it
      * @param imports       the modules of the set that it needs and whose groups came before its
      *                      own, by name, in name order, each with its outcome: those it imports,
-     *                      also through modules of the input or core repository, and the system
-     *                      modules of the set, which every module links. So a host can tell, before
-     *                      it reuses the module, whether one of them compiled again
+     *                      also through modules of its group or of the input or core repository;
+     *                      those it links through a module of the set that does not link them
+     *                      itself, as one that may not see them; and the system modules of the
+     *                      set, which every module links. So a host can tell, before it reuses
+     *                      the module, whether one of them compiled again
      */
     public record Turn(SourceModule sourceModule, String name, Map<String, ModuleSetBuild.Outcome> imports) {
         public Turn {

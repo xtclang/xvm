@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.function.BooleanSupplier;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -736,15 +738,133 @@ class ModuleSetTest {
         assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status());
     }
 
+    @Test
+    void everyModuleOfACycleNeedsWhatOneOfThemLinksThroughAModuleThatMayNotSeeIt() throws IOException {
+        // Ping links Mod, which compiles against the core's Library, and the set's Library through it
+        var mod     = "module Mod {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+        var ping    = withLast(PING, "package mod import Mod;\n}");
+        var imports = new HashMap<String, Set<String>>();
+        var errs    = new HashMap<String, ErrorList>();
+        ModuleCompiler layered = overCoreWithMiddle();
+        ModuleSetBuild build   = layered.compileModuleSet(new ModuleSet(List.of(
+                seeing("Mod", mod, new ErrorList(25), ModuleSet.Visibility.NONE), sourceModule("Ping", ping, errs),
+                sourceModule("Pong", PONG, errs), sourceModule("Library", FRESH_LIBRARY, errs))), recording(imports));
+        assertTrue(build.succeeded(), errs::toString);
+        assertEquals(Set.of("Mod", "Library"), imports.get("Ping"));
+        assertEquals(Set.of("Mod", "Library"), imports.get("Pong"));
+
+        ModuleSetBuild failed = layered.compileModuleSet(new ModuleSet(List.of(
+                seeing("Mod", mod, new ErrorList(25), ModuleSet.Visibility.NONE), sourceModule("Ping", ping, errs),
+                sourceModule("Pong", PONG, errs), sourceModule("Library", withLast(LIBRARY, BROKEN), errs))));
+        for (String name : List.of("Ping", "Pong")) {
+            assertEquals(Status.SKIPPED, failed.outcome(name).orElseThrow().status());
+            assertEquals(Set.of("Library"), failed.outcome(name).orElseThrow().failedDependencies());
+        }
+    }
+
+    @Test
+    void aModuleLinksWhatAnImportedModulesFileNamesBesidesItsImports() throws IOException {
+        // Mod may not see the set's Middle, so it links the core's, and Library through that, which
+        // its file then names; User sees the set's Middle, which does not import Library
+        var middle = "module Middle {\n    Int nothing() = 1;\n}\n";
+        var mod    = "module Mod {\n    package middle import Middle;\n\n    String say() = middle.say();\n}\n";
+        var user   = "module User {\n    package mod import Mod;\n\n    String run() = mod.say();\n}\n";
+        ModuleCompiler   layered = overCoreWithMiddle();
+        ModuleRepository input   = compiledTo("input", Map.of("Middle", middle));
+        for (ModuleSet.Visibility visible : List.of(ModuleSet.Visibility.only(Set.of("Library")), ModuleSet.Visibility.NONE)) {
+            for (boolean inSet : List.of(true, false)) {
+                var modules = new ArrayList<>(List.of(sourceModule("User", user, new ErrorList(25)),
+                        seeing("Mod", mod, new ErrorList(25), visible),
+                        sourceModule("Library", FRESH_LIBRARY, new ErrorList(25))));
+                if (inSet) {
+                    modules.add(sourceModule("Middle", middle, new ErrorList(25)));
+                }
+                var imports = new HashMap<String, Set<String>>();
+                ModuleSetBuild build = layered.compileModuleSet(
+                        new ModuleSet(modules, inSet ? null : input, ModuleSet.Options.DEFAULT), recording(imports));
+                assertTrue(build.succeeded(), () -> visible + ", Middle in the set: " + inSet + ": " + build.outcomes());
+                assertTrue(names(build).indexOf("Library") < names(build).indexOf("User"), () -> names(build).toString());
+                // a module that sees Library has linked it itself, and User then needs only that module
+                assertEquals(visible.sees("Library"), !imports.get("User").contains("Library"), imports::toString);
+            }
+        }
+    }
+
+    @Test
+    void theSetsModuleIsHeldUntilTheLastGroupThatLinksItThroughAFile() throws IOException {
+        var lib  = withLast(LIBRARY, "class Thing { String fresh() = \"fresh\"; }\n}");
+        var old  = withLast(LIBRARY, "class Thing {}\n}");
+        var layered = over(compiledTo("things", Map.of("Library", old,
+                "Middle", "module Middle {\n    package library import Library;\n\n    library.Thing get() = new library.Thing();\n}\n")));
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = layered.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", lib, errs),
+                seeing("Mod", "module Mod {\n    package middle import Middle;\n\n    middle.library.Thing get() = middle.get();\n}\n",
+                        errs.computeIfAbsent("Mod", _ -> new ErrorList(25)), ModuleSet.Visibility.only(Set.of("Library"))),
+                sourceModule("User", "module User {\n    package mod import Mod;\n\n    String run() = mod.get().fresh();\n}\n", errs),
+                sourceModule("Middle", "module Middle {\n    Int nothing() = 1;\n}\n", errs))));
+        assertTrue(build.succeeded(), errs::toString);
+    }
+
+    @Test
+    void modulesOfACycleAreOrderedByWhatTheySeeTogether() throws IOException {
+        // Ua sees Qq and Vb sees Pp: only the two together link the set's Pp, and Qq through it
+        ModuleCompiler layered = over(compiledTo("core", Map.of("Qq", "module Qq {}\n", "Pp", "module Pp {}\n",
+                "Wrap", "module Wrap {\n    package pp import Pp;\n}\n")));
+        var errs = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = layered.compileModuleSet(new ModuleSet(List.of(
+                seeing("Ua", "module Ua {\n    package vb import Vb;\n    package wrap import Wrap;\n}\n",
+                        errs.computeIfAbsent("Ua", _ -> new ErrorList(25)), ModuleSet.Visibility.only(Set.of("Vb", "Qq"))),
+                seeing("Vb", "module Vb {\n    package ua import Ua;\n\n    Int run() = ua.wrap.pp.qq.fresh();\n}\n",
+                        errs.computeIfAbsent("Vb", _ -> new ErrorList(25)), ModuleSet.Visibility.only(Set.of("Ua", "Pp"))),
+                seeing("Pp", "module Pp {\n    package qq import Qq;\n}\n",
+                        errs.computeIfAbsent("Pp", _ -> new ErrorList(25)), ModuleSet.Visibility.NONE),
+                sourceModule("Qq", "module Qq {\n    Int fresh() = 2;\n}\n", errs))));
+        assertTrue(build.succeeded(), errs::toString);
+    }
+
+    @Test
+    void aModuleNeverTakesTheCoresModuleOfItsOwnNameForItself() throws IOException {
+        // the core's Via was compiled against a Unit that did not import Extra yet, as its later one does
+        ModuleRepository via   = compiledTo("via", Map.of("Unit", "module Unit {}\n",
+                "Via", "module Via {\n    package unit import Unit;\n}\n"));
+        ModuleRepository later = compiledTo("later", Map.of("Extra", "module Extra {}\n",
+                "Unit", "module Unit {\n    package extra import Extra;\n}\n"));
+        ModuleSetBuild build = over(later, via).compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Extra", "module Extra {\n" + BROKEN + "\n", new ErrorList(25)),
+                seeing("Unit", "module Unit {\n    package via import Via;\n}\n", new ErrorList(25),
+                        ModuleSet.Visibility.only(Set.of("Extra"))))));
+        assertEquals(Status.FAILED, build.outcome("Extra").orElseThrow().status());
+        assertEquals(Status.COMPILED, build.outcome("Unit").orElseThrow().status());
+    }
+
     /**
      * @return a compiler whose core also has an earlier Library, and Middle, which imports it
      */
     private ModuleCompiler overCoreWithMiddle() throws IOException {
-        var  middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
-        File extra  = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
-                .write(work.resolve("core").toFile(), Naming.SOURCE_FILE).getFirst().getParentFile();
-        return new ModuleCompiler(new LinkedRepository(core, new DirRepository(extra, true)));
+        return over(compiledTo("core", Map.of("Library", LIBRARY,
+                "Middle", "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n")));
+    }
+
+    /**
+     * @return a compiler whose core also has the repositories' modules, the first one's first
+     */
+    private ModuleCompiler over(ModuleRepository... repositories) {
+        return new ModuleCompiler(new LinkedRepository(
+                Stream.concat(Stream.of(core), Stream.of(repositories)).toArray(ModuleRepository[]::new)));
+    }
+
+    /**
+     * @return a repository of the modules, given by name with their sources, compiled into the directory
+     */
+    private ModuleRepository compiledTo(String dir, Map<String, String> sources) throws IOException {
+        var modules = new ArrayList<SourceModule>();
+        for (Map.Entry<String, String> source : sources.entrySet()) {
+            modules.add(sourceModule(source.getKey(), source.getValue(), new HashMap<>()));
+        }
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(modules));
+        assertTrue(build.succeeded());
+        return new DirRepository(build.write(work.resolve(dir).toFile(), Naming.SOURCE_FILE).getFirst().getParentFile(), true);
     }
 
     /**

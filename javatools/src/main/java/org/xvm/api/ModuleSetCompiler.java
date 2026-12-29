@@ -23,6 +23,7 @@ import java.util.TreeSet;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -70,6 +71,7 @@ import static java.util.stream.Collectors.counting;
 import static java.util.stream.Collectors.groupingBy;
 import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toCollection;
+import static java.util.stream.Collectors.toSet;
 
 import static org.xvm.api.EmbeddingSupport.ERR_DEPENDENCY_FAILED;
 import static org.xvm.api.EmbeddingSupport.ERR_DUPLICATE_MODULE;
@@ -119,9 +121,10 @@ final class ModuleSetCompiler {
     private final Set<String> coreNames;
 
     /**
-     * The known names of the set's modules, once they are ordered, each with what it imports.
+     * The known names of the set's modules, once they are ordered, each with the names of the
+     * modules that its file names: what it imports, and all that its group links for that.
      */
-    private final Map<String, List<String>> setImports = new HashMap<>();
+    private final Map<String, Set<String>> setImports = new HashMap<>();
 
     /**
      * What each module of the input repository, and of the core repository, that the set's modules
@@ -321,7 +324,7 @@ final class ModuleSetCompiler {
         for (int at = 0; at < groups.size(); ++at) {
             List<Unit> group = groups.get(at);
             int        turn  = at;
-            group.forEach(unit -> reached(unit, group, true).forEach(name -> lastUse.put(name, turn)));
+            group.forEach(unit -> reached(unit, group, _ -> true).forEach(name -> lastUse.put(name, turn)));
         }
         return lastUse;
     }
@@ -387,11 +390,9 @@ final class ModuleSetCompiler {
             throwWhatThePlannerThrew(ordered);
         }
         List<Unit> units = duplicatesFailed(ordered);
-        units.stream().filter(unit -> unit.known() != null)
-                .forEach(unit -> setImports.put(unit.known(), unit.imports()));
         List<List<Unit>> groups = groups(units);
         groups.forEach(group -> group.stream().filter(unit -> unit.known() != null)
-                .forEach(unit -> linkedBy.put(unit.known(), reached(unit, group, true))));
+                .forEach(unit -> linkedBy.put(unit.known(), reached(unit, group, _ -> true))));
         return groups;
     }
 
@@ -697,10 +698,11 @@ final class ModuleSetCompiler {
         boolean             grown;
         do {
             grown = false;
+            nameLinked(components.stream().map(component -> component.stream().map(units::get).toList()).toList());
             for (List<Integer> component : components) {
                 List<Unit> group = component.stream().map(units::get).toList();
                 for (int at : component) {
-                    List<Integer> reached = reached(units.get(at), group, true).stream().map(positions::get).toList();
+                    List<Integer> reached = reached(units.get(at), group, _ -> true).stream().map(positions::get).toList();
                     grown |= edges.get(at).addAll(reached);
                 }
             }
@@ -709,6 +711,28 @@ final class ModuleSetCompiler {
         return components.stream()
                 .map(component -> component.stream().map(units::get).toList())
                 .toList();
+    }
+
+    /**
+     * Find what the file of each module of the set names, if the modules compile in these groups.
+     * A module's group may link other modules than an importer's group would for the same imports,
+     * so the importer follows what the file names, and that is repeated until no file names more.
+     */
+    private void nameLinked(List<List<Unit>> groups) {
+        setImports.clear();
+        groups.forEach(group -> group.stream().filter(unit -> unit.known() != null)
+                .forEach(unit -> setImports.put(unit.known(), new LinkedHashSet<>(unit.imports()))));
+        boolean grown;
+        do {
+            grown = false;
+            for (List<Unit> group : groups) {
+                for (Unit unit : group) {
+                    if (unit.known() != null) {
+                        grown |= setImports.get(unit.known()).addAll(followed(unit, group, _ -> true));
+                    }
+                }
+            }
+        } while (grown);
     }
 
     /**
@@ -728,56 +752,65 @@ final class ModuleSetCompiler {
 
     /**
      * @return true if a group links the set's module of the name, or else the input repository's,
-     *         before the core repository's: if a module of the group may see it
+     *         before the core repository's: if a module of the group may see it, or is it
      */
     private static boolean sees(List<Unit> group, String name) {
         return name.equals(ECSTASY_MODULE) || name.equals(TURTLE_MODULE)
-                || group.stream().anyMatch(peer -> peer.sourceModule().visible().sees(name));
+                || group.stream().anyMatch(peer -> name.equals(peer.known()) || peer.sourceModule().visible().sees(name));
     }
 
     /**
      * Follow a module's imports, and the system modules, which every compilation needs, as its
      * group links them. A group links one module of each name, for its own modules and for those
-     * they import alike, so what a module of the set, the input or the core imports in turn is
-     * looked up by what this group may see, whatever that module itself was compiled against.
+     * that they import alike, so each name that a module of the set, the input or the core names in
+     * turn is looked up by what this group may see, whatever that module itself linked for it.
      *
-     * @param throughSet  true to follow the imports of the set's modules too
+     * @param through  the names of the set's modules to follow further; those of the input and core
+     *                 repositories always are
      *
-     * @return the names of the set's other modules that it leads to, the nearest first
+     * @return the names that it leads to, the nearest first
      */
-    private Set<String> reached(Unit unit, List<Unit> group, boolean throughSet) {
-        var reached = new LinkedHashSet<String>();
-        var visited = new HashSet<String>();
-        var pending = new ArrayDeque<>(unit.imports());
+    private Set<String> followed(Unit unit, List<Unit> group, Predicate<String> through) {
+        var followed = new LinkedHashSet<String>();
+        var pending  = new ArrayDeque<>(unit.imports());
         pending.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
         while (!pending.isEmpty()) {
             String name = pending.removeFirst();
-            if (!visited.add(name)) {
+            if (!followed.add(name)) {
                 continue;
             }
             boolean seen = sees(group, name);
             if (!seen || !setImports.containsKey(name)) {
                 pending.addAll(libraryImports(name, seen));
-                continue;
-            }
-            reached.add(name);
-            if (throughSet) {
+            } else if (through.test(name)) {
                 pending.addAll(setImports.get(name));
             }
         }
-        reached.remove(unit.known());
-        return reached;
+        return followed;
     }
 
     /**
-     * @return the names of the set's modules that a module needs: those that it leads to without
-     *         passing through another of the set, and those that it links through one that does not
-     *         link them itself, as one that may not see them
+     * @return the names of the set's other modules that following a module's imports leads to, the
+     *         nearest first
+     */
+    private Set<String> reached(Unit unit, List<Unit> group, Predicate<String> through) {
+        return followed(unit, group, through).stream()
+                .filter(name -> setImports.containsKey(name) && sees(group, name) && !name.equals(unit.known()))
+                .collect(toCollection(LinkedHashSet::new));
+    }
+
+    /**
+     * @return the names of the set's modules that a module needs: its group's, those of other
+     *         groups that it leads to without passing through a third, and those that it links
+     *         through a module of another group that does not link them itself, as one that may not
+     *         see them
      */
     private Stream<String> linked(Unit unit, List<Unit> group) {
-        Set<String> nearest = reached(unit, group, false);
-        Set<String> others  = reached(unit, group, true);
-        nearest.forEach(name -> others.removeAll(linkedBy.get(name)));
+        Set<String> own     = group.stream().map(Unit::known).filter(Objects::nonNull).collect(toSet());
+        Set<String> nearest = reached(unit, group, own::contains);
+        Set<String> others  = reached(unit, group, _ -> true);
+        // the modules of a group need the same others, so none of them accounts for another's
+        nearest.stream().filter(name -> !own.contains(name)).forEach(name -> others.removeAll(linkedBy.get(name)));
         nearest.addAll(others);
         return nearest.stream();
     }
@@ -956,8 +989,8 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the modules of the set that a module needs, also through the input and core
-     *         repositories' modules, and whose groups came before its own, with their outcomes
+     * @return the modules of the set that a module needs ({@link #linked}) and whose groups came
+     *         before its own, with their outcomes
      */
     private Map<String, Outcome> needed(Unit unit, List<Unit> group, List<String> names) {
         var needed = new HashMap<String, Outcome>();
