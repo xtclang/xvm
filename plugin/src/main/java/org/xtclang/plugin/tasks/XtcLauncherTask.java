@@ -6,6 +6,7 @@ import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
 import org.gradle.api.model.ObjectFactory;
+import org.gradle.api.plugins.ExtensionContainer;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
@@ -153,10 +154,10 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             return null;
         });
         this.toolchainJavaVersion = project.provider(() -> {
-            final var exts = project.getExtensions();
-            final var javaExtension = exts.findByType(JavaPluginExtension.class);
+            final ExtensionContainer exts = project.getExtensions();
+            final JavaPluginExtension javaExtension = exts.findByType(JavaPluginExtension.class);
             if (javaExtension != null) {
-                final var toolchains = exts.getByType(JavaToolchainService.class);
+                final JavaToolchainService toolchains = exts.getByType(JavaToolchainService.class);
                 return toolchains.launcherFor(javaExtension.getToolchain()).get().getMetadata().getLanguageVersion().asInt();
             }
             return null;

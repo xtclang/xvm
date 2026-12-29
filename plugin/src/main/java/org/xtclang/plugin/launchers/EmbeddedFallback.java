@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 import org.xtclang.plugin.runtime.DaemonHeap;
@@ -65,14 +66,14 @@ public final class EmbeddedFallback {
      * @return why the compile cannot run in the daemon, if it cannot
      */
     public static Optional<String> reason(final File javatoolsJar, final Daemon daemon, final int toolchainJava) {
-        final var forked = toolchainJava > 0 ? "; the toolchain's Java " + toolchainJava + " runs it forked" : "";
+        final String forked = toolchainJava > 0 ? "; the toolchain's Java " + toolchainJava + " runs it forked" : "";
         try (var jar = new ZipFile(javatoolsJar)) {
             if (jar.getEntry(API_ENTRY) == null) {
                 return Optional.of("its javatools jar (" + javatoolsJar.getName() + ") has no module-set compile" +
                     " API, as an XDK older than the plugin has");
             }
-            final var entry = jar.getEntry(CLASS_ENTRY);
-            final var header = entry == null ? new byte[0] : jar.getInputStream(entry).readNBytes(8);
+            final ZipEntry entry = jar.getEntry(CLASS_ENTRY);
+            final byte[] header = entry == null ? new byte[0] : jar.getInputStream(entry).readNBytes(8);
             final int needed = classFileJava(header);
             if (daemon.java() < needed) {
                 return Optional.of("the daemon runs Java " + daemon.java() + ", and javatools needs Java " + needed +

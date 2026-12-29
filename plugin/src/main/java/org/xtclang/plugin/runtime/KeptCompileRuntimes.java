@@ -134,10 +134,10 @@ final class KeptCompileRuntimes implements AutoCloseable {
         if (refusedIn == build) {
             return false;
         }
-        final var shared = shared(server);
+        final Map<String, Object> shared = shared(server);
         synchronized (shared.get(LOCK)) {
             final var keptIn = (AtomicLong) shared.get(KEPT_IN);
-            final var keeper = keeper(shared);
+            final AutoCloseable keeper = keeper(shared);
             if (keeper != null && keeper != this) {
                 if (keptIn.get() == build) {
                     refusedIn = build;
@@ -174,10 +174,10 @@ final class KeptCompileRuntimes implements AutoCloseable {
      * @return how many runtimes were closed
      */
     int endBuildWithoutKeeping(final MBeanServer server, final long build, final long since) {
-        final var shared = shared(server);
+        final Map<String, Object> shared = shared(server);
         synchronized (shared.get(LOCK)) {
-            final var keptIn = ((AtomicLong) shared.get(KEPT_IN)).get();
-            final var keeper = keeper(shared);
+            final long keptIn = ((AtomicLong) shared.get(KEPT_IN)).get();
+            final AutoCloseable keeper = keeper(shared);
             int closed = 0;
             if (build != UNKNOWN && keeper != null && keeper != this && keptIn != build) {
                 shared.remove(KEEPER);
@@ -296,22 +296,22 @@ final class KeptCompileRuntimes implements AutoCloseable {
      */
     synchronized KeptRuntime getOrCreateHere(final DirectRuntimeFingerprint fingerprint, final boolean enableAssertions,
             final Supplier<KeptRuntime> factory) {
-        final var key = fingerprint.content() + "|assertions=" + enableAssertions;
-        final var locations = fingerprint.locations();
-        final var existing = runtimes.get(key);
+        final String key = fingerprint.content() + "|assertions=" + enableAssertions;
+        final List<String> locations = fingerprint.locations();
+        final KeptRuntime existing = runtimes.get(key);
         if (existing != null) {
             locations.forEach(location -> contentAt.put(location, fingerprint.content()));
             return existing;
         }
         final Set<String> changed = new HashSet<>();
         locations.forEach(location -> {
-            final var before = contentAt.put(location, fingerprint.content());
+            final String before = contentAt.put(location, fingerprint.content());
             if (before != null && !before.equals(fingerprint.content())) {
                 runtimes.keySet().stream().filter(kept -> kept.startsWith(before + "|")).forEach(changed::add);
             }
         });
         changed.forEach(kept -> retired.add(runtimes.remove(kept)));
-        final var made = Objects.requireNonNull(factory.get());
+        final KeptRuntime made = Objects.requireNonNull(factory.get());
         runtimes.put(key, made);
         return made;
     }
@@ -326,14 +326,14 @@ final class KeptCompileRuntimes implements AutoCloseable {
      */
     synchronized int endBuild(final List<KeptRuntime> used) {
         int closed = 0;
-        for (final var runtime : retired) {
+        for (final KeptRuntime runtime : retired) {
             LOG.lifecycle("[plugin] [EMBEDDED] Closing a compile-only runtime kept from an earlier build: its" +
                 " javatools changed");
             close(runtime);
             closed++;
         }
         retired.clear();
-        for (final var runtime : used) {
+        for (final KeptRuntime runtime : used) {
             if (runtimes.containsValue(runtime)) {
                 try {
                     closed += runtime.endBuild(MAX_CORES);
