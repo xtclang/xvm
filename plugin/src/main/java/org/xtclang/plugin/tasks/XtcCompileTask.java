@@ -402,6 +402,10 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
                 "showVersion and verbose apply to forked compiles only", logger);
         }
+        if (hasOutputRedirects()) {
+            service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
+                " forked compiles only", logger);
+        }
         return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, new EmbeddedCompileOptions(
             getEnableAssertions().get(), embeddedCopies));
     }

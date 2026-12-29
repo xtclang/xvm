@@ -15,7 +15,7 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * ATTACHED instead, or nothing, in which case it compiles EMBEDDED.
  *
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
- * uses preview features that the daemon has not enabled, so that it cannot load javatools; the javatools jar predates
+ * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
  * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
  *
  * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
@@ -78,6 +78,11 @@ public final class EmbeddedFallback {
             final ZipEntry entry = jar.getEntry(CLASS_ENTRY);
             final byte[] header = entry == null ? new byte[0] : jar.getInputStream(entry).readNBytes(8);
             final int needed = classFileJava(header);
+            // class files that use preview features load in the Java that they were compiled for, and in no newer one
+            if (usesPreview(header) && daemon.java() > needed) {
+                return Optional.of("javatools uses preview features of Java " + needed + ", which only Java " + needed +
+                    " runs, and the daemon runs Java " + daemon.java() + forked);
+            }
             if (daemon.java() < needed) {
                 return Optional.of("the daemon runs Java " + daemon.java() + ", and javatools needs Java " + needed +
                     forked);

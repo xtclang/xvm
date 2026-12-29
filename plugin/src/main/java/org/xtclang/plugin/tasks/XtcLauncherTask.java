@@ -227,7 +227,6 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         return stderrPath.isPresent();
     }
 
-    @SuppressWarnings("unused")
     public boolean hasOutputRedirects() {
         return hasStdoutRedirect() || hasStderrRedirect();
     }
