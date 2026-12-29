@@ -3,7 +3,6 @@ package org.xvm.lsp.adapter
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -11,15 +10,12 @@ import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.uncompiledRename
 import org.xvm.testing.awaited
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
  * Checks type relocation between packages with closed consumers and companion resources. Qualification and
  * imports must preserve resolved identities rather than rewriting every matching name.
  */
-class XdkTypeMoveTest {
-    @TempDir lateinit var directory: Path
-
+class XdkTypeMoveTest : XdkWorkspaceTestBase() {
     @Test
     fun `moving a type between packages rewrites constructors and closed consumers`() {
         write("App.x", "module App { tools.Box make() = new tools.Box(); }")
@@ -675,31 +671,4 @@ class XdkTypeMoveTest {
         assertThat(adapter.workspaceDiagnosticsAsync().awaited()).allMatch { it.success }
         return edit
     }
-
-    private fun session(body: (XdkAdapter) -> Unit) {
-        CompilerTestSupport.configure()
-        directory = directory.toRealPath()
-        XdkAdapter().use { adapter ->
-            adapter.initializeWorkspace(listOf(directory.toString()))
-            body(adapter)
-        }
-    }
-
-    private fun write(
-        file: String,
-        source: String,
-    ) {
-        directory.resolve(file).toFile().apply {
-            parentFile.mkdirs()
-            writeText(source)
-        }
-    }
-
-    private fun uri(file: String) =
-        directory
-            .resolve(file)
-            .toFile()
-            .toURI()
-            .toString()
-            .removeSuffix("/")
 }

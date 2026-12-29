@@ -2,8 +2,6 @@ package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
-import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.testing.awaited
 import java.net.URI
@@ -14,9 +12,7 @@ import java.nio.file.Path
  * Exercises compiler-proven file, package and module moves as combined graph edits. Checks reference/resource
  * preservation and distinguishes edits supplied by the server from physical operations owned by the host.
  */
-class XdkFileOperationsTest {
-    @TempDir lateinit var directory: Path
-
+class XdkFileOperationsTest : XdkWorkspaceTestBase() {
     @Test
     fun `batch file rename proves the combined edits and leaves requested resource operations to host`() {
         write("App.x", "module App { Box make() = new Box(); Other second() = new Other(); }")
@@ -200,31 +196,4 @@ class XdkFileOperationsTest {
             assertThat(Files.readString(directory.resolve("App.x"))).contains("new Box()")
         }
     }
-
-    private fun session(body: (XdkAdapter) -> Unit) {
-        CompilerTestSupport.configure()
-        directory = directory.toRealPath()
-        XdkAdapter().use { adapter ->
-            adapter.initializeWorkspace(listOf(directory.toString()))
-            body(adapter)
-        }
-    }
-
-    private fun write(
-        file: String,
-        source: String,
-    ) {
-        directory.resolve(file).toFile().apply {
-            parentFile.mkdirs()
-            writeText(source)
-        }
-    }
-
-    private fun uri(file: String) =
-        directory
-            .resolve(file)
-            .toFile()
-            .toURI()
-            .toString()
-            .removeSuffix("/")
 }
