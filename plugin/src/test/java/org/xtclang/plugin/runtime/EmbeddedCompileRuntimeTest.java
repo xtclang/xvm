@@ -17,12 +17,14 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -213,6 +215,105 @@ class EmbeddedCompileRuntimeTest {
         } finally {
             service.close();
         }
+    }
+
+    @Test
+    void aTaskWaitingForAModuleCompilerFailsAtOnceWhenItsThreadIsInterrupted() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final DirectRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("first")),
+                options(true), LOGGER));
+            final DirectRuntimeBuildService.CompileRuntimeEntry compile =
+                service.findCompileRuntime(runtime, true).orElseThrow();
+            final int members = poolSize(compile);
+            final List<DirectCompileRequest> holding = new ArrayList<>();
+            for (int i = 0; i < members; i++) {
+                holding.add(helloRequest(dir.resolve("held" + i)));
+            }
+            final DirectCompileRequest waiting = helloRequest(dir.resolve("waiting"));
+            final Field hook = beforeCompile(compile);
+            final var entered = new AtomicInteger();
+            final var holdingAll = new CountDownLatch(members);
+            final var release = new CountDownLatch(1);
+            // the first compiles hold every member of the pool until the test releases them; a later one is not held
+            hook.set(null, (Consumer<CountDownLatch>) cancelled -> {
+                if (entered.incrementAndGet() <= members) {
+                    holdingAll.countDown();
+                    awaitUninterruptibly(release);
+                }
+            });
+            final List<AtomicReference<Object>> held = new ArrayList<>();
+            final List<Thread> holders = new ArrayList<>();
+            final var waited = new AtomicReference<Object>();
+            Thread waiter = null;
+            try {
+                for (final DirectCompileRequest request : holding) {
+                    final var result = new AtomicReference<Object>();
+                    held.add(result);
+                    holders.add(started(service, runtime, request, result));
+                }
+                // bounds only against a hang: each wait ends at once unless the cancel is broken
+                assertTrue(holdingAll.await(1, TimeUnit.MINUTES));
+                waiter = started(service, runtime, waiting, waited);
+                final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
+                while (!waitingForACompiler()) {
+                    assertTrue(System.nanoTime() < deadline, "No compile waited for a module compiler");
+                    Thread.onSpinWait();
+                }
+                // as Gradle interrupts a task's thread when the build is cancelled
+                waiter.interrupt();
+                waiter.join(Duration.ofMinutes(1));
+                assertFalse(waiter.isAlive(), "The call did not end when its thread was interrupted");
+            } finally {
+                release.countDown();
+                for (final Thread holder : holders) {
+                    holder.join(Duration.ofMinutes(1));
+                }
+                if (waiter != null) {
+                    waiter.join(Duration.ofMinutes(1));
+                }
+                hook.set(null, null);
+            }
+            assertTrue(waited.get() instanceof Throwable thrown && causes(thrown).anyMatch(e -> String.valueOf(
+                e.getMessage()).contains("Interrupted while waiting for a module compiler")), String.valueOf(waited.get()));
+            // the waiting compile never started, and the held ones compiled once released
+            assertEquals(members, entered.get());
+            assertFalse(Files.exists(dir.resolve("waiting/Hello.xtc")));
+            for (int i = 0; i < members; i++) {
+                assertEquals(List.of(), held.get(i).get());
+                assertTrue(Files.isRegularFile(dir.resolve("held" + i + "/Hello.xtc")));
+            }
+        } finally {
+            service.close();
+        }
+    }
+
+    private Thread started(final DirectRuntimeBuildService service, final XtcLauncherRuntime runtime,
+            final DirectCompileRequest request, final AtomicReference<Object> result) {
+        final var thread = new Thread(() -> {
+            try {
+                result.set(service.executeEmbeddedCompile(runtime, request, options(true), LOGGER));
+            } catch (final Throwable e) {
+                result.set(e);
+            }
+        });
+        thread.start();
+        return thread;
+    }
+
+    // whether a thread waits for a member of a pool, every member of which is leased
+    private static boolean waitingForACompiler() {
+        return Thread.getAllStackTraces().entrySet().stream()
+            .anyMatch(thread -> thread.getKey().getState() == Thread.State.WAITING &&
+                Stream.of(thread.getValue()).anyMatch(frame -> frame.getClassName().equals(LeasePool.class.getName()) &&
+                    frame.getMethodName().equals("acquire")));
+    }
+
+    private static int poolSize(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
+        final Field poolSize = compile.compilers().getClass().getDeclaredField("poolSize");
+        poolSize.setAccessible(true);
+        return poolSize.getInt(compile.compilers());
     }
 
     // the hook of the compile-only loader's own copy of the compiler's entry points
