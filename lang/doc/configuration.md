@@ -363,9 +363,12 @@ An agent's host puts each answer in the model's context, and may cut or warn of 
 |-------|-------|--------------------|-------------|
 | An answer | 20,000 characters | A list ends early. A diff leaves out files, which it names. `xtc_evaluate` reads no further expression, and names those left. | `TEXT_LIMIT` |
 | Problems that `xtc_diagnostics` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
-| Uses that `xtc_references` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
+| Uses that `xtc_references` lists, and what `xtc_implementations` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
 | Declarations that `xtc_search` lists | 50; `limit`, 1 to 500 | The rest are counted. | `LIMITS` |
 | Levels of the tree that `xtc_outline` shows | 3; `depth`, 1 to 10 | A declaration says how many members it has below. | `depth` |
+| Levels of the tree that `xtc_hierarchy` shows | 1; `depth`, 1 to 5 | The tree ends there. | `depth` |
+| Lines of that tree | 500 | It says how many it shows, and to follow a node. | `NODE_LIMIT` |
+| Room of the sections that `xtc_docs` gives in full | 16,000 characters | Further ones are listed by place. | `SECTIONS_ROOM` |
 | Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
 | Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
 | Problems of a failed build | 20 | The rest are counted; `xtc_diagnostics` has them all. | `PROBLEM_LINES` |
@@ -394,6 +397,9 @@ Lines and names are cut, with a `…`, so that one of them can't fill the answer
 | Files that are in no module | 10 | `UNOWNED_LIMIT` |
 | Modules over which a rename was proved | 10 | `MODULES_NAMED` |
 | Files that `xtc_format` could not format | 20 | `REFUSED_LISTED` |
+| Further places that `xtc_docs` names | 20 | `ALSO_LIMIT` |
+| Diagnostic codes that start as an unknown one does | 20 | `NEAR_CODES` |
+| Errors that keep `xtc_disassemble` from a module | 5 | `ERROR_LINES` |
 
 ### The server and its connections
 
@@ -407,7 +413,9 @@ Lines and names are cut, with a `…`, so that one of them can't fill the answer
 | A call that a change of the files overtakes | 5 new tries | The agent is told to call again. | `OVERTAKEN_LIMIT` |
 | Calls that still run when standard input ends | 10 seconds | They are cancelled, with an error, and have 10 more to stop. | `ANSWER_LIMIT`, `CANCEL_LIMIT` |
 | A language server that still starts when the MCP server ends | 30 seconds | The process no longer waits for it. | `START_LIMIT` |
-| How long a client may keep the list of tools | 1 hour | It asks again. The list is the same while the server runs. | `CACHE_TTL` |
+| How long a client may keep the lists of tools, resources and prompts, and a resource | 1 hour; none from an editor's server | It asks again. They are the same while the server runs, but an editor's settings can change its tools. | `CACHE_TTL` |
+| Values that complete a resource's name | 100 | The rest are counted. It is the most that MCP allows. | `COMPLETION_LIMIT` |
+| How long a tool waits until the editor has reloaded a file that a tool changed | 5 seconds | The file counts as unsaved in the editor, and no tool edits it. | `reloadLimit` |
 
 ## Editor settings
 

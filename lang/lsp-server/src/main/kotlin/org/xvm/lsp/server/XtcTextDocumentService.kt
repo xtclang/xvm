@@ -136,6 +136,7 @@ import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.RenameScope
 import org.xvm.lsp.protocol.ServerProperties
 import org.xvm.lsp.protocol.SourceGraphReplacement
+import org.xvm.lsp.protocol.unwrapped
 import org.xvm.lsp.util.AgentWork
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.snapshot
