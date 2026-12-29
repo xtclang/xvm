@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -132,7 +133,7 @@ public class DirRepository
     public synchronized ModuleStructure loadModule(String sModule) {
         ensureCache();
         ModuleInfo info = modulesByName.get(sModule);
-        return info == null ? null : info.ensureModule();
+        return info == null ? null : info.ensureModule(errs);
     }
 
     @Override
@@ -226,7 +227,7 @@ public class DirRepository
             ModuleInfo info = oldModulesByFile.get(file);
             // a file that the saved index has as unreadable is read again, to report it here too
             if (info == null || fSaved && info.err ||
-                    info.timestamp != file.lastModified() || info.size != file.length()) {
+                    info.changed(file)) {
                 // build a new one to cache
                 info = createModuleInfo(file);
                 fWriteCache = true;
@@ -300,7 +301,7 @@ public class DirRepository
                 String  name      = err ? null : in.readUTF();
 
                 if (modulesByFile.put(file,
-                        new ModuleInfo(file, name, timestamp, size, err, errs)) != null) {
+                        new ModuleInfo(file, name, timestamp, size, err)) != null) {
                     return null;
                 }
             }
@@ -490,7 +491,7 @@ public class DirRepository
 
         for (File file : files) {
             ModuleInfo info = modulesByFile.get(file);
-            if (info == null || info.timestamp != file.lastModified() || info.size != file.length()) {
+            if (info == null || info.changed(file)) {
                 return false;
             }
         }
@@ -509,9 +510,9 @@ public class DirRepository
             this.file      = file;
             this.timestamp = file.lastModified();
             this.size      = file.length();
-            this.errs      = requireNonNull(errs, "errs");
+            this.readable  = file.canRead();
 
-            ModuleStructure module = tryLoad();
+            ModuleStructure module = tryLoad(requireNonNull(errs, "errs"));
             if (module == null) {
                 this.name     = null;
                 this.versions = null;
@@ -523,38 +524,42 @@ public class DirRepository
             }
         }
 
-        private ModuleInfo(File file, String name, long timestamp, long size, boolean err,
-                           ErrorListener errs) {
+        private ModuleInfo(File file, String name, long timestamp, long size, boolean err) {
             this.file      = file;
             this.name      = name;
             this.versions  = null;
             this.timestamp = timestamp;
             this.size      = size;
             this.err       = err;
-            this.errs      = errs;
+            this.readable  = true; // unreadable entries from a saved index are always retried
         }
 
-        ModuleStructure tryLoad() {
+        private boolean changed(File file) {
+            return timestamp != file.lastModified() || size != file.length() || readable != file.canRead();
+        }
+
+        ModuleStructure tryLoad(ErrorListener errs) {
             try {
                 FileStructure struct = new FileStructure(file);
                 return struct.getModule();
             } catch (Exception e) {
                 if (!reported) {
                     reported = true;
-                    errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
+                    errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file,
+                            Objects.toString(e.getMessage(), e.getClass().getName()));
                 }
             }
 
             return null;
         }
 
-        ModuleStructure ensureModule() {
+        ModuleStructure ensureModule(ErrorListener errs) {
             if (err) {
                 return null;
             }
 
             if (module == null || module.isModified()) {
-                module = tryLoad();
+                module = tryLoad(errs);
             }
 
             return module;
@@ -567,10 +572,8 @@ public class DirRepository
         public final long                 size;
         public final boolean              err;
 
-        /**
-         * The repository's ErrorListener, which a file that cannot be read is reported to.
-         */
-        private final ErrorListener errs;
+        // Permissions may change without changing the file's timestamp or size.
+        private final boolean readable;
 
         /**
          * True once the file was reported, as each lookup of its module tries to read it again.
@@ -586,9 +589,9 @@ public class DirRepository
 
     // ----- constants -----------------------------------------------------------------------------
 
+    // Reading the file reports a permission failure or an empty file to the caller.
     public static final FileFilter ModulesOnly = file ->
-            file.getName().length() > 4 && file.getName().endsWith(".xtc") &&
-            file.exists() && file.isFile() && file.canRead() && file.length() > 0;
+            file.getName().length() > 4 && file.getName().endsWith(".xtc") && file.isFile();
 
     private static final int    CACHE_MAGIC           = 0xEC57CA11;
     private static final int    CACHE_VERSION         = 1;

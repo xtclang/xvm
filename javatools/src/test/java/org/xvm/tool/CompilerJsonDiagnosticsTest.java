@@ -3,6 +3,7 @@ package org.xvm.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
 import static org.xvm.asm.ErrorListener.at;
@@ -182,6 +183,39 @@ class CompilerJsonDiagnosticsTest {
                 "REPOSITORY-01: Unable to read the module file \\"%s\\":\s""".formatted(broken);
         assertEquals(1, console.stdout().size(), document);
         assertTrue(document.startsWith(reported) && document.endsWith("\"}]}]}"), document);
+    }
+
+    @Test
+    void strictRejectsAnEmptyModuleAndNowarnSuppressesItsWarning() throws Exception {
+        Path lib = Files.createDirectory(work.resolve("lib"));
+        Files.createFile(lib.resolve("empty.xtc"));
+        assertUnreadable(lib);
+    }
+
+    @Test
+    void strictRejectsAModuleWithoutReadPermission() throws Exception {
+        Path lib  = Files.createDirectory(work.resolve("lib"));
+        Path file = Files.writeString(lib.resolve("denied.xtc"), "module");
+        try {
+            assumeTrue(file.toFile().setReadable(false, false) && !file.toFile().canRead());
+            assertUnreadable(lib);
+        } finally {
+            file.toFile().setReadable(true);
+        }
+    }
+
+    private void assertUnreadable(Path lib) throws IOException {
+        Path source = write("module Hello {}\n");
+        for (int i = 0; i < 2; i++) {
+            Captured strict = new Captured();
+            assertEquals(1, build(strict, source, "--strict", "-L", lib.toString()));
+            assertPrinted(strict.stdout(), "REPOSITORY-01", "the unreadable file");
+            assertFalse(strict.stdout().getFirst().contains(": null\""));
+        }
+
+        Captured quiet = new Captured();
+        assertEquals(0, build(quiet, source, "--nowarn", "-L", lib.toString()));
+        assertEquals(List.of(NONE_SUCCEEDED), quiet.stdout());
     }
 
     private static void assertPrinted(List<String> lines, String sText, String sWhat) {

@@ -26,6 +26,7 @@ import org.xvm.testing.Await;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests of where {@link DirRepository} keeps its persistent cache of module names. Each test gives
@@ -187,6 +188,28 @@ public class DirRepositoryCacheTest {
         assertNull(repo.loadModule(name("one")));
         assertNull(repo.loadModule(name("one")));
         assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), reports);
+    }
+
+    @Test
+    public void aSavedIndexCannotHideAChangeInReadPermission() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        File file     = dirRepo.resolve("one.xtc").toFile();
+        assertEquals(Set.of(name("one")), new CountingRepository(dirRepo, dirCache).getModuleNames());
+        try {
+            assumeTrue(file.setReadable(false, false) && !file.canRead());
+            var errors = new ArrayList<String>();
+            var repo   = new CountingRepository(dirRepo, dirCache, err -> errors.add(err.getCode()));
+            assertEquals(Set.of(), repo.getModuleNames());
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), errors);
+
+            errors.clear();
+            var single = new FileRepository(file, true, err -> errors.add(err.getCode()));
+            assertEquals(Set.of(), single.getModuleNames());
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE), errors);
+        } finally {
+            file.setReadable(true);
+        }
     }
 
     /**

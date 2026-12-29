@@ -5,6 +5,7 @@ import java.io.IOException;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -198,6 +199,7 @@ public class FileRepository
 
         this.timestamp = file.lastModified();
         this.size      = file.length();
+        this.readable  = file.canRead();
         this.lastScan  = System.currentTimeMillis();
     }
 
@@ -246,13 +248,14 @@ public class FileRepository
         // assume cache is up-to-date if it has been checked recently; assumption is that activity
         // comes in bursts; also assume cache is up-to-date if nothing appears to have changed
         if (System.currentTimeMillis() < lastScan + 60/*ms*/
-                || timestamp == file.lastModified() && size == file.length()) {
+                || timestamp == file.lastModified() && size == file.length() && readable == file.canRead()) {
             return cacheOk;
         }
 
         // cache is not up-to-date; clear whatever was cached before
         timestamp              = file.lastModified();
         size                   = file.length();
+        readable               = file.canRead();
         cachedVersionsByName   = Map.of();
         cachedFileStructure    = null;
         cachedModuleStructures = null;
@@ -260,7 +263,7 @@ public class FileRepository
         lastScan               = System.currentTimeMillis();
 
         // load the cache if possible
-        if (file.exists() && file.isFile() && file.canRead()) {
+        if (file.isFile()) {
             // read just the module contents of the FileStructure (not the entire FileStructure)
             FileInfo info = readFileInfo();
             if (info != null) {
@@ -309,7 +312,8 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileStructureError) {
                 reportedFileStructureError = true;
-                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
+                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file,
+                        Objects.toString(e.getMessage(), e.getClass().getName()));
             }
             return null;
         }
@@ -324,7 +328,8 @@ public class FileRepository
         } catch (Exception e) {
             if (!reportedFileInfoError) {
                 reportedFileInfoError = true;
-                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file, e.getMessage());
+                errs.log(WARNING, UNREADABLE_MODULE, NOWHERE, file,
+                        Objects.toString(e.getMessage(), e.getClass().getName()));
             }
             return null;
         }
@@ -373,6 +378,7 @@ public class FileRepository
     private long    size;
     private long    lastScan;
     private boolean cacheOk;
+    private boolean readable;
 
     private boolean reportedFileInfoError;
     private boolean reportedFileStructureError;
