@@ -404,6 +404,10 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
                 " forked compiles only", logger);
         }
+        if (getShowVersion().get() || getVerbose().get()) {
+            service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
+                "showVersion and verbose apply to forked compiles only", logger);
+        }
         return new EmbeddedStrategy(logger, getDirectRuntimeService(), new EmbeddedCompileOptions(
             getEnableAssertions().get(), embeddedCopies));
     }
