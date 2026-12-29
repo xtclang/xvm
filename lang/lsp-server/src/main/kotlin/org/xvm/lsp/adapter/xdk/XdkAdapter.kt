@@ -2922,12 +2922,14 @@ class XdkAdapter
                         turn.sources,
                         step.inputs,
                         turn.module.name,
-                        // the listener the compile logged to, which the semantic views' phase logs to as well, and the
-                        // file the embedding wrote the module to, which is the artifact
+                        // the listener the compile logged to, which the semantic views' phase logs to as well and
+                        // stops on once the request is stale, as compileOne's does: the embedding's own no longer
+                        // asks the planner once it gave the module to finished(); and the file the embedding wrote
+                        // the module to, which is the artifact
                         Compiled(
                             built,
                             turn.heard,
-                            done.errs(),
+                            ErrorListener.cancellable(done.errs()) { isStale(request) },
                             step.inputs.open(),
                             plan.started,
                             plan.heapBefore,
