@@ -303,15 +303,7 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
                         variable("int32_t", "quote", "c")
                         advance()
                         whileBlock("!at_eof(lexer) && peek(lexer) != quote") {
-                            ifBlock("peek(lexer) == '\\\\'") {
-                                advance()
-                                ifBlock("!at_eof(lexer)") {
-                                    advance()
-                                }
-                            }
-                            elseBlock {
-                                advance()
-                            }
+                            skipLiteralChar()
                         }
                         ifBlock("!at_eof(lexer)") {
                             advance()
@@ -453,6 +445,19 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
 
         advance()
         assign("has_content", "true")
+    }
+
+    /** Steps over a quoted literal's next character, and over the one after it where that is a backslash. */
+    private fun CCodeBuilder.skipLiteralChar() {
+        ifBlock("peek(lexer) == '\\\\'") {
+            advance()
+            ifBlock("!at_eof(lexer)") {
+                advance()
+            }
+        }
+        elseBlock {
+            advance()
+        }
     }
 
     private fun generateScanTodoFreeformText(): String =
@@ -700,15 +705,7 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
                             whileBlock(
                                 "!at_eof(lexer) && peek(lexer) != '\"' && peek(lexer) != '\\n'",
                             ) {
-                                ifBlock("peek(lexer) == '\\\\'") {
-                                    advance()
-                                    ifBlock("!at_eof(lexer)") {
-                                        advance()
-                                    }
-                                }
-                                elseBlock {
-                                    advance()
-                                }
+                                skipLiteralChar()
                             }
                             ifBlock("peek(lexer) == '\"'") {
                                 advance()
@@ -723,15 +720,7 @@ ${if (debug) "\n#define SCANNER_DEBUG 1" else ""}
                             whileBlock(
                                 "!at_eof(lexer) && peek(lexer) != '\\'' && peek(lexer) != '\\n'",
                             ) {
-                                ifBlock("peek(lexer) == '\\\\'") {
-                                    advance()
-                                    ifBlock("!at_eof(lexer)") {
-                                        advance()
-                                    }
-                                }
-                                elseBlock {
-                                    advance()
-                                }
+                                skipLiteralChar()
                             }
                             ifBlock("peek(lexer) == '\\''") {
                                 advance()
