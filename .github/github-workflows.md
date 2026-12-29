@@ -267,7 +267,7 @@ The lang composite build (`lang/`) is gated separately from the rest of the XDK 
 |-------|------|-------|
 | **Lang core** | native libraries, DSL tests, the packaged server's stdio tests; with `tree-sitter-tests`, the grammar and the XDK corpus parse | the `lang` job's Gradle step |
 | **LSP server tests** | the server's own tests, for the core and IntelliJ checks: the default set in 2 parts, every test in 4 parts with `lsp-heavy-tests` (`nightly.yml` runs every test each night) | the `lsp-tests` job, beside `lang` |
-| **MCP server** | the tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its other tests; only for a change to the MCP server (`nightly.yml` runs its tests each night) | the `mcp-tests` job, beside `lang` |
+| **MCP server** | the tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its other tests, of the packaged server's only those that start the MCP mode; only for a change to the MCP server (`nightly.yml` runs its tests each night) | the `mcp-tests` job, beside `lang` |
 | **IntelliJ plugin** | lang's check, which leaves out the plugin's own tests (only `nightly.yml` runs them), and the Plugin Verifier; not on master pushes | the `lang` job's Gradle step |
 | **VS Code extension** | headless tests, the VSIX and the pre-release VSIX; not on master pushes | the `lang` job's Gradle step |
 

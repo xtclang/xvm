@@ -654,7 +654,14 @@ val compilerStdioTest =
                 .get()
                 .output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath
-        useJUnitPlatform { includeTags("compiler-stdio") }
+        // -PlspStdioTests, a JUnit tag expression, narrows its tests, as the MCP server's CI job does to `mcp`
+        val tags =
+            providers
+                .gradleProperty("lspStdioTests")
+                .map { "compiler-stdio & ($it)" }
+                .orElse("compiler-stdio")
+                .get()
+        useJUnitPlatform { includeTags(tags) }
 
         val serverJar = fatJar.flatMap { it.archiveFile }
         inputs.file(serverJar).withPropertyName("serverJar").withPathSensitivity(PathSensitivity.NONE)
