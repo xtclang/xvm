@@ -306,12 +306,14 @@ public final class ModuleSetBuild {
     }
 
     /**
-     * @return the name without what a file system may ignore: its case, in upper case first, as
-     *         "\u00DF" is "SS" there, and how its letters are composed
+     * @return the name without what a file system may ignore: its case, through upper case, as
+     *         "\u00DF" is "SS" there, and from lower case, as "\u1E9E" is "\u00DF" only there; and
+     *         how its letters are composed
      */
     private static String folded(String name) {
         String composed = Normalizer.normalize(name, Normalizer.Form.NFC);
-        return Normalizer.normalize(composed.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+        return Normalizer.normalize(
+                composed.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     /**

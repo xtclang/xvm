@@ -742,12 +742,13 @@ class ModuleSetTest {
 
         // and so are names that differ otherwise only in how a letter is composed, or in a letter
         // that is two in upper case
-        for (List<String> names : List.of(List.of("Caf\u00E9", "Cafe\u0301"), List.of("Stra\u00DFe", "STRASSE"))) {
+        for (List<String> names : List.of(List.of("Caf\u00E9", "Cafe\u0301"), List.of("Stra\u00DFe", "STRASSE"),
+                List.of("Stra\u00DFe", "STRA\u1E9EE"), List.of("STRASSE", "Stra\u1E9Ee"))) {
             ModuleSetBuild folded = compiler.compileModuleSet(new ModuleSet(List.of(
                     sourceModule(names.getFirst(), "module First {}\n", new ErrorList(25)),
                     sourceModule(names.getLast(), "module Second {}\n", new ErrorList(25)))));
             assertTrue(folded.succeeded());
-            File dir = work.resolve("folded-" + names.getLast()).toFile();
+            File dir = work.resolve("folded-" + names.getFirst() + "-" + names.getLast()).toFile();
             assertThrows(FileSystemException.class, () -> folded.write(dir, Naming.SOURCE_FILE), names::toString);
             assertFalse(dir.exists());
         }
