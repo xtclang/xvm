@@ -139,9 +139,11 @@ complete before any of it is split into PRs against master.
     8 first, which the schema's maximum of 5 refuses, and 5 after the error's text. Codex also read the file in its
     shell to check the lines of a call, and asked for `ecstasy:Object`'s members to leave them out. **Suggested:
     leave**; if a model is seen to miss a range again, the integers' descriptions could repeat it.
-- [ ] **The editors' cases with the generated schemas.** X1 and X367 passed in both editors before the change, and have
+- [x] **The editors' cases with the generated schemas.** X1 and X367 passed in both editors before the change, and have
   not run since; nor have the texts that changed in the tours' *Coding agents* sections. **Suggested: once, before the
-  first PR that has a host's part.**
+  first PR that has a host's part.** Done on 2026-12-29, at 1a0609c979, in the container: X1 and X367 passed in IntelliJ
+  and in VS Code, and the tours' *Coding agents* sections passed every check, IntelliJ's 3 steps and 2 checks, VS Code's
+  2 steps and 4 checks.
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read (#1218, merged on 2026-12-28), the tools that edit (#1236, merged), build/test/run (#1237, merged), debugging
   (#1240, merged), HTTP with the guide's page (#1241, merged on 2026-12-29); then the eight tools that only this branch
