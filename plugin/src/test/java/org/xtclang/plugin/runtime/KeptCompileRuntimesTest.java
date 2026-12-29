@@ -148,6 +148,27 @@ class KeptCompileRuntimesTest {
     }
 
     @Test
+    void aCompileWhoseClaimAnotherBuildEndsBeforeItGetsItsRuntimeClaimsAgain() throws Exception {
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
+        final var keeper = new KeptCompileRuntimes();
+        final var compile = new Thread(() -> keeper.done(
+            keeper.getOrCreate(server, 1_000, fingerprint("javatools.jar", "a"), true, this::make).orElseThrow()));
+        synchronized (keeper) {
+            compile.start();
+            // it has claimed, and waits for the monitor to get its runtime
+            while (compile.isAlive() && compile.getState() != Thread.State.BLOCKED) {
+                Thread.onSpinWait();
+            }
+            keeper.endBuildWithoutKeeping(server, 2_000, KeptCompileRuntimes.nextSequence());
+        }
+        compile.join();
+        assertEquals(1, keeper.runtimes());
+        // the daemon knows its keeper, so that another plugin class loader's build closes what it kept
+        assertEquals(1, new KeptCompileRuntimes().endBuildWithoutKeeping(server, 3_000, KeptCompileRuntimes.nextSequence()));
+        assertEquals(1, made.getFirst().closes);
+    }
+
+    @Test
     void aBuildThatKeepsNothingRegistersNothing() throws Exception {
         final MBeanServer server = MBeanServerFactory.newMBeanServer();
         assertEquals(0, new KeptCompileRuntimes().endBuildWithoutKeeping(server, 1_000, KeptCompileRuntimes.nextSequence()));

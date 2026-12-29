@@ -313,14 +313,17 @@ final class KeptCompileRuntimes implements AutoCloseable {
     Optional<KeptRuntime> getOrCreate(final MBeanServer server, final long build,
             final DirectRuntimeFingerprint fingerprint, final boolean enableAssertions,
             final Supplier<KeptRuntime> factory) {
-        if (!claim(server, build)) {
-            return Optional.empty();
+        while (claim(server, build)) {
+            synchronized (this) {
+                // the end of another build may have closed all, and given up the claim, since
+                if (claimedIn == build) {
+                    final KeptRuntime runtime = getOrCreateHere(fingerprint, enableAssertions, factory);
+                    uses.merge(runtime, 1, Integer::sum);
+                    return Optional.of(runtime);
+                }
+            }
         }
-        synchronized (this) {
-            final KeptRuntime runtime = getOrCreateHere(fingerprint, enableAssertions, factory);
-            uses.merge(runtime, 1, Integer::sum);
-            return Optional.of(runtime);
-        }
+        return Optional.empty();
     }
 
     /**
