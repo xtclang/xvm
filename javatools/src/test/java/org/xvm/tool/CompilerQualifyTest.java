@@ -65,6 +65,21 @@ class CompilerQualifyTest {
     }
 
     @Test
+    void refusesOutputNamesThatFoldToOneBeforeWriting() throws IOException, URISyntaxException {
+        Path first  = Files.createDirectory(work.resolve("first"));
+        Path second = Files.createDirectory(work.resolve("second"));
+        for (String name : List.of("Stra\u00DFe", "STRASSE", "STRA\u1E9EE")) {
+            source = Files.writeString(first.resolve("Stra\u00DFe.x"), "module First {}\n");
+            Path other = Files.writeString(second.resolve(name + ".x"), "module Second {}\n");
+            Path out   = Files.createTempDirectory(work, "out");
+            assertEquals(1, launch(out, other.toString()));
+            assertTrue(list(out).isEmpty(), () -> "Unexpected output: " + list(out));
+            assertEquals(0, launch(out, "--qualify", other.toString()));
+            assertEquals(List.of("First.xtc", "Second.xtc"), list(out));
+        }
+    }
+
+    @Test
     void aSecondBuildWithTheOptionFindsTheModuleUpToDate() throws IOException, URISyntaxException {
         Path out    = build("--qualify");
         Path binary = out.resolve(QUALIFIED);
