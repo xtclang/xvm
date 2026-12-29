@@ -1,9 +1,11 @@
 package org.xvm.lsp.adapter
 
+import org.assertj.core.api.Assertions.assertThat
 import org.xvm.api.EmbeddingSupport
 import org.xvm.api.InterpreterConnector
 import org.xvm.asm.BuildInfo
 import org.xvm.asm.ConstantPool
+import org.xvm.asm.ErrorList
 import org.xvm.asm.FileStructure
 import org.xvm.asm.LinkedRepository
 import org.xvm.asm.ModuleStructure
@@ -83,6 +85,15 @@ internal object CompilerTestSupport {
 
     /** The distribution's names of the bootstrap modules' files, which the server bundles as `mack.xtc` and `_native.xtc`. */
     private val BOOTSTRAP = mapOf("mack.xtc" to "javatools_turtle.xtc", "_native.xtc" to "javatools_bridge.xtc")
+
+    /** The module that [source] compiles to, which it must compile to without an error. */
+    fun compiled(source: String): ModuleStructure {
+        configure()
+        val errors = ErrorList(100)
+        val module = EmbeddingSupport.instance().compile(source, null, errors)
+        assertThat(errors.errors).isEmpty()
+        return requireNotNull(module) { "Compilation failed: ${errors.errors}" }
+    }
 
     /** Executes the serialized module's no-argument run method through the interpreter. */
     fun execute(module: ModuleStructure): Int {
