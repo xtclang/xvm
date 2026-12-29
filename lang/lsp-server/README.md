@@ -160,8 +160,10 @@ of their dependencies (`XdkAdapter`'s `buildClosure`):
   a declared dependency is skipped. One whose sources and dependencies match an earlier compile
   reuses that compile's module, unless the build asks to rebuild. Every other module compiles.
 - As each module's group finishes, the planner records its outcome, so that the next compile can
-  reuse it, and turns it into the build's answer for the module. When the build is cancelled, by
-  the client or by a change to its modules' files on disk, the planner cancels the call.
+  reuse it, and turns it into the build's answer for the module. When the client cancels
+  the build, the planner cancels the call. When a module's files changed on disk while it compiled,
+  the planner ends the call as it hears of the module, and the build compiles again, at most three
+  times.
 - `XdkLibraries.support`, the embedding of the bundled libraries, makes the call. It also compiles
   the editors' analyses, so a build and an analysis take turns over the one repository of the
   bundled libraries.

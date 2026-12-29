@@ -2873,7 +2873,8 @@ class XdkAdapter
                 return order.map { kept.getValue(it.name) }
             }
 
-            // a newer request cancels the call, whose modules that have not compiled then end CANCELLED
+            // the client's cancel, or the server's close, cancels the call, whose modules that have not compiled then end
+            // CANCELLED; an edit does not
             override fun cancelled() = isStale(request)
 
             override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
