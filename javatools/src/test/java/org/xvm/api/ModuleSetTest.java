@@ -664,6 +664,21 @@ class ModuleSetTest {
         assertEquals(Map.of("Library", Set.of(), "User", Set.of("Library")), imports);
     }
 
+    @Test
+    void whatAListenerThrewIsKeptWhenALaterSupplierThrows() throws IOException {
+        var listener = new IllegalStateException("the listener's");
+        var supplier = new IllegalStateException("the supplier's");
+        var set      = new ModuleSet(List.of(
+                sourceModule("Library", "module Library {", ErrorListener.collecting(err -> {
+                    throw listener;
+                })),
+                new SourceModule(() -> {
+                    throw supplier;
+                }, new ErrorList(25))));
+        assertSame(supplier, assertThrows(RuntimeException.class, () -> compiler.compileModuleSet(set)));
+        assertEquals(List.of(listener), List.of(supplier.getSuppressed()));
+    }
+
     /**
      * The importer heard EMB-15 alone, naming both modules.
      */

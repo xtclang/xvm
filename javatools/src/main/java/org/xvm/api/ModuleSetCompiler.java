@@ -298,11 +298,7 @@ final class ModuleSetCompiler {
                 done.forEach(result -> planner.finished(
                         new ModuleSet.Done(result.outcome(), result.compilation(), result.unit().errs())));
             } catch (RuntimeException | Error e) {
-                // what a listener threw in the turn is not lost under what the host threw
-                group.stream()
-                        .map(unit -> unit.diagnostics().thrown())
-                        .filter(Objects::nonNull)
-                        .forEach(thrown -> suppress(e, thrown));
+                suppressWhatListenersThrew(e, group);
                 throw e;
             }
             throwWhatListenersThrew(group);
@@ -364,6 +360,16 @@ final class ModuleSetCompiler {
     }
 
     /**
+     * Keep what the modules' listeners threw, so that it is not lost under what ends the call.
+     */
+    private static void suppressWhatListenersThrew(Throwable thrown, List<Unit> units) {
+        units.stream()
+                .map(unit -> unit.diagnostics().thrown())
+                .filter(Objects::nonNull)
+                .forEach(other -> suppress(thrown, other));
+    }
+
+    /**
      * Keep another throwable under the one that ends the call; a host that throws one object from
      * several of its methods has it already, and no throwable can be suppressed under itself.
      */
@@ -379,7 +385,12 @@ final class ModuleSetCompiler {
     private List<List<Unit>> orderedGroups() {
         var ordered = new ArrayList<Unit>();
         for (SourceModule sourceModule : set.modules()) {
-            ordered.add(order(sourceModule));
+            try {
+                ordered.add(order(sourceModule));
+            } catch (RuntimeException | Error e) {
+                suppressWhatListenersThrew(e, ordered);
+                throw e;
+            }
             // no later supplier is asked once the planner threw
             throwWhatThePlannerThrew(ordered);
         }
