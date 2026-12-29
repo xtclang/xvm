@@ -222,16 +222,22 @@ class XdkAdapter
             method: String?,
         ): CompletableFuture<XdkCompiledCode?> =
             moduleAsync<XdkCompiledCode?>("compiled-code", name, XdkCompiledCode::NotCompiled) { modules, origin ->
-                // the copies that a read-through repository makes are linked, never the bundle's trees, which compiles share
-                val repository = LinkedRepository(true, BuildRepository(), modules, EmbeddingSupport.instance().configuredRepository)
-                repository.loadModule(name)?.fileStructure?.let { file ->
-                    file.linkModules(repository, false)?.let {
-                        XdkCompiledCode.Unavailable(
-                            "The module $name, or one that it imports, imports ${it.name}, which neither the workspace nor the XDK " +
-                                "has, or has at the version that it asks for.",
-                        )
-                    } ?: XdkCompiledCode.of(file, method, origin)
-                }
+                // the copies that a read-through repository makes are linked, never the bundle's trees, which compiles share;
+                // a module that it fails to copy it answers as missing, and its listener hears why
+                val copies = ErrorList()
+                val repository =
+                    LinkedRepository(true, copies, BuildRepository(), modules, EmbeddingSupport.instance().configuredRepository)
+                val code =
+                    repository.loadModule(name)?.fileStructure?.let { file ->
+                        file.linkModules(repository, false)?.let {
+                            XdkCompiledCode.Unavailable(
+                                "The module $name, or one that it imports, imports ${it.name}, which neither the workspace nor the " +
+                                    "XDK has, or has at the version that it asks for.",
+                            )
+                        } ?: XdkCompiledCode.of(file, method, origin)
+                    }
+                copies.errors.firstOrNull()?.let { XdkCompiledCode.Unavailable("The server could not copy a module: ${it.messageText}") }
+                    ?: code
             }
 
         /**
