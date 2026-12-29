@@ -34,6 +34,9 @@ public class LinkedRepository
      *               and repeats of an earlier repository are skipped
      */
     public LinkedRepository(ModuleRepository... repos) {
+        // the listener is never called: only a copy that fails is reported, and a repository
+        // without read-through copies nothing, so where it printed to System.err before, it
+        // printed nothing either
         this(false, silent(DISCARD), repos);
     }
 
