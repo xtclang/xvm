@@ -100,7 +100,8 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM and change nothing that the
      compiler writes, nor `rebuild = false`: it compiles every module of a task that runs, as Gradle runs only a task
-     whose inputs changed. The build says so once
+     whose inputs changed. Nor does it print the compiler's version and progress, which `showVersion` and `verbose`
+     make a forked compile print. The build says each once
    - Reads private copies of javatools and the shared libraries, under the Gradle user home in `caches/xtc-embedded`,
      so a clean, or a project that extracts another XDK, never changes what the daemon reads. Old copies are removed,
      never one that a daemon is reading
