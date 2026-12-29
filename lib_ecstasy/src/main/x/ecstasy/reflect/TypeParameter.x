@@ -17,7 +17,7 @@ const TypeParameter(String name, TypeTemplate type) {
      */
     construct(TypeParameter param, TypeTemplate type) {
         // this type parameter has to be a narrower type than the template that it is based on
-        assert param.type.isA(type);
+        assert type.isA(param.type);
 
         this.name = param.name;
         this.type = type;

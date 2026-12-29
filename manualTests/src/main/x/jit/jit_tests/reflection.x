@@ -14,6 +14,7 @@ package reflection {
             try {
                 passed &= runTest(() -> new TypeTests().run());
                 passed &= runTest(() -> new TypeTemplateTests().run());
+                passed &= runTest(() -> new TypeParameterTests().run());
                 passed &= runTest(() -> new TypedefTemplateTests().run());
                 passed &= runTest(() -> new AnnotationTemplateTests().run());
                 passed &= runTest(() -> new AnnotationTests().run());
