@@ -55,9 +55,8 @@ internal object XdkLocalInline {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "inline-local") ?: return null
 
-        fun position(position: Long) = SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position))
-
-        fun offset(position: Long) = XdkRename.offset(text, position(position))
+        val position = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
 
         fun pairs(
             node: AstNode,
@@ -155,9 +154,8 @@ internal object XdkLocalInline {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "inline-constant-local") ?: return null
 
-        fun at(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-
-        fun offset(value: Long) = XdkRename.offset(text, at(value))
+        val at = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
         val all = XdkRefactoringSyntax.tree(root).map { it.first }.toList()
         val local =
             all

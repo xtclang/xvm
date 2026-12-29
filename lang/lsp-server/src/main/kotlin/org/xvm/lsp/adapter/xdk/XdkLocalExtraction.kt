@@ -44,8 +44,7 @@ internal object XdkLocalExtraction {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "extract-local") ?: return null
 
-        fun offset(position: Long): Int? =
-            XdkRename.offset(text, SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)))
+        val offset = XdkRename.offsets(text)
 
         fun expressions(
             node: AstNode,
@@ -127,11 +126,7 @@ internal object XdkLocalExtraction {
                 .filterIsInstance<Parameter>()
                 .singleOrNull { it.type != null && it.endPosition <= name.startPosition } ?: return null
 
-        fun offset(position: Long) =
-            XdkRename.offset(
-                text,
-                SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)),
-            )
+        val offset = XdkRename.offsets(text)
         return text.substring(
             offset(result.type.startPosition) ?: return null,
             offset(result.type.endPosition) ?: return null,

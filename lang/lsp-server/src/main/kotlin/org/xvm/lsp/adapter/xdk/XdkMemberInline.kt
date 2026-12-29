@@ -171,9 +171,7 @@ internal object XdkMemberInline {
     private class Syntax(
         val parents: Map<AstNode, AstNode?>,
     ) {
-        fun at(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-
-        fun range(node: AstNode) = SemanticModel.Range(at(node.startPosition), at(node.endPosition))
+        fun range(node: AstNode) = XdkAst.modelSpanOf(node.startPosition, node.endPosition)
 
         fun owner(node: AstNode) =
             generateSequence(parents[node]) { parents[it] }.filterIsInstance<TypeCompositionStatement>().firstOrNull()
@@ -197,7 +195,7 @@ internal object XdkMemberInline {
                     if (signature.parameters.isNotEmpty() || signature.conditional || signature.returns.size != 1) return null
                     val method =
                         parents.keys.filterIsInstance<MethodDeclarationStatement>().singleOrNull {
-                            it.nameToken?.startPosition?.let(::at) == declaration.start
+                            it.nameToken?.startPosition?.let(XdkAst::modelPositionOf) == declaration.start
                         } ?: return null
                     if (method.defaultAccess != Access.PRIVATE || method.isConstructor || method.isConstructorFinally) return null
                     val block = method.childNodes().filterIsInstance<StatementBlock>().singleOrNull() ?: return null
@@ -209,7 +207,7 @@ internal object XdkMemberInline {
                     if (SemanticModel.SourceLocation(source, declaration) !in facts.constantProperties) return null
                     val property =
                         parents.keys.filterIsInstance<PropertyDeclarationStatement>().singleOrNull {
-                            at(it.nameToken.startPosition) == declaration.start
+                            XdkAst.modelPositionOf(it.nameToken.startPosition) == declaration.start
                         } ?: return null
                     if (property.defaultAccess != Access.PRIVATE || !property.isStatic) return null
                     if (property.childNodes().any { it is StatementBlock }) return null

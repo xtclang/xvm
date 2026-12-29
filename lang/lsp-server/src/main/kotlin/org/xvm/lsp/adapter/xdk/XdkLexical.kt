@@ -607,8 +607,7 @@ internal object XdkLexical {
         // resource detection quadratic in file size, before compilation has started.
         val lineStarts = listOf(0) + newlines.findAll(text).map { it.range.last + 1 }.toList()
         return tokens.map { token ->
-            fun position(value: Long) = Position(Source.calculateLine(value), Source.calculateOffset(value))
-            val range = Range(position(token.startPosition), position(token.endPosition))
+            val range = XdkAst.spanOf(token.startPosition, token.endPosition)
             val start = lineStarts[range.start.line] + range.start.column
             val end = lineStarts[range.end.line] + range.end.column
             Span(token.id, range, start, end, text.substring(start, end))

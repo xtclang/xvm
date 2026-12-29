@@ -5,7 +5,6 @@ import org.xvm.asm.constants.FSNodeConstant
 import org.xvm.asm.constants.FileStoreConstant
 import org.xvm.asm.constants.StringConstant
 import org.xvm.asm.constants.UInt8ArrayConstant
-import org.xvm.compiler.Source
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.Expression
 import org.xvm.compiler.ast.FileExpression
@@ -25,11 +24,7 @@ internal fun compilerResourceValues(nodes: List<AstNode>): Map<SemanticModel.Sou
             node is FileExpression ||
                 (node is LiteralExpression && node.source?.toString(node.startPosition, node.endPosition)?.take(2) in resourcePrefixes)
         }.associate { node ->
-            fun position(at: Long) = SemanticModel.Position(Source.calculateLine(at), Source.calculateOffset(at))
-            SemanticModel.SourceLocation(
-                node.source?.fileName,
-                SemanticModel.Range(position(node.startPosition), position(node.endPosition)),
-            ) to
+            SemanticModel.SourceLocation(node.source?.fileName, XdkAst.modelSpanOf(node.startPosition, node.endPosition)) to
                 resourceValue(node.toConstant())
         }
 

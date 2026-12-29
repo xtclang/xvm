@@ -15,6 +15,7 @@ import org.xvm.lsp.Heavy
 import org.xvm.lsp.adapter.xdk.CompilerRenameFacts
 import org.xvm.lsp.adapter.xdk.ProofIdentity
 import org.xvm.lsp.adapter.xdk.SemanticModel
+import org.xvm.lsp.adapter.xdk.XdkAst
 import org.xvm.lsp.adapter.xdk.XdkDependencies
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkProject
@@ -312,13 +313,7 @@ class SemanticModelCensusTest {
         private fun at(
             source: String,
             token: Token,
-        ) = SemanticModel.SourceLocation(
-            source,
-            SemanticModel.Range(
-                SemanticModel.Position(Source.calculateLine(token.startPosition), Source.calculateOffset(token.startPosition)),
-                SemanticModel.Position(Source.calculateLine(token.endPosition), Source.calculateOffset(token.endPosition)),
-            ),
-        )
+        ) = SemanticModel.SourceLocation(source, XdkAst.modelSpanOf(token.startPosition, token.endPosition))
     }
 
     /** A name that an editor feature misses: where it is, what it spells, what the editor loses, and the construct. */
@@ -511,7 +506,7 @@ class SemanticModelCensusTest {
             private fun location(symbol: SemanticModel.Symbol): SemanticModel.SourceLocation? =
                 symbol.declaration?.let { range -> symbol.declarationSource?.let { SemanticModel.SourceLocation(it, range) } }
 
-            private fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
+            private fun position(value: Long) = XdkAst.modelPositionOf(value)
 
             private fun spans(ast: AstNode): Map<String, List<Span>> {
                 val seen = Collections.newSetFromMap(IdentityHashMap<AstNode, Boolean>())

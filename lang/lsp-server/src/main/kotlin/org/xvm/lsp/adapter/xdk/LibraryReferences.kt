@@ -52,12 +52,11 @@ internal fun libraryReferences(
             import: Boolean,
             alias: String?,
         ) {
-            fun at(position: Long) = SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position))
             if (tokens.isNotEmpty()) {
                 add(
                     LibraryReference(
                         tokens.map { it.valueText },
-                        tokens.map { SemanticModel.Range(at(it.startPosition), at(it.endPosition)) },
+                        tokens.map { XdkAst.modelSpanOf(it.startPosition, it.endPosition) },
                         scope,
                         import,
                         alias,

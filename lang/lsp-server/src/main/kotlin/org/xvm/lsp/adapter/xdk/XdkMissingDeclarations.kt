@@ -1,7 +1,6 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.ErrorList
-import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.MethodDeclarationStatement
@@ -71,10 +70,10 @@ internal object XdkMissingDeclarations {
 
         val parents = XdkRefactoringSyntax.tree(root).toMap()
 
-        fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
+        val position = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
 
-        fun location(node: AstNode) =
-            SemanticModel.SourceLocation(source, SemanticModel.Range(position(node.startPosition), position(node.endPosition)))
+        fun location(node: AstNode) = SemanticModel.SourceLocation(source, XdkAst.modelSpanOf(node.startPosition, node.endPosition))
 
         fun selected(node: AstNode): Boolean {
             val range = location(node).range
@@ -86,7 +85,7 @@ internal object XdkMissingDeclarations {
             owner: TypeCompositionStatement,
             declaration: String,
         ): XdkRename.Edit? {
-            val at = XdkRename.offset(text, position(owner.ensureBody().endPosition))?.minus(1) ?: return null
+            val at = offset(owner.ensureBody().endPosition)?.minus(1) ?: return null
             if (text.getOrNull(at) != '}') return null
             val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
             val indent =
@@ -106,8 +105,8 @@ internal object XdkMissingDeclarations {
             }
             val type = node.childNodes().singleOrNull() as? NamedTypeExpression ?: return null
             val name = type.name.takeIf(XdkRename::identifier) ?: return null
-            val start = XdkRename.offset(text, position(type.startPosition)) ?: return null
-            val end = XdkRename.offset(text, position(type.endPosition)) ?: return null
+            val start = offset(type.startPosition) ?: return null
+            val end = offset(type.endPosition) ?: return null
             if (text.substring(start, end) != name) return null
             val owner =
                 generateSequence(parents[node]) { parents[it] }.filterIsInstance<TypeCompositionStatement>().firstOrNull() ?: return null

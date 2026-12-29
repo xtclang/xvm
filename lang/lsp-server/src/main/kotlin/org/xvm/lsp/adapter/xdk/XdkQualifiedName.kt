@@ -73,12 +73,8 @@ internal class XdkQualifiedName private constructor(
                         return@api null
                     }
                 if (errors.hasSeriousErrors()) return@api null
+                val offset = XdkRename.offsets(text)
                 tokens.map { token ->
-                    fun offset(position: Long) =
-                        XdkRename.offset(
-                            text,
-                            SemanticModel.Position(Source.calculateLine(position), Source.calculateOffset(position)),
-                        )
                     val start = offset(token.startPosition) ?: return@api null
                     val end = offset(token.endPosition) ?: return@api null
                     Part(token.id, start, end, text.substring(start, end))

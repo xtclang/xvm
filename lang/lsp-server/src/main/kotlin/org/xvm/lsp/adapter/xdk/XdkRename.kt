@@ -1474,6 +1474,12 @@ internal object XdkRename {
         position: SemanticModel.Position,
     ): Int? = LineIndex(text).offset(position)
 
+    /** A function from a compiler's packed source position to its offset in [text], or null past the end of its line; [text]'s line breaks are found once for all positions. */
+    internal fun offsets(text: String): (Long) -> Int? {
+        val lines = LineIndex(text)
+        return { position -> lines.offset(XdkAst.modelPositionOf(position)) }
+    }
+
     /** A text's line breaks, found once for the many positions a proof converts in it, where [offset] finds them for one. */
     private class LineIndex(
         text: String,

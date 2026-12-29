@@ -112,14 +112,7 @@ internal object XdkAutoImports {
         val insertion =
             if (type.category.id == Token.Id.MODULE) {
                 val position = type.ensureBody().startPosition
-                val at =
-                    XdkRename.offset(
-                        text,
-                        SemanticModel.Position(
-                            Source.calculateLine(position),
-                            Source.calculateOffset(position),
-                        ),
-                    ) ?: return null
+                val at = XdkRename.offset(text, XdkAst.modelPositionOf(position)) ?: return null
                 if (text.getOrNull(at) != '{') return null
                 at + 1
             } else {

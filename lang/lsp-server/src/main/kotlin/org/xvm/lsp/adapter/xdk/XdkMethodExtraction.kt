@@ -68,9 +68,8 @@ internal object XdkMethodExtraction {
         val errors = ErrorList()
         val root = XdkRefactoringSyntax.parse(text, errors, "extract-method") ?: return null
 
-        fun position(value: Long) = SemanticModel.Position(Source.calculateLine(value), Source.calculateOffset(value))
-
-        fun offset(value: Long) = XdkRename.offset(text, position(value))
+        val position = XdkAst::modelPositionOf
+        val offset = XdkRename.offsets(text)
 
         fun spelling(node: AstNode): String? {
             val from = offset(node.startPosition) ?: return null

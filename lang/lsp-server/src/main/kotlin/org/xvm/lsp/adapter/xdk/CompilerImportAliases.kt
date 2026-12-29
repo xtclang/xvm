@@ -10,7 +10,6 @@ import org.xvm.asm.constants.IdentityConstant
 import org.xvm.asm.constants.ModuleConstant
 import org.xvm.asm.constants.MultiMethodConstant
 import org.xvm.asm.constants.PackageConstant
-import org.xvm.compiler.Source
 import org.xvm.compiler.Token
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
@@ -39,16 +38,7 @@ internal fun compilerImportAliases(
             val identity = alias.importedIdentity ?: return@mapNotNull null
             val target = constants[alias.namedIdentities().lastOrNull() ?: identity]
 
-            fun range(
-                start: Long,
-                end: Long,
-            ) = SemanticModel.Range(
-                SemanticModel.Position(
-                    Source.calculateLine(start),
-                    Source.calculateOffset(start),
-                ),
-                SemanticModel.Position(Source.calculateLine(end), Source.calculateOffset(end)),
-            )
+            val range = XdkAst::modelSpanOf
             val uses =
                 nodes
                     .filter { it.source?.fileName == source }
@@ -98,9 +88,8 @@ internal fun compilerImportNames(
             val alias = statement.aliasToken?.takeIf { it !== statement.qualifiedNameTokens.lastOrNull() }
             (statement.names().zip(named) + listOfNotNull(alias?.to(named.lastOrNull())))
                 .mapNotNull { (name, target) ->
-                    fun position(at: Long) = SemanticModel.Position(Source.calculateLine(at), Source.calculateOffset(at))
                     (target as? IdentityConstant)?.takeUnless { it is MultiMethodConstant }?.let(symbol)?.let {
-                        val range = SemanticModel.Range(position(name.startPosition), position(name.endPosition))
+                        val range = XdkAst.modelSpanOf(name.startPosition, name.endPosition)
                         statement.source?.fileName to
                             SemanticModel.Occurrence(range, name.valueText, SemanticModel.Role.REFERENCE, it, type = null)
                     }

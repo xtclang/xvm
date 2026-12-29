@@ -14,6 +14,7 @@ import org.xvm.compiler.Source
 import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.MethodDeclarationStatement
 import org.xvm.lsp.adapter.xdk.SemanticModel
+import org.xvm.lsp.adapter.xdk.XdkAst
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.semanticSnapshot
 import org.xvm.lsp.adapter.xdk.semanticSnapshots
@@ -72,11 +73,7 @@ class CompilerBoundaryRequirementsTest {
             val call = calls.single { it.method() == declaration.component.identityConstant }
             assertThat(call.method()).isNotSameAs(declaration.component.identityConstant)
             val name = declaration.nameToken
-            val at =
-                SemanticModel.Position(
-                    Source.calculateLine(name.startPosition),
-                    Source.calculateOffset(name.startPosition),
-                )
+            val at = XdkAst.modelPositionOf(name.startPosition)
             val symbol = sourceModel.symbolAt(at.line, at.column)!!
             assertThat(symbol.declarationSource).isEqualTo("file:///Boundary.x")
             assertThat(consumerModel.symbol(symbol.id)).isNull()

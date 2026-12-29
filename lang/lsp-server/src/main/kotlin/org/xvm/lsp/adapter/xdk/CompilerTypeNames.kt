@@ -89,13 +89,7 @@ internal fun compilerTypeNames(nodes: List<AstNode>): List<CompilerTypeName> {
                 }
             if (tokens.isEmpty()) return@mapNotNull null
 
-            fun range(
-                start: Long,
-                end: Long,
-            ) = SemanticModel.Range(
-                SemanticModel.Position(Source.calculateLine(start), Source.calculateOffset(start)),
-                SemanticModel.Position(Source.calculateLine(end), Source.calculateOffset(end)),
-            )
+            val range = XdkAst::modelSpanOf
             CompilerTypeName(
                 SemanticModel.SourceLocation(source.fileName, range(tokens.first().startPosition, tokens.last().endPosition)),
                 range(tokens.last().startPosition, tokens.last().endPosition),

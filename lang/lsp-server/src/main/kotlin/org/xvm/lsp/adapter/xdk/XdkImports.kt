@@ -6,7 +6,6 @@ import org.xvm.compiler.Lexer
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
 import org.xvm.compiler.Token
-import org.xvm.compiler.ast.AstNode
 import org.xvm.compiler.ast.ImportStatement
 import org.xvm.lsp.adapter.CodeAction.CodeActionKind
 import org.xvm.lsp.util.ExecutionTrace
@@ -46,17 +45,20 @@ internal object XdkImports {
                 Lexer(Source(text), errors).asSequence().toList()
             }
         if (errors.hasSeriousErrors()) return emptyList()
-        return nodes(root)
+        val offset = XdkRename.offsets(text)
+        return root
+            .descendants()
             .filterIsInstance<ImportStatement>()
             .filter { !it.isWildcard && it.childNodes().none() }
             .mapNotNull { node ->
-                val start = offset(text, node.startPosition) ?: return@mapNotNull null
+                val start = offset(node.startPosition) ?: return@mapNotNull null
                 val last =
                     tokens.firstOrNull { it.startPosition >= node.endPosition }
                         ?: return@mapNotNull null
                 if (last.id != Token.Id.SEMICOLON) return@mapNotNull null
-                Import(node.aliasName, XdkRename.Edit(start, offset(text, last.endPosition) ?: return@mapNotNull null, ""))
+                Import(node.aliasName, XdkRename.Edit(start, offset(last.endPosition) ?: return@mapNotNull null, ""))
             }.sortedBy { it.statement.start }
+            .toList()
     }
 
     /** One removal for each of the first imports, each to be proved unused on its own. */
@@ -148,18 +150,4 @@ internal object XdkImports {
             XdkRename.Edit(start, end, "")
         }
     }
-
-    private fun offset(
-        text: String,
-        position: Long,
-    ): Int? =
-        XdkRename.offset(
-            text,
-            SemanticModel.Position(
-                Source.calculateLine(position),
-                Source.calculateOffset(position),
-            ),
-        )
-
-    private fun nodes(root: AstNode): List<AstNode> = listOf(root) + root.childNodes().flatMap(::nodes)
 }
