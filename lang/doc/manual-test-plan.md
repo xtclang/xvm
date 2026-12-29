@@ -3258,7 +3258,7 @@ has more detail.
 | Syntax highlighting | 1 | The editor's TextMate grammar | The same | The same |
 | Diagnostics | 7, 7a, X1, X2 | The compiler's errors and warnings, with its codes and spans | Errors of the syntax parse | `// ERROR:` and `// WARN:` comment markers |
 | Hover | 2, X3 | The declaration and its type | The declaration | The declaration |
-| Completion | 3, X6–X20 | Names in scope, members, statics and keywords, typed, and values that fit an argument slot | Names in the syntax scope, members after a dot, keywords | Keywords, built-in types and the document's names, wherever the cursor is |
+| Completion | 3, X6–X20 | Names in scope, members, statics and keywords, typed, and values that fit an argument slot | Names in the syntax scope, the workspace's types, members after a dot, keywords | Keywords, built-in types and the document's names, wherever the cursor is |
 | Inline completion | X255–X259 | Names and argument values | — | — |
 | Go to Definition | 4, X4 | Resolved identities across the source graph and the bundled libraries' sources | Enclosing scopes, then the workspace index by name | By spelling |
 | Go to Declaration | X4 | A local's or alias's declaration, or the inherited contract of an override | — | — |

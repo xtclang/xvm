@@ -5,7 +5,11 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.adapter.treesitter.TreeSitterAdapter
+import org.xvm.testing.awaited
+import java.nio.file.Path
+import kotlin.io.path.writeText
 
 /**
  * Completion tests for [TreeSitterAdapter].
@@ -443,6 +447,28 @@ class CompletionTest : TreeSitterTestBase() {
             assertThat(completions).anyMatch { it.label == "bepa5" }
             assertThat(completions).anyMatch { it.label == "return" }
             assertThat(completions).anyMatch { it.label == "this" }
+        }
+
+        @Test
+        @DisplayName("should offer every type of the workspace's other files, and nothing else of them")
+        fun shouldIncludeTypesOfOtherFiles(
+            @TempDir directory: Path,
+        ) {
+            // more types than a list would be cut at
+            val shapes = (1..300).map { "Shape$it" }
+            directory
+                .resolve("shapes.x")
+                .writeText("module shapes {\n    Int corners() = 4;\n${shapes.joinToString("") { "    class $it {}\n" }}}\n")
+            val uri = directory.resolve("drawing.x").toUri().toString()
+            val source = "module drawing {\n    class Canvas extends Object {\n        void draw() {\n            \n        }\n    }\n}\n"
+            TreeSitterAdapter().use { adapter ->
+                adapter.initializeWorkspaceAsync(listOf("$directory")).awaited("the workspace's index")
+                adapter.compile(uri, source)
+                val inHeader = adapter.getCompletions(uri, 1, "    class Canvas extends Obj".length).map { it.label }
+                assertThat(inHeader).containsAll(shapes).contains("Canvas").doesNotContain("corners")
+                val inBody = adapter.getCompletions(uri, 3, 12).map { it.label }
+                assertThat(inBody).containsAll(shapes).contains("Canvas").doesNotContain("corners")
+            }
         }
     }
 }
