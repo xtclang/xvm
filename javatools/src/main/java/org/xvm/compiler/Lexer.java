@@ -145,10 +145,10 @@ public class Lexer
 
             @Override
             public Token next() {
-        // Valid input must also observe cancellation; no diagnostic may be emitted.
-        if (errs.isAbortDesired()) {
-            throw new CompilerException("Tokenization aborted");
-        }
+                // Valid input must also observe cancellation; no diagnostic may be emitted.
+                if (errs.isAbortDesired()) {
+                    throw new CompilerException("Tokenization aborted");
+                }
                 if (hasNext()) {
                     return atoken[iNext++];
                 }
