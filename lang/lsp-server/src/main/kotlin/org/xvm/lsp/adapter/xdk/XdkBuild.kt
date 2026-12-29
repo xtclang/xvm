@@ -6,6 +6,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.text.Normalizer
 import java.util.HexFormat
 
 /** One source module's outcome in an embedded build. */
@@ -132,6 +133,9 @@ internal object XdkBuild {
         folder: File,
     ): XdkBuildResult {
         val output = XdkBuildOutput(folder)
+        // A failed source deletes its file, so even those names must be distinct.
+        checkNames(output, output.lib, modules.map { it.module.name })
+        checkNames(output, output.dependencies, binaries.modules.keys)
         output.lib.mkdirs()
         output.dependencies.mkdirs()
         binaries.modules.values.forEach {
@@ -145,6 +149,24 @@ internal object XdkBuild {
             }
         output.manifest.writeText(manifest(modules, built))
         return compiled(modules, binaries, folder).copy(modules = built, modulePath = output.modulePath)
+    }
+
+    /** Check each output directory before writing either of them or replacing the manifest. */
+    private fun checkNames(
+        output: XdkBuildOutput,
+        directory: File,
+        modules: Collection<String>,
+    ) {
+        val owners = mutableMapOf<String, String>()
+        for (module in modules) {
+            val file = output.artifact(module, directory)
+            val name = Normalizer.normalize(file.name, Normalizer.Form.NFC)
+            val key = Normalizer.normalize(name.lowercase().uppercase(), Normalizer.Form.NFC)
+            val earlier = owners.putIfAbsent(key, module)
+            if (earlier != null) {
+                throw IOException("Modules $earlier and $module would both use the output file $file")
+            }
+        }
     }
 
     /** A cancelled build writes nothing. */

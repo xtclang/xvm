@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter
 
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
@@ -27,6 +28,24 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class EmbeddedBuildOutcomeTest {
     @TempDir lateinit var directory: Path
+
+    @Test
+    fun `a build refuses colliding output names before it writes or deletes anything`() {
+        CompilerTestSupport.configure()
+        val folder = directory.toUri().toString()
+        val names = listOf("Main.east.org", "Main.west.org")
+        XdkAdapter().use { adapter ->
+            adapter.replaceSourceModules(
+                names.map { name -> XdkSourceModule(name, directory.source("$name/Main", "module $name {}")) },
+            )
+            val memory = adapter.buildAsync(null, rebuild = false, folder = folder).awaited()
+            assertThat(memory.succeeded).describedAs(memory.diagnostics.toString()).isTrue()
+            assertThatThrownBy {
+                adapter.buildAsync(null, rebuild = false, folder = folder, write = true).awaited()
+            }.hasStackTraceContaining("Main.east.org").hasStackTraceContaining("Main.west.org")
+            assertThat(directory.resolve("build/xtc/embedded")).doesNotExist()
+        }
+    }
 
     @Test
     fun `a module that the embedding skips is not reported built from an earlier compile of the same inputs`() {
