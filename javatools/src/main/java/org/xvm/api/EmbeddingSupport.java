@@ -65,7 +65,8 @@ import static org.xvm.util.Handy.quoted;
  * require configuration; specifically, it requires a Module Repository from which to load the core
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes in the lib/ and javatools/ directories of the XDK that the "XDK_HOME" environment
- * variable names.
+ * variable names, when it is first used: the repository it then makes reports a module file that
+ * it cannot read to the ErrorListener of that first call, for as long as it lasts.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
  * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
@@ -102,17 +103,19 @@ public class EmbeddingSupport {
 
     /**
      * Build a read-only repository over whichever of the given directories exist. It is the one
-     * that {@link #verifyConfigured()} makes when no host configured one, so no host listens to it:
-     * a module file that it cannot read is reported on standard error.
+     * that {@link #verifyConfigured} makes when no host configured one, for the call that found
+     * none: a module file that it cannot read is reported to that call's listener, which the
+     * repository keeps for as long as it lasts.
      *
+     * @param errs  the ErrorListener to report a module file that cannot be read to
      * @param dirs  the directories, in search order
      *
      * @return the repository, or null if none of the directories exist
      */
-    private static ModuleRepository repoOver(File... dirs) {
+    private static ModuleRepository repoOver(ErrorListener errs, File... dirs) {
         var list = Arrays.stream(dirs)
                 .filter(File::isDirectory)
-                .<ModuleRepository>map(dir -> new DirRepository(dir, true, ErrorListener.STDERR))
+                .<ModuleRepository>map(dir -> new DirRepository(dir, true, errs))
                 .toList();
         return switch (list.size()) {
             case 0  -> null;
@@ -171,10 +174,13 @@ public class EmbeddingSupport {
     }
 
     /**
+     * @param errs  the ErrorListener of the call that asks, which the repository made from
+     *              "XDK_HOME" reports to if this call makes it
+     *
      * @return true if configured
      * @throws IllegalStateException if not configured
      */
-    private boolean verifyConfigured() {
+    private boolean verifyConfigured(ErrorListener errs) {
         if (!configured) {
             // attempt to auto-configure, under the lock so that threads that find the instance
             // unconfigured at the same time configure it once; an XDK keeps its libraries in lib/
@@ -184,7 +190,8 @@ public class EmbeddingSupport {
                 String home = System.getenv("XDK_HOME");
                 if (!configured && home != null) {
                     var dirHome = new File(home);
-                    var repo = repoOver(new File(dirHome, "lib"), new File(dirHome, "javatools"));
+                    var repo = repoOver(errs, new File(dirHome, "lib"),
+                            new File(dirHome, "javatools"));
                     if (repo != null) {
                         configure(repo, null);
                     }
@@ -200,11 +207,13 @@ public class EmbeddingSupport {
     }
 
     /**
+     * @param errs  the ErrorListener of the call that asks, as {@link #verifyConfigured} takes it
+     *
      * @return the compiler over the configured core repository
      * @throws IllegalStateException if not configured
      */
-    private ModuleCompiler compiler() {
-        verifyConfigured();
+    private ModuleCompiler compiler(ErrorListener errs) {
+        verifyConfigured(errs);
         return compiler;
     }
 
@@ -486,7 +495,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().compileModule(source, input, errs);
+        return compiler(errs).compileModule(source, input, errs);
     }
 
     /**
@@ -505,7 +514,7 @@ public class EmbeddingSupport {
     public Compilation compileModule(ModuleInfo sources, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compiler().compileModule(sources, input, errs);
+        return compiler(errs).compileModule(sources, input, errs);
     }
 
     /**
@@ -547,7 +556,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeDeclarations(source, input, errs);
+        return compiler(errs).analyzeDeclarations(source, input, errs);
     }
 
     /**
@@ -563,7 +572,7 @@ public class EmbeddingSupport {
                                                              @NotNull ErrorListener errs) {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
-        return compiler().analyzeDeclarations(sources, input, errs);
+        return compiler(errs).analyzeDeclarations(sources, input, errs);
     }
 
     /**
@@ -630,7 +639,7 @@ public class EmbeddingSupport {
     public PartialAnalysis analyzeIncomplete(Source source, ModuleRepository input, @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeIncomplete(source, input, errs);
+        return compiler(errs).analyzeIncomplete(source, input, errs);
     }
 
     /**
@@ -653,7 +662,7 @@ public class EmbeddingSupport {
                                              @NotNull ErrorListener errs) {
         requireNonNull(source, "source");
         requireNonNull(errs, "errs");
-        return compiler().analyzeIncomplete(source, cursor, input, errs);
+        return compiler(errs).analyzeIncomplete(source, cursor, input, errs);
     }
 
     /**
@@ -677,7 +686,7 @@ public class EmbeddingSupport {
         requireNonNull(sources, "sources");
         requireNonNull(errs, "errs");
         requireNonNull(sourceFile, "sourceFile");
-        return compiler().analyzeIncomplete(sources, sourceFile, cursor, input, errs);
+        return compiler(errs).analyzeIncomplete(sources, sourceFile, cursor, input, errs);
     }
 
     /**
@@ -944,7 +953,7 @@ public class EmbeddingSupport {
         requireNonNull(entry, "entry");
         requireNonNull(consoleIn, "consoleIn");
         requireNonNull(errs, "errs");
-        verifyConfigured();
+        verifyConfigured(errs);
 
         ModuleRepository repository = new LinkedRepository(input, cfgRepo);
         ModuleStructure module = version == null
@@ -1011,7 +1020,7 @@ public class EmbeddingSupport {
         checkDebugger(debugger);
         requireNonNull(injections, "injections");
         requireNonNull(errs, "errs");
-        verifyConfigured();
+        verifyConfigured(errs);
 
         if (cfgInjector != null) {
             throw new UnsupportedOperationException("Custom injectors are not implemented yet");
