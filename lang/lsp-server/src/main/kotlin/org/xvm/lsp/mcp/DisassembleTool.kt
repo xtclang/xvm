@@ -2,22 +2,38 @@ package org.xvm.lsp.mcp
 
 import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkCompiledMethod
+import org.xvm.lsp.adapter.xdk.XdkSources
 
 /**
  * `xtc_disassemble`: the compiled code of a module's methods, as the `xtc disass` command prints it, which the language
  * server makes from memory ([org.xvm.lsp.server.XtcLanguageServer.compiledCode]): a workspace module's from the compile
- * of its sources as they are now, a library's or binary dependency's from its module. It reads and writes no file.
+ * of its sources as they are now, a library's or binary dependency's from its module. It writes no file, and needs no
+ * build on disk.
  */
-internal fun disassembleTool(workspace: McpWorkspace): McpTool =
+internal fun disassembleTool(
+    workspace: McpWorkspace,
+    roots: Roots,
+): McpTool =
     workspaceTool(XTC_DISASSEMBLE, "Ecstasy disassembly", DESCRIPTION, DisassembleArguments) { call ->
         val name = call[module]
         val method = call[method]
         val server = workspace.ready(call)
         val code =
-            server
-                .compiledCode(name, method)
-                .answer()
-                ?: throw ToolError("No module of the workspace or its libraries is named `$name`; $XTC_STATUS lists the workspace's.")
+            server.compiledCode(name, method).answer() ?: run {
+                // two files that declare the name keep its module out of the graph
+                val uncompiled = server.uncompiled()
+                val twins =
+                    uncompiled.duplicates
+                        .flatten()
+                        .filter { declares(it, name) }
+                        .toSet()
+                throw ToolError(
+                    (
+                        "No module of the workspace or its libraries is named `$name`; $XTC_STATUS lists the workspace's.\n" +
+                            roots.whyNotCompiled(uncompiled) { it in twins }
+                    ).trimEnd(),
+                )
+            }
         ToolResult.text(
             when (code) {
                 is XdkCompiledCode.Unavailable -> throw ToolError(code.reason)
@@ -51,11 +67,17 @@ private fun methods(
         if (left.isEmpty()) {
             ""
         } else {
-            "\nShown: ${blocks.size} of ${code.methods.size}. Ask for one with `method`; not shown: " +
-                left.joinToString().cut(NOTICE_ROOM - 60) + "\n"
+            val shown = "\nShown: ${blocks.size} of ${code.methods.size}. Ask for one with `method`; not shown: "
+            shown + left.joinToString().cut(NOTICE_ROOM - shown.length - 1) + "\n"
         }
     return header + blocks.joinToString("") + notice
 }
+
+/** Whether the file at [uri] declares the module [name]; a file that is gone declares none. */
+private fun declares(
+    uri: String,
+    name: String,
+): Boolean = XdkSources.file(uri)?.let { runCatching { XdkSources.declaredModule(XdkSources.read(it), it.path) }.getOrNull() } == name
 
 /** [method]'s code under its identity, or a line that says it has none. */
 private fun block(method: XdkCompiledMethod): String =
@@ -69,7 +91,8 @@ private const val DESCRIPTION =
         "workspace module's comes from the compile of its sources as they are now, saved or not, with no build first; " +
         "a library's, such as ecstasy.xtclang.org, or a binary dependency's from its module. `module` is a module's " +
         "name, as $XTC_STATUS lists the workspace's; `method` narrows it to the methods of that name, which a large " +
-        "module needs. For what the compiler made of the code, such as how a construct compiles."
+        "module needs. Use it to see what the compiler made of the code, such as how a construct compiles. A workspace " +
+        "module that does not compile, or imports one that does not, gives its build's first errors instead."
 
 private object DisassembleArguments : ToolArguments() {
     val module by text("A module's name: the workspace's, as $XTC_STATUS lists them, or a library's, as ecstasy.xtclang.org.")

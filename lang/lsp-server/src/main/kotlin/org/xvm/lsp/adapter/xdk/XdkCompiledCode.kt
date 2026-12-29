@@ -18,8 +18,8 @@ internal sealed interface XdkCompiledCode {
     ) : XdkCompiledCode
 
     /**
-     * A module whose code the server does not show, and why: a workspace module built with another XDK, which the server
-     * does not compile for a build, or a module that imports one that is missing.
+     * A module whose code the server does not show, and why: one that imports, or whose imports import, a module that
+     * neither the workspace nor the XDK has at the version asked for.
      */
     data class Unavailable(
         val reason: String,

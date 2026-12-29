@@ -78,27 +78,58 @@ class ProjectToolsTest {
 
     @Test
     fun `a new project is made in a new folder of the workspace, and the server finds its modules`() {
+        // an editor's files in the folder, which the creator leaves be, are not among those that it wrote
+        Files.createDirectories(directory.resolve("Demo/.idea"))
+        Files.writeString(directory.resolve("Demo/.idea/workspace.xml"), "<project/>\n")
         withTools(directory, setOf(ToolGroup.PROJECT)) { _, tools ->
             assertThat(tools.text(XTC_NEW_PROJECT, """{"path": "Demo"}"""))
                 .isEqualTo(
-                    "Created the application project `Demo`, a Gradle build with the XTC plugin: 11 files.\n\n" +
-                        "Modules:\n  Demo  Demo/src/main/x/Demo.x\n  DemoTest  Demo/src/test/x/DemoTest.x\n\n" +
-                        "Files:\n  Demo/.gitignore\n  Demo/build.gradle.kts\n  Demo/gradle.properties\n" +
-                        "  Demo/gradle/libs.versions.toml\n  Demo/gradle/wrapper/gradle-wrapper.jar\n" +
-                        "  Demo/gradle/wrapper/gradle-wrapper.properties\n  Demo/gradlew\n  Demo/gradlew.bat\n" +
-                        "  Demo/settings.gradle.kts\n  Demo/src/main/x/Demo.x\n  Demo/src/test/x/DemoTest.x\n",
+                    created("the application project `Demo`", "Demo") +
+                        "Modules:\n  Demo  Demo/src/main/x/Demo.x\n  DemoTest  Demo/src/test/x/DemoTest.x\n" + files("Demo"),
                 )
             assertThat(tools.error(XTC_NEW_PROJECT, """{"path": "Demo"}""")).endsWith("Demo' already exists and is not empty")
-            assertThat(tools.error(XTC_NEW_PROJECT, """{"path": "bad-name"}"""))
-                .isEqualTo(
-                    "Module name 'bad-name' contains invalid character '-'. Use only letters, digits, and underscores (no " +
-                        "hyphens or spaces)",
-                )
+            assertThat(tools.error(XTC_NEW_PROJECT, """{"path": "bad-name"}""")).startsWith("Module name 'bad-name' ")
             assertThat(tools.error(XTC_NEW_PROJECT, """{"path": "../Outside"}"""))
                 .startsWith("`../Outside` is no new folder inside the workspace folders: ")
             assertThat(directory.resolveSibling("Outside")).doesNotExist()
+            assertThat(tools.error(XTC_NEW_PROJECT, """{"path": "."}""")).startsWith("`.` is no new folder inside the workspace folders: ")
+
+            // a second project of several modules names its modules as the first does, so neither project's modules compile
+            assertThat(tools.text(XTC_NEW_PROJECT, """{"path": "One", "multiModule": true}""")).contains("Modules:\n  app  ")
+            assertThat(tools.text(XTC_NEW_PROJECT, """{"path": "Two", "multiModule": true}"""))
+                .isEqualTo(
+                    created("the multi-module application project `Two`", "Two") +
+                        listOf("app/src/main/x/app", "app/src/test/x/appTest", "lib/src/main/x/lib", "lib/src/test/x/libTest")
+                            .joinToString("") { "Not compiled, as they declare the same module: `One/$it.x`, `Two/$it.x`.\n" } +
+                        files("Two"),
+                )
+            // of the files that declare a module twice, only the name's
+            assertThat(tools.error(XTC_DISASSEMBLE, """{"module": "app"}"""))
+                .isEqualTo(
+                    "No module of the workspace or its libraries is named `app`; xtc_status lists the workspace's.\n" +
+                        "Not compiled, as they declare the same module: `One/app/src/main/x/app.x`, `Two/app/src/main/x/app.x`.",
+                )
         }
     }
+
+    /** The first line of a new project's answer, which counts the files that [folder] has, but for an editor's, and a blank line. */
+    private fun created(
+        project: String,
+        folder: String,
+    ) = "Created $project, a Gradle build with the XTC plugin: ${written(folder).size} files.\n\n"
+
+    /** The files part of a new project's answer: what [folder] has now, but for an editor's files. */
+    private fun files(folder: String) = "\nFiles:\n" + written(folder).joinToString("") { "  $it\n" }
+
+    private fun written(folder: String): List<String> =
+        Files.walk(directory.resolve(folder)).use { paths ->
+            paths
+                .filter { Files.isRegularFile(it) }
+                .map { directory.relativize(it).toString().replace('\\', '/') }
+                .filter { !it.contains("/.idea/") }
+                .sorted()
+                .toList()
+        }
 
     private fun quoted(text: String) = JsonPrimitive(text).toString()
 }

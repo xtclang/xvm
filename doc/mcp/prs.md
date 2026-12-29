@@ -7,6 +7,10 @@ None at the moment.
 
 # Open
 
+- [#1257](https://github.com/xtclang/xvm/pull/1257), on 2026-12-29: step 2, `xtc_docs`, always on, and the group
+  `project`, on by default: `xtc_check_snippet`, `xtc_new_project` and `xtc_disassemble`. Its `ci-changes.py` puts the
+  documents that `xtc_docs` serves in the mcp group. This branch has its versions since its rebase onto it
+  (`remaining.md`, step 2), with the resources, prompts and editors' settings on top.
 - [#1252](https://github.com/xtclang/xvm/pull/1252), on 2026-12-29: step 1 of the eight tools, the group `explore`,
   on by default, and `--tools` naming the groups that are on. This branch has its versions since its rebase onto it
   (`remaining.md`, step 1).

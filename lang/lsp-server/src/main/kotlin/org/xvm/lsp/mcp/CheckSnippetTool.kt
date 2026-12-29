@@ -40,12 +40,18 @@ internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
         )
     }
 
-/** The problem's place in the snippet as given, its severity, code and message, and its source line. */
+/**
+ * The problem's place in the snippet as given, its severity, code and message, and its source line; `-` for a place
+ * outside the snippet's lines, as one of the module that it goes into, or for none, as a crash of the compiler's has,
+ * which the compiler puts at the start of the text without a span.
+ */
 private fun Diagnostic.shown(
     lines: List<String>,
     shift: Int,
 ): String {
-    val line = (location.startLine - shift).coerceIn(0, maxOf(0, lines.size - 1))
+    val placed = location.endLine > 0 || location.endColumn > 0
+    val line = if (placed) location.startLine - shift else -1
+    val place = if (line in lines.indices) "${line + 1}:${location.startColumn + 1}" else "-"
     // the compiler's message starts with its code, which the line has already
     val message = message.lines().first().removePrefix("$code: ")
     val code = code?.let { "  $it" }.orEmpty()
@@ -56,7 +62,7 @@ private fun Diagnostic.shown(
             ?.takeIf { it.isNotEmpty() }
             ?.let { "\n      ${it.cut(SOURCE_LINE_LIMIT)}" }
             .orEmpty()
-    return "  ${line + 1}:${location.startColumn + 1}  ${severity.name.lowercase()}$code  $message$source\n"
+    return "  $place  ${severity.name.lowercase()}$code  $message$source\n"
 }
 
 /** The name of the module that a snippet that is no module goes into. */
@@ -70,7 +76,7 @@ private const val DESCRIPTION =
         "{ ... }`), or what goes inside one, such as a class or a method, which it compiles inside a module of its own. " +
         "It compiles against the libraries that the workspace compiles against, the XDK's among them, and changes no " +
         "file or diagnostic of the workspace. Use it to try how a construct is written; each problem has its " +
-        "line:column (1-based) in the source as given."
+        "line:column (1-based) in the source as given, or `-` outside its lines or for no place."
 
 private object SnippetArguments : ToolArguments() {
     val source by text("Ecstasy source: a whole module, or the declarations that go inside one.")

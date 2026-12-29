@@ -767,8 +767,8 @@
             {
                 "name": "xtc_docs",
                 "displayName": "Ecstasy docs",
-                "userDescription": "The Ecstasy docs and the compiler's diagnostic codes: notes on writing Ecstasy, the language's design and grammar, the xtc command line, and the editors' user guide.",
-                "modelDescription": "The Ecstasy docs and the compiler's diagnostic codes: notes on writing Ecstasy, the language's design and grammar, the xtc command line, and the editors' user guide. With no arguments, lists the topics. `topic` gives one's contents, or the whole of a short one. `query` finds the sections whose heading or text mention its words, best first, in every topic or in `topic`'s, and gives as many in full as fit; a section's heading as `query` gives that section, and a grammar rule's name that rule. `code`, a diagnostic's code as xtc_diagnostics shows it, such as COMPILER-01, gives the compiler's message for it. For a declaration of the XDK, use xtc_search and xtc_describe.",
+                "userDescription": "The Ecstasy docs and the diagnostic codes: notes on writing Ecstasy, the language's design and grammar, the xtc command line, and the editors' user guide.",
+                "modelDescription": "The Ecstasy docs and the diagnostic codes: notes on writing Ecstasy, the language's design and grammar, the xtc command line, and the editors' user guide. With no arguments, lists the topics. `topic` gives one's contents, or the whole of a short one. `query` finds the sections whose heading or text mention its words, best first, in every topic or in `topic`'s, and gives as many in full as fit; a section's heading as `query` gives that section, and a grammar rule's name that rule. `code`, a diagnostic's code as xtc_diagnostics shows it, such as COMPILER-01, gives the compiler's message for it, or what a code of the language server's own, such as SOURCE-GRAPH, means. For a declaration of the XDK, use xtc_search and xtc_describe.",
                 "toolReferenceName": "xtc_docs",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -951,8 +951,8 @@
             {
                 "name": "xtc_hierarchy",
                 "displayName": "Ecstasy hierarchy",
-                "userDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace.",
-                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's type, the `subtypes` in the workspace. It answers a tree, `depth` levels deep: each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
+                "userDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's, the `subtypes` or `callers` in the workspace.",
+                "modelDescription": "Follows the Ecstasy declaration that `symbol` names through a hierarchy: a type's `supertypes` or `subtypes`, or a method's or function's `callers` or `callees`; of a library's, the `subtypes` or `callers` in the workspace. It answers a tree, `depth` levels deep: each node with its name, kind and path:line (1-based), a type's by its qualified name, which the other tools take, and a call's with the lines of its calls, each one of the method that the compiler binds it to, such as an interface's. `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon; overloads share a name, and `at`, a path:line, picks one.",
                 "toolReferenceName": "xtc_hierarchy",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1052,7 +1052,7 @@
                 "name": "xtc_members",
                 "displayName": "Ecstasy type members",
                 "userDescription": "Lists the members of the Ecstasy type that `symbol` names, a class, interface, mixin, enum, const, module or package of the workspace or its libraries, as the compiler works them out: its own and those it takes from the types it extends, implements or incorporates, each with its signature and the type it comes from, by kind (type parameters, properties, constructors, methods, functions).",
-                "modelDescription": "Lists the members of the Ecstasy type that `symbol` names, a class, interface, mixin, enum, const, module or package of the workspace or its libraries, as the compiler works them out: its own and those it takes from the types it extends, implements or incorporates, each with its signature and the type it comes from, by kind (type parameters, properties, constructors, methods, functions). `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon, `HashMap`; `at`, a path:line, picks one when several share it. `access` private adds the type's private and protected members; `scope` own leaves out the inherited ones; `detail` concise gives each kind's names on one line. A workspace type's come from its sources as they are now, saved or not.",
+                "modelDescription": "Lists the members of the Ecstasy type that `symbol` names, a class, interface, mixin, enum, const, module or package of the workspace or its libraries, as the compiler works them out: its own and those it takes from the types it extends, implements or incorporates, each with its signature and the type it comes from, by kind (type parameters, properties, constructors, methods, functions). `symbol` is a qualified name as xtc_search lists it, or any end of it after a dot or the colon, such as `HashMap`; `at`, a path:line, picks one when several share it. `access` private adds the type's private and protected members; `scope` own leaves out the inherited ones; `detail` concise gives each kind's names on one line. A workspace type's come from its sources as they are now, saved or not.",
                 "toolReferenceName": "xtc_members",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1111,8 +1111,8 @@
             {
                 "name": "xtc_inferred_types",
                 "displayName": "Ecstasy inferred types",
-                "userDescription": "Lists the types that the compiler infers in an Ecstasy file for the declarations that name none, as `val` and `var` declarations do: each with its line:column (1-based), the name and its type, and its source line.",
-                "modelDescription": "Lists the types that the compiler infers in an Ecstasy file for the declarations that name none, as `val` and `var` declarations do: each with its line:column (1-based), the name and its type, and its source line. `line` and `endLine`, 1-based and inclusive, narrow it to some of the file's lines. A file that does not compile has none. `detail` concise leaves out the source lines.",
+                "userDescription": "Lists the types that the compiler infers in an Ecstasy file for the declarations that name none, as `val` and `var` declarations do, and lambdas' return types: each with its line:column (1-based), the name and its type, or `returns` and a lambda's return type, and its source line.",
+                "modelDescription": "Lists the types that the compiler infers in an Ecstasy file for the declarations that name none, as `val` and `var` declarations do, and lambdas' return types: each with its line:column (1-based), the name and its type, or `returns` and a lambda's return type, and its source line. `line` and `endLine`, 1-based and inclusive, narrow it to some of the file's lines. A file that does not compile has none. `detail` concise leaves out the source lines.",
                 "toolReferenceName": "xtc_inferred_types",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1160,7 +1160,7 @@
                 "name": "xtc_check_snippet",
                 "displayName": "Ecstasy snippet check",
                 "userDescription": "Compiles a piece of Ecstasy that no file holds and lists its errors and warnings: a whole module (`module Name { ...",
-                "modelDescription": "Compiles a piece of Ecstasy that no file holds and lists its errors and warnings: a whole module (`module Name { ... }`), or what goes inside one, such as a class or a method, which it compiles inside a module of its own. It compiles against the libraries that the workspace compiles against, the XDK's among them, and changes no file or diagnostic of the workspace. Use it to try how a construct is written; each problem has its line:column (1-based) in the source as given.",
+                "modelDescription": "Compiles a piece of Ecstasy that no file holds and lists its errors and warnings: a whole module (`module Name { ... }`), or what goes inside one, such as a class or a method, which it compiles inside a module of its own. It compiles against the libraries that the workspace compiles against, the XDK's among them, and changes no file or diagnostic of the workspace. Use it to try how a construct is written; each problem has its line:column (1-based) in the source as given, or `-` outside its lines or for no place.",
                 "toolReferenceName": "xtc_check_snippet",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1187,8 +1187,8 @@
             {
                 "name": "xtc_new_project",
                 "displayName": "New Ecstasy project",
-                "userDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a test.",
-                "modelDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty, as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, a module named after the folder, and a test. `kind` is application (with a run method), library or service; `multiModule` makes an application and a library it uses. The folder's name must be a module name: letters, digits and underscores. It answers the files it wrote, and the modules that the language server now finds.",
+                "userDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty but for an editor's files (.idea, *.iml), as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, and a module named after the folder with a test.",
+                "modelDescription": "Creates a new Ecstasy project in `path`, a folder inside a workspace folder that is not there yet or is empty but for an editor's files (.idea, *.iml), as the editors' New Project and `xtc init` do: a Gradle build with the XTC plugin, and a module named after the folder with a test. `kind` is application (with a run method), library or service; `multiModule` makes instead a module `app` and a library `lib` that it uses, each with a test. The folder's name must be a module name: letters, digits and underscores, starting with a letter or an underscore. It answers the files it wrote, and the modules that the language server finds in them, or the files that it does not compile, as when another project has modules of the same names.",
                 "toolReferenceName": "xtc_new_project",
                 "canBeReferencedInPrompt": true,
                 "tags": [
@@ -1202,7 +1202,7 @@
                         "path": {
                             "type": "string",
                             "pattern": "\\S",
-                            "description": "The new project's folder, relative to the first workspace folder or absolute; its name is the module's."
+                            "description": "The new project's folder, relative to the first workspace folder or absolute; its name is the module's, or with `multiModule` the Gradle project's."
                         },
                         "kind": {
                             "type": "string",
@@ -1211,7 +1211,7 @@
                                 "library",
                                 "service"
                             ],
-                            "description": "What the module is.",
+                            "description": "What the module is; with `multiModule`, `app` has a run method and `lib` is a library whatever the kind.",
                             "default": "application"
                         },
                         "multiModule": {
@@ -1230,7 +1230,7 @@
                 "name": "xtc_disassemble",
                 "displayName": "Ecstasy disassembly",
                 "userDescription": "Shows the compiled code of an Ecstasy module's methods, op by op, as the `xtc disass` command prints it.",
-                "modelDescription": "Shows the compiled code of an Ecstasy module's methods, op by op, as the `xtc disass` command prints it. A workspace module's comes from the compile of its sources as they are now, saved or not, with no build first; a library's, such as ecstasy.xtclang.org, or a binary dependency's from its module. `module` is a module's name, as xtc_status lists the workspace's; `method` narrows it to the methods of that name, which a large module needs. For what the compiler made of the code, such as how a construct compiles.",
+                "modelDescription": "Shows the compiled code of an Ecstasy module's methods, op by op, as the `xtc disass` command prints it. A workspace module's comes from the compile of its sources as they are now, saved or not, with no build first; a library's, such as ecstasy.xtclang.org, or a binary dependency's from its module. `module` is a module's name, as xtc_status lists the workspace's; `method` narrows it to the methods of that name, which a large module needs. Use it to see what the compiler made of the code, such as how a construct compiles. A workspace module that does not compile, or imports one that does not, gives its build's first errors instead.",
                 "toolReferenceName": "xtc_disassemble",
                 "canBeReferencedInPrompt": true,
                 "tags": [

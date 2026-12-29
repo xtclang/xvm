@@ -2898,7 +2898,7 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG7 | `xtc_rename` | default | *Rename `total` to `sumOf`* | the declaration and both uses change; the answer shows the diff and names the string on line 28 that keeps `total` | `EditToolsTest`, on files of its own; X367 |
 | AG8 | `xtc_fix` | default | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
 | AG9 | `xtc_format` | default | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
-| AG10 | `xtc_docs` | default | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest` |
+| AG10 | `xtc_docs` | default | *What does `COMPILER-43` mean?* | a type mismatch, expected and found | `WorkspaceToolsTest`, for another code |
 | AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `RunToolsTest`, on files of its own |
 | AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `RunToolsTest` |
 | AG13 | `xtc_run` | default | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest`, X367 |
@@ -2906,9 +2906,9 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG15 | `xtc_implementations` | `explore` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest`, on a file of its own |
 | AG16 | `xtc_members` | `explore` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, such as `toString` from `Stringable`, each with the type it comes from | `ExploreToolsTest`, on a file of its own; X367 |
 | AG17 | `xtc_inferred_types` | `explore` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest`, on a file of its own |
-| AG18 | `xtc_check_snippet` | `project` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest` |
-| AG19 | `xtc_new_project` | `project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest` |
-| AG20 | `xtc_disassemble` | `project` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest` |
+| AG18 | `xtc_check_snippet` | `project` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest`, on code of its own |
+| AG19 | `xtc_new_project` | `project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest`, in a folder of its own |
+| AG20 | `xtc_disassemble` | `project` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest`, on files of its own |
 | AG21 | `xtc_debug` | `debug` | *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest` |
 | AG22 | `xtc_evaluate` | `debug` | at that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest` |
 

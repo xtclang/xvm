@@ -145,7 +145,8 @@ complete before any of it is split into PRs against master.
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read (#1218, merged on 2026-12-28), the tools that edit (#1236, merged), build/test/run (#1237, merged), debugging
   (#1240, merged), HTTP with the guide's page (#1241, merged on 2026-12-29); then the eight tools that only this branch
-  has: the group `explore` (step 1, #1252, open since 2026-12-29), then `xtc_docs` with the group `project`; and
+  has: the group `explore` (step 1, #1252, merged on 2026-12-29), then `xtc_docs` with the group `project` (step 2,
+  #1257, merged on 2026-12-29); and
   last each host's part, IntelliJ, VS Code, and the plugins for Claude Code and Codex, which need a released server
   that has all of it. The hosts come after the tools, as both editors offer all 22.
 
@@ -340,6 +341,25 @@ Exploring, step 1, #1252:
 - [ ] `xtc_inferred_types` lists what the editors' type hints show: the types of the declarations that name none, and
   lambdas' return types. The type of any other expression is not among them. **Suggested: leave.**
 
+Docs and projects, step 2, #1257:
+
+- [x] This branch's rebase onto step 2 (2026-12-29) merges each of step 2's 20 files three ways, step 2's commit as it
+  was first made from this branch (171c54311b) being the base: master's reviewed version, with what only this branch
+  has on top, as `xtc_docs`' resources, the prompts and the editors' settings. The manual test plan's agent section and
+  the server's README keep this branch's structure, with step 2's review of the rows. `FileEdits.kt` takes #1255's
+  `firstLineBreak` beside the branch's `DocumentText`.
+- [ ] `xtc_docs` loads every topic at its first call that reads documents, so one document missing from the jar fails
+  every call that lists or searches all topics, a code's lookup not. `WorkspaceToolsTest` reads each, so the build
+  fails first. **Suggested: leave.**
+- [ ] `xtc_docs`' meanings of the server's own codes (`SERVER_CODES`) are kept beside `Diagnostic.Codes`, and nothing
+  checks that each code has one; a test would read the declarations by reflection. **Suggested: a line on
+  `Diagnostic.Codes` that points to them**, with the next change to that file.
+- [ ] A change to `XtcProjectCreator`, which the intellij group holds, runs no MCP test, though `xtc_new_project`
+  makes its projects with it; `ProjectToolsTest` checks the answer against the folder, not the template, and the
+  nightly runs it. **Suggested: leave.**
+- [ ] `xtc_disassemble`'s read-through repository answers a module that it fails to copy as missing. #1058 gives the
+  repository a listener; its follow-up commit there reports the copy's error. **Suggested: take it with #1058.**
+
 ### What finished steps left
 
 - [x] #1241: `lang/doc/configuration.md` has a table of every number built into the MCP server on master, *Coding agents:
@@ -394,10 +414,11 @@ Exploring, step 1, #1252:
   there, and #1011's guide, once it is written, as a topic of its own.
 - [ ] A1.4: `xtc_docs` matches a query's words in the text, ignoring case: no stemming, so `tests`
   doesn't find `test`, and a word of one or two letters counts only in the phrase.
-- [ ] A1.4: a change to the documents that `xtc_docs` serves (`doc/x.md`, `doc/bnf.x`,
+- [x] A1.4: a change to the documents that `xtc_docs` serves (`doc/x.md`, `doc/bnf.x`,
   `doc/xtc-cli.md`, `doc/llm/ecstasy-skill.md`) doesn't run lang's CI jobs, though the server's jar
   carries them and `WorkspaceToolsTest` reads some of their headings. Add them to lang's inputs in
-  `ci-changes.py` before this branch goes to master.
+  `ci-changes.py` before this branch goes to master. Done in #1257: they and the user guide's served pages are in
+  the mcp group, ahead of docs.
 - [ ] A1.5: `xtc_build` lists the build's errors and warnings one line each, up to 20, and leaves
   their source lines to `xtc_diagnostics`.
 - [ ] A1.5: a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is

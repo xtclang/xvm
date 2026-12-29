@@ -227,7 +227,10 @@ class XdkAdapter
                 val repository = LinkedRepository(true, BuildRepository(), modules, EmbeddingSupport.instance().configuredRepository)
                 repository.loadModule(name)?.fileStructure?.let { file ->
                     file.linkModules(repository, false)?.let {
-                        XdkCompiledCode.Unavailable("The module $name imports ${it.name}, which neither the workspace nor the XDK has.")
+                        XdkCompiledCode.Unavailable(
+                            "The module $name, or one that it imports, imports ${it.name}, which neither the workspace nor the XDK " +
+                                "has, or has at the version that it asks for.",
+                        )
                     } ?: XdkCompiledCode.of(file, method, origin)
                 }
             }
@@ -291,8 +294,8 @@ class XdkAdapter
          * What [use] makes of the module [name], on the compiler's worker, given a repository of trees of their own of the
          * modules that it needs: a workspace module's come from its build in memory ([buildAsync]), of its sources as they
          * are now, saved or not, which writes no file and fails as a build does, refused or [notCompiled]; a binary
-         * dependency's are the workspace's dependencies, and a bundled library's none, as it imports only the others,
-         * which a compile takes from them as any compile does.
+         * dependency's are the workspace's dependencies, and a bundled library's none, as it imports only the XDK's other
+         * libraries, which a compile finds in the XDK, as [compiledCodeAsync] finds the library itself.
          */
         private fun <T> moduleAsync(
             task: String,
@@ -339,6 +342,11 @@ class XdkAdapter
                 val heard = ErrorList()
                 val source = Source(text, name)
                 val compilation = compiler.compileSource(source, inputs.open().repository, heard)
+                // the compiler's crash is an error of the source, whose message keeps only the cause's
+                heard.errors
+                    .filter { it.code == EmbeddingSupport.ERR_INTERNAL }
+                    .flatMap { it.params.filterIsInstance<Throwable>() }
+                    .forEach { logger.warn("check-source: the compiler failed on {}", name, it) }
                 val uris = mapOf(name to name)
                 val declarations = XdkAst.declarationLocations(compilation.sourceTrees(), uris)
                 heard.errors.map { it.toDiagnostic(source, uris, declarations) }

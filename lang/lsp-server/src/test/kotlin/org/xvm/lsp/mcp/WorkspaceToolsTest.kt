@@ -457,16 +457,24 @@ class WorkspaceToolsTest {
             narrowing[2],
         ).matches("notes  doc/llm/ecstasy-skill\\.md:\\d+  Ecstasy / XDK working notes > Null-checking with type narrowing")
         assertThat(tools.text(XTC_DOCS, """{"topic": "cli", "query": "Create a library project"}"""))
+            .containsPattern("\ncli  doc/xtc-cli\\.md:\\d+  ")
             .doesNotContain("> Create a library project")
         assertThat(tools.text(XTC_DOCS, """{"query": "xyzzy plugh"}"""))
             .isEqualTo("No section of the docs mentions `xyzzy plugh`. $XTC_DOCS with no arguments lists the topics.")
 
         assertThat(tools.text(XTC_DOCS, """{"code": "lexer-03"}""")).startsWith("LEXER-03: Invalid character: \"{0}\".\n")
+        // the language server's own codes, which no bundle of the compiler's has
+        assertThat(tools.text(XTC_DOCS, """{"code": "source-graph"}""")).startsWith("SOURCE-GRAPH: The workspace's modules do not ")
+        assertThat(tools.error(XTC_DOCS, """{"code": "SOURCE"}""")).isEqualTo(
+            "No diagnostic code is `SOURCE`; those that start so: SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
+        )
         assertThat(
             tools.error(XTC_DOCS, """{"code": "LEXER-1"}"""),
         ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
         assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}""")).endsWith(
-            "; a code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, VERIFY.",
+            "; a compiler's code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, " +
+                "VERIFY, and the language server's own are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, " +
+                "DOCUMENT-OUT-OF-SYNC, PROJECT-MODULE, REPLACED-LIBRARY, SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
         )
         assertThat(tools.error(XTC_DOCS, """{"code": "LEXER-03", "query": "x"}"""))
             .isEqualTo("Give `code` alone; `topic` and `query` are for the documents.")

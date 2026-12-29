@@ -372,7 +372,7 @@ An agent's host puts each answer in the model's context, and may cut or warn of 
 | Levels of the tree that `xtc_hierarchy` shows | 1; `depth`, 1 to 5 | The tree ends there. | `depth` |
 | Lines of that tree | 500 | It says how many it shows, and to follow a node. | `NODE_LIMIT` |
 | Errors that `xtc_members` and `xtc_disassemble` show of a module that does not compile | 5 | The rest are counted; `xtc_diagnostics` has them all. | `ERROR_LINES` |
-| Room of the sections that `xtc_docs` gives in full | 16,000 characters | Further ones are listed by place. | `SECTIONS_ROOM` |
+| Room of the sections that `xtc_docs` gives in full | 16,000 characters | Further ones are listed by place. A longer topic gives its contents, and the first section, when longer, is cut at a paragraph. | `SECTIONS_ROOM` |
 | Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
 | Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
 | Problems of a failed build | 20 | The rest are counted; `xtc_diagnostics` has them all. | `PROBLEM_LINES` |

@@ -47,7 +47,7 @@ internal fun workspaceTools(
         }
         if (ToolGroup.PROJECT in groups) {
             add(newProjectTool(workspace, roots))
-            add(disassembleTool(workspace))
+            add(disassembleTool(workspace, roots))
         }
     }
 }
@@ -118,7 +118,7 @@ private const val EXPLORING =
 private const val SNIPPETS = "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
 
 private const val PROJECTS =
-    "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
+    "Start a project with $XTC_NEW_PROJECT, and read a module's compiled code with $XTC_DISASSEMBLE, which needs no build first. "
 
 private const val DEBUGGING =
     "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
@@ -285,6 +285,13 @@ internal fun Roots.notCompiled(
 
 /** The most files that an answer names as in no module. */
 private const val UNOWNED_LIMIT = 10
+
+/** The problem of the graph, with which none of the workspace's modules is compiled, if it has one, and [notCompiled]. */
+internal fun Roots.whyNotCompiled(
+    uncompiled: XdkAdapter.Uncompiled,
+    asked: (uri: String) -> Boolean,
+): String =
+    uncompiled.problem?.let { "None of the modules is compiled until this is put right: $it\n" }.orEmpty() + notCompiled(uncompiled, asked)
 
 /** The workspace's source module named [name], as xtc_status lists it; a tool error names its modules. */
 internal fun XtcLanguageServer.sourceModule(name: String): SourceModuleConfiguration {
