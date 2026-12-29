@@ -193,6 +193,20 @@ complete before any of it is split into PRs against master.
   `xtc bundle` itself. Made, it would bundle the modules the server has compiled, from memory
   (`FileStructure.merge`, as `xtc bundle`'s `Bundler` merges them), into a file the call names
 
+- [x] **More server modes.** **Decided 2026-12-29: none.** A Unix domain socket in stdio's framing, with a stdio relay
+  that attaches to a shared server or starts one, would share one compile without `--http`'s token, but no host connects
+  to a socket, and the relay needs a session per connection, a rule for when the shared server stops, and matching
+  versions. Raw TCP and WebSocket add nothing to HTTP. stdio and Streamable HTTP, the spec's two (2026-07-28), cover
+  Claude Code and Codex.
+- [ ] **Master's MCP package, audit of 2026-12-29.** Found, in master's code that this branch also changes: the compiler
+  message's cleaning and the 1-based `line:col` written in `BuildTool`, `DiagnosticsTool` and `ReferencesTool` each; the
+  tests' `withTools` and `write` copied four times and `ToolArgumentsTest.call` repeating `ToolCalls.call`; an HTTP
+  request's JSON parsed twice (`McpHttp.parsed`, `McpServer.receive`); `xtc_status` reading three values out of
+  `languageServiceStatus()`; `TestTool.notCompiling` running a symbol search for its modules that do not compile;
+  `FileSnapshot.Stat` and `XdkResourceHashes.Observed` the same file identity; stdio's setup copied between the MCP and
+  the DAP servers. **Suggested: as master pull requests once the eight tools are on master**, as each touches files that
+  this branch changes; or within the step that changes the file.
+
 ## 2. Limits
 
 ### What the pull requests name, to decide on
@@ -288,7 +302,12 @@ Exploring, step 1, #1252:
   `XdkModuleOrigin.kt`; `originText` and `notCompiled` in `MembersTool.kt`, which `xtc_disassemble` then shares, with
   wording for a module of its own; `libraryCallables` and `XdkCalls.libraryItem`, with the library items stamped by the
   graph's revision; `METHOD_KINDS`; and the hierarchy's notes of what it leaves out, its check, after the walk, that the
-  workspace did not change, and its refusal of a workspace declaration that the graph does not have now.
+  workspace did not change, and its refusal of a workspace declaration that the graph does not have now. After the
+  `/simplify` review (2026-12-29), also: `xtc_members` takes a workspace module from `buildAsync` in memory, no longer from
+  a copy of its steps (`moduleAsync` and `XdkLibraries.read` are gone), and a library's from the compile's own copy; a
+  library item's callers come from `libraryCallers(item, declaration)`, none for an item of another graph; the walk is
+  fitted as it is made (`fitted`, one generic `tree`), so it asks the server for no line that does not fit; a hint's name
+  is read with `Lexer.isIdentifierPart`. `notCompiled` lost its `what`, which `xtc_disassemble` adds back.
 - [ ] `xtc_hierarchy` follows a library's declaration only into the workspace: a type's subtypes there, and a method's
   callers. Its supertypes and callees are refused, and the library's own subtypes and callers are not found, as the MCP
   server compiles no library source; an editor that has the source open knows them. **Suggested: leave**, as
@@ -307,6 +326,19 @@ Exploring, step 1, #1252:
   says. **Suggested: leave**, unless an agent is seen to write `Int64` where the code has `Int`.
 - [ ] `xtc_members` of a workspace type compiles its module for each call, from memory, and the modules that it depends
   on whose inputs changed since their last compile. **Suggested: measure first**, on `manualTests`.
+- [ ] `xtc_inferred_types` reads the types and names back out of the editors' inlay hints, by the label's text, a
+  `->` and `paddingRight`, where `XdkPresentation.hints` had them typed. **Suggested: a typed `inferredTypes` in
+  `XdkPresentation` that `hints` is built on**, as a pull request of its own, as it changes master's `hints`.
+- [ ] A stale item of a hierarchy answers empty, in the editors too: `XdkWorkspaceNavigation.current` gives null for an
+  item of another graph. **Suggested: fail it with ContentModified**, as `answer()` already makes that `Overtaken`; the
+  hierarchy's re-prepare after the walk then goes away. A pull request of its own, on master's navigation.
+- [ ] `xtc_members` finds a library's module by the unqualified name that its handle starts with, and refuses when two
+  modules share it. **Suggested: from the declaration's URI** (`XdkLibrarySources.source`, `XdkDependency.snapshot`),
+  once two such modules are seen; `source` is private there now.
+- [ ] `xtc_members`' errors of a module that does not compile show no place. **Suggested: `BuildTool.problem`'s form**,
+  which needs it internal.
+- [ ] `xtc_members` opens every binary dependency of the workspace for each call, as master's compiles do. **Suggested:
+  measure first**, with the item above on compiles per call.
 - [ ] `xtc_inferred_types` lists what the editors' type hints show: the types of the declarations that name none, and
   lambdas' return types. The type of any other expression is not among them. **Suggested: leave.**
 

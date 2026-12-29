@@ -7,7 +7,7 @@ None at the moment.
 
 # Open
 
-- [#1252](https://github.com/xtclang/xvm/pull/1252), open since 2026-12-29, its CI green: step 1 of the eight tools,
+- [#1252](https://github.com/xtclang/xvm/pull/1252), open since 2026-12-29: step 1 of the eight tools,
   the group `explore`, on by default, and `--tools` naming the groups that are on. This branch takes its versions
   once it merges (`remaining.md`, step 1).
 - [#1253](https://github.com/xtclang/xvm/pull/1253), open since 2026-12-29, which replaced #1245: the MCP server's CI
