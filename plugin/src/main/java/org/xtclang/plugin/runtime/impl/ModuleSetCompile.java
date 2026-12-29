@@ -39,7 +39,7 @@ import org.xvm.asm.Version;
 import org.xvm.compiler.Compiler;
 import org.xvm.util.Severity;
 
-import org.xtclang.plugin.runtime.DirectCompileRequest;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 
 /**
  * One EMBEDDED compile, on a module compiler that it has leased: the {@code compileModuleSet} call for the modules of its
@@ -53,7 +53,7 @@ final class ModuleSetCompile {
     // second for a few errors of a source too, which then cost the next compile a warm compiler
     private static final Set<String> INTERNAL_ERRORS = Set.of(EmbeddingSupport.ERR_INTERNAL, Compiler.FATAL_ERROR);
 
-    private final DirectCompileRequest request;
+    private final EmbeddedCompileRequest request;
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
     private final CountDownLatch cancelled;
@@ -68,7 +68,7 @@ final class ModuleSetCompile {
      * @param lease     the module compiler that it uses, which its caller gives back
      * @param cancelled counted down when the compile is cancelled
      */
-    ModuleSetCompile(final DirectCompileRequest request, final ModulePathSplit split, final EmbeddedCompilers.Lease lease,
+    ModuleSetCompile(final EmbeddedCompileRequest request, final ModulePathSplit split, final EmbeddedCompilers.Lease lease,
             final CountDownLatch cancelled) {
         this.request = request;
         this.split = split;

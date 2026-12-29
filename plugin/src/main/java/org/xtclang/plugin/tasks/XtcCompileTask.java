@@ -48,7 +48,7 @@ import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
-import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
+import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
@@ -382,7 +382,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
-        final DirectRuntimeBuildService service = getDirectRuntimeService().get();
+        final EmbeddedRuntimeBuildService service = getEmbeddedRuntimeService().get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
             toolchainJavaVersion.getOrElse(0));
@@ -407,7 +407,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, getEmbeddedRuntimeService(), runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {

@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
  */
-public record DirectCompileRequest(
+public record EmbeddedCompileRequest(
         File outputDir,
         File resourceDir,
         List<File> modulePath,
@@ -17,7 +17,7 @@ public record DirectCompileRequest(
         String xtcVersion,
         String timestamp) {
 
-    public DirectCompileRequest {
+    public EmbeddedCompileRequest {
         modulePath = List.copyOf(modulePath);
         sourceFiles = List.copyOf(sourceFiles);
     }

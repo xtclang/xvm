@@ -74,7 +74,7 @@ repositories {
  * tasks do, such as EmbeddedCompileRuntimeTest. Both go into the test resources as files, so javatools stays off
  * the tests' own class path.
  */
-val testDirectJavatools = configurations.register("testDirectJavatools") {
+val testJavatools = configurations.register("testJavatools") {
     isCanBeConsumed = false
     isCanBeResolved = true
     attributes {
@@ -98,7 +98,7 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     // the waits that go through the watchdog of hangs (org.xvm.testing.Await)
     testImplementation(testFixtures(libs.javatools.utils))
-    testDirectJavatools(libs.javatools)
+    testJavatools(libs.javatools)
     // the runtime's system modules, and web, which brings crypto and net, the other modules that a runtime boots with
     testXtcModules(libs.xdk.ecstasy)
     testXtcModules(libs.xdk.web)
@@ -208,11 +208,11 @@ tasks.withType<Test>().configureEach {
 
 tasks.named<ProcessResources>("processTestResources") {
     from(layout.projectDirectory.file("../lang/gradle/compiler-model.init.gradle"))
-    from(testDirectJavatools) {
-        into("direct-runtime/javatools")
+    from(testJavatools) {
+        into("embedded-runtime/javatools")
     }
     from(testXtcModules) {
-        into("direct-runtime/modules")
+        into("embedded-runtime/modules")
     }
 }
 

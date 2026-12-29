@@ -17,7 +17,7 @@ public interface EmbeddedCompiler extends AutoCloseable {
      * @param logger  the logger of the task, which gets each module's diagnostics
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    List<String> compile(DirectCompileRequest request, Logger logger);
+    List<String> compile(EmbeddedCompileRequest request, Logger logger);
 
     /**
      * Drops what the compiler loaded, once its compiles in progress, if any, are done.

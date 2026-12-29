@@ -105,7 +105,7 @@ class EmbeddedByteIdentityTest {
     private void writeProject() throws IOException {
         final Path javatools;
         try (Stream<Path> jars = Files.list(Path.of(Objects.requireNonNull(EmbeddedByteIdentityTest.class
-                .getResource("/direct-runtime/javatools")).toURI()))) {
+                .getResource("/embedded-runtime/javatools")).toURI()))) {
             javatools = jars.filter(path -> path.toString().endsWith(".jar")).findFirst().orElseThrow();
         } catch (final URISyntaxException e) {
             throw new IllegalStateException(e);

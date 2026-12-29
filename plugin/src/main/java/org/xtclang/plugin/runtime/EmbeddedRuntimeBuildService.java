@@ -36,7 +36,7 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * <p>There is one runtime for each javatools content and {@code enableAssertions}, so that projects that extracted the
  * same XDK share one, in a loader that never runs a program.
  */
-public abstract class DirectRuntimeBuildService
+public abstract class EmbeddedRuntimeBuildService
         implements BuildService<BuildServiceParameters.None>, AutoCloseable {
 
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
@@ -57,7 +57,7 @@ public abstract class DirectRuntimeBuildService
      * @param enableAssertions whether the compiler runs with assertions enabled
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
+    public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final Logger logger) {
         final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, enableAssertions, logger);
         final List<String> failures;
@@ -87,7 +87,7 @@ public abstract class DirectRuntimeBuildService
     // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
     // assertions are enabled, which a loader settles before it loads its first class
     private static String compileRuntimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
-        return DirectRuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
+        return RuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
     }
 
     /**
@@ -161,15 +161,15 @@ public abstract class DirectRuntimeBuildService
     private Stream<URL> copyJavatools(final XtcLauncherRuntime runtime, final Logger logger) {
         return runtime.classpath().stream().map(jar -> {
             // named for the copy's place, not the jar's name: jars of one content under other names share it
-            final Path copy = copies.copy(DirectRuntimeFingerprint.sha256(jar),
+            final Path copy = copies.copy(RuntimeFingerprint.sha256(jar),
                 target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
-                target -> DirectRuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), logger);
+                target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), logger);
             return toUrl(copy.resolve(COPIED_JAR).toFile());
         });
     }
 
     private static URL codeSourceUrl() {
-        final var codeSource = DirectRuntimeBuildService.class.getProtectionDomain().getCodeSource();
+        final var codeSource = EmbeddedRuntimeBuildService.class.getProtectionDomain().getCodeSource();
         if (codeSource == null) {
             throw failure("Plugin code source is not available for compile-only runtime loading");
         }
@@ -187,7 +187,7 @@ public abstract class DirectRuntimeBuildService
     @Override
     public void close() {
         // the build has ended, so no task gives this its logger
-        final Logger logger = Logging.getLogger(DirectRuntimeBuildService.class);
+        final Logger logger = Logging.getLogger(EmbeddedRuntimeBuildService.class);
         logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} compile-only runtime(s)",
             compileRuntimes.size());
         try {

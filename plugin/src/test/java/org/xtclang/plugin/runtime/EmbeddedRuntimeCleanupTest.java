@@ -16,11 +16,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class DirectRuntimeCleanupTest {
+class EmbeddedRuntimeCleanupTest {
     @Test
     void aClassThatIsNoCompilerClosesTheNewLoader() {
         final var loader = new TrackingLoader(false, false);
-        assertThrows(ClassCastException.class, () -> DirectRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
+        assertThrows(ClassCastException.class, () -> EmbeddedRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
     }
 
@@ -28,7 +28,7 @@ class DirectRuntimeCleanupTest {
     void linkageFailureClosesTheNewLoaderAndPreservesCloseFailure() {
         final var loader = new TrackingLoader(true, true);
         final var failure = assertThrows(LinkageError.class,
-            () -> DirectRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
+            () -> EmbeddedRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
         assertEquals(1, failure.getSuppressed().length);
         assertSame(loader.closeFailure, failure.getSuppressed()[0]);
@@ -41,7 +41,7 @@ class DirectRuntimeCleanupTest {
         final var third = new TrackingLoader(false, false);
         final var entries = List.of(entry(first), entry(second), entry(third));
 
-        final var failure = assertThrows(GradleException.class, () -> DirectRuntimeBuildService.closeEntries(entries));
+        final var failure = assertThrows(GradleException.class, () -> EmbeddedRuntimeBuildService.closeEntries(entries));
         assertTrue(first.closed);
         assertTrue(second.closed);
         assertTrue(third.closed);
@@ -50,13 +50,13 @@ class DirectRuntimeCleanupTest {
         assertSame(second.closeFailure, failure.getSuppressed()[0].getCause());
     }
 
-    private static DirectRuntimeBuildService.CompileRuntimeEntry entry(final TrackingLoader loader) {
-        return new DirectRuntimeBuildService.CompileRuntimeEntry(loader, new IdleCompiler(), new AtomicInteger());
+    private static EmbeddedRuntimeBuildService.CompileRuntimeEntry entry(final TrackingLoader loader) {
+        return new EmbeddedRuntimeBuildService.CompileRuntimeEntry(loader, new IdleCompiler(), new AtomicInteger());
     }
 
     private static final class IdleCompiler implements EmbeddedCompiler {
         @Override
-        public List<String> compile(final DirectCompileRequest request, final Logger logger) {
+        public List<String> compile(final EmbeddedCompileRequest request, final Logger logger) {
             throw new UnsupportedOperationException();
         }
 

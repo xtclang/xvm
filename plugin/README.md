@@ -113,7 +113,7 @@ The property and `--mode` take a mode in lower or upper case:
 `ATTACHED` and `DETACHED` start `java -cp javatools.jar` with the tool's main class, such as `org.xvm.tool.Compiler`.
 `EMBEDDED` loads javatools.jar and the plugin's runtime bridge (`org.xtclang.plugin.runtime.impl`) into an isolated
 classloader, with assertions on or off as the task's `enableAssertions` sets them for a forked compile, which never
-runs a program and which `DirectRuntimeBuildService` keeps for the build. The bridge is compiled against
+runs a program and which `EmbeddedRuntimeBuildService` keeps for the build. The bridge is compiled against
 javatools' types through a `compileOnly` dependency, see [Programmatic API Access](#programmatic-api-access):
 ```kotlin
 // plugin/build.gradle.kts
@@ -136,7 +136,7 @@ dependencies {
   differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
   the files are written cancels the call and writes nothing, and the task waits for the call to end.
 - The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
-  `DirectRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
+  `EmbeddedRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
   the pools read, and deletes them when the build is done.
 
 **Configuration:**
@@ -211,7 +211,7 @@ A debugged `testXtc` always runs, and its results are not cached.
 ### Programmatic API Access
 
 In `EMBEDDED` mode the plugin calls the compiler through its Java API rather than its command line, with a typed request
-(`DirectCompileRequest`) built from the task's settings.
+(`EmbeddedCompileRequest`) built from the task's settings.
 
 #### Architecture
 
@@ -223,7 +223,7 @@ dependencies {
 }
 ```
 
-**Runtime Loading**: `DirectRuntimeBuildService` loads the resolved javatools.jar
+**Runtime Loading**: `EmbeddedRuntimeBuildService` loads the resolved javatools.jar
 (`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools content
 and `enableAssertions` setting, and keeps it for the rest of the build.
 

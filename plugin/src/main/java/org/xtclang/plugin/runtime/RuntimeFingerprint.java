@@ -24,7 +24,7 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * from surviving a plugin rebuild within the same build session, and it avoids
  * assuming that a stable path always means stable contents.
  */
-record DirectRuntimeFingerprint(
+record RuntimeFingerprint(
         String source,
         String pluginCodeSource,
         List<String> classpathEntries) {
@@ -35,7 +35,7 @@ record DirectRuntimeFingerprint(
      */
     String content() {
         return contentOf(pluginCodeSource) + '|' + String.join("|", classpathEntries.stream()
-            .map(DirectRuntimeFingerprint::contentOf).toList());
+            .map(RuntimeFingerprint::contentOf).toList());
     }
 
     private static String contentOf(final String described) {
@@ -43,12 +43,12 @@ record DirectRuntimeFingerprint(
         return at < 0 ? described : described.substring(at + 2);
     }
 
-    static DirectRuntimeFingerprint from(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
-        return new DirectRuntimeFingerprint(
+    static RuntimeFingerprint from(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
+        return new RuntimeFingerprint(
             runtime.source(),
             describeCodeSource(pluginCodeSource),
             runtime.classpath().stream()
-                .map(DirectRuntimeFingerprint::describeFile)
+                .map(RuntimeFingerprint::describeFile)
                 .toList()
         );
     }
