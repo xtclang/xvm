@@ -67,8 +67,8 @@ Key task types:
 ### Launcher System
 
 The plugin runs every Ecstasy tool (the compiler, the runner and the test runner) through an execution strategy in
-`org.xtclang.plugin.launchers`, one for each execution mode: `AttachedStrategy`, `DirectStrategy`,
-`DetachedStrategy` and `EmbeddedStrategy`.
+`org.xtclang.plugin.launchers`, one for each execution mode: `AttachedStrategy`, `DetachedStrategy` and
+`EmbeddedStrategy`.
 
 **Execution Modes** (`executionMode` on a task or extension, or the Gradle property `xtcDefaultExecutionMode`).
 The property and `--mode` take a mode in lower or upper case:
@@ -78,19 +78,11 @@ The property and `--mode` take a mode in lower or upper case:
    - About a second of JVM startup for each task
    - Its JVM can be debugged with JDWP options, see [Debugging](#debugging)
 
-2. **`DIRECT`**: in the Gradle daemon, through an isolated classloader for each javatools runtime and build
-   - No JVM startup, and the compiler stays loaded for the rest of the build
-   - A compile takes the library modules, such as ecstasy, that an earlier compile of the build loaded from
-     memory, as long as their files have the same content. The compiles of a build run one at a time
-   - One debugger session steps from the plugin into javatools, see [Debugging](#debugging)
-   - A compiler crash or an out-of-memory error takes the daemon down, and runs and tests in the daemon share the
-     interpreter's JVM-wide state
-
-3. **`DETACHED`**: a forked JVM that keeps running after Gradle exits, for background services
+2. **`DETACHED`**: a forked JVM that keeps running after Gradle exits, for background services
    - Output redirected to timestamped log files
    - Returns immediately without waiting
 
-4. **`EMBEDDED`**, for compile tasks only: compiles in the Gradle daemon, through the embedding API's module-set
+3. **`EMBEDDED`**, for compile tasks only: compiles in the Gradle daemon, through the embedding API's module-set
    call. Set it on a task, or for the build with `-PxtcDefaultExecutionMode=embedded`
    - Writes the same module files as `ATTACHED`, byte for byte, on the same Java and with assertions on or off. A
      task that fails names each module that did not compile, and why
@@ -117,16 +109,11 @@ The property and `--mode` take a mode in lower or upper case:
      older than the one javatools needs, or lacks the preview features that javatools uses; the XDK predates the
      module-set call; or its maximum heap is below 512 MiB
 
-**`DIRECT`'s future.** `EMBEDDED` replaces `DIRECT`'s compiles, and `DIRECT`'s in-daemon runs and tests are retired:
-user code in the daemon has no isolation, and the interpreter allows one runtime per class loader. `DIRECT` will be
-removed, so use `EMBEDDED` for compiles, and `ATTACHED` for runs and tests.
-
 **Implementation Details:**
 `ATTACHED` and `DETACHED` start `java -cp javatools.jar` with the tool's main class, such as `org.xvm.tool.Compiler`.
-`DIRECT` loads javatools.jar and the plugin's runtime bridge (`org.xtclang.plugin.runtime.impl`) into an isolated
-classloader, which `DirectRuntimeBuildService` keeps for the rest of the build. `EMBEDDED` loads them into another
-isolated classloader of its own, with assertions on or off as the task's `enableAssertions` sets them for a forked
-compile, which never runs a program and which the same service keeps for the build. The bridge is compiled against
+`EMBEDDED` loads javatools.jar and the plugin's runtime bridge (`org.xtclang.plugin.runtime.impl`) into an isolated
+classloader, with assertions on or off as the task's `enableAssertions` sets them for a forked compile, which never
+runs a program and which `DirectRuntimeBuildService` keeps for the build. The bridge is compiled against
 javatools' types through a `compileOnly` dependency, see [Programmatic API Access](#programmatic-api-access):
 ```kotlin
 // plugin/build.gradle.kts
@@ -169,10 +156,9 @@ xtcRun {
 
 The plugin supports debugging Ecstasy code through standard Java debugging tools.
 
-#### Stepping from the Plugin into javatools (`EMBEDDED`, `DIRECT`)
+#### Stepping from the Plugin into the Compiler (`EMBEDDED`)
 
-An `EMBEDDED` compile or a `DIRECT` task runs javatools in the Gradle daemon, so one debugger session sees the plugin
-and the compiler or runtime it calls:
+An `EMBEDDED` compile runs in the Gradle daemon, so one debugger session sees the plugin and the compiler it calls:
 
 1. Start Gradle with debug enabled:
    ```bash
@@ -183,7 +169,7 @@ and the compiler or runtime it calls:
 
 3. Attach your IDE debugger to `localhost:5005`
 
-This allows stepping through both plugin code and javatools (compiler/runtime) code.
+This allows stepping through both plugin code and the compiler.
 
 #### Debugging a Forked JVM (`ATTACHED`, `DETACHED`)
 
@@ -213,21 +199,19 @@ The program then waits for a debugger, such as VS Code's or IntelliJ's Ecstasy A
 port 5005. The IDEs set `xtcDebug` themselves when they debug a module in Gradle mode, with `connect:` to
 their own port. The XDK's javatools has the debugger's agent; `xtcDebugAgent` names a jar with another
 one, which the launcher then loads instead.
-A `DIRECT` run cannot be debugged so, since the agent would run in the Gradle daemon; run it with
-`--mode=attached`. A debugged `testXtc` always runs, and its results are not cached.
+A debugged `testXtc` always runs, and its results are not cached.
 
 #### Which to use
 
 - **An Ecstasy program**: `xtcDebug`, with an IDE's Ecstasy debugger, as above
 - **The plugin, or the compiler with it**: `EMBEDDED` for a compile, with the Gradle daemon's debugger
-- **The plugin, or the runtime with it**: `DIRECT`, with the Gradle daemon's debugger
 - **The compiler or runtime alone**: `ATTACHED`, the default, with JDWP options in `jvmArgs`
 - **`DETACHED`**: its JVM runs on after Gradle exits, so a debugger attaches to it as to any other JVM
 
 ### Programmatic API Access
 
-In `DIRECT` mode the plugin calls javatools through its Java API rather than its command line, with typed requests
-(`DirectCompileRequest`, `DirectRunRequest`, `DirectTestRequest`) built from the task's settings.
+In `EMBEDDED` mode the plugin calls the compiler through its Java API rather than its command line, with a typed request
+(`DirectCompileRequest`) built from the task's settings.
 
 #### Architecture
 
@@ -240,13 +224,11 @@ dependencies {
 ```
 
 **Runtime Loading**: `DirectRuntimeBuildService` loads the resolved javatools.jar
-(`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools runtime,
-and keeps it for the rest of the build.
+(`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools content
+and `enableAssertions` setting, and keeps it for the rest of the build.
 
-**Invocation**: an `EMBEDDED` compile calls the bridge through an interface of the plugin, `EmbeddedCompiler`, and only
-making the compiler takes reflection. For `DIRECT`, the plugin looks up the bridge's `executeCompile`, `executeRun` and
-`executeTest` by reflection when it creates a runtime. The bridge then calls javatools' compiler, `Runner` and
-`TestRunner` directly.
+**Invocation**: the plugin calls the bridge through an interface of its own, `EmbeddedCompiler`, and only making the
+compiler takes reflection. The bridge then calls javatools' `ModuleCompiler` directly.
 
 #### Benefits
 
@@ -288,10 +270,10 @@ xtcCompile {
     // Show the XDK version during compilation
     showVersion.set(true)
 
-    // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED or DIRECT (the Gradle daemon)
+    // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (the Gradle daemon)
     executionMode = ExecutionMode.ATTACHED
 
-    // JVM arguments of the forked JVM (not used in EMBEDDED or DIRECT mode)
+    // JVM arguments of the forked JVM (not used in EMBEDDED mode)
     jvmArgs("-Xmx2g", "-Xms512m")
 }
 ```
@@ -345,7 +327,7 @@ xtcRun {
     // Custom module path (only if you need to override automatic resolution)
     modulePath.from(files("runtime/modules"))
 
-    // JVM arguments of the forked JVM (not used in DIRECT mode)
+    // JVM arguments of the forked JVM
     jvmArgs("-Xmx1g")
 
     // Execution mode
@@ -443,7 +425,7 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 |----------|---------------|-------------|
 | Default, memory isolation | `ATTACHED` (default) | A forked JVM for each task, apart from the Gradle daemon |
 | Builds with several compile tasks | `EMBEDDED` | In the Gradle daemon, no JVM startup for each |
-| Debugging the plugin and javatools | `EMBEDDED` for compiles, `DIRECT` for runs | Attach to the Gradle daemon |
+| Debugging the plugin and the compiler | `EMBEDDED` | Attach to the Gradle daemon |
 | Debugging javatools alone | `ATTACHED` + JDWP `jvmArgs` | Attach to the task's JVM |
 | Debugging an Ecstasy program | `xtcDebug` | An IDE's Ecstasy debugger, see [Debugging](#debugging) |
 | Background services | `DETACHED` | Runs after Gradle exits |
@@ -453,7 +435,6 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 executionMode
   ├─ ATTACHED (DEFAULT) → AttachedStrategy: forked JVM, wait for completion
   ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon; refused for a run or a test
-  ├─ DIRECT             → DirectStrategy: in the Gradle daemon, isolated classloader
   └─ DETACHED           → DetachedStrategy: forked JVM, background execution
 ```
 
@@ -707,8 +688,8 @@ Or for every task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler c
 takes the daemon down, see [Launcher System](#launcher-system).
 
 **Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
-task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` and `DIRECT` mode the compiler runs in the Gradle daemon, whose heap
-`org.gradle.jvmargs` sets:
+task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` mode the compiler runs in the Gradle daemon, whose
+heap `org.gradle.jvmargs` sets:
 ```properties
 # gradle.properties
 org.gradle.jvmargs=-Xmx4g
@@ -752,11 +733,7 @@ org.gradle.jvmargs=-Xmx4g
    }
    ```
 2. Enable verbose logging to see process output
-3. Try `DIRECT` mode to isolate the issue:
-   ```kotlin
-   executionMode = ExecutionMode.DIRECT
-   ```
-4. For debugging, add JDWP args and attach debugger
+3. For debugging, add JDWP args and attach debugger
 
 ### Module Path Conflicts
 
@@ -804,5 +781,5 @@ xtcCompile {
 }
 ```
 
-`jfr print compile.jfr` or JDK Mission Control reads the recording. In `EMBEDDED` and `DIRECT` mode the compiler runs in the
-Gradle daemon, so the options go to `org.gradle.jvmargs` instead.
+`jfr print compile.jfr` or JDK Mission Control reads the recording. In `EMBEDDED` mode the compiler runs in the Gradle
+daemon, so the options go to `org.gradle.jvmargs` instead.

@@ -5,14 +5,6 @@ package org.xtclang.plugin.launchers;
  */
 public enum ExecutionMode {
     /**
-     * In the Gradle daemon, through the launcher, in an isolated class loader for each javatools runtime and build,
-     * for compiles, runs and tests. To be deprecated in a later release: a compile task set to it will then
-     * compile as {@link #EMBEDDED}, and a run or test task will fork as {@link #ATTACHED}, each with a deprecation
-     * warning, and after that it will be removed. See the plugin's README.
-     */
-    DIRECT,
-
-    /**
      * Forked JVM with inherited I/O (stdout/stderr go to parent).
      * Default mode - isolated process with visible output.
      */

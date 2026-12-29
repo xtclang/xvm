@@ -44,7 +44,6 @@ import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.launchers.AttachedStrategy;
-import org.xtclang.plugin.launchers.DirectStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
@@ -372,7 +371,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private ExecutionStrategy createCompileStrategy() {
         final ExecutionMode mode = getExecutionMode().get();
         return switch (mode) {
-            case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
             case EMBEDDED -> createEmbeddedStrategy();

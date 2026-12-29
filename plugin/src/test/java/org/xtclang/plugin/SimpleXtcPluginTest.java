@@ -104,7 +104,7 @@ public class SimpleXtcPluginTest {
         final var compile = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         compile.getStrict().set(true);
         compile.getDisableWarnings().set(true);
-        for (final ExecutionMode mode : List.of(ExecutionMode.ATTACHED, ExecutionMode.DIRECT, ExecutionMode.EMBEDDED)) {
+        for (final ExecutionMode mode : List.of(ExecutionMode.ATTACHED, ExecutionMode.EMBEDDED)) {
             compile.getExecutionMode().set(mode);
             // refused before a compile starts, as the command line refuses --strict with --nowarn
             final var refused = assertThrows(GradleException.class, compile::executeTask, mode::toString);

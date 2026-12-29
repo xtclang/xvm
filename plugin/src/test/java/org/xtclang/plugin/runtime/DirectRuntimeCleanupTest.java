@@ -4,9 +4,10 @@ import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.gradle.api.GradleException;
+import org.gradle.api.logging.Logger;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,16 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DirectRuntimeCleanupTest {
     @Test
-    void failedMethodLookupClosesTheNewLoader() {
+    void aClassThatIsNoCompilerClosesTheNewLoader() {
         final var loader = new TrackingLoader(false, false);
-        assertThrows(NoSuchMethodException.class, () -> DirectRuntimeBuildService.loadRuntimeEntry(loader));
+        assertThrows(ClassCastException.class, () -> DirectRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
     }
 
     @Test
     void linkageFailureClosesTheNewLoaderAndPreservesCloseFailure() {
         final var loader = new TrackingLoader(true, true);
-        final var failure = assertThrows(LinkageError.class, () -> DirectRuntimeBuildService.loadRuntimeEntry(loader));
+        final var failure = assertThrows(LinkageError.class,
+            () -> DirectRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
         assertEquals(1, failure.getSuppressed().length);
         assertSame(loader.closeFailure, failure.getSuppressed()[0]);
@@ -48,8 +50,19 @@ class DirectRuntimeCleanupTest {
         assertSame(second.closeFailure, failure.getSuppressed()[0].getCause());
     }
 
-    private static DirectRuntimeBuildService.RuntimeEntry entry(final TrackingLoader loader) {
-        return new DirectRuntimeBuildService.RuntimeEntry(loader, null, null, null, null, new ReentrantLock());
+    private static DirectRuntimeBuildService.CompileRuntimeEntry entry(final TrackingLoader loader) {
+        return new DirectRuntimeBuildService.CompileRuntimeEntry(loader, new IdleCompiler(), new AtomicInteger());
+    }
+
+    private static final class IdleCompiler implements EmbeddedCompiler {
+        @Override
+        public List<String> compile(final DirectCompileRequest request, final Logger logger) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     private static final class TrackingLoader extends URLClassLoader {
@@ -67,9 +80,9 @@ class DirectRuntimeCleanupTest {
         @Override
         public Class<?> loadClass(final String name) {
             if (failLoading) {
-                throw new LinkageError("executor linkage failed");
+                throw new LinkageError("compiler linkage failed");
             }
-            return String.class; // A loaded class with none of the required executor methods.
+            return String.class; // a loaded class that is no EmbeddedCompiler
         }
 
         @Override

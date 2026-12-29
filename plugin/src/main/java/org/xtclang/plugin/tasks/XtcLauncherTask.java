@@ -165,7 +165,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             return null;
         });
         this.projectVersion = project.provider(() -> project.getVersion().toString());
-        // Direct mode needs a build-scoped runtime owner, not daemon-global static state.
+        // An EMBEDDED compile needs a build-scoped runtime owner, not daemon-global static state.
         // Registering the shared service here keeps it available to launcher tasks without
         // forcing any particular execution mode to use it until execution time.
         this.directRuntimeService = project.getGradle().getSharedServices()
@@ -314,7 +314,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
      * Set execution mode from command line.
      * Example: ./gradlew runXtc --mode=detached
      */
-    @Option(option = "mode", description = "Execution mode: direct, attached, detached, or embedded (compiles only)")
+    @Option(option = "mode", description = "Execution mode: attached, detached, or embedded (compiles only)")
     public void setExecutionModeOption(final ExecutionMode mode) {
         this.executionMode.set(mode);
     }

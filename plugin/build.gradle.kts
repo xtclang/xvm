@@ -69,9 +69,9 @@ repositories {
 }
 
 /**
- * The javatools jar, consumed as the XDK's build consumes it for DIRECT tasks (xdkJavaTools), and the compiled XDK
- * modules that a runtime boots with, for the tests that compile and run in an isolated class loader as EMBEDDED and
- * DIRECT tasks do, such as DirectRuntimeThreadsTest. Both go into the test resources as files, so javatools stays off
+ * The javatools jar, consumed as the XDK's build consumes it (xdkJavaTools), and the compiled XDK
+ * modules that a runtime boots with, for the tests that compile in an isolated class loader as EMBEDDED
+ * tasks do, such as EmbeddedCompileRuntimeTest. Both go into the test resources as files, so javatools stays off
  * the tests' own class path.
  */
 val testDirectJavatools = configurations.register("testDirectJavatools") {

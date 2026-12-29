@@ -17,10 +17,10 @@ import org.xtclang.plugin.XtcLauncherRuntime;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 /**
- * Build-scoped cache key for an isolated direct runtime.
+ * What identifies the runtime of an EMBEDDED compile.
  *
  * <p>The fingerprint intentionally tracks the plugin code source as well as the
- * resolved launcher runtime entries. That prevents a reused direct-runtime entry
+ * resolved launcher runtime entries. That prevents a reused runtime
  * from surviving a plugin rebuild within the same build session, and it avoids
  * assuming that a stable path always means stable contents.
  */
@@ -41,12 +41,6 @@ record DirectRuntimeFingerprint(
     private static String contentOf(final String described) {
         final int at = described.lastIndexOf("::");
         return at < 0 ? described : described.substring(at + 2);
-    }
-
-    String describeForLogging() {
-        return "source=" + source
-            + ", pluginCodeSource=" + pluginCodeSource
-            + ", classpathEntries=" + classpathEntries;
     }
 
     static DirectRuntimeFingerprint from(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {

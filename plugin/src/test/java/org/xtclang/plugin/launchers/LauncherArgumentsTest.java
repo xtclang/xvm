@@ -26,48 +26,48 @@ class LauncherArgumentsTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"1.2.3-SNAPSHOT"})
-    void compileVersionIsOptionalInBothLaunchers(final String version) {
+    void compileVersionIsOptionalInBothModes(final String version) {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         task.getXtcVersion().set(project.provider(() -> version));
 
-        final var direct = DirectStrategy.createCompileRequest(task);
+        final var embedded = EmbeddedStrategy.createCompileRequest(task);
         final var forked = List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task));
         if (version == null || version.isEmpty()) {
-            assertNull(direct.xtcVersion());
+            assertNull(embedded.xtcVersion());
             assertFalse(forked.contains("--set-version"));
         } else {
-            assertEquals("1.2.3+SNAPSHOT", direct.xtcVersion());
+            assertEquals("1.2.3+SNAPSHOT", embedded.xtcVersion());
             assertTrue(forked.contains("--set-version"));
-            assertEquals(direct.xtcVersion(), forked.get(forked.indexOf("--set-version") + 1));
+            assertEquals(embedded.xtcVersion(), forked.get(forked.indexOf("--set-version") + 1));
         }
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"now", "2026-01-01T00:00:00Z"})
-    void compileTimestampIsOptionalInBothLaunchers(final String timestamp) {
+    void compileTimestampIsOptionalInBothModes(final String timestamp) {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         task.getTimestamp().set(project.provider(() -> timestamp));
 
-        final var direct = DirectStrategy.createCompileRequest(task);
+        final var embedded = EmbeddedStrategy.createCompileRequest(task);
         final var forked = List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task));
         if (timestamp == null || timestamp.isEmpty()) {
-            assertTrue(direct.timestamp() == null || direct.timestamp().isEmpty());
+            assertTrue(embedded.timestamp() == null || embedded.timestamp().isEmpty());
             assertFalse(forked.contains("--timestamp"));
         } else {
-            assertEquals(timestamp, direct.timestamp());
+            assertEquals(timestamp, embedded.timestamp());
             assertEquals(timestamp, forked.get(forked.indexOf("--timestamp") + 1));
         }
     }
 
     @Test
-    void selectedModuleMethodReachesBothLaunchers() {
+    void selectedModuleMethodReachesTheLauncher() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
@@ -78,10 +78,6 @@ class LauncherArgumentsTest {
             it.moduleArgs("--help", "two");
         });
 
-        final var direct = DirectStrategy.createRunRequest(task, module);
-        assertEquals("verify", direct.methodName());
-        assertEquals(List.of("--help", "two"), direct.moduleArgs());
-
         final var forked = List.of(new ForkedCommandLineBuilder().buildRunnerArgs(task, module));
         assertTrue(forked.contains("-M"), forked.toString());
         assertEquals("verify", forked.get(forked.indexOf("-M") + 1));
@@ -89,7 +85,7 @@ class LauncherArgumentsTest {
     }
 
     @Test
-    void injectionsReachBothLaunchersInTheirOrderAndXunitsOwnNamesAreRefused() {
+    void injectionsReachTheLauncherInTheirOrderAndXunitsOwnNamesAreRefused() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
@@ -106,7 +102,6 @@ class LauncherArgumentsTest {
 
         // the extension's, then the task's, the module's own and the command line's, which a String that it injects takes
         final var expected = List.of("greeting=hello", "greeting=task", "greeting=hi=there", "greeting=last");
-        assertEquals(expected, DirectStrategy.createRunRequest(run, module).injections());
         final var forked = List.of(new ForkedCommandLineBuilder().buildRunnerArgs(run, module));
         assertEquals(expected, forked.stream().filter(it -> it.startsWith("greeting=")).toList());
         assertEquals("-I", forked.get(forked.indexOf("greeting=hello") - 1));
@@ -117,7 +112,6 @@ class LauncherArgumentsTest {
             it.inject("db.url", "jdbc:h2:mem:");
         });
         final var forTests = List.of("origin=test", "db.url=jdbc:h2:mem:");
-        assertEquals(forTests, DirectStrategy.createTestRequest(test, testModule).injections());
         final var tested = List.of(new ForkedCommandLineBuilder().buildTestRunnerArgs(test, testModule));
         assertEquals(forTests, tested.stream().filter(forTests::contains).toList());
         assertEquals("-I", tested.get(tested.indexOf("db.url=jdbc:h2:mem:") - 1));

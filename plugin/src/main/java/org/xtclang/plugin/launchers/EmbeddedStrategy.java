@@ -9,6 +9,7 @@ import org.gradle.api.provider.Provider;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
+import org.xtclang.plugin.runtime.DirectCompileRequest;
 import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
@@ -51,7 +52,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
         final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(runtime,
-            DirectStrategy.createCompileRequest(task), enableAssertions, logger);
+            createCompileRequest(task), enableAssertions, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
         }
@@ -66,5 +67,23 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     @Override
     public int execute(final XtcTestTask task, final XtcRunModule runConfig) {
         throw new UnsupportedOperationException("EMBEDDED mode is for compile tasks only");
+    }
+
+    static DirectCompileRequest createCompileRequest(final XtcCompileTask task) {
+        final String rawVersion = task.getXtcVersion().getOrNull();
+        final String semanticVersion = rawVersion == null || rawVersion.isBlank()
+            ? null
+            : XtcCompileTask.semanticVersion(rawVersion);
+        return new DirectCompileRequest(
+            task.getOutputDirectoryInternal().getAsFile(),
+            task.getResourceDirectoryInternal().getAsFile(),
+            task.resolveFullModulePath(),
+            List.copyOf(task.resolveXtcSourceFiles()),
+            task.getDisableWarnings().get(),
+            task.getStrict().get(),
+            task.getQualifiedOutputName().get(),
+            semanticVersion,
+            task.getTimestamp().getOrNull()
+        );
     }
 }

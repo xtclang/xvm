@@ -308,14 +308,14 @@ public class XdkPluginBuildInfoTest {
 
         final var result = GradleRunner.create()
             .withProjectDir(testProjectDir.toFile())
-            .withArguments("printExecutionModes", "-P" + PROPERTY_DEFAULT_EXECUTION_MODE + "=direct", "--configuration-cache")
+            .withArguments("printExecutionModes", "-P" + PROPERTY_DEFAULT_EXECUTION_MODE + "=embedded", "--configuration-cache")
             .withPluginClasspath()
             .build();
 
         final var output = result.getOutput();
-        assertTrue(output.contains("EXECUTION_MODE_TEST_OUTPUT: runXtc=DIRECT"),
-            "runXtc should inherit DIRECT from the Gradle property override");
-        assertTrue(output.contains("EXECUTION_MODE_TEST_OUTPUT: compileXtc=DIRECT"),
-            "compileXtc should inherit DIRECT from the Gradle property override");
+        assertTrue(output.contains("EXECUTION_MODE_TEST_OUTPUT: runXtc=ATTACHED"),
+            "runXtc should stay ATTACHED, as EMBEDDED is for compiles only");
+        assertTrue(output.contains("EXECUTION_MODE_TEST_OUTPUT: compileXtc=EMBEDDED"),
+            "compileXtc should inherit EMBEDDED from the Gradle property override");
     }
 }

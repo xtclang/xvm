@@ -36,12 +36,12 @@ class XtcRunConfigurationTest {
 
         extension.getJit().set(true);
         extension.getVerbose().set(true);
-        extension.getExecutionMode().set(ExecutionMode.DIRECT);
+        extension.getExecutionMode().set(ExecutionMode.DETACHED);
         extension.getStdoutPath().set("test.out");
 
         assertTrue(test.getJit().get());
         assertTrue(test.getVerbose().get());
-        assertEquals(ExecutionMode.DIRECT, test.getExecutionMode().get());
+        assertEquals(ExecutionMode.DETACHED, test.getExecutionMode().get());
         assertEquals("test.out", test.getStdoutPath().getOrNull());
         assertFalse(run.getJit().get());
         assertFalse(run.getVerbose().get());
@@ -49,7 +49,7 @@ class XtcRunConfigurationTest {
     }
 
     @Test
-    void debugIsInheritedAndRefusedForDirectRuns() {
+    void debugIsInherited() {
         final var project = newProject();
         final var tasks = project.getTasks();
         final var run = tasks.named("runXtc", XtcRunTask.class).get();
@@ -58,10 +58,6 @@ class XtcRunConfigurationTest {
 
         assertEquals("connect:127.0.0.1:5005,suspend", run.getDebug().get());
         assertFalse(test.getDebug().isPresent());
-
-        run.getExecutionMode().set(ExecutionMode.DIRECT);
-        final var refusal = assertThrows(GradleException.class, run::createStrategy);
-        assertTrue(refusal.getMessage().contains("--mode=attached"), refusal.getMessage());
     }
 
     @Test

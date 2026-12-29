@@ -47,8 +47,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.xtclang.plugin.XtcLauncherRuntime;
 
 /**
- * EMBEDDED compiles against the XDK's modules, and DIRECT runs beside them: the compiles start no interpreter, and they
- * share no class loader, so no runtime state, with the runs. The javatools jar and the modules are test resources, which
+ * EMBEDDED compiles against the XDK's modules: they start no interpreter. The javatools jar and the modules are test resources, which
  * the plugin's build resolves, so these tests always run.
  */
 class EmbeddedCompileRuntimeTest {
@@ -91,7 +90,7 @@ class EmbeddedCompileRuntimeTest {
     Path dir;
 
     @Test
-    void embeddedCompilesStartNoInterpreterAndShareNoLoaderWithDirectRuns() throws Exception {
+    void embeddedCompilesStartNoInterpreter() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         final Path out = dir.resolve("out");
         final DirectRuntimeBuildService service = newService();
@@ -102,19 +101,20 @@ class EmbeddedCompileRuntimeTest {
                 service.findCompileRuntime(runtime, true).orElseThrow();
             assertNoInterpreter(compile);
 
-            // the Runner sets the interpreter's JVM-wide state, in the DIRECT runtime's loader only
-            final var modulePath = List.of(modules(), out.toFile());
-            final var run = new DirectRunRequest(dir.toFile(), modulePath, false, false, false, "Hello", "run",
-                List.of(), List.of());
-            assertEquals(0, service.executeRun(runtime, run, LOG));
-            final DirectRuntimeBuildService.RuntimeEntry direct = service.findDirectRuntime(runtime).orElseThrow();
-            assertNotSame(compile.classLoader(), direct.classLoader());
-            assertNotNull(interpreterState(direct.classLoader()));
-            assertNoInterpreter(compile);
-
-            // a compile after the run is as clean
-            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("again")),
-                true, LOG));
+            // what an interpreter sets in its own loader, so that the check above can fail
+            final URL[] javatools = {runtime.launcherJar().toURI().toURL()};
+            try (var loader = new URLClassLoader(javatools, getClass().getClassLoader())) {
+                final Class<?> listener = loader.loadClass("org.xvm.asm.ErrorListener");
+                final Object errs = Proxy.newProxyInstance(loader, new Class<?>[] {listener}, (_, method, arguments) -> {
+                    throw new AssertionError(method + Arrays.toString(arguments));
+                });
+                final Object core = loader.loadClass("org.xvm.asm.DirRepository")
+                    .getConstructor(File.class, boolean.class, listener).newInstance(modules(), true, errs);
+                final Object interpreter = loader.loadClass("org.xvm.api.InterpreterConnector")
+                    .getConstructor(loader.loadClass("org.xvm.asm.ModuleRepository")).newInstance(core);
+                assertNotNull(interpreterState(loader));
+                loader.loadClass("org.xvm.api.Connector").getMethod("shutdown").invoke(interpreter);
+            }
             assertNoInterpreter(compile);
         } finally {
             service.close();
@@ -395,7 +395,7 @@ class EmbeddedCompileRuntimeTest {
             for (final boolean enabled : List.of(true, false)) {
                 assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("out-" + enabled)),
                     enabled, LOG));
-                final PluginRuntimeClassLoader loader =
+                final URLClassLoader loader =
                     service.findCompileRuntime(runtime, enabled).orElseThrow().classLoader();
                 assertEquals(enabled, Class.forName("org.xvm.api.ModuleCompiler", false, loader).desiredAssertionStatus());
             }
@@ -415,8 +415,8 @@ class EmbeddedCompileRuntimeTest {
         try {
             for (final String warnings : List.of("reported", "dropped", "errors")) {
                 final Path out = dir.resolve(warnings);
-                final var request = new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(),
-                    List.of(modules()), List.of(source.toFile()), true, false, false,
+                final var request = new DirectCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
+                    List.of(modules()), List.of(source.toFile()),
                     warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
@@ -444,8 +444,8 @@ class EmbeddedCompileRuntimeTest {
             // the core's repository reads the file for the first compile only
             for (final String warnings : List.of("reported", "again", "dropped", "errors")) {
                 final Path out = dir.resolve(warnings);
-                final var request = new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(),
-                    List.of(core, input.toFile()), List.of(source.toFile()), true, false, false,
+                final var request = new DirectCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
+                    List.of(core, input.toFile()), List.of(source.toFile()),
                     warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
@@ -552,9 +552,9 @@ class EmbeddedCompileRuntimeTest {
                 service.findCompileRuntime(runtime, true).orElseThrow();
             final Object first = moduleCompilers(compile).getFirst();
             // a timestamp that is not one ends the leased call with an exception, as a compiler failure would
-            final var throwing = new DirectCompileRequest(dir.toFile(), dir.resolve("b").toFile(),
-                dir.resolve("resources").toFile(), List.of(modules()), List.of(dir.resolve("src/Hello.x").toFile()), true,
-                false, false, false, false, false, "1.0", "not a time");
+            final var throwing = new DirectCompileRequest(dir.resolve("b").toFile(),
+                dir.resolve("resources").toFile(), List.of(modules()), List.of(dir.resolve("src/Hello.x").toFile()),
+                false, false, false, "1.0", "not a time");
             assertThrows(RuntimeException.class, () -> service.executeEmbeddedCompile(runtime, throwing, true,
                 LOG));
             assertEquals(List.of(), moduleCompilers(compile));
@@ -701,9 +701,8 @@ class EmbeddedCompileRuntimeTest {
 
     private DirectCompileRequest request(final List<File> modulePath, final Path out, final List<Path> sources,
             final boolean qualifiedOutputName) {
-        return new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(), modulePath,
-            sources.stream().map(Path::toFile).toList(), true, false, false, false, false, qualifiedOutputName, "1.0",
-            null);
+        return new DirectCompileRequest(out.toFile(), dir.resolve("resources").toFile(), modulePath,
+            sources.stream().map(Path::toFile).toList(), false, false, qualifiedOutputName, "1.0", null);
     }
 
     private static int inputReuses(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {

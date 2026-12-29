@@ -3,15 +3,14 @@ package org.xtclang.plugin.runtime;
 import java.io.File;
 import java.util.List;
 
+/**
+ * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
+ */
 public record DirectCompileRequest(
-        File projectDir,
         File outputDir,
         File resourceDir,
         List<File> modulePath,
         List<File> sourceFiles,
-        boolean rebuild,
-        boolean showVersion,
-        boolean verbose,
         boolean disableWarnings,
         boolean strict,
         boolean qualifiedOutputName,
