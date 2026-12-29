@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.notYetCompiledRename
@@ -85,13 +86,15 @@ class XdkLiveWorkspaceTest {
         directory.source("Neighbor", "module Neighbor {}")
         val attempts = AtomicInteger()
         XdkAdapter(
-            { source, errors ->
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            },
-            { sources, errors ->
-                attempts.incrementAndGet()
-                EmbeddingSupport.instance().compileModule(sources, null, errors)
-            },
+            CompilerHooks(
+                compileSource = { source, _, errors ->
+                    EmbeddingSupport.instance().compileModule(source, null, errors)
+                },
+                compileTree = { sources, _, errors ->
+                    attempts.incrementAndGet()
+                    EmbeddingSupport.instance().compileModule(sources, null, errors)
+                },
+            ),
         ).use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             val item = adapter.prepareTypeHierarchy(root, 0, text.indexOf("Base")).single()

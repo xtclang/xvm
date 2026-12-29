@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.util.concurrent.CountDownLatch
@@ -55,12 +56,14 @@ class OnTypeFormattingDuringCompileTest {
         val support = EmbeddingSupport.instance()
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> compile { support.compileModule(source, repository, errors) } },
-                { sources, repository, errors -> compile { support.compileModule(sources, repository, errors) } },
-                { source, _, cursor, repository, errors ->
-                    analyses.incrementAndGet()
-                    support.analyzeIncomplete(source, cursor, repository, errors)
-                },
+                CompilerHooks(
+                    compileSource = { source, repository, errors -> compile { support.compileModule(source, repository, errors) } },
+                    compileTree = { sources, repository, errors -> compile { support.compileModule(sources, repository, errors) } },
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        analyses.incrementAndGet()
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
             )
         XtcLanguageServer(adapter).use { server ->
             server.connect(mock(LanguageClient::class.java))

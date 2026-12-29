@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.nio.file.Path
@@ -37,18 +38,19 @@ class XdkImportCompletionLifecycleTest {
                 .toURI()
                 .toString()
         XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                if (hold.compareAndSet(true, false)) {
-                    entered.countDown()
-                    check(release.awaited())
-                    // A callback that ignores cancellation still cannot publish stale edits.
-                    support.compileModule(sources, repository, ErrorList())
-                } else {
-                    support.compileModule(sources, repository, errors)
-                }
-            },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        entered.countDown()
+                        check(release.awaited())
+                        // A callback that ignores cancellation still cannot publish stale edits.
+                        support.compileModule(sources, repository, ErrorList())
+                    } else {
+                        support.compileModule(sources, repository, errors)
+                    }
+                },
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            ),
         ).use { adapter ->
             try {
                 adapter.initializeWorkspace(listOf(directory.toString()))

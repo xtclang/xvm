@@ -10,6 +10,7 @@ import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.PartialSemanticModel
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
@@ -63,9 +64,11 @@ class XdkCursorRequestTest {
 
         fun adapter(): XdkAdapter =
             XdkAdapter(
-                { _, _ -> EmbeddingSupport.Compilation.forFile(FileStructure("Fixture")) },
-                { _, _ -> EmbeddingSupport.Compilation.forFile(FileStructure("Fixture")) },
-                ::analyze,
+                CompilerHooks(
+                    compileSource = { _, _, _ -> EmbeddingSupport.Compilation.forFile(FileStructure("Fixture")) },
+                    compileTree = { _, _, _ -> EmbeddingSupport.Compilation.forFile(FileStructure("Fixture")) },
+                    analyzeCursor = { source, sources, cursor, _, errors -> analyze(source, sources, cursor, errors) },
+                ),
             )
 
         fun awaitStart() = check(started.awaited()) { "cursor analysis did not start" }

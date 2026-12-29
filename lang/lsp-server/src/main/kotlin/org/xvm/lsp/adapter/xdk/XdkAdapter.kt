@@ -10,7 +10,6 @@ import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.LinkedRepository
-import org.xvm.asm.ModuleRepository
 import org.xvm.asm.ModuleStructure
 import org.xvm.asm.MultiMethodStructure
 import org.xvm.asm.constants.TypeInfo
@@ -65,7 +64,6 @@ import org.xvm.lsp.protocol.ServerOptions
 import org.xvm.lsp.util.ExecutionTrace
 import org.xvm.lsp.util.inSeconds
 import org.xvm.lsp.util.snapshot
-import org.xvm.tool.ModuleInfo
 import java.io.File
 import java.io.IOException
 import java.io.UncheckedIOException
@@ -101,15 +99,8 @@ import kotlin.time.TimeSource
  */
 class XdkAdapter
     internal constructor(
-        compileSource: (Source, ModuleRepository?, ErrorListener) -> EmbeddingSupport.Compilation,
-        compileTree: (ModuleInfo, ModuleRepository?, ErrorListener) -> EmbeddingSupport.Compilation,
-        analyzeCursor: (
-            Source,
-            ModuleInfo?,
-            Long,
-            ModuleRepository?,
-            ErrorListener,
-        ) -> EmbeddingSupport.PartialAnalysis,
+        /** What the adapter compiles and analyzes with: the bundle's embedding, unless a test hooks a call. */
+        hooks: CompilerHooks,
         /**
          * Runs a submitted compile once the editing it debounces has paused, and returns what cancels it; null for the
          * adapter's own timer of [DEBOUNCE_MILLIS]. A test passes one that it releases itself, so that what the debounce
@@ -121,47 +112,15 @@ class XdkAdapter
          * again ([adopted]); a test of the compile that such an open makes turns it off.
          */
         private val reusesCompileOnOpen: Boolean = true,
-        /**
-         * Compiles an embedded build's modules as one module set; the bundle's embedding's call unless a test passes
-         * one that it holds or counts, as it does [compileTree] for an editor's compile.
-         */
-        compileSet: (ModuleSet, ModuleSet.Planner) -> ModuleSetBuild = { set, planner ->
-            XdkLibraries.support.compileModuleSet(set, planner)
-        },
     ) : AbstractAdapter() {
-        private val compiler = CompilerCalls(compileSource, compileTree, analyzeCursor, compileSet)
+        private val compiler = CompilerCalls(hooks)
         private val formattingPreferences = AtomicReference<FormattingConfig?>()
 
         override var editorFormattingConfig: FormattingConfig?
             get() = formattingPreferences.get()
             set(value) = formattingPreferences.set(value)
 
-        internal constructor(
-            compileSource: (Source, ErrorListener) -> EmbeddingSupport.Compilation,
-            compileTree: (ModuleInfo, ErrorListener) -> EmbeddingSupport.Compilation,
-            analyzeCursor: (Source, ModuleInfo?, Long, ErrorListener) -> EmbeddingSupport.PartialAnalysis =
-                { source, sources, cursor, errors ->
-                    analyzeIncomplete(source, sources, cursor, null, errors)
-                },
-        ) : this(
-            { source, _, errors -> compileSource(source, errors) },
-            { sources, _, errors -> compileTree(sources, errors) },
-            { source, sources, cursor, _, errors -> analyzeCursor(source, sources, cursor, errors) },
-        )
-
-        internal constructor(
-            compileSource: (Source, ErrorListener) -> EmbeddingSupport.Compilation,
-        ) : this(
-            compileSource,
-            { sources, errs -> XdkLibraries.support.compileModule(sources, null, errs) },
-        )
-
-        constructor() :
-            this(
-                { source, repository, errors -> XdkLibraries.support.compileModule(source, repository, errors) },
-                { sources, repository, errors -> XdkLibraries.support.compileModule(sources, repository, errors) },
-                ::analyzeIncomplete,
-            )
+        constructor() : this(CompilerHooks())
 
         internal fun compilerQueueSnapshot(): Map<String, Any> = queueTrace.snapshot()
 
@@ -4886,27 +4845,6 @@ class XdkAdapter
                 }
                 return cursor.position.takeIf {
                     cursor.line == position.line && cursor.offset == position.column
-                }
-            }
-
-            fun analyzeIncomplete(
-                source: Source,
-                sources: ModuleInfo?,
-                cursor: Long,
-                repository: ModuleRepository?,
-                errors: ErrorListener,
-            ): EmbeddingSupport.PartialAnalysis {
-                val support = XdkLibraries.support
-                return if (sources == null) {
-                    support.analyzeIncomplete(source, cursor, repository, errors)
-                } else {
-                    support.analyzeIncomplete(
-                        sources,
-                        checkNotNull(XdkSources.file(source.fileName)),
-                        cursor,
-                        repository,
-                        errors,
-                    )
                 }
             }
         }

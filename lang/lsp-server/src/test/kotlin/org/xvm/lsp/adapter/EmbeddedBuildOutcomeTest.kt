@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
 import org.xvm.api.ModuleSet
 import org.xvm.api.ModuleSetBuild
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkBuiltModule
@@ -88,13 +89,13 @@ class EmbeddedBuildOutcomeTest {
         val calls = AtomicInteger()
         val support = EmbeddingSupport.instance()
         XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors -> support.compileModule(sources, repository, errors) },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-            compileSet = { set, planner ->
-                calls.incrementAndGet()
-                support.compileModuleSet(set, planner)
-            },
+            CompilerHooks(
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+                compileSet = { set, planner ->
+                    calls.incrementAndGet()
+                    support.compileModuleSet(set, planner)
+                },
+            ),
         ).use { adapter ->
             adapter.replaceSourceModules(
                 listOf(XdkSourceModule("Library", library), XdkSourceModule("User", user, setOf("Library"))),
@@ -159,41 +160,41 @@ class EmbeddedBuildOutcomeTest {
     private fun skipping(skipUser: AtomicBoolean): XdkAdapter {
         val support = EmbeddingSupport.instance()
         return XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors -> support.compileModule(sources, repository, errors) },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-            compileSet = { set, planner ->
-                support.compileModuleSet(
-                    set,
-                    object : ModuleSet.Planner {
-                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = planner.plan(turn)
+            CompilerHooks(
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+                compileSet = { set, planner ->
+                    support.compileModuleSet(
+                        set,
+                        object : ModuleSet.Planner {
+                            override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan = planner.plan(turn)
 
-                        override fun finished(done: ModuleSet.Done) {
-                            val outcome = done.outcome()
-                            planner.finished(
-                                if (skipUser.get() && outcome.name() == "User") {
-                                    ModuleSet.Done(
-                                        ModuleSetBuild.Outcome(
-                                            outcome.sourceModule(),
-                                            outcome.name(),
-                                            outcome.source(),
-                                            outcome.sourceFile(),
-                                            ModuleSetBuild.Status.SKIPPED,
+                            override fun finished(done: ModuleSet.Done) {
+                                val outcome = done.outcome()
+                                planner.finished(
+                                    if (skipUser.get() && outcome.name() == "User") {
+                                        ModuleSet.Done(
+                                            ModuleSetBuild.Outcome(
+                                                outcome.sourceModule(),
+                                                outcome.name(),
+                                                outcome.source(),
+                                                outcome.sourceFile(),
+                                                ModuleSetBuild.Status.SKIPPED,
+                                                null,
+                                                outcome.group(),
+                                                setOf("Library"),
+                                            ),
                                             null,
-                                            outcome.group(),
-                                            setOf("Library"),
-                                        ),
-                                        null,
-                                        done.errs(),
-                                    )
-                                } else {
-                                    done
-                                },
-                            )
-                        }
-                    },
-                )
-            },
+                                            done.errs(),
+                                        )
+                                    } else {
+                                        done
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            ),
         )
     }
 

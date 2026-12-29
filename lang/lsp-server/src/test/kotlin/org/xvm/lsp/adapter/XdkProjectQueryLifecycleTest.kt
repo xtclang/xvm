@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.EnumSource
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.toDependency
@@ -306,21 +307,22 @@ class XdkProjectQueryLifecycleTest {
             }
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> support.compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    if (hold.compareAndSet(true, false)) {
-                        entered.countDown()
-                        check(release.awaited())
-                        // Even a compiler callback ignoring cancellation cannot publish an obsolete
-                        // proof.
-                        support.compileModule(sources, repository, ErrorList())
-                    } else {
-                        support.compileModule(sources, repository, errors)
-                    }
-                },
-                { source, _, cursor, repository, errors ->
-                    support.analyzeIncomplete(source, cursor, repository, errors)
-                },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        if (hold.compareAndSet(true, false)) {
+                            entered.countDown()
+                            check(release.awaited())
+                            // Even a compiler callback ignoring cancellation cannot publish an obsolete
+                            // proof.
+                            support.compileModule(sources, repository, ErrorList())
+                        } else {
+                            support.compileModule(sources, repository, errors)
+                        }
+                    },
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
             )
 
         init {
