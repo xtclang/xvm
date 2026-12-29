@@ -52,6 +52,8 @@ import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
+    private static final String EMBEDDED_RUNTIME_SERVICE_NAME = "xtcEmbeddedRuntime";
+
     // Default values for inputs and outputs below are inherited from extension, can be reset per task
     protected final Property<@NotNull Boolean> disableWarnings;
     protected final Property<@NotNull Boolean> strict;
@@ -77,6 +79,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     // The APIs of the module dependencies, which is what the compile reads from them
     private final ConfigurableFileCollection compileModuleDependencyApis;
 
+    // The build-scoped owner of the runtimes of EMBEDDED compiles, made when the first one asks for it
+    private final Provider<EmbeddedRuntimeBuildService> embeddedRuntimeService;
+
     /**
      * Create an XTC Compile task. This goes through the Gradle build script, and task creation through
      * the project ObjectFactory.
@@ -87,7 +92,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * so that Gradle will correctly instantiate the task with build script reference (which is what happens
      * when you instantiate it from the ObjectFactory in a project):
      */
-    @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
+    // this-escape is safe: usesService() is Gradle's own, and doesn't depend on subclass state
+    @SuppressWarnings({"ConstructorNotProtectedInAbstractClass", "this-escape"})
     @Inject
     public XtcCompileTask(final ObjectFactory objects, final Project project, final SourceSet sourceSet) {
         // the compile task name should be determined by its source set
@@ -127,6 +133,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(sourceConfig));
             }
         }
+
+        this.embeddedRuntimeService = project.getGradle().getSharedServices()
+            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class, _ -> {});
+        // so that Gradle closes it only once no task needs it
+        usesService(embeddedRuntimeService);
 
         // Conventions inherited from extension; can be reset on a per-task basis, of course.
         this.disableWarnings = objects.property(Boolean.class).convention(ext.getDisableWarnings());
@@ -382,7 +393,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
-        final EmbeddedRuntimeBuildService service = getEmbeddedRuntimeService().get();
+        final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
             toolchainJavaVersion.getOrElse(0));
@@ -407,7 +418,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, getEmbeddedRuntimeService(), runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, embeddedRuntimeService, runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {

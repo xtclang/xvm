@@ -29,7 +29,6 @@ import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ModulePathResolver;
-import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -53,7 +52,6 @@ import static org.xtclang.plugin.XtcPluginUtils.argumentArrayToList;
 @DisableCachingByDefault(because = "Abstract base class; concrete subclasses should declare caching intent")
 public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extends XtcDefaultTask implements XtcLauncherTaskExtension {
     public static final int EXIT_CODE_ERROR = 1;
-    private static final String EMBEDDED_RUNTIME_SERVICE_NAME = "xtcEmbeddedRuntime";
 
     // All inherited from launcher task extension and turned into input
     final ConfigurableFileCollection modulePath;
@@ -83,12 +81,10 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
     protected final Provider<@NotNull String> toolchainExecutable;
     protected final Provider<@NotNull Integer> toolchainJavaVersion;
     protected final Provider<@NotNull String> projectVersion;
-    protected final Provider<EmbeddedRuntimeBuildService> embeddedRuntimeService;
 
     // Captured at configuration time to support xtcPluginOverrideVerboseLogging property
     private final boolean overrideVerboseLogging;
 
-    @SuppressWarnings("this-escape") // Safe: usesService() is Gradle's own, and doesn't depend on subclass state
     protected XtcLauncherTask(final ObjectFactory objects, final Project project, final E ext) {
         super(objects);
 
@@ -165,14 +161,6 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             return null;
         });
         this.projectVersion = project.provider(() -> project.getVersion().toString());
-        // An EMBEDDED compile needs a build-scoped runtime owner, not daemon-global static state.
-        // Registering the shared service here keeps it available to launcher tasks without
-        // forcing any particular execution mode to use it until execution time.
-        this.embeddedRuntimeService = project.getGradle().getSharedServices()
-            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class, spec -> {
-            });
-        // so that Gradle closes it only once no task needs it
-        usesService(embeddedRuntimeService);
     }
 
     protected abstract void executeTask();
@@ -429,11 +417,6 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
     @Internal
     protected Provider<@NotNull String> getProjectVersion() {
         return projectVersion;
-    }
-
-    @Internal
-    protected Provider<EmbeddedRuntimeBuildService> getEmbeddedRuntimeService() {
-        return embeddedRuntimeService;
     }
 
     @Internal
