@@ -5,11 +5,13 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -133,6 +135,9 @@ public final class IsolatedEmbeddedCompiler {
                 cancelled.countDown();
                 joinUninterruptibly(thread);
                 Thread.currentThread().interrupt();
+                if (compile.state() == Future.State.FAILED) {
+                    e.addSuppressed(compile.exceptionNow());
+                }
                 throw new IllegalStateException("Interrupted while compiling: the compile was cancelled", e);
             } catch (final ExecutionException e) {
                 switch (e.getCause()) {
@@ -250,7 +255,9 @@ public final class IsolatedEmbeddedCompiler {
         try {
             build.write(outputDir, naming).forEach(file -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
-            failures.add("The module files cannot be written to " + outputDir + ": " + e.getMessage());
+            // the exception itself: the message of many an IOException is the file's name alone
+            failures.add("The module files cannot be written to " + outputDir + ": " + e);
+            log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
         }
         return List.copyOf(failures);
     }
@@ -314,7 +321,12 @@ public final class IsolatedEmbeddedCompiler {
         }
         final String timestamp = request.timestamp();
         if (timestamp != null && !timestamp.isBlank()) {
-            options = options.withTimestamp(TIMESTAMP_NOW.equalsIgnoreCase(timestamp) ? Instant.now() : Instant.parse(timestamp));
+            try {
+                options = options.withTimestamp(TIMESTAMP_NOW.equalsIgnoreCase(timestamp) ? Instant.now() : Instant.parse(timestamp));
+            } catch (final DateTimeParseException e) {
+                throw new IllegalArgumentException("The timestamp \"" + timestamp + "\" is neither \"" + TIMESTAMP_NOW +
+                    "\" nor an instant such as 2026-01-31T12:00:00Z", e);
+            }
         }
         return options;
     }
