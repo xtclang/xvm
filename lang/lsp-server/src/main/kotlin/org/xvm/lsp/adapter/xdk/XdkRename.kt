@@ -10,13 +10,12 @@ import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.adapter.WorkspaceEdit
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.lineBreaks
 import java.util.IdentityHashMap
 import java.util.UUID
 
 /** Worker-only edit planning and binding comparison. Compiler constants never escape this proof. */
 internal object XdkRename {
-    private val newlines = Regex("\\r\\n|\\r|\\n")
-
     private val IDENTIFIER = Regex("[A-Za-z_][A-Za-z0-9_]*")
 
     /** Every unproven identity, as [erased] makes it. */
@@ -1485,7 +1484,7 @@ internal object XdkRename {
         text: String,
     ) {
         private val length = text.length
-        private val breaks: List<IntRange> = newlines.findAll(text).map { it.range }.toList()
+        private val breaks: List<IntRange> = lineBreaks.findAll(text).map { it.range }.toList()
 
         fun offset(position: SemanticModel.Position): Int? {
             val start = if (position.line == 0) 0 else breaks.getOrNull(position.line - 1)?.last?.plus(1) ?: return null
@@ -1511,7 +1510,7 @@ internal object XdkRename {
         text: String,
         offset: Int,
     ): Position {
-        val breaks = newlines.findAll(text).takeWhile { it.range.last < offset }.toList()
+        val breaks = lineBreaks.findAll(text).takeWhile { it.range.last < offset }.toList()
         return Position(
             breaks.size,
             offset - (

@@ -14,6 +14,7 @@ import org.xvm.lsp.cli.reason
 import org.xvm.lsp.cli.rewrite
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.server.DocumentText
+import org.xvm.lsp.util.firstLineBreak
 import java.io.File
 import java.io.IOException
 import java.nio.charset.CharacterCodingException
@@ -190,7 +191,7 @@ internal class FileEdits(
 
         /** The kind of the first line break of [text], LF, CRLF or CR, which formatting gives every line. */
         private fun lineBreak(text: String): String =
-            when (Regex("\r\n|\r|\n").find(text)?.value) {
+            when (text.firstLineBreak()) {
                 "\r\n" -> "CRLF"
                 "\r" -> "CR"
                 else -> "LF"

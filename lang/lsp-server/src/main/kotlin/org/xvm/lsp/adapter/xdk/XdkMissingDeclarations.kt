@@ -11,6 +11,7 @@ import org.xvm.compiler.ast.ReturnStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.compiler.ast.TypeCompositionStatement
 import org.xvm.lsp.adapter.Range
+import org.xvm.lsp.util.firstLineBreak
 
 /** Syntax chooses a writable declaration; a complete compiler repair must prove its use. */
 internal object XdkMissingDeclarations {
@@ -87,7 +88,7 @@ internal object XdkMissingDeclarations {
         ): XdkRename.Edit? {
             val at = offset(owner.ensureBody().endPosition)?.minus(1) ?: return null
             if (text.getOrNull(at) != '}') return null
-            val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
+            val newline = text.firstLineBreak()
             val indent =
                 text.lineSequence().elementAtOrNull(position(owner.startPosition).line).orEmpty().takeWhile {
                     it == ' ' ||

@@ -5,6 +5,7 @@ import org.xvm.lsp.adapter.Position
 import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.adapter.WorkspaceEdit
+import org.xvm.lsp.util.firstLineBreak
 
 /** Comment-only edits at compiler-established written headers; no syntax or signature guessing. */
 internal object XdkDocumentation {
@@ -16,7 +17,7 @@ internal object XdkDocumentation {
     ): List<CodeAction> {
         val start = SemanticModel.Position(selection.start.line, selection.start.column)
         val end = SemanticModel.Position(selection.end.line, selection.end.column)
-        val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         return model.symbols
             .mapNotNull { symbol ->
                 val header = symbol.headerStart ?: return@mapNotNull null

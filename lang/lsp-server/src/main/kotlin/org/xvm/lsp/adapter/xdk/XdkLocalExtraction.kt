@@ -15,6 +15,7 @@ import org.xvm.compiler.ast.ReturnStatement
 import org.xvm.compiler.ast.StatementBlock
 import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.firstLineBreak
 
 /**
  * Move a complete return expression or typed local initializer to an immediately preceding local
@@ -104,7 +105,7 @@ internal object XdkLocalExtraction {
             }
         if (errors.hasSeriousErrors()) return null
         val name = generateSequence(0) { it + 1 }.map { if (it == 0) "extractedValue" else "extractedValue$it" }.first { it !in names }
-        val newline = Regex("\\r\\n|\\r|\\n").find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         val prefix = "$type $name = "
         val declaration = XdkRename.Edit(insertion, insertion, "$prefix${text.substring(start, end)};$newline$indent")
         return Candidate(

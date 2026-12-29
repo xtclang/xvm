@@ -4,12 +4,13 @@ import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.TextDocumentContentChangeEvent
 import org.eclipse.lsp4j.TextEdit
+import org.xvm.lsp.util.lineBreaks
 
 /** UTF-16 coordinates against one immutable document, including CRLF and bare CR line endings. */
 internal class DocumentText(
     private val text: String,
 ) {
-    private val breaks = Regex("\r\n|\r|\n").findAll(text).toList()
+    private val breaks = lineBreaks.findAll(text).toList()
     private val starts = listOf(0) + breaks.map { it.range.last + 1 }
     private val ends = breaks.map { it.range.first } + text.length
 

@@ -1,6 +1,7 @@
 package org.xvm.lsp.adapter.xdk
 
 import org.xvm.lsp.adapter.Range
+import org.xvm.lsp.util.firstLineBreak
 
 /** Detached signatures from fresh declarations; only a complete repair proof can publish them. */
 internal object XdkMissingMethods {
@@ -90,7 +91,7 @@ internal object XdkMissingMethods {
         ): XdkMemberActions.Edits? {
             val at = XdkRename.offset(text, insertion) ?: return null
             if (text.getOrNull(at) != '}') return null
-            val newline = Regex("\r\n|\r|\n").find(text)?.value ?: "\n"
+            val newline = text.firstLineBreak()
             val lineStart = maxOf(text.lastIndexOf('\n', at - 1), text.lastIndexOf('\r', at - 1)) + 1
             val ownLine = text.substring(lineStart, at).all { it == ' ' || it == '\t' }
             val indent =

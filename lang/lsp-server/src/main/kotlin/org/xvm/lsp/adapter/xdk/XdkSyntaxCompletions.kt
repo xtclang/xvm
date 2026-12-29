@@ -42,6 +42,8 @@ import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.adapter.xdk.PartialSemanticModel.DeclarationName
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.firstLineBreak
+import org.xvm.lsp.util.lineStarts
 import java.util.concurrent.CancellationException
 
 /**
@@ -50,7 +52,6 @@ import java.util.concurrent.CancellationException
  */
 internal object XdkSyntaxCompletions {
     private val comments = setOf(Id.EOL_COMMENT, Id.ENC_COMMENT)
-    private val newlines = Regex("\\r\\n|\\r|\\n")
     private val fileKeywords = listOf(Id.MODULE, Id.PACKAGE, Id.CLASS, Id.INTERFACE, Id.SERVICE, Id.CONST, Id.ENUM, Id.MIXIN)
     private val typeKeywords =
         listOf(
@@ -191,7 +192,7 @@ internal object XdkSyntaxCompletions {
 
             // Token positions are UTF-16 line/column pairs; index once instead of rescanning the
             // document for every token and node in a large file.
-            val lineStarts = listOf(0) + newlines.findAll(text).map { it.range.last + 1 }.toList()
+            val lineStarts = text.lineStarts()
 
             fun offset(value: Long) = lineStarts[Source.calculateLine(value)] + Source.calculateOffset(value)
             checkCancellation()
@@ -288,7 +289,7 @@ internal object XdkSyntaxCompletions {
             val vacant = next == null || next.id == Id.R_CURLY
             val lineStart = lineStarts[position.line]
             val indent = text.substring(lineStart, start).takeWhile { it == ' ' || it == '\t' }
-            val newline = newlines.find(text)?.value ?: "\n"
+            val newline = text.firstLineBreak()
             val words =
                 when (context) {
                     Context.FILE -> fileKeywords

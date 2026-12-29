@@ -16,11 +16,13 @@ import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.treesitter.SemanticTokenLegend
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.firstLineBreak
+import org.xvm.lsp.util.lineBreaks
+import org.xvm.lsp.util.lineStarts
 import org.xvm.lsp.util.runs
 
 /** Java-lexer editing helpers. A failed lex never authorizes a source rewrite. */
 internal object XdkLexical {
-    private val newlines = Regex("\r\n|\r|\n")
     private val urls = Regex("https?://[^\\s<>\"'`\\\\]+")
 
     /** A template's expressions, `{...}`, which are code. */
@@ -260,7 +262,7 @@ internal object XdkLexical {
         wrapLines: Boolean,
     ): Formatted {
         val tokens = lex(text) ?: return Formatted.Refusal.UNLEXED
-        val lines = text.split(newlines)
+        val lines = text.split(lineBreaks)
         val lineTokens = tokens.groupBy { it.range.start.line }
         val nesting =
             lines.indices.runningFold(Nesting()) { depth, line ->
@@ -275,7 +277,7 @@ internal object XdkLexical {
                 .filter { it.range.start.line < it.range.end.line }
                 .flatMap { token -> (token.range.start.line..token.range.end.line).map { it to token } }
                 .toMap()
-        val newline = newlines.find(text)?.value ?: "\n"
+        val newline = text.firstLineBreak()
         val start = range?.start?.line ?: 0
         val end = range?.end?.let { if (it.column == 0 && it.line > start) it.line - 1 else it.line } ?: lines.lastIndex
         // max_line_length = off sets no width, which refills no comment
@@ -364,14 +366,14 @@ internal object XdkLexical {
                     when {
                         index in refills -> {
                             item.text
-                                .split(newlines)
+                                .split(lineBreaks)
                                 .mapIndexed { number, line -> if (number == 0) line else line.trimStart(' ', '\t').removePrefix("*") }
                                 .flatMap { line -> line.split(' ', '\t') }
                                 .filter(String::isNotEmpty)
                         }
 
                         item.id == Token.Id.ENC_COMMENT -> {
-                            item.text.split(newlines).map { line -> line.trimStart(' ', '\t') }
+                            item.text.split(lineBreaks).map { line -> line.trimStart(' ', '\t') }
                         }
 
                         else -> {
@@ -522,7 +524,7 @@ internal object XdkLexical {
      * interpolation, control-keyword and literal scopes. No TextMate dependency is needed here.
      */
     fun tokens(text: String): List<List<Int>> {
-        val lines = text.split(newlines)
+        val lines = text.split(lineBreaks)
         return lex(text).orEmpty().flatMap { token ->
             if (token.id != Token.Id.ENC_COMMENT || !token.text.startsWith("/**")) return@flatMap emptyList()
             (token.range.start.line..token.range.end.line).mapNotNull { line ->
@@ -605,7 +607,7 @@ internal object XdkLexical {
         if (errors.hasSeriousErrors()) return null
         // Index this immutable source once. Scanning all line breaks for every token makes even
         // resource detection quadratic in file size, before compilation has started.
-        val lineStarts = listOf(0) + newlines.findAll(text).map { it.range.last + 1 }.toList()
+        val lineStarts = text.lineStarts()
         return tokens.map { token ->
             val range = XdkAst.spanOf(token.startPosition, token.endPosition)
             val start = lineStarts[range.start.line] + range.start.column
@@ -626,7 +628,7 @@ internal object XdkLexical {
         options: FormattingOptions,
     ): String? {
         val start = offset(text, Position(line, 0))
-        val end = start + text.split(newlines)[line].length
+        val end = start + text.split(lineBreaks)[line].length
         val probe = text.replaceRange(start, end, "x")
         return formatted(probe, config, options, Range(Position(line, 0), Position(line, 1)), wrapLines = false)
             .takeUnless { it == Formatted.Refusal.UNLEXED }

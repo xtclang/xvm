@@ -1,5 +1,6 @@
 package org.xvm.lsp.adapter
 
+import org.xvm.lsp.util.lineStarts
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,7 +24,7 @@ internal fun apply(
     text: String,
     edits: List<TextEdit>,
 ): String {
-    val starts = listOf(0) + Regex("\r\n|\r|\n").findAll(text).map { it.range.last + 1 }
+    val starts = text.lineStarts()
 
     fun offset(position: Position) = starts[position.line] + position.column
     return edits.sortedByDescending { offset(it.range.start) }.fold(text) { result, edit ->

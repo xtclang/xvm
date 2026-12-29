@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.util.lineBreaks
 
 /**
  * Checks generated documentation comments against real declarations and compiler parameter names. Preserves
@@ -86,7 +87,7 @@ class XdkDocumentationTest {
         text: String,
         anchor: String,
     ): List<CodeAction> {
-        val prefix = text.take(text.indexOf(anchor)).split(Regex("\r\n|\r|\n"))
+        val prefix = text.take(text.indexOf(anchor)).split(lineBreaks)
         val position = Position(prefix.lastIndex, prefix.last().length)
         return adapter.getCodeActions(URI, Range(position, position), emptyList()).filter { it.title == "Generate documentation comment" }
     }
