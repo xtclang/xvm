@@ -4,11 +4,8 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,10 +26,10 @@ import org.xvm.api.ModuleSet.Planner;
 import org.xvm.api.ModuleSet.SourceModule;
 import org.xvm.api.ModuleSet.Turn;
 import org.xvm.api.ModuleSet.Warnings;
+import org.xvm.api.ModuleSetBuild;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.asm.ErrorList;
-import org.xvm.asm.ErrorListener;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
 import org.xvm.util.Severity;
@@ -89,10 +86,11 @@ public final class IsolatedEmbeddedCompiler {
     }
 
     /**
-     * Compiles a compile task's modules as one module set, and writes each module's file as its group finishes, named as
-     * the command line names it in an output directory. The set compiles on a member of the pool for its core
-     * ({@link ModulePathSplit}), over the core's private copy, which the compiles with that core share, and its other
-     * module path entries are the set's input, whose modules the member keeps by content for its later compiles.
+     * Compiles a compile task's modules as one module set, and writes the modules' files once the call is done, named
+     * as the command line names them in an output directory ({@link ModuleSetBuild#write}). The set compiles on a
+     * member of the pool for its core ({@link ModulePathSplit}), over the core's private copy, which the compiles with
+     * that core share, and its other module path entries are the set's input, whose modules the member keeps by
+     * content for its later compiles.
      *
      * <p>The compile runs on a thread of its own, with the stack that the task's {@code -Xss} gives, as a forked
      * compile's main thread would have it: a deep recursion in the compiler then fails or not as it would there, and a
@@ -178,11 +176,24 @@ public final class IsolatedEmbeddedCompiler {
         // as the command line names a module's file in an output directory: after its qualified name under --qualify,
         // which qualifiedOutputName gives a forked compile, and after its source file otherwise
         final Naming naming = request.qualifiedOutputName() ? Naming.QUALIFIED : Naming.SOURCE_FILE;
-        final List<String> clashes = naming == Naming.SOURCE_FILE ? clashes(request) : List.<String>of();
-        if (!clashes.isEmpty()) {
-            return clashes;
-        }
-        final var writer = new OutputWriter(request.outputDir().toPath(), naming, log, cancelled);
+        // every module compiles, and the task's cancel cancels the call: the group that compiles stops, and no other is
+        // planned
+        final Planner planner = new Planner() {
+            @Override
+            public Plan plan(final Turn turn) {
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(final Done done) {
+            }
+
+            @Override
+            public boolean cancelled() {
+                return isCancelled(cancelled);
+            }
+        };
+        final ModuleSetBuild build;
         final long start = System.nanoTime();
         try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
                 .copiedTo(new ContentStore(options.copies().toPath()));
@@ -192,13 +203,15 @@ public final class IsolatedEmbeddedCompiler {
             final int reads = lease.inputs().fileReads();
             final int reuses = lease.inputs().reuses();
             try {
-                lease.compiler().compileModuleSet(
-                    new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), writer);
+                build = lease.compiler().compileModuleSet(
+                    new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), planner);
             } catch (final RuntimeException | Error e) {
                 lease.failed();
                 throw e;
             }
-            if (writer.internalError()) {
+            // a module's compile that failed with an internal error, an exception that the call caught
+            if (build.outcomes().stream().flatMap(outcome -> errors(outcome).stream())
+                    .anyMatch(error -> EmbeddingSupport.ERR_INTERNAL.equals(error.getCode()))) {
                 lease.failed();
             }
             log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
@@ -211,28 +224,68 @@ public final class IsolatedEmbeddedCompiler {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
         }
-        return writer.failures();
+        return written(build, request.outputDir(), naming, log, cancelled);
     }
 
-    // as the command line refuses them, before anything is written: two source files of one name in two directories,
-    // which their source files' names would give one module file
-    private static List<String> clashes(final DirectCompileRequest request) {
-        final var sources = new HashMap<String, File>();
-        final var clashes = new ArrayList<String>();
-        for (final File source : request.sourceFiles()) {
-            final String name = source.getName();
-            if (!name.endsWith(".x")) {
-                continue;
-            }
-            final String file = name.substring(0, name.length() - 2) + ".xtc";
-            final File other = sources.putIfAbsent(file, source);
-            if (other != null && !other.getAbsoluteFile().equals(source.getAbsoluteFile())) {
-                clashes.add("The modules of " + other + " and " + source + " would both be written to " +
-                    new File(request.outputDir(), file) + "; set qualifiedOutputName (--qualify) to name each file " +
-                    "after its module, or compile them to different directories");
+    /**
+     * Writes the call's module files, and deletes the earlier file of a module that did not compile, so that no earlier
+     * module is taken for it, as {@link ModuleSetBuild#write} does: it refuses two modules that the naming gives one
+     * file, names that differ only in case included, before it writes anything. A cancelled call writes and deletes
+     * nothing.
+     *
+     * @return for each module that did not compile, its name and why, and why the files could not be written, if they
+     *         could not; empty if all compiled and were written
+     */
+    private static List<String> written(final ModuleSetBuild build, final File outputDir, final Naming naming,
+            final DeferredLog log, final CountDownLatch cancelled) {
+        if (isCancelled(cancelled)) {
+            // the task has failed
+            return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
+        }
+        // as the direct mode's console logs the command line's diagnostics
+        build.outcomes().forEach(outcome -> errors(outcome).forEach(error -> log.add(switch (error.getSeverity()) {
+            case ERROR, FATAL -> LogLevel.ERROR;
+            case WARNING -> LogLevel.WARN;
+            case INFO -> LogLevel.LIFECYCLE;
+            default -> LogLevel.INFO;
+        }, error.toString())));
+        final List<String> failures = new ArrayList<>(build.outcomes().stream()
+            .filter(outcome -> outcome.file() == null)
+            .map(outcome -> describe(outcome, errors(outcome)))
+            .toList());
+        try {
+            build.write(outputDir, naming).forEach(file -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+        } catch (final IOException e) {
+            failures.add("The module files cannot be written to " + outputDir + ": " + e.getMessage());
+        }
+        return List.copyOf(failures);
+    }
+
+    // the source module's own listener, which got what the warnings option let through
+    private static List<ErrorInfo> errors(final Outcome outcome) {
+        return outcome.sourceModule().errs() instanceof ErrorList list ? list.getErrors() : List.of();
+    }
+
+    private static String describe(final Outcome outcome, final List<ErrorInfo> errors) {
+        final List<String> serious = errors.stream()
+            .filter(error -> error.getSeverity().compareTo(Severity.ERROR) >= 0)
+            .map(ErrorInfo::getMessage)
+            .toList();
+        final var why = new StringBuilder(outcome.status().name().toLowerCase(Locale.ROOT));
+        if (!outcome.failedDependencies().isEmpty()) {
+            why.append(", needs ").append(String.join(", ", outcome.failedDependencies()));
+        }
+        if (!serious.isEmpty()) {
+            why.append(": ").append(serious.getFirst());
+            if (serious.size() > 1) {
+                why.append(" (and ").append(serious.size() - 1).append(" more)");
             }
         }
-        return clashes;
+        return moduleName(outcome) + ": " + why;
+    }
+
+    private static String moduleName(final Outcome outcome) {
+        return outcome.name() == null ? outcome.source() : outcome.name();
     }
 
     static Options options(final DirectCompileRequest request) {
@@ -264,112 +317,6 @@ public final class IsolatedEmbeddedCompiler {
         synchronized void replay(final Logger logger) {
             lines.forEach(line -> logger.log(line.getKey(), line.getValue()));
             lines.clear();
-        }
-    }
-
-    /**
-     * Plans every module to compile, and writes each module's file as its group finishes, or deletes the earlier file
-     * of a module that did not compile, so that no earlier module is taken for it. The planner's calls never overlap.
-     */
-    private static final class OutputWriter implements Planner {
-        private final Path outputDir;
-        private final Naming naming;
-        private final DeferredLog log;
-        private final CountDownLatch cancelled;
-        private final List<String> failures = new ArrayList<>();
-        private boolean internalError;
-
-        private OutputWriter(final Path outputDir, final Naming naming, final DeferredLog log,
-                final CountDownLatch cancelled) {
-            this.outputDir = outputDir;
-            this.naming = naming;
-            this.log = log;
-            this.cancelled = cancelled;
-        }
-
-        @Override
-        public Plan plan(final Turn turn) {
-            return Plan.COMPILE;
-        }
-
-        // the task's cancel cancels the call: the group that compiles stops, and no other is planned
-        @Override
-        public boolean cancelled() {
-            return isCancelled(cancelled);
-        }
-
-        @Override
-        public void finished(final Done done) {
-            final Outcome outcome = done.outcome();
-            if (isCancelled(cancelled)) {
-                // the task has failed: a cancelled compile writes and deletes nothing
-                failures.add(moduleName(outcome) + ": cancelled");
-                return;
-            }
-            // the source module's own listener, which got what the warnings option let through
-            final List<ErrorInfo> errors = errors(outcome.sourceModule().errs());
-            errors.forEach(this::report);
-            final Path file = outputDir.resolve(outcome.fileName(naming));
-            try {
-                if (outcome.file() == null) {
-                    Files.deleteIfExists(file);
-                    failures.add(describe(outcome, errors));
-                } else {
-                    Files.createDirectories(outputDir);
-                    outcome.file().writeTo(file);
-                    log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Wrote " + file + " (" + outcome.status() + ")");
-                }
-            } catch (final IOException e) {
-                failures.add(moduleName(outcome) + ": cannot write or delete " + file + ": " + e.getMessage());
-            }
-        }
-
-        List<String> failures() {
-            return List.copyOf(failures);
-        }
-
-        /**
-         * @return true if a module's compile failed with an internal error, an exception that the call caught
-         */
-        boolean internalError() {
-            return internalError;
-        }
-
-        // as the direct mode's console logs the command line's diagnostics
-        private void report(final ErrorInfo error) {
-            internalError |= EmbeddingSupport.ERR_INTERNAL.equals(error.getCode());
-            log.add(switch (error.getSeverity()) {
-                case ERROR, FATAL -> LogLevel.ERROR;
-                case WARNING -> LogLevel.WARN;
-                case INFO -> LogLevel.LIFECYCLE;
-                default -> LogLevel.INFO;
-            }, error.toString());
-        }
-
-        private static List<ErrorInfo> errors(final ErrorListener errs) {
-            return errs instanceof ErrorList list ? list.getErrors() : List.of();
-        }
-
-        private static String describe(final Outcome outcome, final List<ErrorInfo> errors) {
-            final List<String> serious = errors.stream()
-                .filter(error -> error.getSeverity().compareTo(Severity.ERROR) >= 0)
-                .map(ErrorInfo::getMessage)
-                .toList();
-            final var why = new StringBuilder(outcome.status().name().toLowerCase(Locale.ROOT));
-            if (!outcome.failedDependencies().isEmpty()) {
-                why.append(", needs ").append(String.join(", ", outcome.failedDependencies()));
-            }
-            if (!serious.isEmpty()) {
-                why.append(": ").append(serious.getFirst());
-                if (serious.size() > 1) {
-                    why.append(" (and ").append(serious.size() - 1).append(" more)");
-                }
-            }
-            return moduleName(outcome) + ": " + why;
-        }
-
-        private static String moduleName(final Outcome outcome) {
-            return outcome.name() == null ? outcome.source() : outcome.name();
         }
     }
 }

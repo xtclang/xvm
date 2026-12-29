@@ -278,7 +278,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void twoSourceFilesOfOneNameInTwoDirectoriesAreRefusedBeforeAnythingIsWritten() throws Exception {
+    void twoSourceFilesOfOneNameInTwoDirectoriesAreRefusedAndNothingIsWritten() throws Exception {
         final Path out = Files.createDirectories(dir.resolve("out"));
         final Path earlier = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
         final Path first = Files.writeString(Files.createDirectories(dir.resolve("src/a")).resolve("Main.x"),
@@ -289,10 +289,13 @@ class EmbeddedCompileRuntimeTest {
         try {
             final List<String> failures = service.executeEmbeddedCompile(runtime(),
                 request(List.of(modules()), out, List.of(first, second), false), options(true), LOGGER);
+            // the module set's write refuses them, naming both modules and the file
             assertEquals(1, failures.size(), failures::toString);
             final String refusal = failures.getFirst();
-            assertTrue(refusal.contains(first.toString()) && refusal.contains(second.toString()), refusal);
+            assertTrue(refusal.contains("First") && refusal.contains("Second") && refusal.contains(earlier.toString()),
+                refusal);
             assertEquals("an earlier Main", Files.readString(earlier));
+            assertEquals(List.of("Main.xtc"), List.of(Objects.requireNonNull(out.toFile().list())));
 
             // named after their modules, they are two files
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime(),
