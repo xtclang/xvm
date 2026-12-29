@@ -776,7 +776,9 @@ class XdkAdapter
                         try {
                             if (!result.isDone) {
                                 val built =
-                                    build(
+                                    XdkEmbeddedBuild(
+                                        engine,
+                                        queueTrace,
                                         scope,
                                         order,
                                         snapshot,
@@ -786,8 +788,8 @@ class XdkAdapter
                                         output,
                                         rebuild,
                                         write,
-                                        result,
-                                    ).copy(id = task.id)
+                                    ).run { closed || result.isCancelled }
+                                        .copy(id = task.id)
                                 logger.info(
                                     "embedded build: build={} scope={} outcome={} modules={}",
                                     built.id,
@@ -813,135 +815,6 @@ class XdkAdapter
                 yieldCopyCompiles()
                 result
             }
-
-        /**
-         * Compiles [order] from [snapshot] through the same closure compile as editor analysis, so a module
-         * whose sources and dependency revisions are unchanged since it was last compiled is not compiled
-         * again, unless [rebuild]. Runs on the compiler worker.
-         */
-        private fun build(
-            scope: String,
-            order: List<XdkSourceModule>,
-            snapshot: Map<String, String>,
-            inputs: XdkDependencies,
-            graph: XdkProject,
-            problem: String?,
-            folder: File,
-            rebuild: Boolean,
-            write: Boolean,
-            result: CompletableFuture<XdkBuildResult>,
-        ): XdkBuildResult {
-            if (problem != null) {
-                return XdkBuild.failed(
-                    folder,
-                    Diagnostic(
-                        Location(scope, 0, 0, 0, 0),
-                        Diagnostic.Severity.ERROR,
-                        problem,
-                        Diagnostic.Codes.SOURCE_GRAPH,
-                        Diagnostic.SOURCE,
-                    ),
-                )
-            }
-            val binaries =
-                XdkDependencies(
-                    inputs.modules
-                        .filterKeys { it !in graph.modules }
-                        .values
-                        .toList(),
-                )
-            val finish = if (write) ::written else XdkBuild::compiled
-            if (order.isEmpty()) return finish(emptyList(), binaries, folder)
-            val cancelled = { closed || result.isCancelled }
-            // a compile ends cancelled when its modules' files change on disk while it runs: an editor's compile runs
-            // again on the change's file event, but nothing runs a build again, so it compiles again itself, from the
-            // files as they are then, as when the editor saves a file just as the build for a run starts
-            repeat(MAX_BUILD_ATTEMPTS) { attempt ->
-                val built = compileBuild(scope, order, snapshot, inputs, graph, binaries, folder, rebuild, finish, cancelled)
-                if (built != null || cancelled()) return built ?: XdkBuild.cancelled(folder)
-                logger.info(
-                    "embedded build: scope={} inputs changed while compiling, attempt {} of {}",
-                    scope,
-                    attempt + 1,
-                    MAX_BUILD_ATTEMPTS,
-                )
-            }
-            // the build says why it stopped, which no one cancelled, and not only the log
-            return XdkBuild.cancelled(folder).copy(
-                diagnostics =
-                    listOf(
-                        Diagnostic(
-                            Location(scope, 0, 0, 0, 0),
-                            Diagnostic.Severity.ERROR,
-                            "The build stopped: its modules' files changed on disk while it compiled, each of the " +
-                                "$MAX_BUILD_ATTEMPTS times it compiled them",
-                            Diagnostic.Codes.BUILD_INPUTS_CHANGED,
-                            Diagnostic.SOURCE,
-                        ),
-                    ),
-            )
-        }
-
-        /** What the compile produced, written as [XdkBuild.write] does; the request fails when that cannot be written. */
-        private fun written(
-            modules: List<XdkBuildModule>,
-            binaries: XdkDependencies,
-            folder: File,
-        ): XdkBuildResult =
-            try {
-                XdkBuild.write(modules, binaries, folder)
-            } catch (failure: IOException) {
-                throw requestFailed("The compiled modules could not be written: ${failure.message}")
-            }
-
-        /**
-         * A request failure with the reason, which the editors show, and not an internal error, which lsp4j logs with its
-         * stack trace and answers with "Internal error." alone (#926).
-         */
-        private fun requestFailed(reason: String) = ResponseErrorException(ResponseError(ResponseErrorCode.RequestFailed, reason, null))
-
-        /**
-         * One compile of a build's [order], as [build] describes; null when it ended cancelled, by [cancelled] or by a
-         * change of its modules' files on disk while it compiled.
-         */
-        private fun compileBuild(
-            scope: String,
-            order: List<XdkSourceModule>,
-            snapshot: Map<String, String>,
-            inputs: XdkDependencies,
-            graph: XdkProject,
-            binaries: XdkDependencies,
-            folder: File,
-            rebuild: Boolean,
-            finish: (List<XdkBuildModule>, XdkDependencies, File) -> XdkBuildResult,
-            cancelled: () -> Boolean,
-        ): XdkBuildResult? {
-            val compile = CompileRequest(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
-            return try {
-                val modules =
-                    engine.build(compile, order, { !rebuild }) { module, analysis, reused, sources ->
-                        XdkBuildModule(
-                            module,
-                            analysis.artifact?.takeIf { analysis.succeeded },
-                            analysis.diagnostics,
-                            skipped = analysis.diagnostics.any { it.code == Diagnostic.Codes.DEPENDENCY_FAILED },
-                            reused = reused,
-                            sources =
-                                sources
-                                    ?.inputs
-                                    ?.text
-                                    ?.entries
-                                    ?.associate { (file, text) -> sources.uri(file) to XdkBuild.sha256(text) }
-                                    .orEmpty(),
-                            texts = sources?.inputs?.text.orEmpty(),
-                            dependencies = analysis.inputs.modules.mapValues { (_, artifact) -> artifact.revision },
-                        )
-                    }
-                finish(modules, binaries, folder)
-            } catch (_: CancellationException) {
-                null
-            }
-        }
 
         /**
          * The text of the source file [file], a canonical file, as the editor has it now, saved or not, or as it is on
@@ -3871,9 +3744,6 @@ class XdkAdapter
 
             /** A file event's update is read again when a background walk installs first; it rarely needs a second try. */
             const val MAX_EVENT_ATTEMPTS = 3
-
-            /** A build compiles again when its files change on disk as it compiles; only a file that keeps changing needs a third. */
-            const val MAX_BUILD_ATTEMPTS = 3
 
             /** Translate a UTF-16 editor position without consuming or modifying the compiler input. */
             fun cursorPosition(
