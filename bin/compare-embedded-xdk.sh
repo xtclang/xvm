@@ -1,9 +1,11 @@
 #!/bin/bash
 
-# Compiles the XDK's libraries ATTACHED, then EMBEDDED, and compares their module files byte for byte.
+# A test script, run by hand: it checks that the Gradle plugin's EMBEDDED compiles write what ATTACHED compiles write.
+# Nothing in the build or in CI runs it.
 #
-# A manual check, not one for CI: it reruns every compileXtc task of the XDK twice, which takes a minute or two. The
-# plugin's EmbeddedByteIdentityTest checks the same in CI, on a small project.
+# It compiles the XDK's libraries ATTACHED, then EMBEDDED, and compares their module files byte for byte. It reruns
+# every compileXtc task of the XDK twice, which takes a minute or two; the plugin's EmbeddedByteIdentityTest checks the
+# same in CI, on a small project.
 #
 # Usage, from the repository's root: bin/compare-embedded-xdk.sh [extra Gradle arguments]
 
