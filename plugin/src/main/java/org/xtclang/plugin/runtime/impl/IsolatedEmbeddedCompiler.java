@@ -123,6 +123,10 @@ public final class IsolatedEmbeddedCompiler {
                 .copiedTo(new ContentStore(options.copies().toPath()));
              EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
             final long waited = System.nanoTime() - start;
+            // neither the copy nor a lease that need not wait looks at an interrupt
+            if (Thread.interrupted()) {
+                throw new InterruptedException();
+            }
             // counted down once, when the compile is cancelled
             final var cancelled = new CountDownLatch(1);
             final var compile = new FutureTask<List<String>>(
@@ -148,7 +152,7 @@ public final class IsolatedEmbeddedCompiler {
             }
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
+            throw new IllegalStateException("Interrupted while waiting for a module compiler: no compile was started", e);
         } finally {
             log.replay(logger);
         }
@@ -244,7 +248,9 @@ public final class IsolatedEmbeddedCompiler {
     private static List<String> written(final ModuleSetBuild build, final File outputDir, final Naming naming,
             final DeferredLog log, final CountDownLatch cancelled) {
         if (isCancelled(cancelled)) {
-            // the task has failed
+            // the task has failed; how far each module came when the cancel reached the compiler
+            build.outcomes().forEach(outcome -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] After the cancel: " +
+                moduleName(outcome) + " " + outcome.status().name().toLowerCase(Locale.ROOT)));
             return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
         }
         logDiagnostics(build.outcomes().stream().map(Outcome::sourceModule).toList(), log);

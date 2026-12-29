@@ -13,6 +13,7 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -177,9 +179,10 @@ class EmbeddedCompileRuntimeTest {
             });
             final DirectCompileRequest request = helloRequest(dir.resolve("cancelled"));
             final var thrown = new AtomicReference<Throwable>();
+            final var logged = new CopyOnWriteArrayList<String>();
             final var task = new Thread(() -> {
                 try {
-                    service.executeEmbeddedCompile(runtime, request, options(true), LOGGER);
+                    service.executeEmbeddedCompile(runtime, request, options(true), recording(logged));
                 } catch (final Throwable e) {
                     thrown.set(e);
                 } finally {
@@ -205,6 +208,8 @@ class EmbeddedCompileRuntimeTest {
             // the cancel, not another failure of the call
             assertTrue(causes(thrown.get()).anyMatch(e -> String.valueOf(e.getMessage())
                 .contains("Interrupted while compiling: the compile was cancelled")), String.valueOf(thrown.get()));
+            // and it reached the compiler, which did not go on to compile the module
+            assertTrue(logged.contains("INFO [plugin] [EMBEDDED] After the cancel: Hello cancelled"), logged::toString);
             // the compile ended, and gave its lease back, before the call returned, and wrote nothing
             assertFalse(Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(thread -> thread.getName().equals("xtc-embedded-compile") && thread.isAlive()));
@@ -616,6 +621,17 @@ class EmbeddedCompileRuntimeTest {
         } catch (final URISyntaxException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    // a task's logger that keeps each line logged at a level given as an argument, as a compile's are
+    private static Logger recording(final List<String> lines) {
+        return (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(), new Class<?>[] {Logger.class},
+            (_, method, arguments) -> {
+                if (method.getName().equals("log")) {
+                    lines.add(arguments[0] + " " + arguments[1]);
+                }
+                return method.invoke(LOGGER, arguments);
+            });
     }
 
     // a service of a build of its own, as the next build's service is
