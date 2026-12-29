@@ -2,10 +2,14 @@ package org.xvm.api;
 
 import java.io.IOException;
 
+import java.lang.management.ManagementFactory;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,14 +22,18 @@ import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileRepository;
 import org.xvm.asm.ModuleRepository;
 
+import org.xvm.compiler.BuildRepository;
 import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
+
+import org.xvm.testing.Await;
 
 import org.xvm.util.Severity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -49,6 +57,57 @@ class EmbeddingRepositoryFailureTest {
     @BeforeEach
     void writeBrokenModule() throws IOException {
         broken = Files.writeString(directory.resolve("broken.xtc"), "not a compiled module");
+    }
+
+    @Test
+    void theXdkReportsToTheCallThatReadsIt() throws IOException, InterruptedException {
+        // Set XDK_HOME in a child JVM so that the test shares no singleton with any other test.
+        Files.move(broken, Files.createDirectory(directory.resolve("lib")).resolve("broken.xtc"));
+        var command = new ArrayList<String>();
+        command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
+        if (ManagementFactory.getRuntimeMXBean().getInputArguments().contains("--enable-preview")) {
+            command.add("--enable-preview");
+        }
+        command.addAll(List.of("-Dxtc.cache.directory=off", "-cp", System.getProperty("java.class.path"),
+                Probe.class.getName()));
+        Path output = directory.resolve("probe.out");
+        var builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
+        builder.environment().put("XDK_HOME", directory.toString());
+        Process process = builder.start();
+        try {
+            Await.waitFor(process, "the XDK listener probe");
+            assertEquals(0, process.exitValue(), Files.readString(output));
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    public static final class Probe {
+        public static void main(String[] args) {
+            var support = EmbeddingSupport.instance();
+            var first   = new ErrorList();
+            var second  = new ErrorList();
+            var host    = new ErrorList();
+            var prior   = support.setRepositoryListener(host);
+            // The missing test module configures the XDK without opening any of its files.
+            assertNull(support.runTests(new BuildRepository(), "Missing", Map.of(), null, first));
+            assertTrue(support.isConfigured());
+            var core = support.getConfiguredRepository();
+            support.compileModule(new Source("module Test {}"), null, second);
+            assertSame(core, support.getConfiguredRepository());
+            assertFalse(first.hasError(ModuleRepository.UNREADABLE_MODULE), first.getErrors()::toString);
+            assertTrue(second.hasError(ModuleRepository.UNREADABLE_MODULE), second.getErrors()::toString);
+            assertFalse(host.hasErrors());
+            assertSame(host, support.setRepositoryListener(prior));
+
+            // Another instance discovers the file during a passive lookup after the call ends.
+            var passive = new EmbeddingSupport();
+            passive.setRepositoryListener(host);
+            assertNull(passive.runTests(new BuildRepository(), "Missing", Map.of(), null, first));
+            passive.footprint();
+            assertTrue(host.hasError(ModuleRepository.UNREADABLE_MODULE), host.getErrors()::toString);
+            assertFalse(first.hasError(ModuleRepository.UNREADABLE_MODULE), first.getErrors()::toString);
+        }
     }
 
     @Test
