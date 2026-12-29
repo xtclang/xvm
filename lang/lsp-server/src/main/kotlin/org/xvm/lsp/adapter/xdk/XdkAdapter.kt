@@ -929,7 +929,7 @@ class XdkAdapter
             finish: (List<XdkBuildModule>, XdkDependencies, File) -> XdkBuildResult,
             cancelled: () -> Boolean,
         ): XdkBuildResult? {
-            val compile = Request(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
+            val compile = CompileRequest(scope, scope, snapshot, inputs, graph, null, queueTrace, {}, buildCancelled = cancelled)
             return try {
                 val modules =
                     buildClosure(compile, order, { !rebuild }) { module, analysis, reused, sources ->
@@ -1205,7 +1205,7 @@ class XdkAdapter
          * read the changed files; the watcher's report of a folder the editor just created then cancels nothing.
          */
         private fun readsUnchanged(
-            request: Request,
+            request: CompileRequest,
             file: File,
             root: File,
             overlays: Map<File, String>,
@@ -1215,16 +1215,6 @@ class XdkAdapter
                 SourceRead.Reading -> false
                 is SourceRead.Read -> read.inputs != null && XdkFileChanges.unchanged(file, root, read.inputs, overlays)
             }
-
-        /** Records on [request] what [capture] read, so a file event during the analysis is judged against it. */
-        private fun <T> reading(
-            request: Request,
-            inputs: (T) -> XdkSources.Inputs?,
-            capture: () -> T,
-        ): T {
-            request.sources = SourceRead.Reading
-            return capture().also { request.sources = SourceRead.Read(inputs(it)) }
-        }
 
         private fun sourceInputs(scope: String): XdkSources.Inputs? =
             completed[scope]?.sourceInputs
@@ -1311,7 +1301,7 @@ class XdkAdapter
          * compile; closing the last copy does ([closeDocumentAndRefresh]).
          */
         private fun copyResult(
-            request: Request,
+            request: CompileRequest,
             uri: String,
         ): CompletableFuture<CompilationResult> {
             val result = CompletableFuture<CompilationResult>()
@@ -1365,19 +1355,19 @@ class XdkAdapter
 
         /**
          * Whether [analysis] still answers the closed file it is of: its compile, or the one that replaced it as a member
-         * opened with its file's text ([Request.successor]), is its module's; not once a change retired it, or the release
+         * opened with its file's text ([CompileRequest.successor]), is its module's; not once a change retired it, or the release
          * of the module's last open document dropped it, as a query that it answered would read no analysis, or another.
          */
         internal fun answersClosed(analysis: ClosedAnalysis): Boolean =
-            synchronized(lifecycle) { !isOvertaken(analysis.compile as Request) }
+            synchronized(lifecycle) { !isOvertaken(analysis.compile as CompileRequest) }
 
         /**
          * The analysis that answers for [analysis] now, as its compile was replaced as a member opened with its file's text:
-         * the compile that replaced it ([Request.successor]); null once a change retired it.
+         * the compile that replaced it ([CompileRequest.successor]); null once a change retired it.
          */
         internal fun answering(analysis: ClosedAnalysis): ClosedAnalysis? =
             synchronized(lifecycle) {
-                current(analysis.compile as Request).takeUnless(::isStale)?.let { ClosedAnalysis(it.result, it) }
+                current(analysis.compile as CompileRequest).takeUnless(::isStale)?.let { ClosedAnalysis(it.result, it) }
             }
 
         /** The analysis of the module of [uri], a document of the graph that is open, as its compile has it now. */
@@ -1404,7 +1394,7 @@ class XdkAdapter
             val sourceScopes = project.buildOrder(scope).mapTo(mutableSetOf(scope)) { it.uri }
             val overlayScopes = analysisScopes(overlays.keys)
             val request =
-                Request(
+                CompileRequest(
                     scope,
                     uri,
                     // a library source's read-only copy compiles with its own text, whatever text an editor sends for it
@@ -1477,8 +1467,8 @@ class XdkAdapter
          * compile would give it, which the caller completes once it lets go of the lock; else null, and it compiles.
          */
         private fun adopted(
-            request: Request,
-            replaced: Request?,
+            request: CompileRequest,
+            replaced: CompileRequest?,
         ): CompilationResult? {
             val uri = request.uri
             val analysis = completed[request.scope] ?: return null
@@ -1560,7 +1550,7 @@ class XdkAdapter
 
         /** Query work tied to the compilation request whose snapshot it consumes. */
         private sealed interface QueryRequest : QueryWork {
-            val compilation: Request
+            val compilation: CompileRequest
         }
 
         /**
@@ -1633,7 +1623,7 @@ class XdkAdapter
 
         /** Cursor query and source position bound to one compilation request. */
         private class CursorRequest(
-            override val compilation: Request,
+            override val compilation: CompileRequest,
             val key: CursorKey,
             val position: Position,
             trace: CompilerQueueTrace,
@@ -1648,7 +1638,7 @@ class XdkAdapter
 
         /** Rename query bound to the compilation, module and position on which its proof depends. */
         private class RenameRequest(
-            override val compilation: Request,
+            override val compilation: CompileRequest,
             val module: ModuleAnalysis,
             val uri: String,
             val position: Position,
@@ -1862,7 +1852,8 @@ class XdkAdapter
          * The compilation request that a document query reads, or null when discovery failed or the
          * document has no module analysis. Call while holding [lifecycle].
          */
-        private fun currentCompilation(uri: String): Request? = if (discovery.get().problem != null) null else requests[analysisScope(uri)]
+        private fun currentCompilation(uri: String): CompileRequest? =
+            requests[analysisScope(uri)].takeIf { discovery.get().problem == null }
 
         /**
          * Replace the pending query for [key] with [request] and queue its compiler work; cancelling
@@ -1948,7 +1939,7 @@ class XdkAdapter
          * Called on the compiler worker when [request] stopped: queues it again, behind the work that preempted it, when
          * that is why it stopped, and says so; false when it is stale for good.
          */
-        private fun requeued(request: Request): Boolean =
+        private fun requeued(request: CompileRequest): Boolean =
             synchronized(lifecycle) {
                 if (!request.preempted || closed || requests[request.scope] !== request || request.result.isDone) return false
                 request.preempted = false
@@ -1962,14 +1953,14 @@ class XdkAdapter
                 request.result.isCancelled ||
                 isOvertaken(request.compilation)
 
-        /** The compile that answers the queries on [request] now: itself, or its [Request.successor]'s, as it was replaced. */
-        private fun current(request: Request): Request = generateSequence(request) { it.successor }.last()
+        /** The compile that answers the queries on [request] now: itself, or its [CompileRequest.successor]'s, as it was replaced. */
+        private fun current(request: CompileRequest): CompileRequest = generateSequence(request) { it.successor }.last()
 
         /**
          * Whether a change of what [compilation] read overtakes the queries on it: neither it nor the compile that replaced
          * it as a member opened with its file's text ([current]) is its module's.
          */
-        private fun isOvertaken(compilation: Request): Boolean = isStale(current(compilation))
+        private fun isOvertaken(compilation: CompileRequest): Boolean = isStale(current(compilation))
 
         private fun runCursorAnalysis(request: CursorRequest) {
             try {
@@ -2017,7 +2008,7 @@ class XdkAdapter
             }
         }
 
-        private fun runCompilation(request: Request) {
+        private fun runCompilation(request: CompileRequest) {
             val copy = XdkLibrarySources.isCopy(request.scope)
             try {
                 if (copy) synchronized(lifecycle) { runningCopy = request }
@@ -2076,73 +2067,17 @@ class XdkAdapter
             return if (copies.isEmpty()) diagnostics else diagnostics.filterNot { it.location.uri in copies }
         }
 
-        /**
-         * Captured compilation inputs and scheduling state for one module analysis. Later workspace changes
-         * create a new request rather than mutating these inputs.
-         */
-        private class Request(
-            val scope: String,
-            val uri: String,
-            val overlays: Map<String, String>,
-            val dependencies: XdkDependencies,
-            val project: XdkProject,
-            val problem: String?,
-            trace: CompilerQueueTrace,
-            work: (Request) -> Unit,
-            /** An embedded build's compile: ends when the build is cancelled, never superseded by an edit. */
-            val buildCancelled: (() -> Boolean)? = null,
-            /** The roots of the other discovered modules that declare this scope's module name; see [Discovery.duplicates]. */
-            val duplicateOf: List<String> = emptyList(),
-        ) {
-            val result = CompletableFuture<CompilationResult>()
-
-            /** A build's compile runs inside the build's own queued task, so it registers no work of its own. */
-            private val queued = if (buildCancelled == null) trace.task("compile", scope, result) { work(this) } else null
-
-            /** The queued work of an editor compile. */
-            val task: CompilerQueueTrace.Work get() = checkNotNull(queued) { "A build compile is never queued on its own" }
-
-            /** How far this analysis has got in reading its sources; see [readsUnchanged]. */
-            @Volatile
-            var sources: SourceRead = SourceRead.Pending
-
-            /** Set, on an XDK copy's compile, by a project's work that it must not keep waiting; see [yieldCopyCompiles]. */
-            @Volatile
-            var preempted = false
-
-            /**
-             * The compile that replaced this one as a member of the graph opened with its file's text, which reads what
-             * this one reads: the queries on this one go on, on it ([current]).
-             */
-            @Volatile
-            var successor: Request? = null
-        }
-
-        /** How far an analysis has got in reading its sources from disk and the editor's buffers. */
-        private sealed interface SourceRead {
-            /** Not read yet: it reads the files as they are after every file event received so far. */
-            data object Pending : SourceRead
-
-            /** Being read: a file may have been read before or after a change to it. */
-            data object Reading : SourceRead
-
-            /** Read; null when the analysis compiles only an open buffer. */
-            data class Read(
-                val inputs: XdkSources.Inputs?,
-            ) : SourceRead
-        }
-
         /** New compilation request together with the superseded work that must be retired. */
         private data class Submission(
-            val request: Request,
-            val retired: List<Request>,
+            val request: CompileRequest,
+            val retired: List<CompileRequest>,
             val obsoleteQueries: List<QueryWork>,
             /** The result of a compile that the request took over rather than compiled again ([adopted]); its caller completes it. */
             val adopted: CompilationResult? = null,
         )
 
         /** Says that other module files declare [request]'s module name, which keeps all of them out of the module graph. */
-        private fun duplicateWarning(request: Request): Diagnostic =
+        private fun duplicateWarning(request: CompileRequest): Diagnostic =
             Diagnostic(
                 // the document's own URI, as the editor names it, as the module's other diagnostics have it
                 Location(request.uri, 0, 0, 0, 0),
@@ -2153,135 +2088,6 @@ class XdkAdapter
                 Diagnostic.Codes.SOURCE_GRAPH,
                 Diagnostic.SOURCE,
             )
-
-        /** Installed atomically, so all member views always belong to the same compilation. */
-        private data class ModuleAnalysis(
-            val documents: Map<String, Analysis>,
-            val diagnostics: List<Diagnostic>,
-            val dependencies: Set<String>,
-            val succeeded: Boolean,
-            val dependencySources: Map<String, String>,
-            val inputs: XdkDependencies,
-            val artifact: XdkDependency? = null,
-            /**
-             * A copy of the documents' URIs, never the map's key set: that view holds the map, and so the documents, in
-             * whatever keeps it, as the module build cache does ([CachedBuild]).
-             */
-            val documentUris: Set<String> = documents.keys.toSet(),
-            val sourceInputs: XdkSources.Inputs? = null,
-            val sourceTexts: Map<String, String> = emptyMap(),
-            /** The module's callable entry methods, found on the compiler worker ([entryMethodsOf]). */
-            val entryMethods: List<String> = emptyList(),
-            /** The module's tests, found on the compiler worker ([XdkTests]); null when it has none. */
-            val tests: XdkTest? = null,
-        ) {
-            /** This analysis with [extra] among its diagnostics. */
-            fun withDiagnostic(extra: Diagnostic) = copy(diagnostics = diagnostics + extra)
-
-            /**
-             * This analysis with the URI [from], as its compile spelled a document's, spelled [to], as an editor that opens
-             * the document with its file's text names it: a compile of the same text would differ in nothing else.
-             */
-            fun respelled(
-                from: String,
-                to: String,
-            ): ModuleAnalysis {
-                fun Location.spelled() = if (uri == from) copy(uri = to) else this
-
-                fun Diagnostic.spelled() = copy(location = location.spelled())
-
-                fun SymbolInfo.spelled(): SymbolInfo = copy(location = location.spelled(), children = children.map { it.spelled() })
-
-                fun XdkTest.spelled(): XdkTest = copy(location = location?.spelled(), children = children.map { it.spelled() })
-                return copy(
-                    documents =
-                        documents.entries.associate { (uri, analysis) ->
-                            (if (uri == from) to else uri) to
-                                analysis.copy(
-                                    diagnostics = analysis.diagnostics.map { it.spelled() },
-                                    symbols = analysis.symbols.map { it.spelled() },
-                                )
-                        },
-                    diagnostics = diagnostics.map { it.spelled() },
-                    documentUris = documentUris.mapTo(linkedSetOf()) { if (it == from) to else it },
-                    sourceInputs =
-                        sourceInputs?.let { inputs ->
-                            XdkSources.file(to)?.let { file -> inputs.copy(aliases = inputs.aliases + (file to to)) } ?: inputs
-                        },
-                    tests = tests?.spelled(),
-                )
-            }
-
-            private val semanticViews =
-                documents
-                    .mapNotNull { (uri, analysis) -> analysis.semantics?.let { uri to it } }
-                    .toMap()
-            val hierarchy = XdkHierarchy(semanticViews)
-            val calls = XdkCalls(semanticViews)
-
-            fun document(uri: String): Analysis? = documentUri(uri)?.let(documents::get)
-
-            // a copy's ecstasy-library content is the copy's document
-            private fun documentUri(uri: String): String? =
-                uri.takeIf { it in documents }
-                    ?: XdkLibrarySources.fileOf(uri)?.let { file ->
-                        file.toURI().toString().takeIf { it in documents }
-                            ?: documents.keys.firstOrNull { XdkSources.file(it) == file }
-                    }
-
-            fun types(
-                uri: String,
-                line: Int,
-                column: Int,
-            ): List<TypeHierarchyItem> = documentUri(uri)?.let { hierarchy.prepare(it, line, column) }.orEmpty()
-
-            fun callables(
-                uri: String,
-                line: Int,
-                column: Int,
-            ): List<CallHierarchyItem> = documentUri(uri)?.let { calls.prepare(it, line, column) }.orEmpty()
-
-            /** [item] as [calls] gave it: a client may hand it back with its own name of the document. */
-            fun own(item: CallHierarchyItem): CallHierarchyItem = item.copy(uri = documentUri(item.uri) ?: item.uri)
-
-            /** [item] as [hierarchy] gave it: a client may hand it back with its own name of the document. */
-            fun own(item: TypeHierarchyItem): TypeHierarchyItem = item.copy(uri = documentUri(item.uri) ?: item.uri)
-
-            fun sourceUri(name: String?): String? =
-                documents.entries.firstOrNull { it.value.semantics?.sourceName == name }?.key
-                    ?: dependencySources[name]
-                    ?: XdkLibrarySources.sourceUri(name)
-        }
-
-        /**
-         * Compiler output assembled for publication; the outline and semantic data may be absent after a failed
-         * attempt. It keeps no syntax tree, which would keep the compile, with its copies of the libraries it links.
-         */
-        private data class Analysis(
-            val diagnostics: List<Diagnostic> = emptyList(),
-            val symbols: List<SymbolInfo> = emptyList(),
-            val outline: XdkOutline? = null,
-            val semantics: SemanticModel? = null,
-        ) {
-            /**
-             * The module and the packages that [outermost], one of this document's outermost [symbols], is in: a module's
-             * own name, as what it holds is in it; for a declaration of one of a module's other files, as its identity in
-             * [semantics] names them, which the declaration's name, at the start of its range, finds. Null without one.
-             */
-            fun place(outermost: SymbolInfo): SemanticModel.Place? {
-                if (outermost.kind == SymbolInfo.SymbolKind.MODULE) return SemanticModel.Place(outermost.name, emptyList())
-                val model = semantics ?: return null
-                val range =
-                    with(outermost.location) {
-                        SemanticModel.Range(SemanticModel.Position(startLine, startColumn), SemanticModel.Position(endLine, endColumn))
-                    }
-                return model.symbols
-                    .filter { it.name == outermost.name && it.declarationSource == model.sourceName && it.place != null }
-                    .filter { symbol -> symbol.declaration?.start?.let { it in range } == true }
-                    .minByOrNull { requireNotNull(it.declaration).start }
-                    ?.place
-            }
-        }
 
         private fun module(uri: String): ModuleAnalysis? = completed[analysisScope(uri)]
 
@@ -2344,7 +2150,7 @@ class XdkAdapter
             replacement: XdkProject,
             artifacts: XdkDependencies,
             force: Boolean = false,
-        ): Pair<List<Request>, List<QueryWork>> {
+        ): Pair<List<CompileRequest>, List<QueryWork>> {
             val previous = project
             val sources = project.changedModules(replacement)
             val binaries =
@@ -2381,7 +2187,7 @@ class XdkAdapter
          * Called under lifecycle. Compiler-owned objects never enter the artifact cache. Retires the queries of [scopes]
          * ([retireQueries]), the graph's among them only when one of them is a module of the graph.
          */
-        private fun retireRequests(scopes: Set<String>): Pair<List<Request>, List<QueryWork>> {
+        private fun retireRequests(scopes: Set<String>): Pair<List<CompileRequest>, List<QueryWork>> {
             val retired = scopes.mapNotNull { requests.remove(it) }
             scopes.forEach(completed::remove)
             retired.forEach(::removeQueued)
@@ -2389,7 +2195,7 @@ class XdkAdapter
             return retired to scopes.flatMap(::retireQueries)
         }
 
-        private fun removeQueued(request: Request) {
+        private fun removeQueued(request: CompileRequest) {
             scheduled.remove(request)?.cancel(false)
             compiles.remove(request.task)
         }
@@ -2490,7 +2296,7 @@ class XdkAdapter
         ): Set<String> {
             // a copy's compile keeps its text until it closes, even when navigation has parsed it since it opened
             if (isUncompiledLibraryDocument(uri)) return emptySet()
-            var dropped: Request? = null
+            var dropped: CompileRequest? = null
             val (retired, obsoleteQueries) =
                 synchronized(lifecycle) {
                     val scope = scopes.remove(uri) ?: analysisScope(uri)
@@ -2499,7 +2305,7 @@ class XdkAdapter
                     if (XdkLibrarySources.isCopy(scope) && scope in scopes.values) return emptySet()
                     if (unchanged && project.scope(uri) != null) {
                         dropped = closeUnchanged(scope, keep)
-                        return@synchronized emptyList<Request>() to emptyList()
+                        return@synchronized emptyList<CompileRequest>() to emptyList()
                     }
                     retireRequests(project.affected(scope)).also { retainBuilds() }
                 }
@@ -2531,7 +2337,7 @@ class XdkAdapter
         private fun closeUnchanged(
             scope: String,
             keep: Boolean,
-        ): Request? {
+        ): CompileRequest? {
             if (!keep) return dropClosed(scope)
             if (scope !in scopes.values) requests[scope]?.let { kept[scope] = it }
             return null
@@ -2541,7 +2347,7 @@ class XdkAdapter
          * Called under lifecycle, as a member of [scope] closes unchanged: the module's analysis goes, with the memory it
          * holds, and its compile, which the caller ends, once no document of it is open; null while one is.
          */
-        private fun dropClosed(scope: String): Request? {
+        private fun dropClosed(scope: String): CompileRequest? {
             if (scope in scopes.values) return null
             completed.remove(scope)
             return requests.remove(scope)?.also(::removeQueued).also { retainBuilds() }
@@ -2616,14 +2422,14 @@ class XdkAdapter
             if (!compiles.awaitTermination(SHUTDOWN_SECONDS, TimeUnit.SECONDS)) compiles.shutdownNow()
         }
 
-        private fun isStale(request: Request): Boolean = isSuperseded(request) || request.preempted
+        private fun isStale(request: CompileRequest): Boolean = isSuperseded(request) || request.preempted
 
         /** Whether [request] is no longer wanted: preempted only, it is wanted after the work that preempted it. */
-        private fun isSuperseded(request: Request): Boolean =
+        private fun isSuperseded(request: CompileRequest): Boolean =
             request.buildCancelled?.invoke() ?: (requests[request.scope] !== request || request.result.isCancelled)
 
         private fun captureSources(
-            request: Request,
+            request: CompileRequest,
             cancelled: () -> Boolean,
         ): XdkSources? =
             XdkSources
@@ -2658,7 +2464,7 @@ class XdkAdapter
          * Capture the complete dependency closure before compiling any of it. Retain detached
          * dependency outputs; the target's analysis keeps its documents' outlines, and no tree.
          */
-        private fun compileNow(request: Request): ModuleAnalysis {
+        private fun compileNow(request: CompileRequest): ModuleAnalysis {
             request.problem?.let {
                 return unavailableProjectModule(request.uri, request.dependencies, Diagnostic.Codes.SOURCE_GRAPH, it)
             }
@@ -2668,7 +2474,7 @@ class XdkAdapter
                     compileOne(
                         request,
                         request.uri,
-                        reading(request, { it?.inputs }) { captureSources(request) { isStale(request) } },
+                        request.reading({ it?.inputs }) { captureSources(request) { isStale(request) } },
                         request.dependencies,
                     )
                 return if (request.duplicateOf.isEmpty()) analysis else analysis.withDiagnostic(duplicateWarning(request))
@@ -2693,7 +2499,7 @@ class XdkAdapter
          * @return the last module's analysis, and what [keep] took of each module
          */
         private fun <T> compileClosure(
-            request: Request,
+            request: CompileRequest,
             order: List<XdkSourceModule>,
             reusable: (XdkSourceModule) -> Boolean,
             keep: (module: XdkSourceModule, analysis: ModuleAnalysis, reused: Boolean, sources: XdkSources?) -> T,
@@ -2717,11 +2523,10 @@ class XdkAdapter
 
         /** Captures the sources of every module of [order], a closure, before any of it compiles. */
         private fun captureClosure(
-            request: Request,
+            request: CompileRequest,
             order: List<XdkSourceModule>,
         ): Map<XdkSourceModule, Result<XdkSources>> =
-            reading(
-                request,
+            request.reading(
                 { reads ->
                     reads.entries
                         .firstOrNull { it.key.uri == request.scope }
@@ -2754,7 +2559,7 @@ class XdkAdapter
          * @return what [keep] took of each module, in [order]
          */
         private fun <T> buildClosure(
-            request: Request,
+            request: CompileRequest,
             order: List<XdkSourceModule>,
             reusable: (XdkSourceModule) -> Boolean,
             keep: (module: XdkSourceModule, analysis: ModuleAnalysis, reused: Boolean, sources: XdkSources?) -> T,
@@ -2778,7 +2583,7 @@ class XdkAdapter
          * source modules of [order] whose [captured] sources could be read, and what [keep] takes of each module.
          */
         private inner class EmbeddedBuild<T>(
-            private val request: Request,
+            private val request: CompileRequest,
             private val order: List<XdkSourceModule>,
             private val captured: Map<XdkSourceModule, Result<XdkSources>>,
             // what the modules after each one compile against: the binary dependencies, then what each module compiled to
@@ -2887,7 +2692,7 @@ class XdkAdapter
          * links is outside its reuse key.
          */
         private fun builtAnalysis(
-            request: Request,
+            request: CompileRequest,
             turn: BuildTurn,
             plan: Planned,
             done: ModuleSet.Done,
@@ -2969,7 +2774,7 @@ class XdkAdapter
          * left an artifact, which the modules after it compile against; null if any module is to be compiled or skipped.
          */
         private fun upToDate(
-            request: Request,
+            request: CompileRequest,
             order: List<XdkSourceModule>,
             captured: Map<XdkSourceModule, Result<XdkSources>>,
             artifacts: Map<String, XdkDependency>,
@@ -2999,7 +2804,7 @@ class XdkAdapter
          * @return the module's analysis, and whether it was the earlier compile's
          */
         private fun compileInClosure(
-            request: Request,
+            request: CompileRequest,
             module: XdkSourceModule,
             captured: Result<XdkSources>,
             artifacts: Map<String, XdkDependency>,
@@ -3028,7 +2833,7 @@ class XdkAdapter
         }
 
         private fun closureStep(
-            request: Request,
+            request: CompileRequest,
             module: XdkSourceModule,
             captured: Result<XdkSources>,
             artifacts: Map<String, XdkDependency>,
@@ -3098,7 +2903,7 @@ class XdkAdapter
 
         /** Records the outcome of [step] for later reuse, unless the request is stale. */
         private fun recordStep(
-            request: Request,
+            request: CompileRequest,
             step: ClosureStep,
             analysis: ModuleAnalysis,
         ) {
@@ -3158,7 +2963,7 @@ class XdkAdapter
 
         /** Compile and copy all source views on the single worker. */
         private fun compileOne(
-            request: Request,
+            request: CompileRequest,
             uri: String,
             sources: XdkSources?,
             inputs: XdkDependencies,
@@ -3203,7 +3008,7 @@ class XdkAdapter
 
         /** Copy all source views of a module's [compiled] compile on the single worker, as [compileOne] does once it compiled. */
         private fun analyzeCompiled(
-            request: Request,
+            request: CompileRequest,
             uri: String,
             sources: XdkSources?,
             inputs: XdkDependencies,
@@ -4747,10 +4552,10 @@ class XdkAdapter
         private var retirements = 0L
 
         /** Under lifecycle: the compile of each module that a release kept for its closed members' queries ([releaseClosed]). */
-        private val kept = mutableMapOf<String, Request>()
+        private val kept = mutableMapOf<String, CompileRequest>()
 
         /** Under lifecycle: the XDK copy's compile that the worker runs now, if one does; see [yieldCopyCompiles]. */
-        private var runningCopy: Request? = null
+        private var runningCopy: CompileRequest? = null
 
         /** Under lifecycle: the project query that the worker runs now, if one does; see [yieldBackground]. */
         private var runningProject: ProjectRequest<*>? = null
@@ -4762,7 +4567,7 @@ class XdkAdapter
         private var dependencies = XdkDependencies(emptyList())
         private var project = XdkProject(emptyList())
         private val builds = ConcurrentHashMap<String, CachedBuild>()
-        private val scheduled = mutableMapOf<Request, Future<*>>()
+        private val scheduled = mutableMapOf<CompileRequest, Future<*>>()
         private val debouncer =
             ScheduledThreadPoolExecutor(1) { work ->
                 Thread(work, "xtc-debounce").apply { isDaemon = true }
@@ -4777,7 +4582,7 @@ class XdkAdapter
 
         private val overlays = linkedMapOf<String, String>()
         private val scopes = mutableMapOf<String, String>()
-        private val requests = ConcurrentHashMap<String, Request>()
+        private val requests = ConcurrentHashMap<String, CompileRequest>()
         private val cursors = ConcurrentHashMap<CursorKey, CursorRequest>()
         private val renames = ConcurrentHashMap<String, RenameRequest>()
         private val projectQueries = ConcurrentHashMap<ProjectQueryKey, ProjectRequest<*>>()
