@@ -581,6 +581,30 @@ class ModuleSetTest {
         assertFalse(codes(nowhere).contains(EmbeddingSupport.ERR_NOT_VISIBLE), nowhere::toString);
     }
 
+    @Test
+    void aModuleOfTheSetThatAModuleOfTheInputImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
+        // the input's Middle was compiled against an earlier Library, which the input holds too
+        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+        var input  = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
+                .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
+        // User reaches Library only through the input's Middle, and uses what the set's Library adds
+        var user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
+        var library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
+
+        // before Library in the set's order, and after it, where no module of the set imports it
+        for (var userFirst : List.of(true, false)) {
+            var errs  = new HashMap<String, ErrorList>();
+            var users = sourceModule("User", user, errs);
+            var lib   = sourceModule("Library", library, errs);
+            var build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
+                    new DirRepository(input.getFirst().getParentFile(), true), ModuleSet.Options.DEFAULT));
+
+            assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
+            assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
+        }
+    }
+
     /**
      * The importer heard EMB-15 alone, naming both modules.
      */
