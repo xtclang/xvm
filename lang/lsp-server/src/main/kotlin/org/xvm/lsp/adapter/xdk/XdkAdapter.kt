@@ -83,6 +83,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 /**
@@ -2853,7 +2854,7 @@ class XdkAdapter
                             if (isStale(request)) throw CancellationException()
                             val state = turns.getValue(turn.sourceModule())
                             val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
-                            planned[turn.sourceModule()] = Planned(step, System.nanoTime(), heapInUse())
+                            planned[turn.sourceModule()] = Planned(step, TimeSource.Monotonic.markNow(), heapInUse())
                             return when {
                                 step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
 
@@ -2873,7 +2874,7 @@ class XdkAdapter
                                 planned[done.outcome().sourceModule()]
                                     ?: Planned(
                                         closureStep(request, state.module, Result.success(state.sources), artifacts, reusable),
-                                        System.nanoTime(),
+                                        TimeSource.Monotonic.markNow(),
                                         heapInUse(),
                                     )
                             val analysis = builtAnalysis(request, state, plan, done)
@@ -2975,7 +2976,7 @@ class XdkAdapter
         /** What a module's plan in an embedded build found, its [step], and when and at what heap its compile started. */
         private class Planned(
             val step: ClosureStep,
-            val started: Long,
+            val started: TimeMark,
             val heapBefore: Long,
         )
 
@@ -3212,7 +3213,7 @@ class XdkAdapter
             val heard: ErrorList,
             val errs: ErrorListener,
             val dependencies: XdkDependencies.Open,
-            val started: Long,
+            val started: TimeMark,
             val heapBefore: Long,
             val emitted: ByteArray? = null,
         )
