@@ -1,6 +1,7 @@
 package org.xvm.lsp.mcp
 
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
@@ -11,6 +12,7 @@ import org.xvm.lsp.protocol.AgentToolParams
 import org.xvm.lsp.protocol.AgentToolResult
 import org.xvm.lsp.server.XtcLanguageServer
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration
 
 /**
@@ -37,23 +39,44 @@ internal class AgentTools(
     /** Whether the language server has ended; under this object's lock. */
     private var closed = false
 
+    /** How many calls the editor has made, which numbers each in the log, as an MCP request's id does. */
+    private val calls = AtomicLong()
+
     private fun tools(groups: Set<ToolGroup>) = workspaceTools(workspace, info, groups)
 
-    /** The answer of the tool that [params] name; the client's cancellation interrupts the call, as an MCP client's does. */
+    /**
+     * The answer of the tool that [params] name; the client's cancellation interrupts the call, as an MCP client's does.
+     * The log has a line for each call, as for an MCP client's, with the editor as the client.
+     */
     fun call(params: AgentToolParams): CompletableFuture<AgentToolResult> {
         val answer = CompletableFuture<AgentToolResult>()
-        val toolCall = ToolCall(params.arguments ?: JsonObject()) { _, _, _ -> }
+        val arguments = params.arguments ?: JsonObject()
+        val request =
+            JsonObject().apply {
+                addProperty("name", params.name)
+                add("arguments", arguments)
+            }
+        val log = RequestLog(JsonPrimitive(calls.incrementAndGet()), EDITOR, "tools/call", request)
+        val toolCall = ToolCall(arguments) { _, _, _ -> }
         val call =
             Thread.ofVirtual().name("xtc-agent-tool").unstarted {
-                try {
-                    val tool = tools[params.name] ?: throw unknown(params.name)
-                    val result = tool.call(toolCall)
-                    answer.complete(
-                        AgentToolResult(result.content.filterIsInstance<Content.Text>().joinToString("\n") { it.text }, result.isError),
-                    )
-                } catch (failure: Throwable) {
-                    answer.completeExceptionally(failure)
-                }
+                val outcome =
+                    runCatching {
+                        val tool = tools[params.name] ?: throw unknown(params.name)
+                        val result = tool.call(toolCall)
+                        AgentToolResult(result.content.filterIsInstance<Content.Text>().joinToString("\n") { it.text }, result.isError)
+                    }
+                // logged before the answer, so the line is in the log once the editor has the answer
+                log.ended(
+                    when {
+                        answer.isCancelled -> "cancelled"
+                        outcome.isFailure -> "failed"
+                        outcome.getOrThrow().isError -> "tool-error"
+                        else -> "completed"
+                    },
+                    outcome.exceptionOrNull()?.takeUnless { answer.isCancelled }?.message,
+                )
+                outcome.onSuccess(answer::complete).onFailure(answer::completeExceptionally)
             }
         answer.whenComplete { _, _ ->
             if (answer.isCancelled) {
@@ -96,5 +119,8 @@ internal class AgentTools(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(AgentTools::class.java)
+
+        /** How the log names the client of an editor's calls. */
+        private const val EDITOR = "editor"
     }
 }

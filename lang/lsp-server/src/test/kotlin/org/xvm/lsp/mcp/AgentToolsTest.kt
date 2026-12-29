@@ -37,6 +37,7 @@ import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.toDependency
+import org.xvm.lsp.logged
 import org.xvm.lsp.protocol.AgentServerParams
 import org.xvm.lsp.protocol.AgentToolParams
 import org.xvm.lsp.protocol.AgentToolResult
@@ -191,17 +192,29 @@ class AgentToolsTest {
     }
 
     @Test
-    fun `a program that an agent runs reports to the tool, not to the editor, and an unknown tool is refused`() {
+    fun `a program that an agent runs reports to the tool, not to the editor, an unknown tool is refused, and the log has each call`() {
         write("Hello.x", HELLO)
-        editor { editor ->
-            assertThat(editor.text(XTC_RUN, """{"module": "Hello"}""")).contains("Hello, agent")
-            assertThat(editor.runs).describedAs("the runs that the editor hears of").isEmpty()
-            assertThatThrownBy { editor.call("xtc_unknown", "{}") }
-                .rootCause()
-                .isInstanceOfSatisfying(ResponseErrorException::class.java) {
-                    assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.InvalidParams.value)
+        val lines =
+            logged {
+                editor { editor ->
+                    assertThat(editor.text(XTC_RUN, """{"module": "Hello"}""")).contains("Hello, agent")
+                    assertThat(editor.runs).describedAs("the runs that the editor hears of").isEmpty()
+                    assertThatThrownBy { editor.call("xtc_unknown", "{}") }
+                        .rootCause()
+                        .isInstanceOfSatisfying(ResponseErrorException::class.java) {
+                            assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.InvalidParams.value)
+                        }
                 }
-        }
+            }
+        assertThat(lines.filter { it.startsWith("MCP request: ") })
+            .satisfiesExactly(
+                { assertThat(it).startsWith("""MCP request: "tools/call $XTC_RUN" client="editor" id=1 outcome=completed in """) },
+                {
+                    assertThat(it)
+                        .startsWith("""MCP request: "tools/call xtc_unknown" client="editor" id=2 outcome=failed in """)
+                        .endsWith(": The server has no tool named xtc_unknown")
+                },
+            )
     }
 
     @Test

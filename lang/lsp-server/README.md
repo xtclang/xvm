@@ -483,7 +483,8 @@ At `DEBUG`, the trace also records each query's phases and what each diagnostic 
 
 ### Following an agent
 
-With `--mcp`, `server.log` has a line for each tool call of an agent, once it ends:
+With `--mcp`, `server.log` has a line for each tool call of an agent, once it ends, and an editor's language server
+has one for each call of an agent that the editor hosts, with `client="editor"`:
 
 ```
 MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=completed in 912ms

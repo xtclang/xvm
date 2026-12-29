@@ -290,8 +290,10 @@ HTTP, #1241:
   answer. **Suggested: leave.**
 - [ ] A cancel of an earlier revision that arrives before the call it is for is lost. **Suggested: leave**, as the
   protocol allows it.
-- [ ] A tool that an editor calls for its own agents (`xtc/agentTool`) has no line in the server log, as one over MCP has.
-  **Suggested: the same line, with the editors' parts.**
+- [x] A tool that an editor calls for its own agents (`xtc/agentTool`) has no line in the server log, as one over MCP has.
+  **Suggested: the same line, with the editors' parts.** Done (2026-12-29): `AgentTools.call` logs `RequestLog`'s line,
+  with the client `editor` and the editor's calls numbered as ids, before it answers; `AgentToolsTest` checks one that
+  completes and one that fails.
 - [ ] VS Code and the TypeScript SDK have not been tried as clients over HTTP. **Suggested: VS Code with A3.5's part.**
 - [ ] One set of folders for every client, and no TLS, as it serves this machine alone. **Suggested: leave.**
 - [ ] A page that this machine itself serves, on any port, passes the check of its origin, though not that of the token.
@@ -544,9 +546,11 @@ Docs and projects, step 2, #1257:
   need only names and values beside xunit's own (`EmbeddingSupport.runTests`). An ordinary run is
   confined to its folder, which `xtc run` is not, so its injections need a decision on which of the
   two it follows.
-- [ ] CI: a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job (#1238).
+- [x] CI: a change to `org/xvm/lsp/mcp/**` alone runs only the MCP job (#1238).
   When the editors' parts come, their generated tool lists (`checkAgentTools`) read the tools' declarations, so that
-  such a change then needs the editors' checks too: add them to `ci-changes.py`'s `NEEDS` in the same PR.
+  such a change then needs the editors' checks too: add them to `ci-changes.py`'s `NEEDS` in the same PR. Done on this
+  branch (2026-12-29): `NEEDS["mcp"]` has both editors' checks, and their `READS` the mcp group, so that a push which
+  changes it does not skip them by their fingerprints; it goes to master with step 3.
 - [ ] Master, not started: let the client choose the embedded build's folder. It is `build/xtc/embedded` in the
   workspace folder, named in one place (`XdkBuildOutput`), for `.xtc` files that a build is asked to write and for
   xunit's working files of a test run, which need a real folder: xunit builds a module there and gives each test a

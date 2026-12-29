@@ -27,8 +27,9 @@ Version catalog entries belong to the group whose sources use them (resolved thr
 so an entry only one plugin's build uses affects only that plugin.
 
 A build change needs every check but the MCP tests, a compiler change only the core checks, a plugin
-change only that plugin's checks, and an MCP change only the MCP tests: they also read the rest of
-the server, but a change to that leaves them to the nightly. A change to the other libraries or to
+change only that plugin's checks, and an MCP change the MCP tests and both editors' checks, as each
+editor offers the tools by the definitions that the server's build writes from their declarations.
+The MCP tests also read the rest of the server, but a change to that leaves them to the nightly. A change to the other libraries or to
 manualTests needs none: few of the core checks' tests read them, and the nightly runs every test.
 Each check's fingerprint hashes the groups it reads, so a pull request push that leaves them
 unchanged (a rebase, a commit elsewhere) can skip a check that passed.
@@ -127,9 +128,9 @@ CATALOG_USERS = {
               "build-logic/settings-plugins", "build-logic/common-plugins"),
 }
 NEEDS = {"build": ("core", "intellij", "vscode"), "compiler": ("core",), "libraries": (), "intellij": ("intellij",), "vscode": ("vscode",),
-         "mcp": ("mcp",), "docs": ()}
-READS = {"core": ("build", "compiler"), "mcp": ("mcp", "build", "compiler"), "intellij": ("build", "intellij"),
-         "vscode": ("build", "vscode")}
+         "mcp": ("mcp", "intellij", "vscode"), "docs": ()}
+READS = {"core": ("build", "compiler"), "mcp": ("mcp", "build", "compiler"), "intellij": ("build", "intellij", "mcp"),
+         "vscode": ("build", "vscode", "mcp")}
 # The groups that each editor's package is built from: the LSP server in it holds the MCP server, and bundles javatools and
 # the libraries.
 PACKAGES = {"intellij": ("mcp", "build", "intellij", "compiler", "libraries"),
