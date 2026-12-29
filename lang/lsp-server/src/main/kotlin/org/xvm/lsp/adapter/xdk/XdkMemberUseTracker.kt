@@ -425,7 +425,6 @@ internal class XdkMemberUseTracker(
             }
             val oldKeys = old.declarations.groupBy { it.key }
             val newKeys = new.declarations.groupBy { it.key }
-            var any = false
             val changed =
                 (oldKeys.keys + newKeys.keys).flatMap { key ->
                     val before = oldKeys[key].orEmpty()
@@ -433,7 +432,6 @@ internal class XdkMemberUseTracker(
                     val own = before.map { it.digest } != after.map { it.digest }
                     val order = before.map { it.order } != after.map { it.order }
                     val publicOrder = before.map { it.publicOrder } != after.map { it.publicOrder }
-                    any = any || own || order
                     (before + after).filterNot { it.nested }.mapNotNull { declaration ->
                         // the type itself, and each type that holds it as its virtual child
                         val types = declaration.visible.filter { it.kind == XdkModuleApi.Kind.TYPE }
@@ -461,7 +459,12 @@ internal class XdkMemberUseTracker(
                     }
                 }
             val moved = old.places != new.places
-            val gap = old.all != new.all && !any && !moved
+            // a change that no declaration, and no order of one's members, accounts for
+            val gap =
+                old.all != new.all && !moved &&
+                    (oldKeys.keys + newKeys.keys).all { key ->
+                        oldKeys[key].orEmpty().map { it.digest to it.order } == newKeys[key].orEmpty().map { it.digest to it.order }
+                    }
             return Change.Readable(old, new, changed, moved, gap)
         }
 

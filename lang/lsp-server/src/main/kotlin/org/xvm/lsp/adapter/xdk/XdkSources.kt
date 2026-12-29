@@ -226,16 +226,11 @@ internal class XdkSources
             fun moduleRoot(
                 file: File,
                 openFiles: Set<File>,
-            ): File {
-                var root = file
-                var directory = file.parentFile
-                while (directory?.parentFile != null) {
-                    val candidate = File(directory.parentFile, directory.name + ".x")
-                    if (candidate.isFile || candidate in openFiles) root = candidate
-                    directory = directory.parentFile
-                }
-                return root
-            }
+            ): File =
+                generateSequence(file.parentFile) { it.parentFile }
+                    .takeWhile { it.parentFile != null }
+                    .map { directory -> File(directory.parentFile, directory.name + ".x") }
+                    .lastOrNull { it.isFile || it in openFiles } ?: file
 
             /**
              * The source files of the module [root] and the folders of its members, as [capture] reads them: the root, each

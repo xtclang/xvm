@@ -4,6 +4,11 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import java.net.HttpURLConnection.HTTP_CONFLICT
+import java.net.HttpURLConnection.HTTP_FORBIDDEN
+import java.net.HttpURLConnection.HTTP_INTERNAL_ERROR
+import java.net.HttpURLConnection.HTTP_NOT_FOUND
+import java.net.HttpURLConnection.HTTP_OK
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
@@ -70,32 +75,32 @@ internal class ServerControlEndpoint(
         if (exchange.requestHeaders.containsKey("Origin") ||
             !MessageDigest.isEqual(authorization.toByteArray(), "Bearer $token".toByteArray())
         ) {
-            reply(exchange, 403, mapOf("error" to "Unauthorized"))
+            reply(exchange, HTTP_FORBIDDEN, mapOf("error" to "Unauthorized"))
             return
         }
         when (exchange.requestMethod to exchange.requestURI.toString()) {
-            "GET" to "/status" -> reply(exchange, 200, status())
+            "GET" to "/status" -> reply(exchange, HTTP_OK, status())
 
             "POST" to "/restart" -> {
                 if (!busy.compareAndSet(false, true)) {
-                    reply(exchange, 409, mapOf("error" to "Restart already in progress"))
+                    reply(exchange, HTTP_CONFLICT, mapOf("error" to "Restart already in progress"))
                     return
                 }
-                var pending: CompletableFuture<*>? = null
                 try {
-                    check(!closed.get()) { "Project is closing" }
-                    pending = restart()
+                    val pending =
+                        runCatching {
+                            check(!closed.get()) { "Project is closing" }
+                            restart()
+                        }.onFailure { busy.set(false) }.getOrThrow()
                     pending.whenComplete { _, _ -> busy.set(false) }
                     pending.get(60, SECONDS)
-                    reply(exchange, 200, status() + ("message" to "Server restarted; the editor is resynchronizing open buffers."))
+                    reply(exchange, HTTP_OK, status() + ("message" to "Server restarted; the editor is resynchronizing open buffers."))
                 } catch (failure: Exception) {
-                    reply(exchange, 500, mapOf("error" to (failure.cause?.message ?: failure.message ?: "Restart failed")))
-                } finally {
-                    if (pending == null) busy.set(false)
+                    reply(exchange, HTTP_INTERNAL_ERROR, mapOf("error" to (failure.cause?.message ?: failure.message ?: "Restart failed")))
                 }
             }
 
-            else -> reply(exchange, 404, mapOf("error" to "Unknown operation"))
+            else -> reply(exchange, HTTP_NOT_FOUND, mapOf("error" to "Unknown operation"))
         }
     }
 

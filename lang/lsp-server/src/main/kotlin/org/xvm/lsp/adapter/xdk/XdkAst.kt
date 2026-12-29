@@ -14,6 +14,7 @@ import org.xvm.lsp.adapter.FoldingRange
 import org.xvm.lsp.adapter.Position
 import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.model.Location
+import org.xvm.lsp.util.runs
 import java.util.IdentityHashMap
 
 /**
@@ -164,26 +165,16 @@ internal object XdkAst {
 
     /** Each run of imports of a parent on consecutive lines, as a region to collapse, when it has more than one. */
     private fun importRegions(root: AstNode): List<FoldingRange> {
-        val runs = mutableListOf<List<ImportStatement>>()
-
-        fun walk(node: AstNode) {
-            if (!node.belongsTo(root)) return
+        fun runs(node: AstNode): List<List<AstNode>> {
+            if (!node.belongsTo(root)) return emptyList()
             val children = node.childList()
-            children.filterIsInstance<ImportStatement>().forEach { statement ->
-                val run = runs.lastOrNull()
-                if (run != null && run.last() === children.getOrNull(children.indexOf(statement) - 1) &&
-                    lineOf(statement.startPosition) == lineOf(run.last().endPosition) + 1
-                ) {
-                    runs[runs.lastIndex] = run + statement
-                } else {
-                    runs += listOf(statement)
+            val imports =
+                children.runs { child, next ->
+                    child is ImportStatement && next is ImportStatement && lineOf(next.startPosition) == lineOf(child.endPosition) + 1
                 }
-            }
-            children.forEach(::walk)
+            return imports.filter { it.size > 1 } + children.flatMap(::runs)
         }
-        walk(root)
-        return runs
-            .filter { it.size > 1 }
+        return runs(root)
             .map { FoldingRange(lineOf(it.first().startPosition), lineOf(it.last().endPosition), FoldingRange.FoldingKind.IMPORTS) }
     }
 

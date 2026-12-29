@@ -1949,12 +1949,9 @@ class XtcLanguageServer internal constructor(
      */
     fun refreshCompilerDiscovery(uris: Collection<String>) {
         val compiler = adapter as? XdkAdapter ?: return
+        if (compilerSettings.get().closed) return
         try {
-            var applied: Set<String>? = emptySet()
-            textDocumentService.refreshDependencies(XtcTextDocumentService.GRAPH_CHANGED) {
-                compiler.applyFileEvents(uris).also { applied = it }.orEmpty()
-            }
-            if (applied != null) {
+            if (textDocumentService.refreshDependencies(XtcTextDocumentService.GRAPH_CHANGED) { compiler.applyFileEvents(uris) }) {
                 updateResourceWatchers()
             } else {
                 logger.info("Source discovery changed while applying {} file events; the workspace walk applies them", uris.size)
@@ -1980,11 +1977,7 @@ class XtcLanguageServer internal constructor(
             repeat(MAX_RESCANS) {
                 if (compilerSettings.get().closed) return
                 val scan = compiler.scanDiscoveredSources() ?: return
-                var installed = false
-                textDocumentService.refreshDependencies(XtcTextDocumentService.GRAPH_CHANGED) {
-                    scan.install()?.also { installed = true }.orEmpty()
-                }
-                if (installed) {
+                if (textDocumentService.refreshDependencies(XtcTextDocumentService.GRAPH_CHANGED, scan.install)) {
                     updateResourceWatchers()
                     return
                 }

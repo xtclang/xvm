@@ -52,28 +52,6 @@ class XtcTree
                 ?.let { XtcNode(it, source) }
         }
 
-        /**
-         * Find the deepest named node at the given position.
-         *
-         * Named nodes are nodes that appear in the grammar (e.g., "class_declaration"), as opposed to
-         * anonymous nodes (e.g., literal punctuation like "{").
-         *
-         * @param line 0-based line number
-         * @param column 0-based column number
-         * @return the named node at that position, or null if none
-         */
-        @Suppress("unused")
-        fun namedNodeAt(
-            line: Int,
-            column: Int,
-        ): XtcNode? {
-            var node = nodeAt(line, column)
-            while (node != null && !node.isNamed) {
-                node = node.parent
-            }
-            return node
-        }
-
         override fun close() {
             if (!closed) {
                 closed = true

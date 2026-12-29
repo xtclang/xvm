@@ -50,6 +50,7 @@ import org.xvm.lsp.treesitter.XtcNode
 import org.xvm.lsp.treesitter.XtcParser
 import org.xvm.lsp.treesitter.XtcQueryEngine
 import org.xvm.lsp.treesitter.XtcTree
+import org.xvm.lsp.util.runs
 import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -1111,25 +1112,11 @@ class TreeSitterAdapter : AbstractAdapter() {
         collectLineComments(root, lineComments)
         lineComments.sortBy { it.startLine }
 
-        var groupStart = -1
-        var groupEnd = -1
-        for (comment in lineComments) {
-            if (groupStart < 0) {
-                groupStart = comment.startLine
-                groupEnd = comment.endLine
-            } else if (comment.startLine <= groupEnd + 1) {
-                groupEnd = comment.endLine
-            } else {
-                if (groupEnd > groupStart) {
-                    result.add(FoldingRange(groupStart, groupEnd, FoldingRange.FoldingKind.COMMENT))
-                }
-                groupStart = comment.startLine
-                groupEnd = comment.endLine
-            }
-        }
-        if (groupEnd > groupStart) {
-            result.add(FoldingRange(groupStart, groupEnd, FoldingRange.FoldingKind.COMMENT))
-        }
+        result +=
+            lineComments
+                .runs { comment, next -> next.startLine <= comment.endLine + 1 }
+                .filter { it.last().endLine > it.first().startLine }
+                .map { FoldingRange(it.first().startLine, it.last().endLine, FoldingRange.FoldingKind.COMMENT) }
     }
 
     private fun collectLineComments(

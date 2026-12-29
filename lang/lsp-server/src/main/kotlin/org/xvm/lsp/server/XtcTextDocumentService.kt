@@ -1366,23 +1366,25 @@ class XtcTextDocumentService(
 
     /**
      * Dependency replacement and versioned reanalysis share the diagnostic publication lock; a query that the replacement
-     * overtakes answers what [reason] says changed, as one whose work it retires does.
+     * overtakes answers what [reason] says changed, as one whose work it retires does. False when [replace] answers null,
+     * as it replaced nothing, and once this is closed.
      */
     internal fun refreshDependencies(
         reason: String,
-        replace: () -> Set<String>,
-    ) {
+        replace: () -> Set<String>?,
+    ): Boolean {
         synchronized(lifecycle) {
-            if (closed) return
+            if (closed) return false
             change(reason) {
-                val affected = replace()
-                if (affected.isEmpty()) return
+                val affected = replace() ?: return false
+                if (affected.isEmpty()) return true
                 revise()
                 clearResolveReports()
                 refreshScopes(affected)
                 server.refreshDiagnostics()
                 server.refreshSemanticFeatures()
             }
+            return true
         }
     }
 

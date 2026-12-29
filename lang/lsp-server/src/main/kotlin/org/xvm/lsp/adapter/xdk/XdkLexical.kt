@@ -16,6 +16,7 @@ import org.xvm.lsp.adapter.Range
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.treesitter.SemanticTokenLegend
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.lsp.util.runs
 
 /** Java-lexer editing helpers. A failed lex never authorizes a source rewrite. */
 internal object XdkLexical {
@@ -554,22 +555,13 @@ internal object XdkLexical {
             spans
                 .filter { it.id == Token.Id.ENC_COMMENT && it.range.end.line > it.range.start.line }
                 .map { FoldingRange(it.range.start.line, it.range.end.line, FoldingRange.FoldingKind.COMMENT) }
-        // each run of end-of-line comments alone on their lines, as consecutive tokens on consecutive lines
-        val runs = mutableListOf<MutableList<Span>>()
-        spans.forEachIndexed { index, span ->
-            val previous = spans.getOrNull(index - 1)
-            if (span.id != Token.Id.EOL_COMMENT || (previous != null && previous.range.end.line == span.range.start.line)) {
-                return@forEachIndexed
-            }
-            val run = runs.lastOrNull()
-            if (run != null && previous === run.last() && span.range.start.line == previous.range.start.line + 1) {
-                run += span
-            } else {
-                runs += mutableListOf(span)
-            }
-        }
+        // each run of end-of-line comments alone on their lines, on consecutive lines, which leave no room for other tokens
         val lines =
-            runs
+            spans
+                .filterIndexed { index, span ->
+                    span.id == Token.Id.EOL_COMMENT &&
+                        (index == 0 || spans[index - 1].range.end.line != span.range.start.line)
+                }.runs { comment, next -> next.range.start.line == comment.range.start.line + 1 }
                 .filter { it.size > 1 }
                 .map {
                     FoldingRange(

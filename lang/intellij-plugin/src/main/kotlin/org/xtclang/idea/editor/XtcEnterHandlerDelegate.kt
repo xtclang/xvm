@@ -66,11 +66,18 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
         return EnterHandlerDelegate.Result.Stop
     }
 
-    /** The declaration, body and closing lines of the block split that Enter at [currentLine] left; null when it left none. */
+    /** The lines of a block that Enter split: its declaration's, its body's and its closing brace's. */
+    private data class BlockSplit(
+        val declarationLine: Int,
+        val bodyLine: Int,
+        val closingLine: Int,
+    )
+
+    /** The block split that Enter at [currentLine] left; null when it left none. */
     private fun blockSplit(
         document: Document,
         currentLine: Int,
-    ): Triple<Int, Int, Int>? =
+    ): BlockSplit? =
         when {
             isCompactEmptyBlockSplit(document, currentLine) -> {
                 rewriteEmptyBlock(document, currentLine - 1, currentLine, currentLine + 1)
@@ -81,7 +88,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
             }
 
             isLineMovedIntoBlock(document, currentLine) -> {
-                Triple(currentLine - 1, currentLine, currentLine + 1)
+                BlockSplit(currentLine - 1, currentLine, currentLine + 1)
             }
 
             else -> {
@@ -93,7 +100,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
     private fun repair(
         file: PsiFile,
         editor: Editor,
-        split: Triple<Int, Int, Int>,
+        split: BlockSplit,
     ): String {
         val document = editor.document
         val (declarationLine, bodyLine, closingLine) = split
@@ -115,7 +122,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
         declarationLine: Int,
         bodyLine: Int,
         closingLine: Int,
-    ): Triple<Int, Int, Int>? {
+    ): BlockSplit? {
         if (declarationLine < 0 || bodyLine < 0 || closingLine >= document.lineCount) {
             return null
         }
@@ -131,7 +138,7 @@ class XtcEnterHandlerDelegate : EnterHandlerDelegateAdapter() {
         if (closingText.trim() != "}") {
             return null
         }
-        return Triple(declarationLine, bodyLine, closingLine)
+        return BlockSplit(declarationLine, bodyLine, closingLine)
     }
 
     private fun isCompactEmptyBlockSplit(

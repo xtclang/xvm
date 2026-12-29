@@ -598,15 +598,12 @@ internal class EmbeddedRuns(
             program.detach()
             return true
         }
-        var building: CompletableFuture<XdkBuildResult>? = null
-        val id =
+        val (id, building) =
             synchronized(inputLock) {
-                workerIds[runId] ?: run {
-                    val typed = waiting[runId] ?: return false
-                    typed.stopped = true
-                    building = typed.build
-                    null
-                }
+                val started = workerIds[runId]
+                val typed = if (started == null) waiting[runId] ?: return false else null
+                typed?.stopped = true
+                started to typed?.build
             }
         if (id == null) {
             // a build that has not ended is canceled, out of the lock, as its end goes to the run, which then exits as

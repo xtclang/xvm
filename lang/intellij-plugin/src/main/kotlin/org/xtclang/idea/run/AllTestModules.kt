@@ -300,10 +300,6 @@ private fun holdsJvmTests(
             VfsUtilCore.isAncestor(tests, directory, false) -> directory
             else -> return false
         }
-    var found = false
-    VfsUtilCore.iterateChildrenRecursively(scope, null) { file ->
-        found = !file.isDirectory && file.extension in JVM_SOURCES
-        !found
-    }
-    return found
+    // the walk goes on past every other file, and answers whether it reached the end
+    return !VfsUtilCore.iterateChildrenRecursively(scope, null) { file -> file.isDirectory || file.extension !in JVM_SOURCES }
 }

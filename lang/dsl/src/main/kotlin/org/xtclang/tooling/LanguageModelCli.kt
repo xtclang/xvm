@@ -211,41 +211,21 @@ private fun validateSources(paths: List<String>) {
         return
     }
 
-    var totalFiles = 0
-    var totalKeywordsFound = 0
-    val keywordCounts = mutableMapOf<String, Int>()
-
-    for (path in paths) {
-        val file = File(path)
-        if (!file.exists()) {
-            logger.warn("Path not found: {}", path)
-            println("Path not found: $path")
-            continue
-        }
-
-        val xtcFiles =
-            if (file.isDirectory) {
-                file.walkTopDown().filter { it.extension == "x" }.toList()
-            } else if (file.extension == "x") {
-                listOf(file)
-            } else {
-                emptyList()
-            }
-
-        for (xtcFile in xtcFiles) {
-            totalFiles++
-            val content = xtcFile.readText()
-
-            for (keyword in model.allKeywords) {
-                val regex = Regex("\\b${Regex.escape(keyword)}\\b")
-                val matches = regex.findAll(content).count()
-                if (matches > 0) {
-                    keywordCounts[keyword] = (keywordCounts[keyword] ?: 0) + matches
-                    totalKeywordsFound += matches
-                }
-            }
-        }
+    val (found, missing) = paths.map(::File).partition(File::exists)
+    missing.forEach { file ->
+        logger.warn("Path not found: {}", file.path)
+        println("Path not found: ${file.path}")
     }
+    // a path that is a file is walked as that file alone
+    val sources = found.flatMap { file -> file.walkTopDown().filter { it.isFile && it.extension == "x" } }.map(File::readText)
+    val keywordCounts =
+        model.allKeywords
+            .associateWith { keyword ->
+                val word = Regex("\\b${Regex.escape(keyword)}\\b")
+                sources.sumOf { word.findAll(it).count() }
+            }.filterValues { it > 0 }
+    val totalFiles = sources.size
+    val totalKeywordsFound = keywordCounts.values.sum()
 
     logger.info("Scanned {} .x files, found {} keyword occurrences", totalFiles, totalKeywordsFound)
     println("Scanned $totalFiles .x files")
