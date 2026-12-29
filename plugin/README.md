@@ -139,9 +139,10 @@ dependencies {
 - `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set, on a thread of its own, with a
   `ModuleCompiler` that it leases from `EmbeddedCompilers`, a pool for each set of shared libraries. The call orders
   the modules by their imports and compiles them group by group, each against what the groups before it compiled to.
-- Its planner writes each module's file as the module's group finishes, named as the command line names it, or
-  deletes the earlier file of a module that did not compile. When the call ends, the task logs each module's
-  diagnostics. A cancelled build cancels the call, and the task waits for it to end.
+- When the call ends, the task logs each module's diagnostics, and `ModuleSetBuild.write` writes the modules' files,
+  named as the command line names them, and deletes the earlier file of a module that did not compile. It writes
+  nothing where two modules would get one file, names that differ only in case included. A cancelled build cancels
+  the call, writes nothing, and the task waits for the call to end.
 - The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
   `DirectRuntimeBuildService` keeps for the build. `ContentStore` makes the private copies that the class loader and
   the pools read.
