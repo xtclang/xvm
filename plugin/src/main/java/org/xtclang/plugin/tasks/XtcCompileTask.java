@@ -41,6 +41,7 @@ import org.gradle.api.tasks.TaskAction;
 import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
+import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DirectStrategy;
@@ -389,8 +390,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final DirectRuntimeBuildService service = getDirectRuntimeService().get();
-        final var reason = EmbeddedFallback.reason(resolveLauncherRuntime().launcherJar(),
-            EmbeddedFallback.Daemon.current(), toolchainJavaVersion.getOrElse(0));
+        final XtcLauncherRuntime runtime = resolveLauncherRuntime();
+        final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
+            toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
             service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
@@ -408,7 +410,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
                 "showVersion and verbose apply to forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, getDirectRuntimeService(), new EmbeddedCompileOptions(
+        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, new EmbeddedCompileOptions(
             getEnableAssertions().get(), embeddedCopies));
     }
 

@@ -7,6 +7,7 @@ import java.util.List;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.provider.Provider;
 
+import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
 import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
@@ -22,12 +23,17 @@ import org.xtclang.plugin.tasks.XtcTestTask;
 public class EmbeddedStrategy implements ExecutionStrategy {
     private final Logger logger;
     private final Provider<DirectRuntimeBuildService> directRuntimeService;
+    private final XtcLauncherRuntime runtime;
     private final EmbeddedCompileOptions options;
 
+    /**
+     * @param runtime the task's javatools runtime, which the task has resolved, as resolving it reads its jars
+     */
     public EmbeddedStrategy(final Logger logger, final Provider<DirectRuntimeBuildService> directRuntimeService,
-            final EmbeddedCompileOptions options) {
+            final XtcLauncherRuntime runtime, final EmbeddedCompileOptions options) {
         this.logger = logger;
         this.directRuntimeService = directRuntimeService;
+        this.runtime = runtime;
         this.options = options;
     }
 
@@ -42,7 +48,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     @Override
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
-        final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(task.resolveLauncherRuntime(),
+        final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(runtime,
             DirectStrategy.createCompileRequest(task), options, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed: {} module(s) did not compile:\n  {}", failures.size(),
