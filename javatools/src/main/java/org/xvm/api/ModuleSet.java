@@ -472,7 +472,9 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
          * skipped. So it must be cheap, and it runs on the call's thread, as the other methods
          * do, while a host cancels from another: it reads what that thread sets safely, such as
          * a volatile flag or a future's state. A planner that is never cancelled answers false,
-         * which is the default.
+         * which is the default. What it throws ends the call, as for the other methods, also as
+         * the compiler asks from within a compile: the compile stops at its next check, no module
+         * of its group is finished, and the call throws it; it is not asked again.
          *
          * @return true once the host has cancelled the call
          */

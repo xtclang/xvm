@@ -901,6 +901,59 @@ class ModuleSetTest {
     }
 
     @Test
+    void whatThePlannerThrowsAsItIsAskedWhetherTheCallIsCancelledEndsTheCall() throws IOException {
+        class Throwing implements ModuleSet.Planner {
+            final int                   at;
+            final IllegalStateException thrown   = new IllegalStateException("the planner's own failure");
+            final List<ModuleSet.Done>  finished = new ArrayList<>();
+            boolean                     planned;
+            int                         asked;
+
+            Throwing(int at) {
+                this.at = at;
+            }
+
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                planned = true;
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                finished.add(done);
+            }
+
+            @Override
+            public boolean cancelled() {
+                if (planned && ++asked == at) {
+                    throw thrown;
+                }
+                return false;
+            }
+        }
+
+        // how often the call asks once the module is planned, as it loads and compiles it
+        var counted = new Throwing(0);
+        assertTrue(compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new ErrorList(25)))),
+                counted).succeeded());
+        int asked = counted.asked;
+        assertTrue(asked > 4, () -> "asked " + asked);
+
+        // as the module loads, as it compiles, and as the call asks once its group is done
+        for (int at : List.of(1, 2, asked / 4, asked / 2, asked)) {
+            var heard   = new ErrorList(25);
+            var planner = new Throwing(at);
+            var set     = new ModuleSet(List.of(sourceModule("Library", LIBRARY, heard)));
+
+            var thrown = assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set, planner));
+            assertSame(planner.thrown, thrown, () -> "at " + at);
+            assertEquals(List.of(), planner.finished, () -> "at " + at);
+            assertEquals(List.of(), codes(heard), () -> "at " + at);
+        }
+    }
+
+    @Test
     void aNullPlanIsRefused() throws IOException {
         var set = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())));
         assertThrows(NullPointerException.class, () -> compiler.compileModuleSet(set, new ModuleSet.Planner() {

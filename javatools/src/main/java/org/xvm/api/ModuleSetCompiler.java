@@ -153,6 +153,15 @@ final class ModuleSetCompiler {
     private volatile boolean cancelled;
 
     /**
+     * What the planner threw as the call asked whether the host cancelled it, which ends the call
+     * once the step that asked is over, as the planner's other exceptions end it: the compiler
+     * asks from within a compile, which would take it for the compile's own failure. The call is
+     * cancelled from then on, so that the compile stops at its next check. Null while the planner
+     * threw nothing.
+     */
+    private volatile @Nullable Throwable plannerFailure;
+
+    /**
      * @param core     the core repository of the ModuleCompiler
      * @param set      the modules to compile
      * @param planner  what the host decides and hears as the compilation goes
@@ -255,9 +264,11 @@ final class ModuleSetCompiler {
         var pending  = new ArrayDeque<>(groups);
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
+        throwWhatThePlannerThrew(List.of());
         for (int turn = 0; !pending.isEmpty(); ++turn) {
             var group = pending.removeFirst();
             var done  = compileGroup(group, statuses);
+            throwWhatThePlannerThrew(group);
             done.forEach(result -> {
                 var outcome = result.outcome();
                 outcomes.add(outcome);
@@ -1046,14 +1057,37 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return true once the planner says that the host cancelled the call; it is asked until it
-     *         does, and not again
+     * @return true once the planner says that the host cancelled the call, or once it threw as it
+     *         was asked; it is asked until it does either, and not again
      */
     private boolean isCancelled() {
-        if (!cancelled && planner.cancelled()) {
-            cancelled = true;
+        if (!cancelled && plannerFailure == null) {
+            try {
+                cancelled = planner.cancelled();
+            } catch (RuntimeException | Error e) {
+                plannerFailure = e;
+            }
         }
-        return cancelled;
+        return cancelled || plannerFailure != null;
+    }
+
+    /**
+     * End the call with what the planner threw as it was asked whether the host cancelled it, if
+     * it threw, with what a listener of the group threw in the turn suppressed.
+     */
+    private void throwWhatThePlannerThrew(List<Unit> group) {
+        var failure = plannerFailure;
+        if (failure == null) {
+            return;
+        }
+        group.stream()
+                .map(unit -> unit.diagnostics().thrown())
+                .filter(Objects::nonNull)
+                .forEach(failure::addSuppressed);
+        if (failure instanceof RuntimeException e) {
+            throw e;
+        }
+        throw (Error) failure;
     }
 
     /**
