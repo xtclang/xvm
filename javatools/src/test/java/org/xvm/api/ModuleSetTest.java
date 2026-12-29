@@ -53,6 +53,7 @@ import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
+import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Version;
@@ -604,6 +605,22 @@ class ModuleSetTest {
             assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
             assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
         }
+    }
+
+    @Test
+    void aModuleOfTheSetThatAModuleOfTheCoreImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
+        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+        File extra = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
+                .write(work.resolve("core").toFile(), Naming.SOURCE_FILE).getFirst().getParentFile();
+        var user  = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
+        var errs  = new HashMap<String, ErrorList>();
+        ModuleSetBuild build = new ModuleCompiler(new LinkedRepository(core, new DirRepository(extra, true)))
+                .compileModuleSet(new ModuleSet(List.of(sourceModule("User", user, errs),
+                        sourceModule("Library", withLast(LIBRARY, "String fresh() = \"fresh\";\n}"), errs))));
+
+        assertTrue(build.succeeded(), errs::toString);
+        assertEquals(List.of("Library", "User"), names(build));
     }
 
     @Test
