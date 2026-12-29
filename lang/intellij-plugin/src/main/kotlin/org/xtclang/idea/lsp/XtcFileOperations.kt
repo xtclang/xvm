@@ -85,6 +85,17 @@ internal const val FILE_OPERATION_OVERTAKEN = "the project changed while the lan
 internal fun fileOperationFailure(
     title: String,
     error: Throwable,
+): String? = serverFailure(title, "$title failed: $FILE_OPERATION_OVERTAKEN", error)
+
+/**
+ * What the notice of the refactoring [title] says when the server's answer failed with [error]: nothing for a
+ * cancellation, [overtaken] for a change of the project that overtook the server's proof, as its ContentModified says,
+ * and otherwise the server's reason.
+ */
+internal fun serverFailure(
+    title: String,
+    overtaken: String,
+    error: Throwable,
 ): String? {
     val causes = generateSequence(error) { it.cause }
     return when {
@@ -93,7 +104,7 @@ internal fun fileOperationFailure(
         }
 
         causes.any { it is ResponseErrorException && it.responseError.code == ResponseErrorCode.ContentModified.value } -> {
-            "$title failed: $FILE_OPERATION_OVERTAKEN"
+            overtaken
         }
 
         else -> {
