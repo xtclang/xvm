@@ -42,7 +42,7 @@ class XdkSemanticLookupTest {
                 void run(Item value) { /*call*/identity(value); }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(types(adapter, source, "call"))
                 .containsExactly(location(source, "item", "Item"))
         }
@@ -60,7 +60,7 @@ class XdkSemanticLookupTest {
                 class Unrelated { Detail make() = new Detail(); }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "base"))
                 .containsExactly(
                     location(source, "base", "make"),
@@ -73,7 +73,7 @@ class XdkSemanticLookupTest {
     fun `lookup results retain their source snapshot and stale closed document queries return nothing`() {
         val source =
             "module Lookups { class /*item*/Item {} void run(Item value) { /*use*/value.toString(); } }"
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             val old = types(adapter, source, "use")
             adapter.closeDocument(URI)
             assertThat(types(adapter, source, "use")).isEmpty()
@@ -100,7 +100,7 @@ class XdkSemanticLookupTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (use in listOf("boxUse", "nullableUse", "aliasUse")) {
                 assertThat(types(adapter, source, use))
                     .containsExactly(location(source, "box", "Box"))
@@ -125,7 +125,7 @@ class XdkSemanticLookupTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(types(adapter, source, "union"))
                 .containsExactly(
                     location(source, "first", "First"),
@@ -149,7 +149,7 @@ class XdkSemanticLookupTest {
                 </*methodFormal*/U> U echo(U value) = /*methodUse*/value;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(types(adapter, source, "use"))
                 .containsExactly(location(source, "formal", "T"))
             assertThat(types(adapter, source, "methodUse"))
@@ -161,7 +161,7 @@ class XdkSemanticLookupTest {
     fun `abstract parameter declarations expose their compiler signature type without a register`() {
         val source =
             "module Lookups { interface Mapper</*formal*/T> { T map(T /*use*/value); String text(String /*library*/value); } }"
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(types(adapter, source, "use"))
                 .containsExactly(location(source, "formal", "T"))
             assertBundledType(types(adapter, source, "library"), "String")
@@ -171,7 +171,7 @@ class XdkSemanticLookupTest {
     @Test
     fun `library types navigate to matching sources and unresolved names have no invented target`() {
         val source = "module Lookups { void run(String value) { /*use*/value.toString(); } }"
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertBundledType(types(adapter, source, "use"), "String")
             val broken = source.replace("/*use*/value", "/*use*/missing")
             assertThat(adapter.compile(URI, broken).success).isFalse()
@@ -191,7 +191,7 @@ class XdkSemanticLookupTest {
                 class Unrelated { String name() = "other"; }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "api"))
                 .containsExactly(
                     location(source, "base", "Base"),
@@ -216,7 +216,7 @@ class XdkSemanticLookupTest {
                 void run(Mapper<String> mapper) { mapper. /*call*/map("value"); }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (use in listOf("api", "call", "base")) {
                 assertThat(implementations(adapter, source, use))
                     .describedAs(use)
@@ -247,7 +247,7 @@ class XdkSemanticLookupTest {
                 String read(Outer forward) = forward. /*call*/map(forward. /*use*/name);
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (marker in listOf("api", "call")) {
                 assertThat(implementations(adapter, source, marker))
                     .describedAs(marker)
@@ -272,7 +272,7 @@ class XdkSemanticLookupTest {
                 class Unrelated { Int read() = 1; Int value = 1; }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "api")).isEmpty()
             assertThat(implementations(adapter, source, "property")).isEmpty()
         }
@@ -291,7 +291,7 @@ class XdkSemanticLookupTest {
                 String read(Named<String> value) = value. /*use*/name;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (use in listOf("api", "use")) {
                 assertThat(implementations(adapter, source, use))
                     .describedAs(use)
@@ -320,7 +320,7 @@ class XdkSemanticLookupTest {
                 class Unrelated { Int value { Int get() = 3; void set(Int value) {} } }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "property"))
                 .containsExactlyInAnyOrder(
                     location(source, "get", "get"),
@@ -350,7 +350,7 @@ class XdkSemanticLookupTest {
                 Int size(String value) = value. /*binary*/size;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (use in listOf("api", "default")) {
                 assertThat(implementations(adapter, source, use))
                     .containsExactlyInAnyOrder(
@@ -373,7 +373,7 @@ class XdkSemanticLookupTest {
                 Object read(Api box) = box. /*use*/value;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             listOf("api", "use").forEach { marker ->
                 assertThat(implementations(adapter, source, marker)).containsExactly(location(source, "getter", "get"))
             }
@@ -390,7 +390,7 @@ class XdkSemanticLookupTest {
                 Int run(Box<String> text) = text. /*call*/size();
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "call")).containsExactly(location(source, "body", "size"))
         }
     }
@@ -406,7 +406,7 @@ class XdkSemanticLookupTest {
                 class Host extends Base incorporates Loud {}
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getCachedResult(URI)!!.diagnostics).isEmpty()
             assertThat(implementations(adapter, source, "field"))
                 .containsExactlyInAnyOrder(
@@ -434,7 +434,7 @@ class XdkSemanticLookupTest {
                 Int read(Holder holder) = holder. /*use*/value;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getCachedResult(URI)!!.diagnostics).isEmpty()
             for (marker in listOf("api", "property", "use")) {
                 assertThat(implementations(adapter, source, marker))
@@ -470,7 +470,7 @@ class XdkSemanticLookupTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getCachedResult(URI)!!.diagnostics).isEmpty()
             for (
             (property, getter, setter) in
@@ -506,7 +506,7 @@ class XdkSemanticLookupTest {
                 String read(Forward forward) = forward. /*use*/name;
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getCachedResult(URI)!!.diagnostics).isEmpty()
             for (marker in listOf("api", "property", "use")) {
                 assertThat(implementations(adapter, source, marker))
@@ -527,7 +527,7 @@ class XdkSemanticLookupTest {
                 class Delayed { @Lazy Int /*lazy*/value.calc() = 1; }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             for (use in listOf("api", "abstract", "lazy")) {
                 assertThat(implementations(adapter, source, use)).describedAs(use).isEmpty()
             }
@@ -575,7 +575,7 @@ class XdkSemanticLookupTest {
                 class Other implements Named { @Override String /*override*/name() = "other"; }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(implementations(adapter, source, "default"))
                 .containsExactly(
                     location(source, "default", "name"),
@@ -595,7 +595,7 @@ class XdkSemanticLookupTest {
                 class Host extends Base incorporates Loud {}
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(adapter.getCachedResult(URI)!!.diagnostics).isEmpty()
             assertThat(implementations(adapter, source, "base"))
                 .containsExactly(
@@ -619,7 +619,7 @@ class XdkSemanticLookupTest {
                 }
             }
             """.trimIndent()
-        withSource(source) { adapter ->
+        withCompiled(URI, source) { adapter ->
             assertThat(types(adapter, source, "capture"))
                 .containsExactly(location(source, "item", "Item"))
             assertThat(implementations(adapter, source, "api"))
@@ -700,17 +700,6 @@ class XdkSemanticLookupTest {
                     assertThat(passive.implementationLocationsAt(api.line, api.column)).isEmpty()
                     assertThat(inspected.implementationLocationsAt(api.line, api.column)).hasSize(1)
                 }.awaited()
-        }
-    }
-
-    private fun withSource(
-        source: String,
-        test: (XdkAdapter) -> Unit,
-    ) {
-        XdkAdapter().use { adapter ->
-            val result = adapter.compile(URI, source)
-            assertThat(result.success).describedAs(result.diagnostics.toString()).isTrue()
-            test(adapter)
         }
     }
 
