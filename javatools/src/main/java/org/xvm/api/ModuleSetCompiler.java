@@ -724,6 +724,18 @@ final class ModuleSetCompiler {
     }
 
     /**
+     * @return the names of the modules that a module of the group links: what it needs, and what
+     *         the input repository's modules among that import in turn; without those that no
+     *         module of the group may see, as the group does not link the set's module of such a
+     *         name
+     */
+    private Stream<String> linked(Unit unit, List<Unit> group) {
+        return throughInput(needs(unit)).stream()
+                .filter(name -> name.equals(ECSTASY_MODULE) || name.equals(TURTLE_MODULE)
+                        || group.stream().anyMatch(peer -> peer.sourceModule().visible().sees(name)));
+    }
+
+    /**
      * @return the names of the modules that the input repository's module of the name imports;
      *         none if the input has no module of that name, or the set has one, which takes its
      *         place
@@ -834,10 +846,6 @@ final class ModuleSetCompiler {
                     .toList();
         }
 
-        Set<String> required = group.stream()
-                .flatMap(unit -> needs(unit).stream())
-                .collect(toCollection(HashSet::new));
-
         // a module that imports a module that it may not see fails, and hears that a dependency on
         // it is missing; it is not skipped for it, also when that module failed
         Map<String, List<String>> hidden = new TreeMap<>();
@@ -858,7 +866,8 @@ final class ModuleSetCompiler {
             }).toList();
         }
 
-        TreeSet<String> failed = required.stream()
+        TreeSet<String> failed = group.stream()
+                .flatMap(unit -> linked(unit, group))
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
@@ -866,7 +875,7 @@ final class ModuleSetCompiler {
         }
 
         List<Plan> plans = group.stream()
-                .map(unit -> requireNonNull(planner.plan(new ModuleSet.Turn(unit.sourceModule(), unit.name(), needed(unit, names))),
+                .map(unit -> requireNonNull(planner.plan(new ModuleSet.Turn(unit.sourceModule(), unit.name(), needed(unit, group, names))),
                         () -> "The host's plan for " + unit.name() + " is null"))
                 .toList();
         if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
@@ -899,13 +908,13 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return the modules of the set that a module needs and whose groups came before its own,
-     *         with their outcomes
+     * @return the modules of the set that a module needs, also through the input repository's
+     *         modules, and whose groups came before its own, with their outcomes
      */
-    private Map<String, Outcome> needed(Unit unit, List<String> group) {
+    private Map<String, Outcome> needed(Unit unit, List<Unit> group, List<String> names) {
         var needed = new HashMap<String, Outcome>();
-        needs(unit).stream()
-                .filter(name -> !group.contains(name) && outcomesByName.containsKey(name))
+        linked(unit, group)
+                .filter(name -> !names.contains(name) && outcomesByName.containsKey(name))
                 .forEach(name -> needed.put(name, outcomesByName.get(name)));
         return needed;
     }
