@@ -27,8 +27,8 @@
     // ----- Numeric funky interface ---------------------------------------------------------------
 
     @Override
-    static conditional Range<UInt8> range() {
-        TODO("implement floating point range()");
+    static conditional Range<FPNumber> range() {
+        return False;
     }
 
     // ----- constructors --------------------------------------------------------------------------
