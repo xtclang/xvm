@@ -17,6 +17,7 @@ import java.io.IOException;
 
 import java.net.URISyntaxException;
 
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -618,6 +619,31 @@ class ModuleSetTest {
 
         assertEquals(List.of("Other.xtc"), build.write(out.toFile(), Naming.SOURCE_FILE).stream().map(File::getName).toList());
         assertFalse(Files.exists(stale));
+    }
+
+    @Test
+    void writingRefusesTwoModulesThatTheNamingGivesOneFile() throws IOException {
+        // two source files of one name in two directories, as a/Main.x and b/Main.x
+        var out       = Files.createDirectories(work.resolve("out"));
+        var earlier   = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
+        var both      = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Main", "module First {}\n", new ErrorList(25)),
+                sourceModule("Main", "module Second {}\n", new ErrorList(25)))));
+        var oneFailed = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Main", "module First {}\n", new ErrorList(25)),
+                sourceModule("Main", withLast("module Second {}\n", BROKEN), new ErrorList(25)))));
+        assertTrue(both.succeeded());
+        assertFalse(oneFailed.succeeded());
+
+        // one module's file would replace the other's, or the failed one would delete it
+        for (var build : List.of(both, oneFailed)) {
+            var refused = assertThrows(FileSystemException.class, () -> build.write(out.toFile(), Naming.SOURCE_FILE));
+            assertTrue(refused.getMessage().contains("First") && refused.getMessage().contains("Second"), refused::getMessage);
+            assertArrayEquals(new String[] {"Main.xtc"}, out.toFile().list());
+            assertEquals("an earlier Main", Files.readString(earlier));
+        }
+        assertEquals(List.of("First.xtc", "Second.xtc"),
+                both.write(work.resolve("qualified").toFile(), Naming.QUALIFIED).stream().map(File::getName).toList());
     }
 
     @Test
