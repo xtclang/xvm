@@ -120,21 +120,26 @@ your code, so that you can allow the first and still be asked about the others.
 | `xtc_implementations` | lists what implements an interface or a method, or extends a class (`explore`) |
 | `xtc_members` | lists a type's members, the inherited ones too, each with the type it comes from (`explore`) |
 | `xtc_inferred_types` | shows the types that the compiler infers for a file's `val` and `var` declarations, and lambdas' return types (`explore`) |
+| `xtc_docs` | gives notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
+| `xtc_check_snippet` | compiles a piece of code that no file holds, and lists its problems (`project`) |
 | `xtc_rename` | renames a declaration and its uses |
 | `xtc_fix` | lists the quick fixes and refactorings at a place, and applies the one named |
 | `xtc_format` | formats files with their `.editorconfig` settings |
 | `xtc_build` | builds the modules, and writes `.xtc` files when asked to |
 | `xtc_test` | runs xunit tests: all of a module's, or those named |
 | `xtc_run` | runs a module, and gives it console input |
+| `xtc_new_project` | makes a new project in a folder of the workspace, as the editors' New Project does (`project`) |
+| `xtc_disassemble` | shows the compiled code of a module's methods, with no build first (`project`) |
 | `xtc_debug` | runs a module or a test under the debugger, stops it at breakpoints and exceptions, and steps through it (`debug`) |
 | `xtc_evaluate` | shows the variables where the program stopped, and evaluates expressions there (`debug`) |
 
-The names in parentheses are groups that you can [turn on and off](#choose-the-tools). `explore` is on at first, and
-`debug` is off.
+The names in parentheses are groups that you can [turn on and off](#choose-the-tools). `explore` and `project` are on at first,
+and `debug` is off.
 
 `xtc_rename`, `xtc_fix` and `xtc_format` write the files themselves, only inside the workspace, and answer with a
 diff. There is no undo, so commit before a large change, or have your agent do so. Other edits the agent makes with its
 own tools, and the server looks at the disk before each call, so it always answers for the files as they are.
+`xtc_new_project` writes a new folder.
 
 `xtc_test`, `xtc_run` and `xtc_debug` run your code with your rights, as `xtc` in a terminal does. A program that runs longer
 than its call goes on, and the agent can read its output, send it input or stop it later. It is stopped when no call
@@ -147,17 +152,18 @@ at once, how long a call waits, how much an answer holds and every other number 
 ### Choose the tools
 
 Each tool's definition takes room in the model's context, whether the agent uses the tool or not. The tools
-that most tasks need are always on, and take about 4,800 tokens. The others come in two groups, which you
+that most tasks need are always on, and take about 5,000 tokens. The others come in three groups, which you
 can turn on and off:
 
 | Group | At first | The agent uses it when it | Takes about |
 |---|---|---|---|
-| `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,600 tokens |
-| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,300 tokens |
+| `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
+| `project` | on | starts a new project, tries out code before it writes a file, or looks at compiled code | 900 tokens |
+| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,200 tokens |
 
 An agent sees only the tools that are on, so turn `debug` on when you want it to use the debugger. To choose,
 end the command that starts the server with `--tools=` and all the groups that are to be on, as
-`--mcp --tools=explore,debug`, or with `--tools=none` for none. For an agent that has the server already, remove it
+`--mcp --tools=explore,project,debug`, or with `--tools=none` for none. For an agent that has the server already, remove it
 first, with `codex mcp remove ecstasy` or `claude mcp remove ecstasy`, then add it again.
 
 ## Several agents

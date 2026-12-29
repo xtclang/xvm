@@ -79,6 +79,7 @@ import org.xvm.lsp.adapter.xdk.Found
 import org.xvm.lsp.adapter.xdk.SymbolQuery
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
+import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkDependency
 import org.xvm.lsp.adapter.xdk.XdkInstallation
 import org.xvm.lsp.adapter.xdk.XdkLibraries
@@ -1730,6 +1731,15 @@ class XtcLanguageServer internal constructor(
     override fun renameProposal(params: RenameParams): CompletableFuture<RenameProposal?> = textDocumentService.renameProposal(params)
 
     /**
+     * The compiled code of the module [name]'s methods named [method], or of all of them ([XdkAdapter.compiledCodeAsync]),
+     * from a build in memory that writes no file.
+     */
+    internal fun compiledCode(
+        name: String,
+        method: String?,
+    ): CompletableFuture<XdkCompiledCode?> = compiler.compiledCodeAsync(name, method)
+
+    /**
      * The members of the type that [type] names in the module-colon form, declared in [uri], at private access or at public
      * ([XdkAdapter.typeMembersAsync]), from a build in memory that writes no file.
      */
@@ -1738,6 +1748,15 @@ class XtcLanguageServer internal constructor(
         uri: String,
         private: Boolean,
     ): CompletableFuture<XdkTypeMembers?> = compiler.typeMembersAsync(type, uri, private)
+
+    /**
+     * The problems of [text], a whole module's source that no file holds, named [name] in their locations, compiled apart
+     * from the workspace ([XdkAdapter.checkSourceAsync]).
+     */
+    internal fun checkSource(
+        text: String,
+        name: String,
+    ): CompletableFuture<List<Diagnostic>> = compiler.checkSourceAsync(text, name)
 
     /** xtc/rename's proposal and the compiler's, whose notes it does not show ([XtcTextDocumentService.provedRename]). */
     internal fun provedRename(params: RenameParams): CompletableFuture<ProvedRename?> = textDocumentService.provedRename(params)

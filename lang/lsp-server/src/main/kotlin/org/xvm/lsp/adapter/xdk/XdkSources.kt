@@ -129,15 +129,19 @@ internal class XdkSources
             ): String =
                 moduleNames.of(text, root.nameWithoutExtension) {
                     ExecutionTrace.api("Parser.parseModuleName(snapshot)", root.path) {
-                        try {
-                            Parser(
-                                Source(text, root.path),
-                                ErrorListener.silent(ErrorListener.Silence.DISCARD),
-                            ).parseModuleNameIgnoreEverythingElse()
-                        } catch (_: CompilerException) {
-                            null
-                        } ?: root.nameWithoutExtension
+                        declaredModule(text, root.path) ?: root.nameWithoutExtension
                     }
+                }
+
+            /** The name of the module that [text], the source called [path], declares, or null when it declares none. */
+            fun declaredModule(
+                text: String,
+                path: String,
+            ): String? =
+                try {
+                    Parser(Source(text, path), ErrorListener.silent(ErrorListener.Silence.DISCARD)).parseModuleNameIgnoreEverythingElse()
+                } catch (_: CompilerException) {
+                    null
                 }
 
             /** Replay captured source text; resources use the captured paths without filesystem writes. */

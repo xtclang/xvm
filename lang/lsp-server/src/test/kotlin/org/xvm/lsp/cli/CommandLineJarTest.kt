@@ -151,6 +151,9 @@ class CommandLineJarTest {
         val debugger = if (loggingToStdout) listOf("--tools=debug") else emptyList()
         val explore =
             if (debugger.isEmpty()) listOf("xtc_hierarchy", "xtc_implementations", "xtc_members", "xtc_inferred_types") else emptyList()
+        // and project's, on by default too: the snippet check before the build, the others after the runs
+        val snippet = if (debugger.isEmpty()) listOf("xtc_check_snippet") else emptyList()
+        val project = if (debugger.isEmpty()) listOf("xtc_new_project", "xtc_disassemble") else emptyList()
         // no folder: the working directory is the workspace
         val process =
             ProcessBuilder(listOf(currentJava()) + options(home, loggingToStdout) + listOf("-jar", jar, "--mcp") + debugger)
@@ -201,10 +204,13 @@ class CommandLineJarTest {
                 "xtc_rename",
                 "xtc_fix",
                 "xtc_format",
+                "xtc_docs",
+                *snippet.toTypedArray(),
                 "xtc_build",
                 "xtc_test",
                 "xtc_run",
                 *debugger.flatMap { listOf("xtc_debug", "xtc_evaluate") }.toTypedArray(),
+                *project.toTypedArray(),
             )
 
         fun text(result: JsonObject): String =
@@ -215,7 +221,9 @@ class CommandLineJarTest {
                 .asString
         assertThat(text(results[5])).isEqualTo("`Hello` ended with the exit code 0.\n\nOutput:\nhello\n")
         assertThat(text(results[4])).startsWith("1 error in 1 file in the workspace, of 2 compiled.\n\nBroken.x\n  2:")
-        assertThat(err.readText()).contains("Ecstasy MCP server v", "with the tools of ${if (debugger.isEmpty()) "explore" else "debug"}")
+        assertThat(
+            err.readText(),
+        ).contains("Ecstasy MCP server v", "with the tools of ${if (debugger.isEmpty()) "explore, project" else "debug"}")
         if (loggingToStdout) {
             assertThat(err.readText()).contains("a legacy client, unnamed, starts with 2025-11-25")
         }

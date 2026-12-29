@@ -35,9 +35,9 @@ java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>..
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 
-`--mcp --tools=<group>,...` names the groups of tools that are on, of `explore` and `debug`; `--tools=none` turns both
-off, and without it `explore` is on. The language server ignores any other argument with a warning;
-the MCP mode exits with 2 for one.
+`--mcp --tools=<group>,...` names the groups of tools that are on, of `explore`, `project` and `debug`; `--tools=none`
+turns all off, and without it `explore` and `project` are on. The language server ignores any other argument with a
+warning; the MCP mode exits with 2 for one.
 Stdout carries only the protocol; stderr has the banner and warnings.
 
 The editors add these:
@@ -370,7 +370,8 @@ An agent's host puts each answer in the model's context, and may cut or warn of 
 | Levels of the tree that `xtc_outline` shows | 3; `depth`, 1 to 10 | A declaration says how many members it has below. | `depth` |
 | Levels of the tree that `xtc_hierarchy` shows | 1; `depth`, 1 to 5 | The tree ends there. | `depth` |
 | Lines of that tree | 500 | It says how many it shows, and to follow a node. | `NODE_LIMIT` |
-| Errors that `xtc_members` shows of a module that does not compile | 5 | The rest are counted; `xtc_diagnostics` has them all. | `ERROR_LINES` |
+| Errors that `xtc_members` and `xtc_disassemble` show of a module that does not compile | 5 | The rest are counted; `xtc_diagnostics` has them all. | `ERROR_LINES` |
+| Room of the sections that `xtc_docs` gives in full | 16,000 characters | Further ones are listed by place. A longer topic gives its contents, and the first section, when longer, is cut at a paragraph. | `SECTIONS_ROOM` |
 | Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
 | Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
 | Problems of a failed build | 20 | The rest are counted; `xtc_diagnostics` has them all. | `PROBLEM_LINES` |
@@ -397,6 +398,8 @@ Lines and names are cut, with a `…`, so that one of them can't fill the answer
 | Tests named when none has the name asked for | 30 | `SELECTOR_LIMIT` |
 | Modules that a search left out, as they don't compile | 20 | `UNASKED_LIMIT` |
 | Files that are in no module | 10 | `UNOWNED_LIMIT` |
+| Further places that `xtc_docs` names | 20 | `ALSO_LIMIT` |
+| Diagnostic codes that start as an unknown one does | 20 | `NEAR_CODES` |
 | Modules over which a rename was proved | 10 | `MODULES_NAMED` |
 | Files that `xtc_format` could not format | 20 | `REFUSED_LISTED` |
 

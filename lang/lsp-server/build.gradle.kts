@@ -333,6 +333,16 @@ val processResources =
         from(compilerModuleIndex) { into("org/xvm/lsp/xdk") }
         from(compilerSourceIndex) { into("org/xvm/lsp/xdk") }
         from(compilerSources) { into("org/xvm/lsp/xdk/sources") }
+        // the documents that the MCP server's xtc_docs serves, each under its repository path (DocsTool.kt's TOPICS)
+        from(rootProject.layout.projectDirectory.dir("../doc")) {
+            include("x.md", "bnf.x", "xtc-cli.md", "llm/ecstasy-skill.md")
+            into("org/xvm/lsp/mcp/docs/doc")
+        }
+        from(rootProject.layout.projectDirectory.dir("doc/user-guide")) {
+            include("*.md")
+            exclude("README.md", "shortcuts.md")
+            into("org/xvm/lsp/mcp/docs/lang/doc/user-guide")
+        }
     }
 
 tasks.withType<JavaCompile>().configureEach {

@@ -34,18 +34,21 @@ class WorkspaceToolsTest {
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
             val exploring = listOf(XTC_HIERARCHY, XTC_IMPLEMENTATIONS, XTC_MEMBERS, XTC_INFERRED_TYPES)
-            assertThat(tools(workspace).keys).doesNotContainAnyElementsOf(exploring + listOf(XTC_DEBUG, XTC_EVALUATE))
+            val projects = listOf(XTC_CHECK_SNIPPET, XTC_NEW_PROJECT, XTC_DISASSEMBLE)
+            assertThat(tools(workspace).keys).doesNotContainAnyElementsOf(exploring + projects + listOf(XTC_DEBUG, XTC_EVALUATE))
             assertThat(tools(workspace).text(XTC_STATUS)).contains(
                 "\nNot on: the tools of explore (type and call hierarchies, ",
+                "), project (snippet checks, ",
                 "), debug (the debugger: ",
-                "). The user can turn them on with `--tools=explore,debug` in the server's command line.\n",
+                "). The user can turn them on with `--tools=explore,project,debug` in the server's command line.\n",
             )
             val tools = tools(workspace, ToolGroup.entries.toSet())
             val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE) + exploring
             val running = listOf(XTC_TEST, XTC_RUN, XTC_DEBUG, XTC_EVALUATE)
-            assertThat(
-                tools.keys,
-            ).containsExactlyElementsOf(reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_BUILD) + running)
+            assertThat(tools.keys).containsExactlyElementsOf(
+                reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_DOCS, XTC_CHECK_SNIPPET, XTC_BUILD) + running +
+                    listOf(XTC_NEW_PROJECT, XTC_DISASSEMBLE),
+            )
 
             fun hinted(hint: String) =
                 tools
@@ -55,7 +58,7 @@ class WorkspaceToolsTest {
                             .asJsonObject[hint]
                             .asBoolean
                     }.keys
-            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading)
+            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading + listOf(XTC_DOCS, XTC_CHECK_SNIPPET, XTC_DISASSEMBLE))
             // what runs the workspace's code may do anything
             assertThat(hinted("openWorldHint")).containsExactlyElementsOf(running)
             assertThat(hinted("destructiveHint")).containsAll(running).doesNotContain(XTC_BUILD)
@@ -83,12 +86,16 @@ class WorkspaceToolsTest {
                     XTC_RENAME to "symbol!, at, newName!, detail=\"full\"",
                     XTC_FIX to "path!, line!, column, endLine, endColumn, title, detail=\"full\"",
                     XTC_FORMAT to "paths!, detail=\"full\"",
+                    XTC_DOCS to "topic, query, code",
+                    XTC_CHECK_SNIPPET to "source!",
                     XTC_BUILD to "module, folder, rebuild=false, write=false",
                     XTC_TEST to "module, tests=[], output=false, wait=600",
                     XTC_RUN to "module, method, args=[], runId, action=\"output\", input, end=false, wait=30",
                     XTC_DEBUG to
                         "module, tests, method, args=[], stopOnEntry=false, breakpoints, exceptions, debugId, action=\"continue\", fiber, wait=30",
                     XTC_EVALUATE to "debugId!, expressions=[], frame=1, fiber, run=false",
+                    XTC_NEW_PROJECT to "path!, kind=\"application\", multiModule=false",
+                    XTC_DISASSEMBLE to "module!, method",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters
@@ -409,6 +416,68 @@ class WorkspaceToolsTest {
                 "2 declarations are named `same`, as overloads are; give `at`, one of these places:\n  First:same  Main.x:3\n  First:same  Main.x:4",
             )
         }
+    }
+
+    @Test
+    fun `xtc_docs lists its topics, gives a topic or the sections that mention a query, and a diagnostic code's message`() {
+        val tools = mapOf(XTC_DOCS to docsTool())
+        assertThat(tools.text(XTC_DOCS)).contains(
+            "\n  notes  ",
+            "doc/llm/ecstasy-skill.md, ",
+            "\n  language  ",
+            "\n  grammar  ",
+            "doc/bnf.x, ",
+            " rules.\n",
+            "\n  cli  ",
+            "\n  guide  ",
+            "lang/doc/user-guide/, 9 pages, ",
+        )
+        // a short topic comes whole, without the skill's front matter, which is for its host; a long one as its contents
+        assertThat(tools.text(XTC_DOCS, """{"topic": "notes"}"""))
+            .startsWith("`notes`: ")
+            .contains("\n# Ecstasy / XDK working notes\n", "\n## Assertions\n")
+            .doesNotContain("description:")
+        assertThat(tools.text(XTC_DOCS, """{"topic": "language"}"""))
+            .startsWith("Contents of `language`, ")
+            .containsPattern(
+                "\ndoc/x\\.md\n  Ecstasy: The Language and the XVM  line 1\n  Introduction  line \\d+\n    On Priorities  line \\d+\n",
+            )
+        assertThat(tools.text(XTC_DOCS, """{"topic": "grammar"}""")).containsPattern("\n  misc  line \\d+: QualifiedName, Modifiers, ")
+
+        // a rule's name gives the rule first, with the comment above it, and then the rules that use it
+        val rule = tools.text(XTC_DOCS, """{"topic": "grammar", "query": "ArgumentExpression"}""").lines()
+        assertThat(rule[0]).matches("\\d+ sections of `grammar` mention `ArgumentExpression`, best first\\.")
+        assertThat(rule[2]).matches("grammar  doc/bnf\\.x:\\d+  misc > ArgumentExpression")
+        assertThat(rule[4]).startsWith("# note: the \"_\" argument")
+        assertThat(rule[5]).isEqualTo("ArgumentExpression")
+        // a heading gives its section, before those that only mention its words; a heading in a code block is not one
+        val narrowing = tools.text(XTC_DOCS, """{"query": "null-checking with type narrowing"}""").lines()
+        assertThat(
+            narrowing[2],
+        ).matches("notes  doc/llm/ecstasy-skill\\.md:\\d+  Ecstasy / XDK working notes > Null-checking with type narrowing")
+        assertThat(tools.text(XTC_DOCS, """{"topic": "cli", "query": "Create a library project"}"""))
+            .containsPattern("\ncli  doc/xtc-cli\\.md:\\d+  ")
+            .doesNotContain("> Create a library project")
+        assertThat(tools.text(XTC_DOCS, """{"query": "xyzzy plugh"}"""))
+            .isEqualTo("No section of the docs mentions `xyzzy plugh`. $XTC_DOCS with no arguments lists the topics.")
+
+        assertThat(tools.text(XTC_DOCS, """{"code": "lexer-03"}""")).startsWith("LEXER-03: Invalid character: \"{0}\".\n")
+        // the language server's own codes, which no bundle of the compiler's has
+        assertThat(tools.text(XTC_DOCS, """{"code": "source-graph"}""")).startsWith("SOURCE-GRAPH: The workspace's modules do not ")
+        assertThat(tools.error(XTC_DOCS, """{"code": "SOURCE"}""")).isEqualTo(
+            "No diagnostic code is `SOURCE`; those that start so: SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
+        )
+        assertThat(
+            tools.error(XTC_DOCS, """{"code": "LEXER-1"}"""),
+        ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
+        assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}""")).endsWith(
+            "; a compiler's code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, " +
+                "VERIFY, and the language server's own are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, " +
+                "DOCUMENT-OUT-OF-SYNC, PROJECT-MODULE, REPLACED-LIBRARY, SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
+        )
+        assertThat(tools.error(XTC_DOCS, """{"code": "LEXER-03", "query": "x"}"""))
+            .isEqualTo("Give `code` alone; `topic` and `query` are for the documents.")
+        assertThat(tools.error(XTC_DOCS, """{"topic": "java"}""")).startsWith("`topic` is one of `notes`, `language`, ")
     }
 
     @Test

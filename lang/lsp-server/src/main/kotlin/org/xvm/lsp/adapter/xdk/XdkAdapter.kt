@@ -7,6 +7,7 @@ import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
+import org.xvm.asm.LinkedRepository
 import org.xvm.asm.ModuleRepository
 import org.xvm.asm.ModuleStructure
 import org.xvm.asm.MultiMethodStructure
@@ -212,6 +213,28 @@ class XdkAdapter
         ): CompletableFuture<T> = libraryQuery(name, "server") { work() }
 
         /**
+         * The compiled code of the module [name]'s methods named [method], or of all of them, from [moduleAsync]'s trees:
+         * a workspace module's from its build in memory, a binary dependency's or a bundled library's from its module;
+         * null for a module that the workspace knows none of.
+         */
+        internal fun compiledCodeAsync(
+            name: String,
+            method: String?,
+        ): CompletableFuture<XdkCompiledCode?> =
+            moduleAsync<XdkCompiledCode?>("compiled-code", name, XdkCompiledCode::NotCompiled) { modules, origin ->
+                // the copies that a read-through repository makes are linked, never the bundle's trees, which compiles share
+                val repository = LinkedRepository(true, BuildRepository(), modules, EmbeddingSupport.instance().configuredRepository)
+                repository.loadModule(name)?.fileStructure?.let { file ->
+                    file.linkModules(repository, false)?.let {
+                        XdkCompiledCode.Unavailable(
+                            "The module $name, or one that it imports, imports ${it.name}, which neither the workspace nor the XDK " +
+                                "has, or has at the version that it asks for.",
+                        )
+                    } ?: XdkCompiledCode.of(file, method, origin)
+                }
+            }
+
+        /**
          * The members of the type that [type] names in the module-colon form, as `ecstasy:maps.Map`, as the compiler's
          * type information has them, at private access or at public, from [membersAsync]. The module is the workspace's
          * that has the type's declaration in [uri]; for a type declared elsewhere, the dependency or bundled library whose
@@ -252,25 +275,38 @@ class XdkAdapter
         }
 
         /**
-         * The members of the type at [path] in the module [name] ([XdkTypeMembers.of]), from a compile on the compiler's
-         * worker of a module that only imports it, against trees of their own of the modules that it imports. A workspace
-         * module's come from its build in memory ([buildAsync]), of its sources as they are now, saved or not, which writes
-         * no file and fails as a build does, refused or [XdkTypeMembers.NotCompiled]; a binary dependency's and a bundled
-         * library's from its module.
+         * The members of the type at [path] in the module [name] ([XdkTypeMembers.of]), from a compile of a module that only
+         * imports it, against [moduleAsync]'s trees.
          */
         private fun membersAsync(
             name: String,
             path: List<String>,
             private: Boolean,
-        ): CompletableFuture<XdkTypeMembers?> {
-            fun membersOf(
+        ): CompletableFuture<XdkTypeMembers?> =
+            moduleAsync<XdkTypeMembers?>("type-members", name, XdkTypeMembers::NotCompiled) { modules, origin ->
+                val errors = ErrorList()
+                val compilation = compiler.compileSource(XdkTypeMembers.importing(name), modules, errors)
+                XdkTypeMembers.of(compilation, name, path, private, origin, errors)
+            }
+
+        /**
+         * What [use] makes of the module [name], on the compiler's worker, given a repository of trees of their own of the
+         * modules that it needs: a workspace module's come from its build in memory ([buildAsync]), of its sources as they
+         * are now, saved or not, which writes no file and fails as a build does, refused or [notCompiled]; a binary
+         * dependency's are the workspace's dependencies, and a bundled library's none, as it imports only the XDK's other
+         * libraries, which a compile finds in the XDK, as [compiledCodeAsync] finds the library itself.
+         */
+        private fun <T> moduleAsync(
+            task: String,
+            name: String,
+            notCompiled: (List<Diagnostic>) -> T,
+            use: (modules: BuildRepository, origin: XdkModuleOrigin) -> T,
+        ): CompletableFuture<T> {
+            fun of(
                 modules: Collection<XdkDependency>,
                 origin: XdkModuleOrigin,
-            ) = libraryQuery<XdkTypeMembers?>("type-members", "server") {
-                val repository = BuildRepository().apply { modules.forEach { storeModule(it.open().module) } }
-                val errors = ErrorList()
-                val compilation = compiler.compileSource(XdkTypeMembers.importing(name), repository, errors)
-                XdkTypeMembers.of(compilation, name, path, private, origin, errors)
+            ) = libraryQuery<T>(task, "server") {
+                use(BuildRepository().apply { modules.forEach { storeModule(it.open().module) } }, origin)
             }
             val (source, inputs) = synchronized(lifecycle) { (name in project.modules) to dependencies }
             return when {
@@ -278,19 +314,42 @@ class XdkAdapter
                     buildAsync(name, rebuild = false).thenCompose { built ->
                         when {
                             built.cancelled -> CompletableFuture.failedFuture(CancellationException("The build of `$name` stopped"))
-                            built.succeeded -> membersOf(built.artifacts, XdkModuleOrigin.SOURCES)
-                            else -> CompletableFuture.completedFuture(XdkTypeMembers.NotCompiled(built.diagnostics))
+                            built.succeeded -> of(built.artifacts, XdkModuleOrigin.SOURCES)
+                            else -> CompletableFuture.completedFuture(notCompiled(built.diagnostics))
                         }
                     }
                 }
 
-                // a bundled library imports only the others, which the compile takes from them as any compile does
                 else -> {
-                    inputs.modules[name]?.let { membersOf(inputs.modules.values, XdkModuleOrigin.DEPENDENCY) }
-                        ?: membersOf(emptyList(), XdkModuleOrigin.BUNDLED)
+                    inputs.modules[name]?.let { of(inputs.modules.values, XdkModuleOrigin.DEPENDENCY) }
+                        ?: of(emptyList(), XdkModuleOrigin.BUNDLED)
                 }
             }
         }
+
+        /**
+         * The problems of [text], a whole module's source that no file holds, named [name] in their locations: compiled on
+         * the compiler's worker against the libraries that the workspace's modules compile against, as a check that
+         * changes no analysis, build or diagnostics of the workspace, and installs nothing.
+         */
+        internal fun checkSourceAsync(
+            text: String,
+            name: String,
+        ): CompletableFuture<List<Diagnostic>> =
+            onCompilerWorker("check-source") {
+                val inputs = synchronized(lifecycle) { dependencies }
+                val heard = ErrorList()
+                val source = Source(text, name)
+                val compilation = compiler.compileSource(source, inputs.open().repository, heard)
+                // the compiler's crash is an error of the source, whose message keeps only the cause's
+                heard.errors
+                    .filter { it.code == EmbeddingSupport.ERR_INTERNAL }
+                    .flatMap { it.params.filterIsInstance<Throwable>() }
+                    .forEach { logger.warn("check-source: the compiler failed on {}", name, it) }
+                val uris = mapOf(name to name)
+                val declarations = XdkAst.declarationLocations(compilation.sourceTrees(), uris)
+                heard.errors.map { it.toDiagnostic(source, uris, declarations) }
+            }
 
         /**
          * What the adapter holds, as a heap report's roots, in the order in which it counts them: the bundled libraries and

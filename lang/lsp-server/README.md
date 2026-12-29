@@ -196,9 +196,10 @@ claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 ```
 
-The first ten tools only read. The next three write the workspace's files, and answer with a diff of
-what they wrote. The others build and run the workspace's own code. Each tool's annotations say what
-it may do, so that an agent can ask first:
+The first ten tools only read, and so do `xtc_docs`, `xtc_check_snippet` and `xtc_disassemble`.
+`xtc_rename`, `xtc_fix` and `xtc_format` write the workspace's files, and answer with a diff of what they
+wrote, and `xtc_new_project` writes a new folder. The others build and run the workspace's own code. Each
+tool's annotations say what it may do, so that an agent can ask first:
 
 | Tool | What it answers |
 |---|---|
@@ -215,17 +216,22 @@ it may do, so that an agent can ask first:
 | `xtc_rename` | Renames a declaration and its uses, and moves the file or folder named after it, as an editor's Rename does |
 | `xtc_fix` | The quick fixes and refactorings at a place or a selection, or, given one's title, what applying it changed |
 | `xtc_format` | Formats files or folders, each with its `.editorconfig` settings |
+| `xtc_docs` | Notes on writing Ecstasy, the language's design and grammar, the `xtc` command line and the user guide, by topic or by the sections that mention a query; and the compiler's message for a diagnostic code, or what one of the language server's own codes means |
+| `xtc_check_snippet` | The errors and warnings of a piece of Ecstasy that no file holds, a module or what goes in one, compiled apart from the workspace |
 | `xtc_build` | Whether the modules compile, each by its outcome; it writes `.xtc` files only when asked |
 | `xtc_test` | How many of the modules' xunit tests passed, and each failure with its message, place and the start of its stack |
 | `xtc_run` | What a module printed and how it ended, with console input if given |
 | `xtc_debug` | Where a module, or a test of it, stopped under the debugger, at a breakpoint, an exception or a step: its source lines, variables and stack |
 | `xtc_evaluate` | The values of expressions, or of all variables, in a frame of a program that `xtc_debug` stopped |
+| `xtc_new_project` | A new project in a new folder of the workspace, as the editors' New Project makes one: its files and modules |
+| `xtc_disassemble` | The compiled code of a module's methods, as `xtc disass` prints it, from memory: a workspace module's sources as they are now, or a library's |
 
 The tools come in groups, as an agent's host may put each tool's definition in the model's context, used
-or not: the four after `xtc_outline` are the group `explore`, which is on at first, and the debugger's two
+or not: the four after `xtc_outline` are the group `explore`, which is on at first; `xtc_check_snippet`,
+`xtc_new_project` and `xtc_disassemble` the group `project`, also on at first; and the debugger's two
 tools, `xtc_debug` and `xtc_evaluate`, the group `debug`, which is off. `--tools` after `--mcp` names the
-groups that are on, as in `claude mcp add ecstasy -- java -jar … --mcp --tools=explore,debug`, and
-`--tools=none` turns both off.
+groups that are on, as in `claude mcp add ecstasy -- java -jar … --mcp --tools=explore,project,debug`,
+and `--tools=none` turns all off.
 
 Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
 A rename that would change what another name means is refused, and so is one that it can't check. The
