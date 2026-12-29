@@ -349,6 +349,12 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     @TaskAction
     @Override
     public void executeTask() {
+        // refused in every execution mode, as the command line refuses --strict with --nowarn: strict makes warnings
+        // errors, which disableWarnings drops
+        if (getStrict().get() && getDisableWarnings().get()) {
+            throw failure("strict and disableWarnings cannot both be set: strict makes warnings errors, and " +
+                "disableWarnings drops them, as the command line's --strict and --nowarn");
+        }
 
         // Create and execute the compile strategy (builds CompilerOptions internally after javatools is loaded)
         final var strategy = createCompileStrategy();

@@ -2,6 +2,7 @@ package org.xtclang.plugin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import static org.gradle.api.attributes.Category.CATEGORY_ATTRIBUTE;
@@ -20,6 +21,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.Project;
 import org.gradle.api.Task;
 import org.gradle.api.attributes.Category;
@@ -35,6 +37,7 @@ import org.gradle.testfixtures.ProjectBuilder;
 
 import org.junit.jupiter.api.Test;
 
+import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
 
@@ -90,6 +93,22 @@ public class SimpleXtcPluginTest {
         sources.srcDir(directory);
 
         assertEquals(Set.of(module.toFile()), compile.resolveXtcSourceFiles());
+    }
+
+    @Test
+    public void strictAndDisableWarningsAreRefusedInEveryMode() {
+        final var project = newProject("strictAndNowarn");
+        project.getPluginManager().apply(JavaBasePlugin.class);
+        project.getPluginManager().apply(XtcPlugin.XtcProjectPlugin.class);
+        final var compile = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        compile.getStrict().set(true);
+        compile.getDisableWarnings().set(true);
+        for (final ExecutionMode mode : List.of(ExecutionMode.ATTACHED, ExecutionMode.DIRECT, ExecutionMode.EMBEDDED)) {
+            compile.getExecutionMode().set(mode);
+            // refused before a compile starts, as the command line refuses --strict with --nowarn
+            final var refused = assertThrows(GradleException.class, compile::executeTask, mode::toString);
+            assertTrue(refused.getMessage().contains("strict and disableWarnings"), refused.getMessage());
+        }
     }
 
     @Test
