@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -177,6 +178,10 @@ public final class IsolatedEmbeddedCompiler {
         // as the command line names a module's file in an output directory: after its qualified name under --qualify,
         // which qualifiedOutputName gives a forked compile, and after its source file otherwise
         final var naming = request.qualifiedOutputName() ? Naming.QUALIFIED : Naming.SOURCE_FILE;
+        final var clashes = naming == Naming.SOURCE_FILE ? clashes(request) : List.<String>of();
+        if (!clashes.isEmpty()) {
+            return clashes;
+        }
         final var writer = new OutputWriter(request.outputDir().toPath(), naming, log, cancelled);
         final long start = System.nanoTime();
         try (var copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
@@ -207,6 +212,27 @@ public final class IsolatedEmbeddedCompiler {
             throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
         }
         return writer.failures();
+    }
+
+    // as the command line refuses them, before anything is written: two source files of one name in two directories,
+    // which their source files' names would give one module file
+    private static List<String> clashes(final DirectCompileRequest request) {
+        final var sources = new HashMap<String, File>();
+        final var clashes = new ArrayList<String>();
+        for (final var source : request.sourceFiles()) {
+            final var name = source.getName();
+            if (!name.endsWith(".x")) {
+                continue;
+            }
+            final var file = name.substring(0, name.length() - 2) + ".xtc";
+            final var other = sources.putIfAbsent(file, source);
+            if (other != null && !other.getAbsoluteFile().equals(source.getAbsoluteFile())) {
+                clashes.add("The modules of " + other + " and " + source + " would both be written to " +
+                    new File(request.outputDir(), file) + "; set qualifiedOutputName (--qualify) to name each file " +
+                    "after its module, or compile them to different directories");
+            }
+        }
+        return clashes;
     }
 
     /**

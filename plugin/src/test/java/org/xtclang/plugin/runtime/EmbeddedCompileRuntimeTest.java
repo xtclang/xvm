@@ -280,6 +280,33 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
+    void twoSourceFilesOfOneNameInTwoDirectoriesAreRefusedBeforeAnythingIsWritten() throws Exception {
+        final var out = Files.createDirectories(dir.resolve("out"));
+        final var earlier = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
+        final var first = Files.writeString(Files.createDirectories(dir.resolve("src/a")).resolve("Main.x"),
+            "module First {}\n");
+        final var second = Files.writeString(Files.createDirectories(dir.resolve("src/b")).resolve("Main.x"),
+            "module Second {}\n");
+        final var service = newService();
+        try {
+            final var failures = service.executeEmbeddedCompile(runtime(),
+                request(List.of(modules()), out, List.of(first, second), false), options(true), LOGGER);
+            assertEquals(1, failures.size(), failures::toString);
+            final var refusal = failures.getFirst();
+            assertTrue(refusal.contains(first.toString()) && refusal.contains(second.toString()), refusal);
+            assertEquals("an earlier Main", Files.readString(earlier));
+
+            // named after their modules, they are two files
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime(),
+                request(List.of(modules()), out, List.of(first, second), true), options(true), LOGGER));
+            assertTrue(Files.isRegularFile(out.resolve("First.xtc")));
+            assertTrue(Files.isRegularFile(out.resolve("Second.xtc")));
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void aCompilerWhoseCompileThrewIsDroppedAndNotLeasedAgain() throws Exception {
         final var runtime = runtime();
         final var service = newService();
@@ -479,8 +506,14 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private DirectCompileRequest request(final List<File> modulePath, final Path out, final Path source) {
+        return request(modulePath, out, List.of(source), false);
+    }
+
+    private DirectCompileRequest request(final List<File> modulePath, final Path out, final List<Path> sources,
+            final boolean qualifiedOutputName) {
         return new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(), modulePath,
-            List.of(source.toFile()), true, false, false, false, false, false, "1.0", null);
+            sources.stream().map(Path::toFile).toList(), true, false, false, false, false, qualifiedOutputName, "1.0",
+            null);
     }
 
     private EmbeddedCompileOptions options(final boolean enableAssertions) {
