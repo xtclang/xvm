@@ -496,6 +496,7 @@ case (`lsp.adapter` is `LSP_ADAPTER`), the Gradle property, the system property,
 | `sourceDateEpoch`, else `SOURCE_DATE_EPOCH` | The build's time | `lsp.build.time`, for reproducible builds (Gradle only). |
 | `lspTests` | `default` | Which tests run: `default` leaves out the `slow` and `heavy` tags and runs the first case of each parameterized test; `all` runs everything; another value is a JUnit tag expression (Gradle only). |
 | `lspMcpTests` | `true` | Whether `test` runs the MCP server's tests too; CI passes `false` and runs them by `mcpTest`, when the MCP server changed (Gradle only). |
+| `lspStdioTests` | none | A JUnit tag expression that narrows `compilerStdioTest`; the MCP server's CI job passes `mcp`, for those that start the MCP mode (Gradle only). |
 | `lspTestForks` | Half the processors, 1 to 8 | Test JVMs in parallel (Gradle only). |
 | `lspTreeSitterTests` | `false` | Also run the Tree-sitter adapter's tests (Gradle only). |
 | `lsp.retentionCycles`, `lsp.soakRounds` | `120`, `5` | The cycles of the retention test and the rounds of the execution soak test (Gradle only). |

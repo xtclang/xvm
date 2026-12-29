@@ -21,6 +21,16 @@ annotation class Slow
 annotation class Heavy
 
 /**
+ * A test of the packaged server that starts its MCP mode, `--mcp`. The MCP server's CI job runs only these of
+ * compilerStdioTest's tests (`-PlspStdioTests=mcp`), as the others test the language server, which the lang job tests;
+ * every other run of compilerStdioTest runs them all.
+ */
+@Target(AnnotationTarget.CLASS, AnnotationTarget.FUNCTION)
+@Retention(AnnotationRetention.RUNTIME)
+@Tag("mcp")
+annotation class McpMode
+
+/**
  * A test of the Tree-sitter adapter itself, a selectable syntax-only adapter beside the default compiler adapter. The
  * suite leaves it out unless `-PlspTreeSitterTests=true`, as CI's dispatch with tree-sitter-tests sets; on a base
  * class, it marks every subclass too.

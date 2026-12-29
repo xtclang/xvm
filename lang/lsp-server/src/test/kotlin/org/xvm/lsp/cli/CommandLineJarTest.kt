@@ -14,6 +14,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.debug.DebugStream
+import org.xvm.lsp.McpMode
 import org.xvm.lsp.mcp.TOKEN
 import org.xvm.lsp.mcp.httpRequest
 import org.xvm.lsp.protocol.XtcProtocol
@@ -133,6 +134,7 @@ class CommandLineJarTest {
             .isEqualTo("The debug adapter stops: A message is not DAP: Unable to identify the input message. Missing 'type' field.$EOL")
     }
 
+    @McpMode
     @ParameterizedTest(name = "{displayName} [{index}] logging to standard output: {0}")
     @ValueSource(booleans = [true, false])
     fun `the MCP mode puts only MCP's lines on standard output, answers in both eras, and exits with 0 once its input ends`(
@@ -215,6 +217,7 @@ class CommandLineJarTest {
         }
     }
 
+    @McpMode
     @ParameterizedTest(name = "{displayName} [{index}] a token in the environment: {0}")
     @ValueSource(booleans = [true, false])
     fun `the MCP mode over HTTP says its address and any token that it makes up, and serves requests with the token`(given: Boolean) {
@@ -269,6 +272,7 @@ class CommandLineJarTest {
         assertThat(directory.resolve("served.txt").readText()).isEmpty()
     }
 
+    @McpMode
     @Test
     fun `the MCP mode exits with 2 for a folder that is not one, for a tool group that is none, and for a port or a token that is none`() {
         val home = Files.createDirectory(directory.resolve("home"))

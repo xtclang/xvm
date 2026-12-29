@@ -1225,8 +1225,9 @@ jobs:
                   retention-days: 7
 
     # The tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its own tests,
-    # for a change to the MCP server, which nothing else in the server uses. A change to the rest of the server can break
-    # them too: nightly.yml, which runs every test, finds that.
+    # for a change to the MCP server, which nothing else in the server uses. Of the packaged server's tests it runs those
+    # that start the MCP mode (the test sources' McpMode): the others test the language server, which the lang job runs for
+    # a change to it. A change to the rest of the server can break them too: nightly.yml, which runs every test, finds that.
     mcp-tests:
         name: MCP server tests
         needs: [changes, lang-plan]
@@ -1260,7 +1261,8 @@ jobs:
                   GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
               run: |
                   ./gradlew ${{ steps.versions.outputs.gradle-options }} -PincludeBuildLang=true -PincludeBuildAttachLang=true \
-                      -Plsp.adapter=compiler -PlspTests=all :lang:lsp-server:mcpTest :lang:lsp-server:check -x :lang:lsp-server:test
+                      -Plsp.adapter=compiler -PlspTests=all -PlspStdioTests=mcp :lang:lsp-server:mcpTest :lang:lsp-server:check \
+                      -x :lang:lsp-server:test
 
             - name: Upload MCP test results
               if: always()
