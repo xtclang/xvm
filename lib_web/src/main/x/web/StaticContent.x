@@ -1,3 +1,4 @@
+import ecstasy.fs.DirectoryFileStore;
 import ecstasy.fs.FileNode;
 
 import responses.SimpleResponse;
@@ -47,6 +48,9 @@ annotation StaticContent(String path, FileNode fileNode, MediaType? mediaType = 
 
         assert() {
             assert:arg fileNode.exists && fileNode.readable;
+            if (Directory dir := fileNode.is(Directory)) {
+                this.fileNode = new DirectoryFileStore(dir, readOnly=True).root;
+            }
         }
 
         @Get("{/path?}")
