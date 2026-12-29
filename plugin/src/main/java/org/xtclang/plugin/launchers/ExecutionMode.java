@@ -30,7 +30,8 @@ public enum ExecutionMode {
      * Java, with assertions enabled or not. Where the daemon cannot run the compile (its Java is older than the one
      * javatools needs, or cannot run the preview features that javatools uses; the javatools jar has no module-set
      * call, as an older XDK's has not; or the daemon's maximum heap is below 512 MiB), a compile runs ATTACHED and the
-     * build says why. Run and test tasks run as in {@code ATTACHED}.
+     * build says why. A run or test task set to it fails the build; as the build's default it applies to compiles, and
+     * runs and tests are {@code ATTACHED}.
      */
     EMBEDDED
 }

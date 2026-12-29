@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -15,6 +18,7 @@ import org.gradle.api.internal.TaskInternal;
 import org.gradle.testfixtures.ProjectBuilder;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.xtclang.plugin.XtcPlugin;
 import org.xtclang.plugin.XtcProjectDelegate;
@@ -58,6 +62,32 @@ class XtcRunConfigurationTest {
         run.getExecutionMode().set(ExecutionMode.DIRECT);
         final var refusal = assertThrows(GradleException.class, run::createStrategy);
         assertTrue(refusal.getMessage().contains("--mode=ATTACHED"), refusal.getMessage());
+    }
+
+    @Test
+    void embeddedIsRefusedForRunsAndTestsSetToIt() {
+        final var project = newProject();
+        final var run = project.getTasks().named("runXtc", XtcRunTask.class).get();
+        final var test = project.getTasks().named("testXtc", XtcTestTask.class).get();
+        run.setExecutionModeOption(ExecutionMode.EMBEDDED);
+        XtcProjectDelegate.resolveXtcTestExtension(project).getExecutionMode().set(ExecutionMode.EMBEDDED);
+
+        for (final XtcRunTask task : List.of(run, test)) {
+            final var refusal = assertThrows(GradleException.class, task::createStrategy);
+            assertTrue(refusal.getMessage().contains("compile tasks only"), refusal.getMessage());
+        }
+    }
+
+    @Test
+    void embeddedAsTheBuildsDefaultAppliesToCompilesOnly(@TempDir final Path dir) throws IOException {
+        Files.writeString(dir.resolve("gradle.properties"), "xtcDefaultExecutionMode=EMBEDDED\n");
+        final var project = ProjectBuilder.builder().withProjectDir(dir.toFile()).build();
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var tasks = project.getTasks();
+
+        assertEquals(ExecutionMode.EMBEDDED, tasks.named("compileXtc", XtcCompileTask.class).get().getExecutionMode().get());
+        assertEquals(ExecutionMode.ATTACHED, tasks.named("runXtc", XtcRunTask.class).get().getExecutionMode().get());
+        assertEquals(ExecutionMode.ATTACHED, tasks.named("testXtc", XtcTestTask.class).get().getExecutionMode().get());
     }
 
     /**

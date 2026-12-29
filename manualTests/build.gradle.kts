@@ -425,8 +425,8 @@ val runTwoTestsInSequence = tasks.register<XtcRunTask>("runTwoTestsInSequence") 
     moduleName("TestArray")
 }
 
-// Generate map of execution modes to task names
-val executionModeTasks = ExecutionMode.entries.associateWith { mode ->
+// Generate map of execution modes to task names; EMBEDDED is for compiles only
+val executionModeTasks = (ExecutionMode.entries - ExecutionMode.EMBEDDED).associateWith { mode ->
     val taskName = "runTestWith${mode.name.lowercase().replaceFirstChar { it.uppercase() }}"
     tasks.register<XtcRunTask>(taskName) {
         group = "application"

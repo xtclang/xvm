@@ -276,11 +276,8 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
             case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> new DetachedStrategy<>(logger, resolveJavaExecutable());
-            case EMBEDDED -> {
-                // EMBEDDED is a compile mode: runs keep going through the Runner, forked as by default
-                logger.info("[plugin] Task '{}' runs ATTACHED: EMBEDDED applies to compile tasks only", getName());
-                yield new AttachedStrategy<>(logger, resolveJavaExecutable());
-            }
+            case EMBEDDED -> throw new GradleException("[plugin] Task '" + getName() + "' cannot run EMBEDDED, which is" +
+                " for compile tasks only. Run it in its own JVM, with --mode=ATTACHED.");
         };
     }
 

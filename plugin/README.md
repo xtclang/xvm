@@ -93,8 +93,9 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
    call. Set it on a task, or for the build with `-PxtcDefaultExecutionMode=EMBEDDED`
    - Writes the same module files as `ATTACHED`, byte for byte, on the same Java and with assertions on or off. A
      task that fails names each module that did not compile, and why
-   - Never runs a program, so the interpreter's JVM-wide state is never set in the daemon. A run or test task set to
-     `EMBEDDED` runs as `ATTACHED`
+   - Never runs a program, so the interpreter's JVM-wide state is never set in the daemon. A run or test set to
+     `EMBEDDED`, by `xtcRun`, `xtcTest`, its task or `--mode`, fails the build. As the build's default,
+     `EMBEDDED` applies to compiles, and runs and tests are `ATTACHED`
    - Faster than `ATTACHED` and `DIRECT` once the daemon is warm: no JVM starts, and the libraries that every compile
      links (ecstasy, mack and `_native`) are loaded once for each of the build's compilers, two at most, which its
      compile tasks share
@@ -448,7 +449,7 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 ```
 executionMode
   ├─ ATTACHED (DEFAULT) → AttachedStrategy: forked JVM, wait for completion
-  ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon; runs and tests as ATTACHED
+  ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon; refused for a run or a test
   ├─ DIRECT             → DirectStrategy: in the Gradle daemon, isolated classloader
   └─ DETACHED           → DetachedStrategy: forked JVM, background execution
 ```

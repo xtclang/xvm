@@ -44,11 +44,7 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
         this.showVersion = objects.property(Boolean.class).convention(false);
         this.stdoutPath = objects.property(String.class);
         this.stderrPath = objects.property(String.class);
-        this.executionMode = objects.property(ExecutionMode.class).convention(
-            executionModeProperty
-                .map(DefaultXtcLauncherTaskExtension::parseExecutionMode)
-                .orElse(XtcPluginConstants.DEFAULT_EXECUTION_MODE)
-        );
+        this.executionMode = objects.property(ExecutionMode.class).convention(defaultExecutionMode(providers));
         // only the build script's, empty until it gives some; the plugin's own options and -ea are not among them
         this.jvmArgs = objects.listProperty(String.class);
         this.enableAssertions = objects.property(Boolean.class).convention(XtcLauncherDefaults.enableAssertions());
@@ -128,6 +124,15 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
     @Override
     public void setJvmArgs(final Provider<? extends @NotNull Iterable<? extends String>> provider) {
         jvmArgs.set(provider);
+    }
+
+    /**
+     * @return the build's default execution mode: the Gradle property's, or ATTACHED
+     */
+    protected static Provider<@NotNull ExecutionMode> defaultExecutionMode(final ProviderFactory providers) {
+        return providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE)
+            .map(DefaultXtcLauncherTaskExtension::parseExecutionMode)
+            .orElse(XtcPluginConstants.DEFAULT_EXECUTION_MODE);
     }
 
     private static ExecutionMode parseExecutionMode(final String rawValue) {

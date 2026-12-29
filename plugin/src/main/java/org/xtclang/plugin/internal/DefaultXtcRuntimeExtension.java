@@ -16,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import org.xtclang.plugin.XtcPluginConstants;
 import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.XtcRuntimeExtension;
+import org.xtclang.plugin.launchers.ExecutionMode;
 
 public abstract class DefaultXtcRuntimeExtension extends DefaultXtcLauncherTaskExtension implements XtcRuntimeExtension {
     private final ListProperty<@NotNull XtcRunModule> modules;
@@ -29,6 +30,9 @@ public abstract class DefaultXtcRuntimeExtension extends DefaultXtcLauncherTaskE
     @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
     public DefaultXtcRuntimeExtension(final ObjectFactory objects, final ProviderFactory providers) {
         super(objects, providers);
+        // a build's default of EMBEDDED is for its compiles; one that a run or a test is set to fails it
+        executionMode.convention(defaultExecutionMode(providers)
+            .map(mode -> mode == ExecutionMode.EMBEDDED ? XtcPluginConstants.DEFAULT_EXECUTION_MODE : mode));
         this.modules = objects.listProperty(XtcRunModule.class).value(List.of());
         this.injections = objects.listProperty(String.class).empty();
         this.parallel = objects.property(Boolean.class).convention(false);
