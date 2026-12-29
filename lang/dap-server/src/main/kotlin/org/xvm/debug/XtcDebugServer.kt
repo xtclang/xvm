@@ -175,9 +175,19 @@ class XtcDebugServer(
     /** Whether the session asked its program to stop, whose end then says it was stopped, not how the program exited. */
     private val stopping = AtomicBoolean()
 
-    /** False for a launch without debugging. */
+    /** How the program is run: the session's own limits, with debugging, until a launch or an attach gives its own. */
     @Volatile
-    private var debugging = true
+    private var launch = Launch(limits)
+
+    /** What a launch or an attach asked for. */
+    private class Launch(
+        /** Its own limits, where it sets them, else [XtcDebugServer.limits]. */
+        val limits: Limits,
+        /** False for a launch without debugging. */
+        val debugging: Boolean = true,
+        /** True for a launch that lets the whole program run while code from the console does. */
+        val evaluationRunsProgram: Boolean = false,
+    )
 
     /** The launched module's name, which [RUNNING_THREAD] shows. */
     @Volatile
@@ -187,49 +197,47 @@ class XtcDebugServer(
     @Volatile
     private var started = false
 
-    /** The client's breakpoints by source path, the sources as the client named them, and those installed at start. */
+    /** The client's breakpoints by source path, and the sources as the client named them. */
     private val breakpoints = ConcurrentHashMap<String, SourceBreakpoints>()
     private val sources = ConcurrentHashMap<String, Source>()
 
-    @Volatile
-    private var installed: Map<String, SourceBreakpoints> = emptyMap()
-
-    /** The client's exception filters, and those installed at start. */
+    /** The client's exception filters. */
     @Volatile
     private var exceptionStops = ExceptionStops()
 
-    @Volatile
-    private var installedExceptions = ExceptionStops()
-
-    /** The client's function breakpoints, and those installed at start. */
+    /** The client's function breakpoints. */
     @Volatile
     private var functionBreakpoints: List<FunctionBreakpointRequest> = emptyList()
 
+    /** Those of the client's that the program's debugger was set up with as it started. */
     @Volatile
-    private var installedFunctions: List<FunctionBreakpointRequest> = emptyList()
+    private var installed = Installed()
+
+    /** The breakpoints by source path, the exception filters and the function breakpoints of a debugger's setup. */
+    private class Installed(
+        val breakpoints: Map<String, SourceBreakpoints> = emptyMap(),
+        val exceptionStops: ExceptionStops = ExceptionStops(),
+        val functionBreakpoints: List<FunctionBreakpointRequest> = emptyList(),
+    )
+
     private val lastBreakpoint = AtomicInteger()
 
     /** Where the program installed each breakpoint, by its ID: its file's path and its line, as the program reported. */
     private val placed = ConcurrentHashMap<Int, Pair<String, Int>>()
 
-    /** 0 for a client that counts lines and columns from 1, as DAP does by default, -1 for one that counts from 0. */
+    /** What the client said of itself as it initialized the session. */
     @Volatile
-    private var lineBase = 0
+    private var traits = ClientTraits()
 
-    @Volatile
-    private var columnBase = 0
-
-    /** True for a client that takes the `invalidated` event. */
-    @Volatile
-    private var invalidates = false
-
-    /** True for a launch that lets the whole program run while code from the console does. */
-    @Volatile
-    private var evaluationRunsProgram = false
-
-    /** The limits of the launch or the attach: its own, where it sets them, else [limits]. */
-    @Volatile
-    private var launchLimits = limits
+    /** How a client counts, and which events it takes. */
+    private class ClientTraits(
+        /** 0 for a client that counts lines from 1, as DAP does by default, -1 for one that counts from 0. */
+        val lineBase: Int = 0,
+        /** The same for columns. */
+        val columnBase: Int = 0,
+        /** True for a client that takes the `invalidated` event. */
+        val invalidates: Boolean = false,
+    )
 
     /**
      * True to show integers in hexadecimal for a `variables` or `evaluate` request that names no `format`: the session's
@@ -381,9 +389,12 @@ class XtcDebugServer(
      */
     override fun initialize(args: InitializeRequestArguments): CompletableFuture<Capabilities> {
         logger.info("initialize: clientID={}, adapterID={}", args.clientID, args.adapterID)
-        lineBase = if (args.linesStartAt1 == false) -1 else 0
-        columnBase = if (args.columnsStartAt1 == false) -1 else 0
-        invalidates = args.supportsInvalidatedEvent == true
+        traits =
+            ClientTraits(
+                lineBase = if (args.linesStartAt1 == false) -1 else 0,
+                columnBase = if (args.columnsStartAt1 == false) -1 else 0,
+                invalidates = args.supportsInvalidatedEvent == true,
+            )
         afterResponse.execute { client?.initialized() }
         val capabilities =
             Capabilities().apply {
@@ -442,9 +453,9 @@ class XtcDebugServer(
         val lines = args.breakpoints?.map { it.line } ?: args.lines?.toList().orEmpty()
         val requests =
             args.breakpoints?.map {
-                BreakpointRequest(lastBreakpoint.incrementAndGet(), it.line - lineBase, it.condition, it.hitCondition, it.logMessage)
+                BreakpointRequest(lastBreakpoint.incrementAndGet(), it.line - traits.lineBase, it.condition, it.hitCondition, it.logMessage)
             }
-                ?: lines.map { BreakpointRequest(lastBreakpoint.incrementAndGet(), it - lineBase) }
+                ?: lines.map { BreakpointRequest(lastBreakpoint.incrementAndGet(), it - traits.lineBase) }
         logger.info("setBreakpoints: source={}, lines={}", path, lines)
         if (path == null) {
             return CompletableFuture.completedFuture(unverified(requests, NO_SOURCE, args.source))
@@ -452,7 +463,7 @@ class XtcDebugServer(
         breakpoints[path] = SourceBreakpoints(path, requests)
         args.source?.let { sources[path] = it }
         return when {
-            !debugging -> CompletableFuture.completedFuture(unverified(requests, NOT_DEBUGGING, args.source))
+            !launch.debugging -> CompletableFuture.completedFuture(unverified(requests, NOT_DEBUGGING, args.source))
 
             !debuggedRunning() -> CompletableFuture.completedFuture(unverified(requests, PENDING, args.source))
 
@@ -480,7 +491,7 @@ class XtcDebugServer(
         functionBreakpoints = requests
         val states =
             when {
-                !debugging -> CompletableFuture.completedFuture(requests.map { BreakpointState(it.id, 0, false, NOT_DEBUGGING) })
+                !launch.debugging -> CompletableFuture.completedFuture(requests.map { BreakpointState(it.id, 0, false, NOT_DEBUGGING) })
                 !debuggedRunning() -> CompletableFuture.completedFuture(requests.map { BreakpointState(it.id, 0, false, PENDING) })
                 else -> runs.setFunctionBreakpoints(runId, requests)
             }
@@ -567,18 +578,16 @@ class XtcDebugServer(
         val filters = args?.filters?.toList().orEmpty()
         val options = args?.filterOptions?.toList().orEmpty()
         logger.info("setExceptionBreakpoints: filters={}, options={}", filters, options.map { it.filterId to it.condition })
-        val types = mutableMapOf<String, List<String>>()
-        val answers = filters.map { Breakpoint().apply { isVerified = true } }.toMutableList()
-        for (option in options) {
-            val named = exceptionTypes(option.condition)
-            answers.add(
-                Breakpoint().apply {
-                    isVerified = named != null
-                    message = if (named == null) "\"${option.condition}\" is not exception classes. $EXCEPTION_TYPES" else null
-                },
-            )
-            if (named != null) types[option.filterId] = named
-        }
+        val named = options.map { it to exceptionTypes(it.condition) }
+        val types = named.mapNotNull { (option, classes) -> classes?.let { option.filterId to it } }.toMap()
+        val answers =
+            filters.map { Breakpoint().apply { isVerified = true } } +
+                named.map { (option, classes) ->
+                    Breakpoint().apply {
+                        isVerified = classes != null
+                        message = if (classes == null) "\"${option.condition}\" is not exception classes. $EXCEPTION_TYPES" else null
+                    }
+                }
         val chosen = filters.toSet() + types.keys
         exceptionStops =
             ExceptionStops(
@@ -658,9 +667,7 @@ class XtcDebugServer(
         if (!launched.compareAndSet(false, true)) {
             return failed("This debug session has already launched a program.")
         }
-        debugging = args?.get("noDebug") != true
-        evaluationRunsProgram = args?.get("evaluationRunsProgram") == true
-        launchLimits = given
+        launch = Launch(given, args?.get("noDebug") != true, args?.get("evaluationRunsProgram") == true)
         programName = target.moduleName ?: target.module.substringAfterLast('/').substringBefore('.')
         val stopOnEntry = args?.get("stopOnEntry") == true
         if (task != null) {
@@ -676,7 +683,7 @@ class XtcDebugServer(
         )
         // a session that ends first releases the launch as well, whose stopped run then reports that it never started
         val ready =
-            configured.handle { _, _ -> }.thenApply { if (debugging) install(stopOnEntry) else null }
+            configured.handle { _, _ -> }.thenApply { if (launch.debugging) install(stopOnEntry) else null }
         return runs
             .launch(runId, target, events, ready)
             .handle<Void?> { result, failure ->
@@ -693,7 +700,7 @@ class XtcDebugServer(
                     throw error(BUILD_FAILED)
                 }
                 started = true
-                if (debugging) {
+                if (launch.debugging) {
                     client?.thread(
                         ThreadEventArguments().apply {
                             reason = ThreadEventArgumentsReason.STARTED
@@ -701,7 +708,7 @@ class XtcDebugServer(
                         },
                     )
                 }
-                if (debugging) installChanged()
+                if (launch.debugging) installChanged()
                 null
             }
     }
@@ -727,7 +734,7 @@ class XtcDebugServer(
         if (!launched.compareAndSet(false, true)) {
             return failed("This debug session has already launched a program.")
         }
-        launchLimits = given
+        launch = Launch(given)
         val stopOnEntry = args?.get("stopOnEntry") == true
         console("Attaching to the program at ${target.host}:${target.port}...")
         return runs
@@ -771,10 +778,15 @@ class XtcDebugServer(
 
     /** The debugger's setup with the breakpoints that the client has set by now, which are the installed ones from here on. */
     private fun install(stopOnEntry: Boolean): DebugSetup {
-        installed = breakpoints.toMap()
-        installedExceptions = exceptionStops
-        installedFunctions = functionBreakpoints
-        return DebugSetup(installed.values.toList(), installedExceptions, stopOnEntry, installedFunctions, launchLimits.onDemand)
+        val taken = Installed(breakpoints.toMap(), exceptionStops, functionBreakpoints)
+        installed = taken
+        return DebugSetup(
+            taken.breakpoints.values.toList(),
+            taken.exceptionStops,
+            stopOnEntry,
+            taken.functionBreakpoints,
+            launch.limits.onDemand,
+        )
     }
 
     /** A program the session attached to, or that the client's task runs for it, has taken the debugger's setup and runs. */
@@ -1073,8 +1085,8 @@ class XtcDebugServer(
                     read
                         .exceptionallyCompose {
                             evaluation.start {
-                                val program = evaluationRunsProgram
-                                runs.run(runId, frameId, args.expression, launchLimits.console, program, hex).also { run ->
+                                val program = launch.evaluationRunsProgram
+                                runs.run(runId, frameId, args.expression, launch.limits.console, program, hex).also { run ->
                                     run.whenComplete { _, _ -> ran(program) }
                                 }
                             }
@@ -1155,8 +1167,8 @@ class XtcDebugServer(
         }
         val text = args.text
         val lines = text.split('\n')
-        val line = ((args.line ?: (1 + lineBase)) - lineBase - 1).coerceIn(0, lines.lastIndex)
-        val offset = lines.take(line).sumOf { it.length + 1 } + (args.column - columnBase - 1).coerceIn(0, lines[line].length)
+        val line = ((args.line ?: (1 + traits.lineBase)) - traits.lineBase - 1).coerceIn(0, lines.lastIndex)
+        val offset = lines.take(line).sumOf { it.length + 1 } + (args.column - traits.columnBase - 1).coerceIn(0, lines[line].length)
         return runs.completions(runId, frameId, text, offset).handle { state, failure ->
             if (failure != null) logger.debug("completions: none, {}", failure.message)
             // no start: DAP measures it in the client's column base, but adapters send it 0-based and LSP4IJ and VS
@@ -1188,7 +1200,7 @@ class XtcDebugServer(
     @JsonRequest("xtc/valueFormat")
     fun valueFormat(args: ValueFormat?): CompletableFuture<Void> {
         hexValues = args?.hex == true
-        if (invalidates && debuggedRunning()) {
+        if (traits.invalidates && debuggedRunning()) {
             client?.invalidated(InvalidatedEventArguments().apply { areas = arrayOf(InvalidatedAreas.VARIABLES) })
         }
         return CompletableFuture.completedFuture(null)
@@ -1350,8 +1362,11 @@ class XtcDebugServer(
         val why = stop.description?.takeIf { it.startsWith(UNEVALUATED_CONDITION) }?.removePrefix(UNEVALUATED_CONDITION) ?: return null
         val id = stop.breakpointIds.singleOrNull() ?: return null
         val condition =
-            (breakpoints.values + installed.values).firstNotNullOfOrNull { file -> file.breakpoints.firstOrNull { it.id == id } }?.condition
-                ?: (functionBreakpoints + installedFunctions).firstOrNull { it.id == id }?.condition
+            (breakpoints.values + installed.breakpoints.values)
+                .firstNotNullOfOrNull { file ->
+                    file.breakpoints.firstOrNull { it.id == id }
+                }?.condition
+                ?: (functionBreakpoints + installed.functionBreakpoints).firstOrNull { it.id == id }?.condition
         val at = placed[id]?.let { (path, line) -> " at $path:$line" }.orEmpty()
         return "The condition ${condition?.let { "`$it` " }.orEmpty()}of the breakpoint$at cannot be evaluated: $why"
     }
@@ -1383,24 +1398,25 @@ class XtcDebugServer(
      * after a run of the whole [program], also the threads and stacks, since its other fibers moved.
      */
     private fun ran(program: Boolean) {
-        if (invalidates) {
+        if (traits.invalidates) {
             val area = if (program) InvalidatedAreas.ALL else InvalidatedAreas.VARIABLES
             client?.invalidated(InvalidatedEventArguments().apply { areas = arrayOf(area) })
         }
     }
 
     /** True while a debugged program runs, stopped or not. */
-    private fun debuggedRunning() = debugging && started && !ended.isDone
+    private fun debuggedRunning() = launch.debugging && started && !ended.isDone
 
     /** Installs the breakpoints, function breakpoints and exception filters the client changed after the program's were taken, before it started. */
     private fun installChanged() {
+        val taken = installed
         breakpoints.forEach { (path, current) ->
-            if (installed[path] !== current) {
+            if (taken.breakpoints[path] !== current) {
                 runs.setBreakpoints(runId, current).thenAccept { states -> changed(path, states) }
             }
         }
-        if (exceptionStops != installedExceptions) runs.setExceptionStops(runId, exceptionStops)
-        if (functionBreakpoints !== installedFunctions) {
+        if (exceptionStops != taken.exceptionStops) runs.setExceptionStops(runId, exceptionStops)
+        if (functionBreakpoints !== taken.functionBreakpoints) {
             runs.setFunctionBreakpoints(runId, functionBreakpoints).thenAccept(::functionsChanged)
         }
     }
@@ -1444,7 +1460,7 @@ class XtcDebugServer(
             isVerified = state.verified
             message = state.message
             state.path?.let { path ->
-                line = state.line + lineBase
+                line = state.line + traits.lineBase
                 source = sources[path] ?: Source().apply { this.path = path }
             }
         }
@@ -1455,7 +1471,7 @@ class XtcDebugServer(
     ) = Breakpoint().apply {
         id = state.id
         isVerified = state.verified
-        line = state.line + lineBase
+        line = state.line + traits.lineBase
         message = state.message
         source = sources[path] ?: Source().apply { this.path = path }
     }
@@ -1472,7 +1488,7 @@ class XtcDebugServer(
                         id = request.id
                         isVerified = false
                         message = reason
-                        line = request.line + lineBase
+                        line = request.line + traits.lineBase
                         source = file
                     }
                 }.toTypedArray()
@@ -1501,8 +1517,8 @@ class XtcDebugServer(
                 } else {
                     null
                 }
-            line = (declared ?: frame.line) + lineBase
-            column = if (shown == null) 0 else 1 + columnBase
+            line = (declared ?: frame.line) + traits.lineBase
+            column = if (shown == null) 0 else 1 + traits.columnBase
             canRestart = frame.restartable
         }
 
