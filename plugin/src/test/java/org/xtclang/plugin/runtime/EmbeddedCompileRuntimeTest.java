@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -15,6 +16,8 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.net.URISyntaxException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -83,6 +86,25 @@ class EmbeddedCompileRuntimeTest {
 
     @TempDir
     Path dir;
+
+    @Test
+    void theSelectedXdkOwnsItsClassesAndDiagnosticsWhenTheBuildAlsoHasJavatools() throws Exception {
+        final URL jar = runtime().launcherJar().toURI().toURL();
+        final URL plugin = PluginRuntimeClassLoader.class.getProtectionDomain().getCodeSource().getLocation();
+        Files.writeString(dir.resolve("errors.properties"), "parent=other version");
+        try (var parent = new URLClassLoader(new URL[] {dir.toUri().toURL(), jar}, getClass().getClassLoader());
+             var loader = new PluginRuntimeClassLoader(new URL[] {plugin, jar}, parent)) {
+            final String compiler = "org.xvm.api.ModuleCompiler";
+            assertSame(parent, parent.loadClass(compiler).getClassLoader());
+            assertSame(loader, loader.loadClass(compiler).getClassLoader());
+            assertSame(loader, loader.loadClass("org.xvm.asm.ErrorListener").getClassLoader());
+            assertEquals(loader.findResource("errors.properties"), loader.getResource("errors.properties"));
+            assertSame(EmbeddedCompileOptions.class, loader.loadClass(EmbeddedCompileOptions.class.getName()));
+            try (var entry = DirectRuntimeBuildService.loadCompileRuntimeEntry(loader, List.of())) {
+                assertSame(loader, entry.compilers().getClass().getClassLoader());
+            }
+        }
+    }
 
     @Test
     void embeddedCompilesStartNoInterpreterAndShareNoLoaderWithDirectRuns() throws Exception {
