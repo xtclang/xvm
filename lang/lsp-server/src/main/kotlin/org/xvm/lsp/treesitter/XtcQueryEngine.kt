@@ -33,17 +33,15 @@ class XtcQueryEngine(
         uri: String,
     ): List<SymbolInfo> {
         logger.info("findAllDeclarations: uri={}", uri.substringAfterLast('/'))
-        return buildList {
-            executeQuery("allDeclarations", allDeclarationsQuery, tree) { captures ->
-                // Use the name-capture's location (the identifier itself) so cmd-click lands
-                // on the declaration's name -- not on the leading /** doc comment */ when one
-                // is present. The outer declaration node spans the whole declaration including
-                // its doc-comment prefix.
-                val nameNode = captures["name"] ?: return@executeQuery
-                val kind =
-                    captures.keys.firstNotNullOfOrNull { captureKind[it] } ?: return@executeQuery
-                add(nameNode.toSymbolInfo(nameNode.text, kind, uri))
-            }
+        return executeQuery("allDeclarations", allDeclarationsQuery, tree) { captures ->
+            // Use the name-capture's location (the identifier itself) so cmd-click lands
+            // on the declaration's name -- not on the leading /** doc comment */ when one
+            // is present. The outer declaration node spans the whole declaration including
+            // its doc-comment prefix.
+            val nameNode = captures["name"] ?: return@executeQuery null
+            val kind =
+                captures.keys.firstNotNullOfOrNull { captureKind[it] } ?: return@executeQuery null
+            nameNode.toSymbolInfo(nameNode.text, kind, uri)
         }.also { symbols ->
             logger.info("findAllDeclarations -> {} symbols", symbols.size)
             if (logger.isDebugEnabled && symbols.isNotEmpty()) {
@@ -67,11 +65,9 @@ class XtcQueryEngine(
         uri: String,
     ): List<SymbolInfo> {
         logger.info("findMethodDeclarations: uri={}", uri.substringAfterLast('/'))
-        return buildList {
-            executeQuery("methodDeclarations", methodDeclarationsQuery, tree) { captures ->
-                val nameNode = captures["name"] ?: return@executeQuery
-                add(nameNode.toSymbolInfo(nameNode.text, SymbolKind.METHOD, uri))
-            }
+        return executeQuery("methodDeclarations", methodDeclarationsQuery, tree) { captures ->
+            val nameNode = captures["name"] ?: return@executeQuery null
+            nameNode.toSymbolInfo(nameNode.text, SymbolKind.METHOD, uri)
         }.also { methods ->
             logger.info("findMethodDeclarations -> {} methods", methods.size)
             if (methods.isNotEmpty()) {
@@ -95,13 +91,8 @@ class XtcQueryEngine(
         uri: String,
     ): List<Location> {
         logger.info("findAllIdentifiers: name='{}', uri={}", name, uri.substringAfterLast('/'))
-        return buildList {
-            executeQuery("identifiers", identifiersQuery, tree) { captures ->
-                val id = captures["id"] ?: return@executeQuery
-                if (id.text == name) {
-                    add(id.toLocation(uri))
-                }
-            }
+        return executeQuery("identifiers", identifiersQuery, tree) { captures ->
+            captures["id"]?.takeIf { it.text == name }?.toLocation(uri)
         }.also { matches ->
             logger.info("findAllIdentifiers '{}' -> {} match(es)", name, matches.size)
             if (matches.isNotEmpty()) {
@@ -156,8 +147,7 @@ class XtcQueryEngine(
         uri: String,
     ): Location? {
         val cursor = tree.nodeAt(line, column) ?: return null
-        var current: XtcNode? = cursor
-        while (current != null) {
+        for (current in generateSequence(cursor) { it.parent }) {
             val match =
                 when (current.type) {
                     "block" -> {
@@ -212,7 +202,6 @@ class XtcQueryEngine(
                 )
                 return match.toLocation(uri)
             }
-            current = current.parent
         }
         return null
     }
@@ -234,11 +223,8 @@ class XtcQueryEngine(
         uri: String,
     ): List<SymbolInfo> {
         val cursor = tree.nodeAt(line, column) ?: return emptyList()
-        val results = mutableListOf<SymbolInfo>()
-        val seen = mutableSetOf<String>()
-        var current: XtcNode? = cursor
-        while (current != null) {
-            val scopeSymbols =
+        return generateSequence(cursor) { it.parent }
+            .flatMap { current ->
                 when (current.type) {
                     "block" -> {
                         blockLocals(current, line, column).map { it.toSymbolInfo(it.text, SymbolKind.PROPERTY, uri) }.toList()
@@ -280,14 +266,8 @@ class XtcQueryEngine(
                         emptyList()
                     }
                 }
-            for (s in scopeSymbols) {
-                if (seen.add(s.name)) {
-                    results += s
-                }
-            }
-            current = current.parent
-        }
-        return results
+            }.distinctBy { it.name }
+            .toList()
     }
 
     /**
@@ -579,8 +559,7 @@ class XtcQueryEngine(
         val node = tree.nodeAt(line, column) ?: return null
 
         // Walk up to find enclosing declaration
-        var current: XtcNode? = node
-        while (current != null) {
+        for (current in generateSequence(node) { it.parent }) {
             val kind = nodeTypeToSymbolKind(current.type)
             if (kind != null) {
                 // Use the 'name' field to find the declaration's name node.
@@ -594,7 +573,6 @@ class XtcQueryEngine(
                     logger.info("findDeclarationAt -> '{}' ({})", it.name, kind)
                 }
             }
-            current = current.parent
         }
         logger.info("findDeclarationAt -> null (no enclosing declaration)")
         return null
@@ -618,11 +596,8 @@ class XtcQueryEngine(
     /** Find imports in the tree (text only). */
     fun findImports(tree: XtcTree): List<String> {
         logger.info("findImports")
-        return buildList {
-            executeQuery("imports", importsQuery, tree) { captures ->
-                val importNode = captures["import"] ?: return@executeQuery
-                add(importNode.text)
-            }
+        return executeQuery("imports", importsQuery, tree) { captures ->
+            captures["import"]?.text
         }.also { imports ->
             logger.info("findImports -> {} imports", imports.size)
             if (imports.isNotEmpty()) {
@@ -637,11 +612,8 @@ class XtcQueryEngine(
         uri: String,
     ): List<Pair<String, Location>> {
         logger.info("findImportLocations: uri={}", uri.substringAfterLast('/'))
-        return buildList {
-            executeQuery("imports", importsQuery, tree) { captures ->
-                val importNode = captures["import"] ?: return@executeQuery
-                add(importNode.text to importNode.toLocation(uri))
-            }
+        return executeQuery("imports", importsQuery, tree) { captures ->
+            captures["import"]?.let { it.text to it.toLocation(uri) }
         }.also { imports ->
             logger.info("findImportLocations -> {} imports", imports.size)
             if (imports.isNotEmpty()) {
@@ -668,40 +640,34 @@ class XtcQueryEngine(
     fun findCommentAndStringNodes(
         tree: XtcTree,
         uri: String,
-    ): List<Pair<String, Location>> {
-        return buildList {
-            executeQuery("commentsAndStrings", commentsAndStringsQuery, tree) { captures ->
-                val node = captures["text"] ?: return@executeQuery
-                add(node.text to node.toLocation(uri))
-            }
+    ): List<Pair<String, Location>> =
+        executeQuery("commentsAndStrings", commentsAndStringsQuery, tree) { captures ->
+            captures["text"]?.let { it.text to it.toLocation(uri) }
         }.also { nodes ->
             logger.info("findCommentAndStringNodes -> {} nodes", nodes.size)
         }
-    }
 
-    private fun executeQuery(
+    /** What [transform] makes of the captures of each match of [query] in [tree], by their names; null leaves a match out. */
+    private fun <T : Any> executeQuery(
         queryName: String,
         query: Query,
         tree: XtcTree,
-        handler: (Map<String, XtcNode>) -> Unit,
-    ) {
-        var matchCount = 0
-        QueryCursor(query).use { cursor ->
-            cursor.findMatches(tree.tsTree.rootNode).forEach { match ->
-                matchCount++
-                val captures =
-                    match.captures().associate { capture ->
-                        capture.name() to XtcNode(capture.node(), tree.source)
-                    }
-                handler(captures)
+        transform: (Map<String, XtcNode>) -> T?,
+    ): List<T> {
+        val made =
+            QueryCursor(query).use { cursor ->
+                cursor
+                    .findMatches(tree.tsTree.rootNode)
+                    .map { match -> transform(match.captures().associate { it.name() to XtcNode(it.node(), tree.source) }) }
+                    .toList()
             }
-        }
         logger.info(
             "executeQuery '{}': {} pattern(s), {} match(es)",
             queryName,
             query.patternCount,
-            matchCount,
+            made.size,
         )
+        return made.filterNotNull()
     }
 
     override fun close() {

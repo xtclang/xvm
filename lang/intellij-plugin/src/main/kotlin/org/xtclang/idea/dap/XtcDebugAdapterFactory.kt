@@ -101,24 +101,26 @@ class XtcDebugAdapterDescriptor(
 
     override fun getDapParameters(): Map<String, Any> {
         (environment.runProfile as? XtcAttachConfiguration)?.let { return it.dapParameters() }
-        val parameters = mutableMapOf<String, Any>("type" to "xtc", "request" to "launch")
-        (environment.runProfile as? XtcRunConfiguration)?.let { configuration ->
-            configuration.moduleName.takeIf { it.isNotBlank() }?.let { parameters["module"] = it }
-            configuration.moduleUri.takeIf { it.isNotBlank() }?.let { parameters["moduleUri"] = it }
-            configuration.methodName.takeIf { it.isNotBlank() }?.let { parameters["method"] = it }
-            parameters["args"] = configuration.embeddedRequest().args.orEmpty()
-            if (configuration.stopOnEntry) parameters["stopOnEntry"] = true
-            if (configuration.evaluationRunsProgram) parameters["evaluationRunsProgram"] = true
-            parameters.putAll(EvaluationLimits.parameters(configuration.evaluationTimeLimit, configuration.lazyValueTimeLimit))
-            configuration.tests?.let { tests -> parameters["tests"] = tests.map { mapOf("selector" to it.selector, "kind" to it.kind) } }
-            // the module's Gradle task or xtc run runs the program, under the session's debugger
-            when (configuration.effectiveRunMode()) {
-                XtcRunMode.GRADLE -> parameters["buildMode"] = "gradle"
-                XtcRunMode.COMMAND_LINE -> parameters["buildMode"] = DebugTasks.COMMAND_LINE
-                else -> {}
+        return buildMap {
+            put("type", "xtc")
+            put("request", "launch")
+            (environment.runProfile as? XtcRunConfiguration)?.let { configuration ->
+                configuration.moduleName.takeIf { it.isNotBlank() }?.let { put("module", it) }
+                configuration.moduleUri.takeIf { it.isNotBlank() }?.let { put("moduleUri", it) }
+                configuration.methodName.takeIf { it.isNotBlank() }?.let { put("method", it) }
+                put("args", configuration.embeddedRequest().args.orEmpty())
+                if (configuration.stopOnEntry) put("stopOnEntry", true)
+                if (configuration.evaluationRunsProgram) put("evaluationRunsProgram", true)
+                putAll(EvaluationLimits.parameters(configuration.evaluationTimeLimit, configuration.lazyValueTimeLimit))
+                configuration.tests?.let { tests -> put("tests", tests.map { mapOf("selector" to it.selector, "kind" to it.kind) }) }
+                // the module's Gradle task or xtc run runs the program, under the session's debugger
+                when (configuration.effectiveRunMode()) {
+                    XtcRunMode.GRADLE -> put("buildMode", "gradle")
+                    XtcRunMode.COMMAND_LINE -> put("buildMode", DebugTasks.COMMAND_LINE)
+                    else -> {}
+                }
             }
         }
-        return parameters
     }
 
     /**

@@ -495,24 +495,19 @@ class XdkAdapter
             val failure = candidate.exceptionOrNull()
             if (failure != null && failure !is IllegalArgumentException) throw failure
             val problem = failure?.message
-            var installed = false
-            val retired =
-                installSourceModules(
-                    (candidate.getOrNull() ?: previous).modules.values.toList(),
-                    explicit = false,
-                    force = settings.problem != problem || settings.duplicates != duplicates,
-                ) {
-                    (
-                        !closed &&
-                            project === previous &&
-                            current() &&
-                            discovery.compareAndSet(
-                                settings,
-                                settings.copy(catalog = catalog, problem = problem, duplicates = duplicates),
-                            )
-                    ).also { installed = it }
-                }
-            return retired.takeIf { installed }
+            return installSourceModules(
+                (candidate.getOrNull() ?: previous).modules.values.toList(),
+                explicit = false,
+                force = settings.problem != problem || settings.duplicates != duplicates,
+            ) {
+                !closed &&
+                    project === previous &&
+                    current() &&
+                    discovery.compareAndSet(
+                        settings,
+                        settings.copy(catalog = catalog, problem = problem, duplicates = duplicates),
+                    )
+            }
         }
 
         fun changeWorkspaceFolders(
@@ -2181,24 +2176,25 @@ class XdkAdapter
         private fun analysis(uri: String): Analysis? = module(uri)?.document(uri)
 
         /** Explicit source graph; changed inputs retire affected analyses and all pending attempts. */
-        fun replaceSourceModules(modules: List<XdkSourceModule>): Set<String> = installSourceModules(modules, explicit = true)
+        fun replaceSourceModules(modules: List<XdkSourceModule>): Set<String> = installSourceModules(modules, explicit = true).orEmpty()
 
         fun discoverSourceModules(): Set<String> {
             discovery.updateAndGet { it.copy(explicit = false) }
             return refreshDiscoveredSources()
         }
 
+        /** The scopes that [modules] retire as the source graph; null when they are not [current], and so not installed. */
         private fun installSourceModules(
             modules: List<XdkSourceModule>,
             explicit: Boolean,
             force: Boolean = false,
             current: () -> Boolean = { true },
-        ): Set<String> {
+        ): Set<String>? {
             val replacement = XdkProject(modules)
             val (retired, probes) =
                 synchronized(lifecycle) {
                     check(!closed) { "XDK adapter is closed" }
-                    if (!current()) return emptySet()
+                    if (!current()) return null
                     val recovered = explicit && discovery.get().problem != null
                     val clearBuildArtifacts = discovery.get().buildModel
                     discovery.updateAndGet {

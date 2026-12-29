@@ -512,9 +512,8 @@ internal class XdkProjectQueries(
         operation: String,
         proof: (XdkCodeActionCache.Base) -> XdkRenameProposal?,
     ): XdkRenameProposal? {
-        var uncompiled: String? = null
-        val proposal = renameBase(operation) { uncompiled = it }?.let(proof)
-        (if (isCurrent()) uncompiled?.let { RenameRefused(it, unproven = true) } else RenameOvertaken())?.let { throw it }
+        val proposal = renameBase(operation)?.let(proof)
+        if (!isCurrent()) throw RenameOvertaken()
         return proposal
     }
 
@@ -533,13 +532,11 @@ internal class XdkProjectQueries(
      * The compile of this query's sources that a rename's proof starts from: the revision's, which code actions share
      * ([revisionBase]), when every module compiled in it, as the proof needs. Its facts are a repair's, which hold what a
      * rename's own compile holds and more. When a module did not compile in it, the sources are compiled here as a rename
-     * compiled them before, which fails where a module does not compile, and the log says so; [failed] then gets what a
-     * client is told of it, the modules that did not compile, or whose sources could not be read, for the [operation].
+     * compiled them before, and the log says so. Where a module does not compile, that refuses the [operation] with what a
+     * client is told of it: the modules that did not compile, or whose sources could not be read; or, when the sources
+     * changed meanwhile, with [RenameOvertaken].
      */
-    private fun renameBase(
-        operation: String = "rename",
-        failed: (String) -> Unit = {},
-    ): XdkCodeActionCache.Base? {
+    private fun renameBase(operation: String): XdkCodeActionCache.Base? {
         val base = revisionBase(revision())
         val missing = project.modules.keys - base?.artifacts?.keys.orEmpty()
         if (sources.size == project.modules.size && missing.isEmpty()) return base
@@ -547,17 +544,16 @@ internal class XdkProjectQueries(
             "rename: the revision's compile has no artifact of {}, so the proof compiles the sources before the edit itself",
             missing.sorted().joinToString().ifEmpty { "a module whose sources it could not read" },
         )
-        return build(texts).also {
-            if (it == null) {
-                val unread =
-                    project.modules.values
-                        .filterNot(sources::containsKey)
-                        .map { module -> module.name }
-                // the modules that reported errors, not those that did not compile only because one they import did not
-                val reported = missing.filter { module -> base?.errors?.containsKey(module) == true }.ifEmpty { missing }
-                failed(if (unread.isEmpty()) uncompiledRename(reported.sorted(), operation) else unreadRename(unread.sorted(), operation))
-            }
-        }
+        build(texts)?.let { return it }
+        if (!isCurrent()) throw RenameOvertaken()
+        val unread =
+            project.modules.values
+                .filterNot(sources::containsKey)
+                .map { it.name }
+        // the modules that reported errors, not those that did not compile only because one they import did not
+        val reported = missing.filter { base?.errors?.containsKey(it) == true }.ifEmpty { missing }
+        val why = if (unread.isEmpty()) uncompiledRename(reported.sorted(), operation) else unreadRename(unread.sorted(), operation)
+        throw RenameRefused(why, unproven = true)
     }
 
     private fun renameProposal(

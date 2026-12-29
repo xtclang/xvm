@@ -298,14 +298,7 @@ class AdapterFormatter {
      * Count the number of indent-parent ancestors to determine structural nesting depth. Includes
      * the node itself if it is an indent parent type.
      */
-    private fun countIndentDepth(node: AdapterNode): Int {
-        var depth = 0
-        generateSequence(node) { it.parent }
-            .forEach { n ->
-                if (n.type in indentParentTypes) depth++
-            }
-        return depth
-    }
+    private fun countIndentDepth(node: AdapterNode): Int = generateSequence(node) { it.parent }.count { it.type in indentParentTypes }
 
     // ========================================================================
     // On-type formatting (auto-indent)
@@ -486,19 +479,18 @@ class AdapterFormatter {
         val refLine =
             if (closing == '}') {
                 val enclosingBlock = closedBy(node) ?: return emptyList()
-                val ownerNode = enclosingBlock.parent
-                when (ownerNode?.type.takeUnless { enclosingBlock.type in switchTypes }) {
+                // a switch's own braces close it, so the brace aligns with the switch's line
+                val owner = enclosingBlock.parent?.takeUnless { enclosingBlock.type in switchTypes }
+                when (owner?.type) {
                     in declarationTypes,
+                    in controlFlowTypes,
                     "method_declaration",
                     "function_declaration",
                     "constructor_declaration",
-                    -> ownerNode!!.startLine
+                    -> owner
 
-                    in controlFlowTypes -> ownerNode!!.startLine
-
-                    // a switch's own braces close it, so the brace aligns with the switch's line
-                    else -> enclosingBlock.startLine
-                }
+                    else -> null
+                }.let { it ?: enclosingBlock }.startLine
             } else {
                 // Parameter lists, argument lists and conditions start with an opening
                 // parenthesis. Only align to an ancestor that starts on an earlier line.

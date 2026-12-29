@@ -172,17 +172,12 @@ data class LanguageModel(
     /** Get bracket pairs from punctuation (for editor config). */
     val bracketPairs: List<Pair<String, String>>
         get() =
-            listOf(
-                punctuation.find { it.name == "L_PAREN" }?.symbol to
-                    punctuation.find { it.name == "R_PAREN" }?.symbol,
-                punctuation.find { it.name == "L_SQUARE" }?.symbol to
-                    punctuation.find { it.name == "R_SQUARE" }?.symbol,
-                punctuation.find { it.name == "L_CURLY" }?.symbol to
-                    punctuation.find { it.name == "R_CURLY" }?.symbol,
-                punctuation.find { it.name == "L_ANGLE" }?.symbol to
-                    punctuation.find { it.name == "R_ANGLE" }?.symbol,
-            ).filter { it.first != null && it.second != null }
-                .map { it.first!! to it.second!! }
+            listOf("PAREN", "SQUARE", "CURLY", "ANGLE").mapNotNull { bracket ->
+                val open = symbol("L_$bracket") ?: return@mapNotNull null
+                symbol("R_$bracket")?.let { close -> open to close }
+            }
+
+    private fun symbol(name: String): String? = punctuation.find { it.name == name }?.symbol
 }
 
 /**
