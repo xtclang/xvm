@@ -2802,7 +2802,7 @@ class XdkAdapter
         ): List<T> {
             val captured = captureClosure(request, order)
             // a source-owned module must never fall back to an older host-supplied binary
-            var artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
+            val artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
             // a closure that earlier compiles of the same inputs answer whole needs no call, which would load every module's
             // sources before it plans any
             upToDate(request, order, captured, artifacts, reusable)?.let { answered ->
@@ -2811,28 +2811,103 @@ class XdkAdapter
                     keep(step.module, analysis, true, step.sources)
                 }
             }
-            // the binary dependencies, which every module of the set sees and may import, as in a compile of its own; Gradle
-            // gives each source set only those of its own module path, which the server does not tell apart
-            val binaryNames = artifacts.keys.toSet()
-            val kept = HashMap<String, T>()
-            val turns = IdentityHashMap<ModuleSet.SourceModule, BuildTurn>()
-            val planned = IdentityHashMap<ModuleSet.SourceModule, Planned>()
-            val sourceModules =
-                order.mapNotNull { module ->
-                    captured.getValue(module).getOrNull()?.let { sources ->
-                        val heard = ErrorList()
-                        // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
-                        // group, and the server keeps the captured sources, from which it answers, and the compilation it is
-                        // handed; each module sees the project modules of its configured closure, as Gradle's build of it
-                        // does, and the binary dependencies
-                        val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
-                        ModuleSet.SourceModule({ sources.freshCompilationInput() }, heard, ModuleSet.Visibility.only(visible)).also {
-                            turns[it] = BuildTurn(module, sources, heard)
+            return EmbeddedBuild(request, order, captured, artifacts, reusable, keep).compile()
+        }
+
+        /**
+         * One embedded build's module-set call, as [buildClosure] describes it, and the planner of its modules' turns: the
+         * source modules of [order] whose [captured] sources could be read, and what [keep] takes of each module.
+         */
+        private inner class EmbeddedBuild<T>(
+            private val request: Request,
+            private val order: List<XdkSourceModule>,
+            private val captured: Map<XdkSourceModule, Result<XdkSources>>,
+            // what the modules after each one compile against: the binary dependencies, then what each module compiled to
+            private var artifacts: Map<String, XdkDependency>,
+            private val reusable: (XdkSourceModule) -> Boolean,
+            private val keep: (module: XdkSourceModule, analysis: ModuleAnalysis, reused: Boolean, sources: XdkSources?) -> T,
+        ) : ModuleSet.Planner {
+            private val kept = HashMap<String, T>()
+            private val turns = IdentityHashMap<ModuleSet.SourceModule, BuildTurn>()
+            private val planned = IdentityHashMap<ModuleSet.SourceModule, Planned>()
+
+            /** Makes the call, and answers what [keep] took of each module, in [order]. */
+            fun compile(): List<T> {
+                // the binary dependencies, which every module of the set sees and may import, as in a compile of its own; Gradle
+                // gives each source set only those of its own module path, which the server does not tell apart
+                val binaryNames = artifacts.keys.toSet()
+                val sourceModules =
+                    order.mapNotNull { module ->
+                        captured.getValue(module).getOrNull()?.let { sources ->
+                            val heard = ErrorList()
+                            // the call asks for a fresh replay of the captured sources, which it owns and drops with the module's
+                            // group, and the server keeps the captured sources, from which it answers, and the compilation it is
+                            // handed; each module sees the project modules of its configured closure, as Gradle's build of it
+                            // does, and the binary dependencies
+                            val visible = request.project.buildOrder(module.uri).mapTo(hashSetOf()) { it.name } + binaryNames
+                            ModuleSet.SourceModule({ sources.freshCompilationInput() }, heard, ModuleSet.Visibility.only(visible)).also {
+                                turns[it] = BuildTurn(module, sources, heard)
+                            }
                         }
                     }
-                }
 
-            fun finish(
+                val binaries = XdkDependencies(artifacts.values.toList()).open()
+                val build =
+                    compiler.compileSet(
+                        request.scope,
+                        ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
+                        this,
+                    )
+                // the server keeps no module where the embedding has none
+                build.outcomes().forEach { outcome ->
+                    val module = turns.getValue(outcome.sourceModule()).module
+                    check(outcome.status().hasModule() || module.name !in artifacts) {
+                        "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
+                    }
+                }
+                // the modules whose sources could not be read, which need nothing that was compiled
+                order.filter { it.name !in kept }.forEach { module ->
+                    val step = closureStep(request, module, captured.getValue(module), artifacts, reusable)
+                    finish(step, checkNotNull(uncompiledAnalysis(step)) { "${module.name} was neither built nor unreadable" }, false)
+                }
+                return order.map { kept.getValue(it.name) }
+            }
+
+            // a newer request cancels the call, whose modules that have not compiled then end CANCELLED
+            override fun cancelled() = isStale(request)
+
+            override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
+                if (isStale(request)) throw CancellationException()
+                val state = turns.getValue(turn.sourceModule())
+                val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
+                planned[turn.sourceModule()] = Planned(step, TimeSource.Monotonic.markNow(), heapInUse())
+                return when {
+                    step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
+
+                    step.cached != null ->
+                        step.cached.artifact?.let { ModuleSet.Plan.reuse(it.bytes()) }
+                            ?: ModuleSet.Plan.SKIP
+
+                    else -> ModuleSet.Plan.COMPILE
+                }
+            }
+
+            override fun finished(done: ModuleSet.Done) {
+                val state = turns.getValue(done.outcome().sourceModule())
+                // a module that the embedding skipped for a failed dependency was never planned, nor was one that
+                // failed before its turn, as when its sources did not load or it imports a module it may not see
+                val plan =
+                    planned[done.outcome().sourceModule()]
+                        ?: Planned(
+                            closureStep(request, state.module, Result.success(state.sources), artifacts, reusable),
+                            TimeSource.Monotonic.markNow(),
+                            heapInUse(),
+                        )
+                val analysis = builtAnalysis(request, state, plan, done)
+                finish(plan.step, analysis, done.outcome().status() == ModuleSetBuild.Status.REUSED)
+            }
+
+            private fun finish(
                 step: ClosureStep,
                 analysis: ModuleAnalysis,
                 reused: Boolean,
@@ -2841,60 +2916,6 @@ class XdkAdapter
                 analysis.artifact?.let { artifacts = artifacts + (step.module.name to it) }
                 kept[step.module.name] = keep(step.module, analysis, reused, step.sources)
             }
-            val binaries = XdkDependencies(artifacts.values.toList()).open()
-            val build =
-                compiler.compileSet(
-                    request.scope,
-                    ModuleSet(sourceModules, binaries.repository, ModuleSet.Options.DEFAULT),
-                    object : ModuleSet.Planner {
-                        // a newer request cancels the call, whose modules that have not compiled then end CANCELLED
-                        override fun cancelled() = isStale(request)
-
-                        override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
-                            if (isStale(request)) throw CancellationException()
-                            val state = turns.getValue(turn.sourceModule())
-                            val step = closureStep(request, state.module, Result.success(state.sources), artifacts, reusable)
-                            planned[turn.sourceModule()] = Planned(step, TimeSource.Monotonic.markNow(), heapInUse())
-                            return when {
-                                step.missing.isNotEmpty() -> ModuleSet.Plan.SKIP
-
-                                step.cached != null ->
-                                    step.cached.artifact?.let { ModuleSet.Plan.reuse(it.bytes()) }
-                                        ?: ModuleSet.Plan.SKIP
-
-                                else -> ModuleSet.Plan.COMPILE
-                            }
-                        }
-
-                        override fun finished(done: ModuleSet.Done) {
-                            val state = turns.getValue(done.outcome().sourceModule())
-                            // a module that the embedding skipped for a failed dependency was never planned, nor was one that
-                            // failed before its turn, as when its sources did not load or it imports a module it may not see
-                            val plan =
-                                planned[done.outcome().sourceModule()]
-                                    ?: Planned(
-                                        closureStep(request, state.module, Result.success(state.sources), artifacts, reusable),
-                                        TimeSource.Monotonic.markNow(),
-                                        heapInUse(),
-                                    )
-                            val analysis = builtAnalysis(request, state, plan, done)
-                            finish(plan.step, analysis, done.outcome().status() == ModuleSetBuild.Status.REUSED)
-                        }
-                    },
-                )
-            // the server keeps no module where the embedding has none
-            build.outcomes().forEach { outcome ->
-                val module = turns.getValue(outcome.sourceModule()).module
-                check(outcome.status().hasModule() || module.name !in artifacts) {
-                    "The embedded build kept an artifact of ${module.name}, which ended ${outcome.status()}"
-                }
-            }
-            // the modules whose sources could not be read, which need nothing that was compiled
-            order.filter { it.name !in kept }.forEach { module ->
-                val step = closureStep(request, module, captured.getValue(module), artifacts, reusable)
-                finish(step, checkNotNull(uncompiledAnalysis(step)) { "${module.name} was neither built nor unreadable" }, false)
-            }
-            return order.map { kept.getValue(it.name) }
         }
 
         /**
