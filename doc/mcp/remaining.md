@@ -117,7 +117,10 @@ complete before any of it is split into PRs against master.
 - [ ] **What #1223 lets the tools answer**, now that it is on master and this branch is rebased on it:
   - Done (2026-12-28), here and in #1218: `xtc_references` lists the names in import statements, as the editors do.
   - `xtc_hierarchy` answers the callers and callees of a library's method, which it refuses today, by the language
-    server's call hierarchy in a library's source.
+    server's call hierarchy in a library's source. Done for the callers (2026-12-29) in step 1,
+    #1252, not merged yet: the call hierarchy has the same fallback as the type hierarchy for a
+    library's source that is not compiled, the workspace's (`libraryCallables`, then `libraryCallers`). The callees stay
+    refused: they are the library's own calls, which only a compile of its source knows, as in an editor that opens it.
   - Both say what #1223 leaves out, where it matters to the question; see its limits in section 2.
 - [ ] **A trial of the 16 tools that no agent has called with their generated schemas** (2026-12-28): those that edit,
   build, test, run and debug, and the `explore` group. **Suggested: Claude Code and Codex, one task for each group,
@@ -128,12 +131,23 @@ complete before any of it is split into PRs against master.
   - Done for `debug`, with #1240 (2026-12-28): Claude Code and Codex both stopped at a conditional breakpoint, read the
     caller's values, found the exception that ended the program and stepped through a failing test, with no failed call.
     The task asked for the debugger, so it does not say whether an agent would take it unasked.
+  - Done for `explore`, with step 1's branch (2026-12-29), on a module of five classes, with four questions: which
+    classes are Plants, which methods call `Plant.water`, Rose's members without Object's, and the type inferred for a
+    mixed array. Both answered all four right, unasked to use the tools by name, and changed no file. Claude Code
+    (Sonnet, 6 calls, 10 s) sent only the arguments that it needed; Codex (24 s, 8 calls) sent every default that it
+    read, which the server takes as given. Both chose a `depth` above 1 for "directly or through another class": Codex
+    8 first, which the schema's maximum of 5 refuses, and 5 after the error's text. Codex also read the file in its
+    shell to check the lines of a call, and asked for `ecstasy:Object`'s members to leave them out. **Suggested:
+    leave**; if a model is seen to miss a range again, the integers' descriptions could repeat it.
 - [ ] **The editors' cases with the generated schemas.** X1 and X367 passed in both editors before the change, and have
   not run since; nor have the texts that changed in the tours' *Coding agents* sections. **Suggested: once, before the
   first PR that has a host's part.**
 - [ ] **Then the split into PRs.** **Suggested order:** the protocol layer with `--mcp` and the tools that
   read (#1218, merged on 2026-12-28), the tools that edit (#1236, merged), build/test/run (#1237, merged), debugging
-  (#1240, merged), HTTP, and last each host's part.
+  (#1240, merged), HTTP with the guide's page (#1241, merged on 2026-12-29); then the eight tools that only this branch
+  has: the group `explore` (step 1, #1252, open since 2026-12-29), then `xtc_docs` with the group `project`; and
+  last each host's part, IntelliJ, VS Code, and the plugins for Claude Code and Codex, which need a released server
+  that has all of it. The hosts come after the tools, as both editors offer all 22.
 
 ## 1. Decisions put off
 
@@ -244,7 +258,7 @@ Debugging, #1240:
 - [ ] No test covers a program that stops just after an answer said that it still runs, as that hangs on timing.
   **Suggested: leave.**
 
-HTTP, not a pull request yet:
+HTTP, #1241:
 
 - [ ] The server hears that a client left only when it writes to it, so a cancel comes late, and one just before the answer
   can be missed. The JDK's server has no sign of it. **Suggested: write often, and let `xtc_status` name what still runs.**
@@ -267,6 +281,34 @@ HTTP, not a pull request yet:
 - [ ] One set of folders for every client, and no TLS, as it serves this machine alone. **Suggested: leave.**
 - [ ] A page that this machine itself serves, on any port, passes the check of its origin, though not that of the token.
   **Suggested: leave.**
+
+Exploring, step 1, #1252:
+
+- [ ] Once step 1 merges, this branch's rebase takes step 1's versions, which differ from this branch's: its own
+  `XdkModuleOrigin.kt`; `originText` and `notCompiled` in `MembersTool.kt`, which `xtc_disassemble` then shares, with
+  wording for a module of its own; `libraryCallables` and `XdkCalls.libraryItem`, with the library items stamped by the
+  graph's revision; `METHOD_KINDS`; and the hierarchy's notes of what it leaves out, its check, after the walk, that the
+  workspace did not change, and its refusal of a workspace declaration that the graph does not have now.
+- [ ] `xtc_hierarchy` follows a library's declaration only into the workspace: a type's subtypes there, and a method's
+  callers. Its supertypes and callees are refused, and the library's own subtypes and callers are not found, as the MCP
+  server compiles no library source; an editor that has the source open knows them. **Suggested: leave**, as
+  `xtc_members` lists what a type takes from its supertypes, and `xtc_describe` shows a library method's source.
+- [ ] The workspace's hierarchies leave out a library's types and methods: a workspace type's supertypes end at the
+  workspace, and a method's callees leave out its calls of a library's methods, in the editors too (`XdkHierarchy.item`
+  and `XdkCalls.item` find only the graph's declarations). The answer says so (step 1's review, 2026-12-29), and points
+  to `xtc_members`. **Suggested: list them as leaves**, by the library sources that the server has, editors included,
+  as a pull request of its own.
+- [ ] A call is one of the method that the compiler binds it to: a call through an interface or a base class is none of
+  the methods that override it, and a call by an operator is none at all, as in the editors' call hierarchy. The
+  description and each answer of callers or callees say so (step 1's review). **Suggested: leave.**
+- [ ] `xtc_inferred_types` says of a file with none "each declaration there names its type, or it does not compile".
+  The server knows which. **Suggested: say the one that holds**, by the file's errors, once an agent is seen to miss it.
+- [ ] `xtc_members` spells a type as the compiler resolves it, `Int` as `Int64`: valid Ecstasy, but not what the code
+  says. **Suggested: leave**, unless an agent is seen to write `Int64` where the code has `Int`.
+- [ ] `xtc_members` of a workspace type compiles its module for each call, from memory, and the modules that it depends
+  on whose inputs changed since their last compile. **Suggested: measure first**, on `manualTests`.
+- [ ] `xtc_inferred_types` lists what the editors' type hints show: the types of the declarations that name none, and
+  lambdas' return types. The type of any other expression is not among them. **Suggested: leave.**
 
 ### What finished steps left
 
