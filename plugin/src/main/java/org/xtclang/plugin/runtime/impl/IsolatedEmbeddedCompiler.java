@@ -8,14 +8,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.gradle.api.logging.LogLevel;
 import org.gradle.api.logging.Logger;
+
+import org.jetbrains.annotations.Nullable;
 
 import org.xvm.api.EmbeddingSupport;
 import org.xvm.api.ModuleCompiler;
@@ -207,6 +209,8 @@ public final class IsolatedEmbeddedCompiler {
                 new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), planner);
         } catch (final RuntimeException | Error e) {
             lease.failed();
+            // what the modules reported before the call ended, which may say why it did
+            logDiagnostics(modules, log);
             throw e;
         }
         // a module's compile that failed with an internal error, an exception that the call caught
@@ -238,13 +242,7 @@ public final class IsolatedEmbeddedCompiler {
             // the task has failed
             return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
         }
-        // as the direct mode's console logs the command line's diagnostics
-        build.outcomes().forEach(outcome -> errors(outcome).forEach(error -> log.add(switch (error.getSeverity()) {
-            case ERROR, FATAL -> LogLevel.ERROR;
-            case WARNING -> LogLevel.WARN;
-            case INFO -> LogLevel.LIFECYCLE;
-            default -> LogLevel.INFO;
-        }, error.toString())));
+        logDiagnostics(build.outcomes().stream().map(Outcome::sourceModule).toList(), log);
         final List<String> failures = new ArrayList<>(build.outcomes().stream()
             .filter(outcome -> outcome.file() == null)
             .map(outcome -> describe(outcome, errors(outcome)))
@@ -257,9 +255,30 @@ public final class IsolatedEmbeddedCompiler {
         return List.copyOf(failures);
     }
 
-    // the source module's own listener, which got what the warnings option let through
+    // as the direct mode's console logs the command line's diagnostics; an internal error's exception, which the
+    // diagnostic holds, with its stack trace, as nothing else of the compile tells where the compiler failed
+    private static void logDiagnostics(final List<SourceModule> modules, final DeferredLog log) {
+        modules.forEach(module -> errors(module).forEach(error -> log.add(switch (error.getSeverity()) {
+            case ERROR, FATAL -> LogLevel.ERROR;
+            case WARNING -> LogLevel.WARN;
+            case INFO -> LogLevel.LIFECYCLE;
+            default -> LogLevel.INFO;
+        }, error.toString(), thrown(error))));
+    }
+
+    private static @Nullable Throwable thrown(final ErrorInfo error) {
+        return EmbeddingSupport.ERR_INTERNAL.equals(error.getCode())
+            ? Stream.of(error.getParams()).filter(Throwable.class::isInstance).map(Throwable.class::cast).findFirst().orElse(null)
+            : null;
+    }
+
     private static List<ErrorInfo> errors(final Outcome outcome) {
-        return outcome.sourceModule().errs() instanceof ErrorList list ? list.getErrors() : List.of();
+        return errors(outcome.sourceModule());
+    }
+
+    // the source module's own listener, which got what the warnings option let through
+    private static List<ErrorInfo> errors(final SourceModule module) {
+        return module.errs() instanceof ErrorList list ? list.getErrors() : List.of();
     }
 
     private static String describe(final Outcome outcome, final List<ErrorInfo> errors) {
@@ -304,14 +323,21 @@ public final class IsolatedEmbeddedCompiler {
      * What a compile logs on its own thread, for the task's logger on the task's thread.
      */
     private static final class DeferredLog {
-        private final List<Map.Entry<LogLevel, String>> lines = new ArrayList<>();
+        private record Line(LogLevel level, String message, @Nullable Throwable thrown) {
+        }
 
-        synchronized void add(final LogLevel level, final String message) {
-            lines.add(Map.entry(level, message));
+        private final List<Line> lines = new ArrayList<>();
+
+        void add(final LogLevel level, final String message) {
+            add(level, message, null);
+        }
+
+        synchronized void add(final LogLevel level, final String message, final @Nullable Throwable thrown) {
+            lines.add(new Line(level, message, thrown));
         }
 
         synchronized void replay(final Logger logger) {
-            lines.forEach(line -> logger.log(line.getKey(), line.getValue()));
+            lines.forEach(line -> logger.log(line.level(), line.message(), line.thrown()));
             lines.clear();
         }
     }
