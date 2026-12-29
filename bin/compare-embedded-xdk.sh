@@ -34,6 +34,9 @@ for file in $(modules); do
     mkdir -p "$ATTACHED_DIR/$(dirname "$file")"
     cp "$file" "$ATTACHED_DIR/$file"
 done
+# each file is compared only once the EMBEDDED build has written it again: one that it failed to write would otherwise
+# still hold the ATTACHED build's bytes, and compare equal
+rm -f $(modules)
 
 echo "Compiling the XDK's libraries EMBEDDED..."
 EMBEDDED_LOG="$ATTACHED_DIR/embedded.log"
