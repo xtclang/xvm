@@ -27,6 +27,9 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
+import org.gradle.api.logging.Logger;
+import org.gradle.api.logging.Logging;
+
 /**
  * Private copies by content, under a directory of the Gradle user home: the javatools jars that a compile-only runtime
  * loads, and the core modules that its module compilers read. A copy is made once for its content, in a temporary
@@ -45,6 +48,8 @@ import java.util.stream.Stream;
  * as held without a lock, as one of its class loaders may hold it. Copies are made and removed under the store's lock.
  */
 public final class ContentStore {
+    private static final Logger LOG = Logging.getLogger(ContentStore.class);
+
     /**
      * How long a copy stays without use, whatever its kind's bound.
      */
@@ -282,6 +287,7 @@ public final class ContentStore {
                     lock = channel.tryLock(0, Long.MAX_VALUE, true);
                 } catch (final IOException | UnsupportedOperationException e) {
                     // a file system without locks: the marker holds anyway, as one that cannot be locked
+                    LOG.info("[plugin] [EMBEDDED] Cannot lock {}, so its copy is never removed", marker, e);
                     lock = null;
                 }
                 final var made = new Marker(channel, lock);
@@ -309,6 +315,7 @@ public final class ContentStore {
                 Files.deleteIfExists(marker);
             } catch (final IOException e) {
                 // a marker left behind, unlocked, holds nothing
+                LOG.debug("[plugin] [EMBEDDED] Cannot delete the marker {}", marker, e);
             }
         }
     }
@@ -332,6 +339,7 @@ public final class ContentStore {
                 }
             }
         } catch (final IOException | UncheckedIOException e) {
+            LOG.info("[plugin] [EMBEDDED] Cannot list the copies in {}, so no old one is removed", root, e);
             return;
         }
         copies.sort(Comparator.comparing(Copy::used).reversed());
@@ -359,6 +367,7 @@ public final class ContentStore {
             removal.run();
         } catch (final IOException | UncheckedIOException e) {
             // left for the next copy made
+            LOG.info("[plugin] [EMBEDDED] An old copy cannot be removed now", e);
         }
     }
 

@@ -203,7 +203,7 @@ public abstract class DirectRuntimeBuildService
             loader.clearAssertionStatus();
             loader.setDefaultAssertionStatus(options.enableAssertions());
             return loadCompileRuntimeEntry(loader, copies);
-        } catch (final Exception | LinkageError e) {
+        } catch (final Exception | Error e) {
             copies.forEach(ContentStore.Hold::close);
             throw failure(e, "Failed to create compile-only runtime for '{}'", runtime.source());
         }
@@ -223,7 +223,7 @@ public abstract class DirectRuntimeBuildService
                 copies,
                 new AtomicInteger()
             );
-        } catch (final ReflectiveOperationException | RuntimeException | LinkageError e) {
+        } catch (final ReflectiveOperationException | RuntimeException | Error e) {
             try {
                 loader.close();
             } catch (final IOException closeFailure) {
@@ -317,7 +317,7 @@ public abstract class DirectRuntimeBuildService
                     target -> DirectRuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile())));
             }
             return copies;
-        } catch (final RuntimeException e) {
+        } catch (final RuntimeException | Error e) {
             copies.forEach(ContentStore.Hold::close);
             throw e;
         }
