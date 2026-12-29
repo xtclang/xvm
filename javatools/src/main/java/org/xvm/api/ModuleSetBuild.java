@@ -4,12 +4,14 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -259,16 +261,28 @@ public final class ModuleSetBuild {
      * {@link Outcome#fileName} says: exactly the bytes of its outcome's {@link ModuleFile}, so no
      * module is written again. A module that has no file writes nothing, and the file of its name
      * that the directory holds from before, if any, is deleted, so that no earlier module is taken
-     * for it.
+     * for it. Two modules that the naming gives one name, as two source files of one name in two
+     * directories have with {@link Naming#SOURCE_FILE}, write nothing at all if either has a file,
+     * as one would replace or delete the other's.
      *
      * @param dir     the directory, which is created if it does not exist
      * @param naming  how to name the files
      *
      * @return the files written, in build order
      *
-     * @throws IOException if a file cannot be written or deleted
+     * @throws IOException if a file cannot be written or deleted, or two modules that the naming
+     *                     gives one name would both write or delete it
      */
     public List<File> write(File dir, Naming naming) throws IOException {
+        var named = new HashMap<String, Outcome>();
+        for (var outcome : outcomes) {
+            var name  = outcome.fileName(naming);
+            var other = named.putIfAbsent(name, outcome);
+            if (other != null && (other.file() != null || outcome.file() != null)) {
+                throw new FileSystemException(new File(dir, name).getPath(), null,
+                        "the modules " + known(other) + " and " + known(outcome) + " are both named so");
+            }
+        }
         Files.createDirectories(dir.toPath());
         var written = new ArrayList<File>();
         for (var outcome : outcomes) {
@@ -281,5 +295,12 @@ public final class ModuleSetBuild {
             }
         }
         return List.copyOf(written);
+    }
+
+    /**
+     * @return the module's name, or its source's if it has none
+     */
+    private static String known(Outcome outcome) {
+        return outcome.name() == null ? outcome.source() : outcome.name();
     }
 }
