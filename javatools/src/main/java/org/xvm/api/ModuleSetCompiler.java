@@ -16,6 +16,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -259,22 +260,22 @@ final class ModuleSetCompiler {
         // the groups to come, each taken off as its turn comes, so that nothing of the call holds
         // a group's modules, their sources, compilers and structures, after its outcomes are
         // heard, but the modules it compiled to, while a later group links against them
-        var groups   = orderedGroups();
-        var lastUse  = lastUses(groups);
+        List<List<Unit>> groups = orderedGroups();
+        Map<String, Integer> lastUse = lastUses(groups);
         var pending  = new ArrayDeque<>(groups);
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
         throwWhatThePlannerThrew(List.of());
         for (int turn = 0; !pending.isEmpty(); ++turn) {
-            var group = pending.removeFirst();
-            var done  = compileGroup(group, statuses);
+            List<Unit> group = pending.removeFirst();
+            List<Result> done = compileGroup(group, statuses);
             throwWhatThePlannerThrew(group);
             done.forEach(result -> {
-                var outcome = result.outcome();
+                Outcome outcome = result.outcome();
                 outcomes.add(outcome);
                 // modules of one name fail or are cancelled, so none has a module to keep; what a
                 // module of a name ended as never takes the place of a module that another did
-                var known = result.unit().known();
+                String known = result.unit().known();
                 if (known != null) {
                     statuses.merge(known, outcome.status(), (was, now) -> was.hasModule() ? was : now);
                     outcomesByName.merge(known, outcome, (was, now) -> was.status().hasModule() ? was : now);
@@ -326,7 +327,7 @@ final class ModuleSetCompiler {
             var pending = new ArrayDeque<String>();
             groups.get(at).forEach(unit -> pending.addAll(needs(unit)));
             while (!pending.isEmpty()) {
-                var name = pending.removeFirst();
+                String name = pending.removeFirst();
                 if (reached.add(name)) {
                     pending.addAll(needed.containsKey(name) ? needed.get(name) : inputImports(name));
                 }
@@ -349,11 +350,12 @@ final class ModuleSetCompiler {
      * diagnostic, the first module's, with the others' suppressed, once the group is done.
      */
     private static void throwWhatListenersThrew(List<Unit> group) {
-        var thrown = group.stream().map(unit -> unit.diagnostics().thrown()).filter(Objects::nonNull).toList();
+        List<Throwable> thrown = group.stream().map(unit -> unit.diagnostics().thrown())
+                .filter(Objects::nonNull).toList();
         if (thrown.isEmpty()) {
             return;
         }
-        var first = thrown.getFirst();
+        Throwable first = thrown.getFirst();
         thrown.stream().skip(1).forEach(first::addSuppressed);
         if (first instanceof RuntimeException e) {
             throw e;
@@ -365,7 +367,7 @@ final class ModuleSetCompiler {
      * @return the set's modules, each loaded once to order them, in their groups, in build order
      */
     private List<List<Unit>> orderedGroups() {
-        var units = duplicatesFailed(set.modules().stream().map(this::order).toList());
+        List<Unit> units = duplicatesFailed(set.modules().stream().map(this::order).toList());
         units.stream().map(Unit::known).filter(Objects::nonNull).forEach(setNames::add);
         return groups(units);
     }
@@ -449,7 +451,7 @@ final class ModuleSetCompiler {
          * @return everything this module's attempt produced
          */
         Compilation compilation(@Nullable ModuleStructure module) {
-            var facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
+            InvocationBinding.Facts facts = bindings.finishFacts(ast == null ? List.of() : List.of(ast));
             return new Compilation(module, file(), ast, sourceTrees, facts.methods(), facts.functions(),
                     facts.constructors(), facts.initializers());
         }
@@ -466,7 +468,7 @@ final class ModuleSetCompiler {
         var held        = new ArrayList<ErrorInfo>();
         var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add),
                 () -> sourceModule.errs().isAbortDesired() || isCancelled());
-        var unit        = load(sourceModule, diagnostics, sources(sourceModule), errs);
+        Unit unit = load(sourceModule, diagnostics, sources(sourceModule), errs);
         if (!unit.loaded()) {
             // a diagnostic delivered after cancellation would turn a canceled module into a
             // failed one; the host can also cancel in response to the first diagnostic
@@ -489,7 +491,7 @@ final class ModuleSetCompiler {
      * so that they are skipped.
      */
     private Unit reload(Unit unit) {
-        var loaded = load(unit.sourceModule(), unit.diagnostics(), sources(unit.sourceModule()), unit.errs());
+        Unit loaded = load(unit.sourceModule(), unit.diagnostics(), sources(unit.sourceModule()), unit.errs());
         if (!loaded.loaded()) {
             return loaded.failedAs(unit.known());
         }
@@ -498,8 +500,8 @@ final class ModuleSetCompiler {
         }
         String change;
         if (Objects.equals(loaded.known(), unit.known())) {
-            var added   = loaded.imports().stream().filter(name -> !unit.imports().contains(name)).toList();
-            var removed = unit.imports().stream().filter(name -> !loaded.imports().contains(name)).toList();
+            List<String> added   = loaded.imports().stream().filter(name -> !unit.imports().contains(name)).toList();
+            List<String> removed = unit.imports().stream().filter(name -> !loaded.imports().contains(name)).toList();
             change = Stream.of(
                             added.isEmpty() ? null : "it imports " + String.join(", ", added) +
                                     " now, which it did not when the set was ordered",
@@ -527,14 +529,14 @@ final class ModuleSetCompiler {
         if (info.getSourceFile() == null) {
             // a source file that cannot be read is reported as it is read; one that the module's
             // file specification does not name at all is not
-            var spec = info.getFileSpec();
+            File spec = info.getFileSpec();
             errs.error(ERR_SOURCE_MISSING, NOWHERE, spec.getName(), spec);
             return new Unit(sourceModule, diagnostics, null, spec.getName(), null, List.of(), false, null, null, List.of(),
                     bindings);
         }
-        var source   = info.getSourceFile().getName();
-        var declared = declaredName(info, errs, source);
-        var fallback = declared == null ? source : declared;
+        String source   = info.getSourceFile().getName();
+        String declared = declaredName(info, errs, source);
+        String fallback = declared == null ? source : declared;
 
         ModuleInfo.Node node;
         try {
@@ -546,8 +548,8 @@ final class ModuleSetCompiler {
             errs.error(ERR_INTERNAL, NOWHERE, e, "Loading the sources of " + fallback + " failed");
             node = null;
         }
-        var trees = info.getParsedSources();
-        var type  = node == null ? null : node.type();
+        List<StatementBlock> trees = info.getParsedSources();
+        TypeCompositionStatement type = node == null ? null : node.type();
         if (type == null || type.getCategory().getId() != Id.MODULE) {
             if (!errs.hasSeriousErrors() && !errs.isAbortDesired()) {
                 errs.error(ERR_MODULE_SOURCE, NOWHERE);
@@ -555,8 +557,8 @@ final class ModuleSetCompiler {
             return new Unit(sourceModule, diagnostics, declared, source, source, List.of(), false, null, null, trees, bindings);
         }
 
-        var ast      = (StatementBlock) node.ast();
-        var compiler = compilers.create(type, errs, bindings);
+        var ast = (StatementBlock) node.ast();
+        Compiler compiler = compilers.create(type, errs, bindings);
         FileStructure file;
         try {
             file = compiler.generateInitialFileStructure();
@@ -574,10 +576,10 @@ final class ModuleSetCompiler {
             return new Unit(sourceModule, diagnostics, declared, source, source, List.of(), false, null, ast, trees, bindings);
         }
 
-        var name = file.getModuleId().getName();
+        String name = file.getModuleId().getName();
         // in name order: the order of a set's elements can change with each JVM, and the order
         // of the imports decides the order of the groups where the imports leave it free
-        var imports = file.moduleIds().stream()
+        List<String> imports = file.moduleIds().stream()
                 .map(ModuleConstant::getName)
                 .filter(id -> !id.equals(name))
                 .sorted()
@@ -595,7 +597,8 @@ final class ModuleSetCompiler {
      * @throws IllegalArgumentException if the sources were loaded before
      */
     private static ModuleInfo sources(SourceModule sourceModule) {
-        var info = requireNonNull(sourceModule.sources().get(), "A source module's supplier answered no sources");
+        ModuleInfo info = requireNonNull(sourceModule.sources().get(),
+                "A source module's supplier answered no sources");
         if (info.isSourceTreeLoaded()) {
             throw new IllegalArgumentException("The sources " + info.getFileSpec() + " were" +
                     " loaded before, by another source module or an earlier call: a source module's supplier must answer a fresh ModuleInfo");
@@ -633,7 +636,7 @@ final class ModuleSetCompiler {
      * in its source.
      */
     private List<Unit> duplicatesFailed(List<Unit> units) {
-        var counts = units.stream()
+        Map<String, Long> counts = units.stream()
                 .map(Unit::known)
                 .filter(Objects::nonNull)
                 .collect(groupingBy(Function.identity(), counting()));
@@ -665,7 +668,7 @@ final class ModuleSetCompiler {
         IntStream.range(0, units.size())
                 .filter(at -> units.get(at).known() != null)
                 .forEach(at -> positions.put(units.get(at).known(), at));
-        var edges = units.stream()
+        List<List<Integer>> edges = units.stream()
                 .map(unit -> throughInput(needs(unit)).stream()
                         .map(positions::get)
                         .filter(Objects::nonNull)
@@ -682,7 +685,7 @@ final class ModuleSetCompiler {
      *         so the core repository's serves a module that may not see it only if none may.
      */
     private List<String> unseen(Unit unit, List<Unit> group) {
-        var visible = unit.sourceModule().visible();
+        ModuleSet.Visibility visible = unit.sourceModule().visible();
         return unit.imports().stream()
                 .filter(name -> !visible.sees(name) && (setNames.contains(name) || inputNames.contains(name)))
                 .filter(name -> !name.equals(ECSTASY_MODULE) && !name.equals(TURTLE_MODULE))
@@ -712,7 +715,7 @@ final class ModuleSetCompiler {
         var reached = new LinkedHashSet<String>();
         var pending = new ArrayDeque<>(names);
         while (!pending.isEmpty()) {
-            var name = pending.removeFirst();
+            String name = pending.removeFirst();
             if (reached.add(name) && !setNames.contains(name)) {
                 pending.addAll(inputImports(name));
             }
@@ -727,11 +730,11 @@ final class ModuleSetCompiler {
      */
     private List<String> inputImports(String name) {
         return inputImports.computeIfAbsent(name, key -> {
-            var input = set.input();
+            ModuleRepository input = set.input();
             if (input == null || !inputNames.contains(key) || setNames.contains(key)) {
                 return List.of();
             }
-            var module = input.loadModule(key);
+            ModuleStructure module = input.loadModule(key);
             return module == null ? List.of() : module.getFileStructure().children().stream()
                     .filter(ModuleStructure::isFingerprint)
                     .map(ModuleStructure::getName)
@@ -815,7 +818,7 @@ final class ModuleSetCompiler {
      * host's plans then skip, reuse or compile it.
      */
     private List<Result> compileGroup(List<Unit> group, Map<String, Status> done) {
-        var names = group.stream().map(Unit::name).toList();
+        List<String> names = group.stream().map(Unit::name).toList();
         if (isCancelled()) {
             // the host is not asked what to do with the group, and a module that failed on its own
             // as the set was ordered still failed
@@ -855,19 +858,19 @@ final class ModuleSetCompiler {
             }).toList();
         }
 
-        var failed = required.stream()
+        TreeSet<String> failed = required.stream()
                 .filter(name -> !names.contains(name) && done.containsKey(name) && !done.get(name).hasModule())
                 .collect(toCollection(TreeSet::new));
         if (!failed.isEmpty()) {
             return group.stream().map(unit -> skipped(unit, names, failed)).toList();
         }
 
-        var plans = group.stream()
+        List<Plan> plans = group.stream()
                 .map(unit -> requireNonNull(planner.plan(new ModuleSet.Turn(unit.sourceModule(), unit.name(), needed(unit, names))),
                         () -> "The host's plan for " + unit.name() + " is null"))
                 .toList();
         if (plans.stream().anyMatch(plan -> plan instanceof Plan.Skip)) {
-            var skippedByHost = IntStream.range(0, group.size())
+            TreeSet<String> skippedByHost = IntStream.range(0, group.size())
                     .filter(at -> plans.get(at) instanceof Plan.Skip)
                     .mapToObj(at -> group.get(at).name())
                     .collect(toCollection(TreeSet::new));
@@ -883,7 +886,8 @@ final class ModuleSetCompiler {
         // after cancellation the original units suffice for the remaining outcomes
         List<Unit> loaded = group.stream().map(unit -> isCancelled() ? unit : reload(unit)).toList();
         if (cancelled || loaded.stream().anyMatch(unit -> !unit.loaded())) {
-            var unloaded = loaded.stream().filter(unit -> !unit.loaded()).map(Unit::name).collect(toCollection(TreeSet::new));
+            TreeSet<String> unloaded = loaded.stream().filter(unit -> !unit.loaded())
+                    .map(Unit::name).collect(toCollection(TreeSet::new));
             return loaded.stream().map(unit -> isCancelled(unit)
                     ? cancelled(unit, names, unit.loaded() ? null : unit.compilation(null))
                     : unit.loaded()
@@ -924,12 +928,12 @@ final class ModuleSetCompiler {
      * fails, and the rest of the group is skipped for it.
      */
     private List<Result> reused(List<Unit> group, List<String> names, List<Plan.Reuse> plans) {
-        var version = set.options().version();
-        var taken   = new ArrayList<Taken>();
+        Optional<Version> version = set.options().version();
+        var taken = new ArrayList<Taken>();
         for (int at = 0; at < group.size(); ++at) {
-            var    unit  = group.get(at);
-            var    bytes = plans.get(at).bytes();
-            String step  = "Reading the module that the host gave to reuse for " + unit.name();
+            Unit unit = group.get(at);
+            byte[] bytes = plans.get(at).bytes();
+            String step = "Reading the module that the host gave to reuse for " + unit.name();
             ModuleStructure module;
             try {
                 module = files.read(bytes);
@@ -971,7 +975,7 @@ final class ModuleSetCompiler {
      * Compile a group, and stamp, write and read back each of its modules if it compiled.
      */
     private List<Result> compiled(List<Unit> group, List<String> names) {
-        var attempt = new GroupCompiler(group).attempt();
+        Attempt attempt = new GroupCompiler(group).attempt();
         if (!attempt.compiled()) {
             return notCompiled(group, names, attempt.failure());
         }
@@ -995,16 +999,16 @@ final class ModuleSetCompiler {
      * for it.
      */
     private List<Result> writtenBack(List<Unit> group, List<String> names) {
-        var options = set.options();
+        ModuleSet.Options options = set.options();
         var written = new ArrayList<Written>();
-        for (var unit : group) {
-            var    module = unit.file().getModule();
-            String step   = "Writing the module " + unit.name();
+        for (Unit unit : group) {
+            ModuleStructure module = unit.file().getModule();
+            String step = "Writing the module " + unit.name();
             try {
                 options.version().ifPresent(module::setVersion);
                 options.timestamp().ifPresent(time ->
                         module.setTimestamp(module.getConstantPool().ensureTimeConstant(time)));
-                var bytes = files.write(unit.file());
+                byte[] bytes = files.write(unit.file());
                 step = "Reading the module " + unit.name() + " back from the bytes it was written to";
                 written.add(new Written(unit, module, files.read(bytes), bytes));
             } catch (IOException | RuntimeException | AssertionError e) {
@@ -1031,12 +1035,12 @@ final class ModuleSetCompiler {
     private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
         // decided before anything below is logged, which raises what a module heard
         boolean strict = set.options().warnings() == ModuleSet.Warnings.AS_ERRORS;
-        var stopped = group.stream().filter(this::isCancelled).toList();
-        var warned = group.stream()
+        List<Unit> stopped = group.stream().filter(this::isCancelled).toList();
+        List<Unit> warned = group.stream()
                 .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
                         && unit.diagnostics().worst() == Severity.WARNING)
                 .toList();
-        var failed = group.stream()
+        TreeSet<String> failed = group.stream()
                 .filter(unit -> !stopped.contains(unit) && (unit.failedOnItsOwn() || warned.contains(unit)))
                 .map(Unit::name)
                 .collect(toCollection(TreeSet::new));
@@ -1076,7 +1080,7 @@ final class ModuleSetCompiler {
      * it threw, with what a listener of the group threw in the turn suppressed.
      */
     private void throwWhatThePlannerThrew(List<Unit> group) {
-        var failure = plannerFailure;
+        Throwable failure = plannerFailure;
         if (failure == null) {
             return;
         }
@@ -1121,7 +1125,7 @@ final class ModuleSetCompiler {
      * @param failed  the modules it needs that did not compile
      */
     private Result skipped(Unit unit, List<String> names, Set<String> failed) {
-        var began = causesOf(failed);
+        Set<String> began = causesOf(failed);
         unit.errs().error(ERR_DEPENDENCY_FAILED, NOWHERE, unit.name(), String.join(", ", failed),
                 began.equals(failed) ? "" : " because " + String.join(", ", began) + " did not");
         return new Result(unit, outcome(unit, Status.SKIPPED, null, names, failed), null);
@@ -1285,7 +1289,7 @@ final class ModuleSetCompiler {
 
         @Override
         protected int process() {
-            var repoLib = ensureLibraryRepo();
+            ModuleRepository repoLib = ensureLibraryRepo();
             checkErrors("repository setup");
 
             // a group that compiles a system module from source links it as it compiles it, as the
@@ -1295,7 +1299,7 @@ final class ModuleSetCompiler {
             }
             checkErrors("system library linking");
 
-            for (var unit : group) {
+            for (Unit unit : group) {
                 try {
                     repoLib.storeModule(unit.file().getModule());
                 } catch (IOException e) {
@@ -1316,12 +1320,13 @@ final class ModuleSetCompiler {
             var linked = new BuildRepository();
             outputs.values().forEach(linked::storeModule);
             // the group links only the modules that its modules may see
-            var visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
+            List<ModuleSet.Visibility> visible = group.stream().map(unit -> unit.sourceModule().visible()).toList();
             if (visible.stream().anyMatch(ModuleSet.Visibility.All.class::isInstance)) {
                 return new LinkedRepository(true, new BuildRepository(), linked, set.input(), core);
             }
-            var names = visible.stream()
-                    .flatMap(only -> only instanceof ModuleSet.Visibility.Only(var seen) ? seen.stream() : Stream.empty())
+            HashSet<String> names = visible.stream()
+                    .flatMap(only -> only instanceof ModuleSet.Visibility.Only(Set<String> seen)
+                            ? seen.stream() : Stream.empty())
                     .collect(toCollection(HashSet::new));
             names.addAll(List.of(ECSTASY_MODULE, TURTLE_MODULE));
             return new LinkedRepository(true, new BuildRepository(), new Seen(linked, names),
@@ -1336,12 +1341,12 @@ final class ModuleSetCompiler {
         @Override
         protected void log(Severity sev, Throwable cause, String template, Object... params) {
             if (sev.isAtLeast(Severity.ERROR) && !errorsSuspended()) {
-                var reason = cause != null ? cause : Arrays.stream(params)
+                Throwable reason = cause != null ? cause : Arrays.stream(params)
                         .filter(Throwable.class::isInstance)
                         .map(Throwable.class::cast)
                         .findFirst()
                         .orElse(null);
-                var message = Console.formatTemplate(template, params);
+                String message = Console.formatTemplate(template, params);
                 group.forEach(unit -> unit.errs().error(ERR_INTERNAL, NOWHERE, reason, message));
             }
             super.log(sev, cause, template, params);

@@ -226,8 +226,8 @@ public final class ModuleSetBuild {
             if (sourceFile != null && sourceFile.endsWith(".x")) {
                 return sourceFile.substring(0, sourceFile.length() - 2) + ".xtc";
             }
-            var base = name == null ? source : name;
-            int dot  = base.indexOf('.');
+            String base = name == null ? source : name;
+            int dot = base.indexOf('.');
             return (dot < 0 ? base : base.substring(0, dot)) + ".xtc";
         }
     }
@@ -275,9 +275,9 @@ public final class ModuleSetBuild {
      */
     public List<File> write(File dir, Naming naming) throws IOException {
         var named = new HashMap<String, Outcome>();
-        for (var outcome : outcomes) {
-            var name  = outcome.fileName(naming);
-            var other = named.putIfAbsent(name, outcome);
+        for (Outcome outcome : outcomes) {
+            String name = outcome.fileName(naming);
+            Outcome other = named.putIfAbsent(name, outcome);
             if (other != null && (other.file() != null || outcome.file() != null)) {
                 throw new FileSystemException(new File(dir, name).getPath(), null,
                         "the modules " + known(other) + " and " + known(outcome) + " are both named so");
@@ -285,7 +285,7 @@ public final class ModuleSetBuild {
         }
         Files.createDirectories(dir.toPath());
         var written = new ArrayList<File>();
-        for (var outcome : outcomes) {
+        for (Outcome outcome : outcomes) {
             var file = new File(dir, outcome.fileName(naming));
             if (outcome.file() == null) {
                 Files.deleteIfExists(file.toPath());

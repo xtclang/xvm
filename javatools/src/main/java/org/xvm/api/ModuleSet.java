@@ -56,8 +56,8 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
         modules = List.copyOf(modules);
         requireNonNull(options, "options");
         // no module's sources are asked for before the call
-        var seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (var module : modules) {
+        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (SourceModule module : modules) {
             if (!seen.add(module)) {
                 throw new IllegalArgumentException("The set holds a source module twice: " + module);
             }
