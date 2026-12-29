@@ -48,8 +48,9 @@ public final class IsolatedEmbeddedCompiler {
     private static final int DEFAULT_ERROR_LIMIT = 100;
 
     /**
-     * For tests: what a compile does first on its thread, given its cancellation, which is counted down when the task's
-     * thread is interrupted; so a test can hold a compile until it is cancelled, by latches alone.
+     * For tests: what a compile does first on its thread, once it holds its lease, given its cancellation, which is
+     * counted down when the task's thread is interrupted; so a test can hold a compile, and its member of the pool,
+     * until it is cancelled or released, by latches alone.
      */
     static volatile Consumer<CountDownLatch> beforeCompile;
 
@@ -95,9 +96,10 @@ public final class IsolatedEmbeddedCompiler {
      * <p>The compile runs on a thread of its own, with the stack that the task's {@code -Xss} gives, as a forked
      * compile's main thread would have it: a deep recursion in the compiler then fails or not as it would there, and a
      * larger stack cannot change what the compiler writes. Its diagnostics reach the task's logger when it is done.
-     * If the task's thread is interrupted, as when the build is cancelled, the compile is cancelled, writes no more
-     * files, and is waited for, so that it gives its lease back before the task fails; a thread interrupted already
-     * fails at once, and starts no compile.
+     * The task's thread makes the copy and leases the member, so that a task whose thread is interrupted, as when the
+     * build is cancelled, while it waits for a member fails at once and starts no compile. If it is interrupted while
+     * the compile runs, the compile is cancelled, writes no files, and is waited for, so that its lease is given back
+     * before the task fails; a thread interrupted already fails at once, and starts no compile.
      *
      * @param request   the compile
      * @param logger    the logger of the task, which gets each module's diagnostics
@@ -107,39 +109,48 @@ public final class IsolatedEmbeddedCompiler {
      */
     public static List<String> executeCompile(final DirectCompileRequest request, final Logger logger,
             final EmbeddedCompilers compilers, final EmbeddedCompileOptions options) {
-        final var log = new DeferredLog();
-        final var failures = new AtomicReference<List<String>>();
-        final var thrown = new AtomicReference<Throwable>();
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }
-        // counted down once, when the compile is cancelled
-        final var cancelled = new CountDownLatch(1);
-        final var thread = new Thread(null, () -> {
+        final var log = new DeferredLog();
+        final long start = System.nanoTime();
+        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
+                .copiedTo(new ContentStore(options.copies().toPath()));
+             EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
+            final long waited = System.nanoTime() - start;
+            final var failures = new AtomicReference<List<String>>();
+            final var thrown = new AtomicReference<Throwable>();
+            // counted down once, when the compile is cancelled
+            final var cancelled = new CountDownLatch(1);
+            final var thread = new Thread(null, () -> {
+                try {
+                    failures.set(compile(request, log, compilers, lease, copied.split(), waited, cancelled));
+                } catch (final Throwable e) {
+                    thrown.set(e);
+                }
+            }, "xtc-embedded-compile");
+            thread.start();
             try {
-                failures.set(compile(request, log, compilers, options, cancelled));
-            } catch (final Throwable e) {
-                thrown.set(e);
+                thread.join();
+            } catch (final InterruptedException e) {
+                cancelled.countDown();
+                joinUninterruptibly(thread);
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while compiling: the compile was cancelled", e);
             }
-        }, "xtc-embedded-compile");
-        thread.start();
-        try {
-            thread.join();
+            switch (thrown.get()) {
+                case null -> {
+                    return failures.get();
+                }
+                case RuntimeException e -> throw e;
+                case Error e -> throw e;
+                default -> throw new IllegalStateException(thrown.get());
+            }
         } catch (final InterruptedException e) {
-            cancelled.countDown();
-            joinUninterruptibly(thread);
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while compiling: the compile was cancelled", e);
+            throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
         } finally {
             log.replay(logger);
-        }
-        switch (thrown.get()) {
-            case null -> {
-                return failures.get();
-            }
-            case RuntimeException e -> throw e;
-            case Error e -> throw e;
-            default -> throw new IllegalStateException(thrown.get());
         }
     }
 
@@ -147,7 +158,7 @@ public final class IsolatedEmbeddedCompiler {
         return cancelled.getCount() == 0;
     }
 
-    // waits for the compile, whose cancellation makes every module stop, and which then gives its lease back
+    // waits for the compile, whose cancellation makes every module stop, so that its lease is given back after it
     private static void joinUninterruptibly(final Thread thread) {
         boolean interrupted = false;
         while (thread.isAlive()) {
@@ -163,7 +174,8 @@ public final class IsolatedEmbeddedCompiler {
     }
 
     private static List<String> compile(final DirectCompileRequest request, final DeferredLog log,
-            final EmbeddedCompilers compilers, final EmbeddedCompileOptions options, final CountDownLatch cancelled) {
+            final EmbeddedCompilers compilers, final EmbeddedCompilers.Lease lease, final ModulePathSplit split,
+            final long waited, final CountDownLatch cancelled) {
         final Consumer<CountDownLatch> hook = beforeCompile;
         if (hook != null) {
             hook.accept(cancelled);
@@ -193,37 +205,28 @@ public final class IsolatedEmbeddedCompiler {
                 return isCancelled(cancelled);
             }
         };
-        final ModuleSetBuild build;
         final long start = System.nanoTime();
-        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
-                .copiedTo(new ContentStore(options.copies().toPath()));
-             EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
-            final ModulePathSplit split = copied.split();
-            final long leased = System.nanoTime();
-            final int reads = lease.inputs().fileReads();
-            final int reuses = lease.inputs().reuses();
-            try {
-                build = lease.compiler().compileModuleSet(
-                    new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), planner);
-            } catch (final RuntimeException | Error e) {
-                lease.failed();
-                throw e;
-            }
-            // a module's compile that failed with an internal error, an exception that the call caught
-            if (build.outcomes().stream().flatMap(outcome -> errors(outcome).stream())
-                    .anyMatch(error -> EmbeddingSupport.ERR_INTERNAL.equals(error.getCode()))) {
-                lease.failed();
-            }
-            log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
-                (System.nanoTime() - leased) / 1_000_000 + " ms, after " + (leased - start) / 1_000_000 +
-                " ms waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
-                " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
-                (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
-                " module compiler(s)");
-        } catch (final InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting for a module compiler", e);
+        final int reads = lease.inputs().fileReads();
+        final int reuses = lease.inputs().reuses();
+        final ModuleSetBuild build;
+        try {
+            build = lease.compiler().compileModuleSet(
+                new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), planner);
+        } catch (final RuntimeException | Error e) {
+            lease.failed();
+            throw e;
         }
+        // a module's compile that failed with an internal error, an exception that the call caught
+        if (build.outcomes().stream().flatMap(outcome -> errors(outcome).stream())
+                .anyMatch(error -> EmbeddingSupport.ERR_INTERNAL.equals(error.getCode()))) {
+            lease.failed();
+        }
+        log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+            (System.nanoTime() - start) / 1_000_000 + " ms, after " + waited / 1_000_000 +
+            " ms waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
+            " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
+            (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
+            " module compiler(s)");
         return written(build, request.outputDir(), naming, log, cancelled);
     }
 
