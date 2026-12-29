@@ -143,23 +143,13 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * Drops every compiler, so that a later compile makes a new one: what the compilers loaded is released once their
-     * compiles in progress, if any, are done, and this stays open.
-     *
-     * @return how many compilers were dropped
-     */
-    int release() {
-        final var released = List.copyOf(pools.values());
-        pools.values().removeAll(released);
-        return released.stream().mapToInt(CorePool::closeAll).sum();
-    }
-
-    /**
-     * Drops every compiler, as {@link #release()} does, and closes this.
+     * Drops every compiler: what the compilers loaded is released once their compiles in progress, if any, are done.
      */
     @Override
     public void close() {
         closed = true;
-        release();
+        final var dropped = List.copyOf(pools.values());
+        pools.values().removeAll(dropped);
+        dropped.forEach(CorePool::closeAll);
     }
 }
