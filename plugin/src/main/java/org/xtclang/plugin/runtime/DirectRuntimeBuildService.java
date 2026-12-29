@@ -192,9 +192,14 @@ public abstract class DirectRuntimeBuildService
         final CompileRuntimeEntry entry = options.keepBetweenBuilds() && heapAllowsKeeping(maxHeap, logger)
             ? getOrCreateKeptRuntime(runtime, options, logger)
             : getOrCreateCompileRuntime(runtime, options, logger);
-        final var failures = (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
-        entry.compiles().incrementAndGet();
-        return failures;
+        try {
+            final var failures =
+                (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
+            entry.compiles().incrementAndGet();
+            return failures;
+        } finally {
+            KeptCompileRuntimes.instance().done(entry);
+        }
     }
 
     private static Object invoke(final String what, final Method method, final Object... arguments) {

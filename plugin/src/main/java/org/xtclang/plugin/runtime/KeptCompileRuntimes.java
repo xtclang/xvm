@@ -2,8 +2,10 @@ package org.xtclang.plugin.runtime;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +52,10 @@ import org.gradle.api.logging.Logging;
  *   <li>at most one plugin class loader in the daemon keeps runtimes, so the bounds hold for the daemon. The first one
  *       to keep in a build claims the daemon for the build: if another loader kept in an earlier build, what it kept is
  *       closed; if another loader already kept in this build, as two included builds of a composite with plugin class
- *       loaders of their own may, this one's compiles are build-scoped instead, so nothing that a compile of this build
- *       uses is ever closed under it.</li>
+ *       loaders of their own may, this one's compiles are build-scoped instead, so nothing closes what the other's compiles
+ *       use.</li>
+ *   <li>a runtime that a compile uses is closed once the compile is done: a build nested in another, which has a start
+ *       of its own, takes the enclosing build for an earlier one, and ends what it kept.</li>
  * </ul>
  *
  * <p>The daemon's keeper is registered in a map of JDK objects that every plugin class loader reaches through the
@@ -93,12 +97,14 @@ final class KeptCompileRuntimes implements AutoCloseable {
     private final Map<String, String> contentAt = new HashMap<>();
     // the runtimes whose javatools changed, which the end of the build closes, when no compile uses them
     private final List<KeptRuntime> retired = new ArrayList<>();
+    // how many compiles use each runtime now, and the runtimes to close once none does
+    private final Map<KeptRuntime, Integer> uses = new IdentityHashMap<>();
+    private final Set<KeptRuntime> closing = Collections.newSetFromMap(new IdentityHashMap<>());
     // the builds in which this keeper claimed the daemon, or was refused it, under the shared monitor
     private volatile long claimedIn = UNKNOWN;
     private volatile long refusedIn = UNKNOWN;
     // when, in this loader's sequence, this keeper last claimed
     private volatile long claimedAt = -1;
-    private int closes;
 
     /**
      * A runtime that can be kept: closed when it is kept no more, and trimmed at the end of each build.
@@ -278,7 +284,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
 
     /**
      * Returns the kept runtime for a fingerprint's content and an assertion setting, or makes one, if this keeps for
-     * the build ({@link #claim}). A kept runtime whose javatools changed, other content at one of its locations, is
+     * the build ({@link #claim}). The compile that asks uses it until it calls {@link #done}, and until then nothing
+     * closes it, not even a build nested in this one, which Gradle starts at a time of its own. A kept runtime whose javatools changed, other content at one of its locations, is
      * retired, and the end of the build closes it.
      *
      * @param server           the MBean server
@@ -291,9 +298,26 @@ final class KeptCompileRuntimes implements AutoCloseable {
     Optional<KeptRuntime> getOrCreate(final MBeanServer server, final long build,
             final DirectRuntimeFingerprint fingerprint, final boolean enableAssertions,
             final Supplier<KeptRuntime> factory) {
-        return claim(server, build)
-            ? Optional.of(getOrCreateHere(fingerprint, enableAssertions, factory))
-            : Optional.empty();
+        if (!claim(server, build)) {
+            return Optional.empty();
+        }
+        synchronized (this) {
+            final KeptRuntime runtime = getOrCreateHere(fingerprint, enableAssertions, factory);
+            uses.merge(runtime, 1, Integer::sum);
+            return Optional.of(runtime);
+        }
+    }
+
+    /**
+     * Says that a compile that {@link #getOrCreate} gave a runtime is done with it. The last one closes the runtime, if
+     * it was to be closed meanwhile.
+     *
+     * @param runtime the runtime
+     */
+    synchronized void done(final KeptRuntime runtime) {
+        if (uses.computeIfPresent(runtime, (_, count) -> count == 1 ? null : count - 1) == null && closing.remove(runtime)) {
+            close(runtime);
+        }
     }
 
     /**
@@ -339,7 +363,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
         }
         retired.clear();
         for (final KeptRuntime runtime : used) {
-            if (runtimes.containsValue(runtime)) {
+            // one that a compile of an enclosing build uses is trimmed at that build's end
+            if (runtimes.containsValue(runtime) && !uses.containsKey(runtime)) {
                 try {
                     closed += runtime.endBuild(MAX_CORES);
                 } catch (final RuntimeException e) {
@@ -377,6 +402,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
         runtimes.clear();
         retired.clear();
         contentAt.clear();
+        // a later compile claims the daemon's keeper anew, as this may be the keeper no more
+        claimedIn = UNKNOWN;
         all.forEach(this::close);
         return all.size();
     }
@@ -393,15 +420,11 @@ final class KeptCompileRuntimes implements AutoCloseable {
         return Optional.ofNullable(runtimes.get(fingerprint.content() + "|assertions=" + enableAssertions));
     }
 
-    /**
-     * @return how many kept runtimes were closed, for tests
-     */
-    synchronized int closes() {
-        return closes;
-    }
-
     private void close(final KeptRuntime runtime) {
-        closes++;
+        if (uses.containsKey(runtime)) {
+            closing.add(runtime);
+            return;
+        }
         try {
             runtime.close();
         } catch (final RuntimeException e) {

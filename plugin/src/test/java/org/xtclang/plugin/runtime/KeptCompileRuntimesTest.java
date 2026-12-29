@@ -46,7 +46,7 @@ class KeptCompileRuntimesTest {
             kept.getOrCreateHere(fingerprint("auth/build/xtc/xdk/lib/javatools.jar", "a"), true, this::make);
         assertSame(first, kept.getOrCreateHere(fingerprint("host/build/xtc/xdk/lib/javatools.jar", "a"), true, this::make));
         assertEquals(1, made.size());
-        assertEquals(0, kept.closes());
+        assertEquals(0, made.getFirst().closes);
     }
 
     @Test
@@ -61,7 +61,6 @@ class KeptCompileRuntimesTest {
         kept.endBuild(List.of(replacement));
         assertEquals(1, made.getFirst().closes);
         assertEquals(0, made.getLast().closes);
-        assertEquals(1, kept.closes());
     }
 
     @Test
@@ -130,6 +129,26 @@ class KeptCompileRuntimesTest {
         // the next build in which no compile keeps closes it
         assertEquals(1, manualTests.endBuildWithoutKeeping(server, 2_000, KeptCompileRuntimes.nextSequence()));
         assertEquals(1, made.getFirst().closes);
+    }
+
+    @Test
+    void aNestedBuildClosesNothingThatACompileOfTheEnclosingBuildUses() {
+        final MBeanServer server = MBeanServerFactory.newMBeanServer();
+        final var keeper = new KeptCompileRuntimes();
+        final var fingerprint = fingerprint("javatools.jar", "a");
+        final KeptCompileRuntimes.KeptRuntime used =
+            keeper.getOrCreate(server, 1_000, fingerprint, true, this::make).orElseThrow();
+        // a nested build, with a start of its own, in which no compile keeps, ends while the compile runs
+        assertEquals(1, keeper.endBuildWithoutKeeping(server, 2_000, KeptCompileRuntimes.nextSequence()));
+        assertEquals(0, made.getFirst().closes);
+        keeper.done(used);
+        assertEquals(1, made.getFirst().closes);
+
+        // the enclosing build's next compile claims the keeper again, so that a later build finds what it kept
+        keeper.done(keeper.getOrCreate(server, 1_000, fingerprint, true, this::make).orElseThrow());
+        assertEquals(2, made.size());
+        assertEquals(1, new KeptCompileRuntimes().endBuildWithoutKeeping(server, 3_000, KeptCompileRuntimes.nextSequence()));
+        assertEquals(1, made.getLast().closes);
     }
 
     @Test
