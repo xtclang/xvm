@@ -371,6 +371,35 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
+    void aModuleThatACoreEntryAndALaterEntryBothHoldIsTheCoreEntrysAsOnTheCommandLine() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        // an XDK directory that also holds a library Main, and a later directory with another Main: the command line
+        // searches the module path in order, and takes the first
+        final File sdk = copyModules(dir.resolve("a-sdk"));
+        final Path other = Files.createDirectories(dir.resolve("z-other"));
+        final Path out = Files.createDirectories(dir.resolve("user-out"));
+        final DirectRuntimeBuildService service = newService();
+        try {
+            final Path first = Files.writeString(Files.createDirectories(dir.resolve("first")).resolve("Main.x"),
+                "module Main { Int value() = 1; }\n");
+            final Path second = Files.writeString(Files.createDirectories(dir.resolve("second")).resolve("Main.x"),
+                "module Main { Int alternative() = 2; }\n");
+            final Path user = Files.writeString(Files.createDirectories(dir.resolve("user")).resolve("User.x"),
+                "module User { package main import Main; Int run() = main.value(); }\n");
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, request(List.of(modules()), sdk.toPath(),
+                first), options(true), LOGGER));
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, request(List.of(modules()), other, second),
+                options(true), LOGGER));
+
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, request(List.of(sdk, other.toFile()), out,
+                user), options(true), LOGGER));
+            assertTrue(Files.isRegularFile(out.resolve("User.xtc")));
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void sharedCompilersReadAPrivateCopyOfTheCoreNotTheProjectThatHadItFirst() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         final File first = copyModules(dir.resolve("first/xdk"));
