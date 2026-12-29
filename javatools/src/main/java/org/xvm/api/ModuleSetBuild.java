@@ -8,6 +8,8 @@ import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import java.text.Normalizer;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -278,9 +280,10 @@ public final class ModuleSetBuild {
         var named = new HashMap<String, Outcome>();
         for (Outcome outcome : outcomes) {
             String name = outcome.fileName(naming);
-            // two names that differ only in case are one file where the file system ignores case,
-            // as macOS's and Windows' do by default, so they are refused on every file system
-            Outcome other = named.putIfAbsent(name.toLowerCase(Locale.ROOT), outcome);
+            // two names that differ only in case, or in how Unicode composes a letter, are one
+            // file where the file system ignores that, as macOS's and Windows' ignore case by
+            // default and macOS's composition too, so they are refused on every file system
+            Outcome other = named.putIfAbsent(folded(name), outcome);
             if (other != null && (other.file() != null || outcome.file() != null)) {
                 String otherName = other.fileName(naming);
                 throw new FileSystemException(new File(dir, name).getPath(),
@@ -300,6 +303,15 @@ public final class ModuleSetBuild {
             }
         }
         return List.copyOf(written);
+    }
+
+    /**
+     * @return the name without what a file system may ignore: its case, in upper case first, as
+     *         "\u00DF" is "SS" there, and how its letters are composed
+     */
+    private static String folded(String name) {
+        String composed = Normalizer.normalize(name, Normalizer.Form.NFC);
+        return Normalizer.normalize(composed.toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     /**
