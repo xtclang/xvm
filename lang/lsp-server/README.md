@@ -198,8 +198,9 @@ java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,..
 
 The folders are the workspace, or the working directory when none is given. `--tools` names the groups
 of tools that are on beside those that always are: `explore`, for type and call hierarchies,
-implementations and inferred types, `project`, for snippet checks, new projects and modules' compiled
-code, and `debug`, for the debugger; or `none`. Without it, `explore` and `project` are on.
+implementations, a type's members and inferred types, `project`, for snippet checks, new projects and
+modules' compiled code, and `debug`, for the debugger; or `none`. Without it, `explore` and `project` are
+on.
 
 One stream speaks both protocol eras: 2026-07-28, whose requests each name it, and the 2025-11-25
 handshake, `initialize`. Stdout carries only MCP. Stderr has the startup banner, warnings and errors, and
@@ -225,7 +226,8 @@ when the server ends.
 
 The agent makes other edits itself. Before each call the server looks at what changed on disk, so an
 answer is for the files as they are. An answer names what it could not take into account: modules that
-do not compile, files in no module, module files that share a name, and what a limit cut.
+do not compile, files in no module, module files that share a name, and what a limit cut. Places are
+`path:line:column`, counted from 1.
 
 It also offers resources: the docs of `xtc_docs` (`xtc://doc/<topic>`), the message of each
 diagnostic code (`xtc://code/{code}`) and the sources of the XDK's libraries (`xtc://xdk/{+path}`),

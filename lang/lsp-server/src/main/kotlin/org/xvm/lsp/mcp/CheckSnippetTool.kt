@@ -17,7 +17,8 @@ internal fun checkSnippetTool(workspace: McpWorkspace): McpTool =
         val shift = if (whole) 0 else 1
         val server = workspace.ready(call)
         val problems =
-            (server.checkSource(text, NAME) ?: throw ToolError("The language server's adapter does not compile."))
+            server
+                .checkSource(text, NAME)
                 .answer()
                 .filter { it.severity == Diagnostic.Severity.ERROR || it.severity == Diagnostic.Severity.WARNING }
                 .sortedWith(compareBy({ it.location.startLine }, { it.location.startColumn }))

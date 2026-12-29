@@ -4,18 +4,6 @@ import org.xvm.asm.FileStructure
 import org.xvm.asm.MethodStructure
 import org.xvm.lsp.model.Diagnostic
 
-/** Where a module that the server reads compiled comes from. */
-internal enum class XdkModuleOrigin {
-    /** The compile of the workspace module's sources as they are now, saved or not. */
-    SOURCES,
-
-    /** The XDK library that the server bundles. */
-    BUNDLED,
-
-    /** A binary module that the workspace's modules depend on. */
-    DEPENDENCY,
-}
-
 /** A module's compiled code, as [XdkAdapter.compiledCodeAsync] answers it: text, which holds no compiler object. */
 internal sealed interface XdkCompiledCode {
     /** The compiled code of the module's methods that were asked for, in the order its file holds them. */

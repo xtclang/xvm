@@ -45,11 +45,11 @@ internal fun mcpMode(
         val (http, others) = args.partition { it.startsWith(HTTP) }
         val ports = http.map { option -> option.removePrefix(HTTP).toIntOrNull()?.takeIf { it in PORTS } }
         val (options, paths) = others.partition { it.startsWith("--") }
-        val groups = options.map { option -> option.removePrefix(TOOLS).takeIf { option.startsWith(TOOLS) }?.let(ToolGroup::named) }
+        val groups = options.associateWith { if (it.startsWith(TOOLS)) ToolGroup.named(it.removePrefix(TOOLS)) else null }
+        val unknown = groups.filterValues { it == null }.keys
         val folders = paths.ifEmpty { listOf(".") }.map { File(it).canonicalFile }
         val missing = folders.filterNot(File::isDirectory)
         val token = System.getenv(TOKEN)?.takeIf { http.isNotEmpty() }
-        val unknown = options.filterIndexed { index, _ -> groups[index] == null }
         val refusal =
             when {
                 unknown.isNotEmpty() -> "Not an option of the MCP mode, or no tool group's name: ${unknown.joinToString(" ")}\n$USAGE"
@@ -61,7 +61,15 @@ internal fun mcpMode(
         if (refusal != null) {
             failed(refusal)
         } else {
-            val on = if (groups.isEmpty()) ToolGroup.DEFAULT else groups.filterNotNull().flatten().toSet()
+            val on =
+                if (groups.isEmpty()) {
+                    ToolGroup.DEFAULT
+                } else {
+                    groups.values
+                        .filterNotNull()
+                        .flatten()
+                        .toSet()
+                }
             val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
             val port = ports.singleOrNull()
             val transport = if (port == null) "standard input and output" else "HTTP"
@@ -171,4 +179,4 @@ private const val TOKEN_BYTES = 32
 private val USAGE =
     "Usage: java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]\n" +
         "Tool groups: ${ToolGroup.entries.joinToString("; ") { "${it.flag}, ${it.gist}" }}. " +
-        "Without --tools, ${ToolGroup.DEFAULT.joinToString(" and ") { it.flag }} are on; --tools=none turns all off."
+        "On without --tools: ${ToolGroup.DEFAULT.joinToString { it.flag }}; --tools=none turns all off."

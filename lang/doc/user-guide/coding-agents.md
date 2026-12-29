@@ -200,6 +200,7 @@ and Claude Code. Then ask in your own words. You don't have to name the tools:
 
 - *"What modules are there here, and do they compile?"*
 - *"Which methods does Ecstasy's `List` have for sorting?"*
+- *"What implements `Priced`, and what calls `total`?"*
 - *"Rename `Order.total` to `sum`."*
 - *"The tests of `Shop` fail. Find out why, and fix it."*
 - *"Run `Shop`, and answer its question with `yes`."*
@@ -222,7 +223,7 @@ your code, so that you can allow the first and still be asked about the others.
 | `xtc_hierarchy` | shows a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
 | `xtc_implementations` | lists what implements an interface or a method, or extends a class (`explore`) |
 | `xtc_members` | lists a type's members, the inherited ones too, each with the type it comes from (`explore`) |
-| `xtc_inferred_types` | shows the types that the compiler infers for a file's `val` and `var` declarations (`explore`) |
+| `xtc_inferred_types` | shows the types that the compiler infers for a file's `val` and `var` declarations, and lambdas' return types (`explore`) |
 | `xtc_docs` | gives notes on writing Ecstasy, the language's docs, and what a diagnostic code means |
 | `xtc_check_snippet` | compiles a piece of code that no file holds, and lists its problems (`project`) |
 | `xtc_rename` | renames a declaration and its uses |
@@ -254,14 +255,14 @@ at once, how long a call waits, how much an answer holds and every other number 
 ### Choose the tools
 
 Each tool's definition takes room in the model's context, whether the agent uses the tool or not. The tools
-that most tasks need are always on, and take about 4,600 tokens. The others come in three groups, which you
+that most tasks need are always on, and take about 4,900 tokens. The others come in three groups, which you
 can turn on and off:
 
 | Group | At first | The agent uses it when it | Takes about |
 |---|---|---|---|
 | `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,500 tokens |
 | `project` | on | starts a new project, tries out code before it writes a file, or looks at compiled code | 800 tokens |
-| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,100 tokens |
+| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,200 tokens |
 
 The agent can't tell you that a group is off, so turn `debug` on when you want it to use the debugger. Each
 of these names all the groups that are on:

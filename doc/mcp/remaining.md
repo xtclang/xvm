@@ -298,16 +298,14 @@ HTTP, #1241:
 
 Exploring, step 1, #1252:
 
-- [ ] Once step 1 merges, this branch's rebase takes step 1's versions, which differ from this branch's: its own
-  `XdkModuleOrigin.kt`; `originText` and `notCompiled` in `MembersTool.kt`, which `xtc_disassemble` then shares, with
-  wording for a module of its own; `libraryCallables` and `XdkCalls.libraryItem`, with the library items stamped by the
-  graph's revision; `METHOD_KINDS`; and the hierarchy's notes of what it leaves out, its check, after the walk, that the
-  workspace did not change, and its refusal of a workspace declaration that the graph does not have now. After the
-  `/simplify` review (2026-12-29), also: `xtc_members` takes a workspace module from `buildAsync` in memory, no longer from
-  a copy of its steps (`moduleAsync` and `XdkLibraries.read` are gone), and a library's from the compile's own copy; a
-  library item's callers come from `libraryCallers(item, declaration)`, none for an item of another graph; the walk is
-  fitted as it is made (`fitted`, one generic `tree`), so it asks the server for no line that does not fit; a hint's name
-  is read with `Lexer.isIdentifierPart`. `notCompiled` lost its `what`, which `xtc_disassemble` adds back.
+- [x] This branch's rebase onto step 1 (2026-12-29) takes step 1's versions where they differ: the explore tools, their
+  tests and `XdkTypeMembers` whole, `XdkModuleOrigin.kt`, `METHOD_KINDS`, the library call items, and step 1's wording
+  in the docs, on top of the branch's own structure of them. `xtc_disassemble` shares `originText` and `notCompiled`
+  from `MembersTool.kt`, with `what` back and a module's own wording. Its code comes from the same build in memory as
+  `xtc_members`: one `moduleAsync` gives both a repository of the module's trees, and a bundled library's own tree is
+  a read-through copy. `compiledCode` and `checkSource` reach the adapter as `typeMembers` does, through `compiler`,
+  so the two tools lost their own refusal of an adapter that does not compile. `XdkLibraries.read`, and the second
+  `LOGGING_TO_STDOUT` in `CommandLineJarTest`, are gone.
 - [ ] `xtc_hierarchy` follows a library's declaration only into the workspace: a type's subtypes there, and a method's
   callers. Its supertypes and callees are refused, and the library's own subtypes and callers are not found, as the MCP
   server compiles no library source; an editor that has the source open knows them. **Suggested: leave**, as

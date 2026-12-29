@@ -1,7 +1,6 @@
 package org.xvm.lsp.mcp
 
 import org.eclipse.lsp4j.ImplementationParams
-import org.eclipse.lsp4j.Location
 import org.eclipse.lsp4j.TextDocumentIdentifier
 import org.xvm.lsp.adapter.xdk.Found
 
@@ -27,7 +26,9 @@ internal fun implementationsTool(
             val found = server.textDocumentService.implementation(place).answer()
             // a concrete declaration is its own implementation, where an editor's Go to Implementation lands
             val implementations =
-                (found?.left ?: found?.right.orEmpty().map { Location(it.targetUri, it.targetSelectionRange) })
+                found
+                    ?.left
+                    .orEmpty()
                     .filterNot { it.uri == declaration.location.uri && it.range.start == declaration.location.range.start }
             ToolResult.text(
                 server.locationListing(declaration, Found(implementations, named.unasked), "implementation", "of", limit, detail, roots),

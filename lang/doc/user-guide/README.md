@@ -41,8 +41,6 @@ project and walks through your first five minutes.
    what they add, and how to set them up.
 8. [Settings, troubleshooting and limitations](settings-and-troubleshooting.md): the settings that
    matter, what to do when something doesn't work, and the known limitations.
-8. [Coding agents](coding-agents.md): the language server's tools for an agent such as Claude Code,
-   Codex, GitHub Copilot, Cursor or JetBrains AI Assistant, over MCP, and how to add them.
 
 ## Index
 

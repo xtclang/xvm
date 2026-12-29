@@ -13,7 +13,7 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutionException
 
-/** The tools that ask the language server of [workspace], whose roots are [roots], as [info], with those of [groups]. */
+/** The tools that ask the language server of [workspace], as [info], with those of [groups]. */
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
@@ -57,7 +57,7 @@ internal fun workspaceTools(
  * definition that a host may put in the model's context whether the model calls it or not.
  */
 internal enum class ToolGroup(
-    /** What the group's tools answer, as `xtc_status` names it. */
+    /** What the group's tools answer, as `xtc_status` and the command line's help name it. */
     val gist: String,
     /** Whether the group is on until the user says which are, in the editor's settings or with `--tools`. */
     val byDefault: Boolean,
@@ -99,45 +99,30 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
         "$XTC_OUTLINE. " +
-        (
-            if (ToolGroup.EXPLORE in groups) {
-                "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find " +
-                    "what implements a declaration with $XTC_IMPLEMENTATIONS, a type's members, inherited ones too, with " +
-                    "$XTC_MEMBERS, and the types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
-            } else {
-                ""
-            }
-        ) +
-        "Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and format " +
-        "files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own tools; after each " +
-        "edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
-        (
-            if (ToolGroup.PROJECT in
-                groups
-            ) {
-                "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
-            } else {
-                ""
-            }
-        ) +
+        (if (ToolGroup.EXPLORE in groups) EXPLORING else "") +
+        "Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
+        "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
+        "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. " +
+        (if (ToolGroup.PROJECT in groups) SNIPPETS else "") +
         "Build the modules with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
-        (
-            if (ToolGroup.PROJECT in groups) {
-                "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
-            } else {
-                ""
-            }
-        ) +
-        (
-            if (ToolGroup.DEBUG in groups) {
-                "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions " +
-                    "and steps through it, and with $XTC_EVALUATE, which evaluates expressions where it stopped. "
-            } else {
-                ""
-            }
-        ) +
-        "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and " +
-        "says so; that of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
+        (if (ToolGroup.PROJECT in groups) PROJECTS else "") +
+        (if (ToolGroup.DEBUG in groups) DEBUGGING else "") +
+        "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
+        "of a tool that only reads says how to narrow it, such as by `limit`, `paths`, `depth` or `detail` concise."
+
+private const val EXPLORING =
+    "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find what implements a " +
+        "declaration with $XTC_IMPLEMENTATIONS, list a type's members, the inherited ones too, with $XTC_MEMBERS, and the " +
+        "types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
+
+private const val SNIPPETS = "Try how a construct is written with $XTC_CHECK_SNIPPET, which compiles a snippet apart. "
+
+private const val PROJECTS =
+    "Start a project with $XTC_NEW_PROJECT, and read a built module's compiled code with $XTC_DISASSEMBLE. "
+
+private const val DEBUGGING =
+    "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +
+        "through it, and with $XTC_EVALUATE, which evaluates expressions where it stopped. "
 
 /**
  * A failure that the model can correct, such as an argument out of range, or one that it should know of, such as a
@@ -169,10 +154,10 @@ internal fun settled(call: () -> ToolResult): ToolResult {
 private const val OVERTAKEN_LIMIT = 5
 
 /**
- * A tool of the workspace, read-only unless its [hints] say otherwise, whose [call] reads its [arguments] and may throw
- * [ToolError] for a failure the model can correct. They are the receiver of [call], so that `call[limit]` is what it gives
- * for the `limit` declared there. Any other failure, but an interrupt, is an error result too, which says what failed,
- * with its stack in the server's log: the model reads a result, as it may not read a protocol error.
+ * A tool of the workspace, one that only reads it unless [hints] say otherwise, whose [call] reads its [arguments] and may
+ * throw [ToolError] for a failure the model can correct. They are the receiver of [call], so that `call[limit]` is what
+ * it gives for the `limit` declared there. Any other failure, but an interrupt, is an error result too, which says what
+ * failed, with its stack in the server's log: the model reads a result, as it may not read a protocol error.
  */
 internal fun <A : ToolArguments> workspaceTool(
     name: String,

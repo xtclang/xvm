@@ -2902,10 +2902,10 @@ Undo what a row changed before the next. *Default* tools are always on; at first
 | AG11 | `xtc_build` | default | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `RunToolsTest`, on files of its own |
 | AG12 | `xtc_test` | default | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `RunToolsTest` |
 | AG13 | `xtc_run` | default | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest`, X367 |
-| AG14 | `xtc_hierarchy` | `explore` | *What calls `total`? What are the subtypes of `Priced`?* | `average` and `run`; `Book` and `Pen` | `ExploreToolsTest` |
-| AG15 | `xtc_implementations` | `explore` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest` |
-| AG16 | `xtc_members` | `explore` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, each with the type it comes from | `ExploreToolsTest`, X367 |
-| AG17 | `xtc_inferred_types` | `explore` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest` |
+| AG14 | `xtc_hierarchy` | `explore` | *What calls `total`? What are the subtypes of `Priced`? Which methods call Ecstasy's `Console.print`?* | `average` and `run`, which call it on lines 22 and 28; `Book` and `Pen`; `run`, on lines 28 and 29 | `ExploreToolsTest`, on a file of its own, and for `Closeable.close` |
+| AG15 | `xtc_implementations` | `explore` | *What implements `Priced`?* | `Book` and `Pen`, on lines 8 and 10 | `ExploreToolsTest`, on a file of its own |
+| AG16 | `xtc_members` | `explore` | *What members does `Pen` have?* | `price`, its constructor, and the inherited ones, such as `toString` from `Stringable`, each with the type it comes from | `ExploreToolsTest`, on a file of its own; X367 |
+| AG17 | `xtc_inferred_types` | `explore` | *What types are inferred in `Shop.x`?* | `sum` is an `Int`, on line 22 | `ExploreToolsTest`, on a file of its own |
 | AG18 | `xtc_check_snippet` | `project` | *Does `Int x = "text";` compile?* | no: `COMPILER-43` at `1:9`; no file is written | `ProjectToolsTest` |
 | AG19 | `xtc_new_project` | `project` | *Make a new project `Demo`* | the folder `Demo` with a Gradle build, a module and its test, and `Demo` among the modules of `xtc_status` | `ProjectToolsTest` |
 | AG20 | `xtc_disassemble` | `project` | *Show the compiled code of `average`* | its operations, though nothing was built to disk | `ProjectToolsTest` |

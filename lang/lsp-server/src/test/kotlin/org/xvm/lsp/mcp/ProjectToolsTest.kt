@@ -69,8 +69,8 @@ class ProjectToolsTest {
             workspace.wrote(listOf(FileEvent(broken.toUri().toString(), FileChangeType.Created))).get()
             assertThat(tools.error(XTC_DISASSEMBLE, """{"module": "Broken"}"""))
                 .isEqualTo(
-                    "`Broken` does not compile now, so it has no code: 1 error\n" +
-                        "  COMPILER-43: Type mismatch: \"Int\" expected, \"String\" found.\nxtc_diagnostics lists them all.",
+                    "The module `Broken`, or one that it imports, does not compile now, so it has no code: 1 error\n" +
+                        "  COMPILER-43: Type mismatch: \"Int\" expected, \"String\" found.\nxtc_diagnostics lists the errors.",
                 )
             assertThat(directory.resolve("build")).doesNotExist()
         }

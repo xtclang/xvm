@@ -348,15 +348,15 @@ tools, as gopls' `go_` does.
   `action`; `xtc_evaluate(debugId, expressions?, frame?, run?)`.
 
 **How many are on.** 20 of the 22 tools are on by default since 2026-12-27; the two of `debug` are off until
-the user turns them on. Until then `explore` and `project` were off too. Their definitions, measured 2026-12-27 as the characters of their JSON
+the user turns them on. Until then `explore` and `project` were off too. Their definitions, measured 2026-12-29 as the characters of their JSON
 divided by 4:
 
 | On by default | Tools | Tokens in the agent's context |
 |---|---|---|
-| the tools without a group | 13 | about 4,600 |
-| and `explore` | 17 | about 6,000 |
-| and `project`, the default | 20 | about 6,800 |
-| and `debug`, so all | 22 | about 7,900 |
+| the tools without a group | 13 | about 4,900 |
+| and `explore` | 17 | about 6,500 |
+| and `project`, the default | 20 | about 7,300 |
+| and `debug`, so all | 22 | about 8,500 |
 
 - **For turning all on.** Nobody turns on a tool they do not know of, and an agent cannot tell the user
   that one is off, nor which group has it. Without them it falls back to text search and guesses, which

@@ -1637,6 +1637,12 @@ class XtcLanguageServer internal constructor(
     private fun <T> CompletableFuture<T>.cancelling(request: CompletableFuture<*>): CompletableFuture<T> =
         also { it.whenComplete { _, _ -> request.cancel(false) } }
 
+    /**
+     * The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one that it
+     * can't read.
+     */
+    internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
+
     override fun endOfLine(params: TextDocumentIdentifier): CompletableFuture<String?> =
         supplyAsync("xtc/endOfLine", params.uri.substringAfterLast('/'), { it ?: "none" }) {
             EditorConfig.endOfLine(params.uri, editorFormattingConfig)
@@ -1695,12 +1701,6 @@ class XtcLanguageServer internal constructor(
         uri: String,
         version: Int,
     ) = textDocumentService.close(uri, version)
-
-    /**
-     * The text of the document at [uri] that the server's answers are of ([XdkAdapter.sourceText]), or null for one that it
-     * can't read.
-     */
-    internal fun sourceText(uri: String): String? = XdkLibrarySources.fileOf(uri)?.let { (adapter as? XdkAdapter)?.sourceText(it) }
 
     private val agentTools = AgentTools(this) { version }
 
@@ -1768,31 +1768,31 @@ class XtcLanguageServer internal constructor(
 
     /**
      * The compiled code of the module [name]'s methods named [method], or of all of them ([XdkAdapter.compiledCodeAsync]),
-     * from memory, with no build or file; null for an adapter that does not compile.
+     * from a build in memory that writes no file.
      */
     internal fun compiledCode(
         name: String,
         method: String?,
-    ): CompletableFuture<XdkCompiledCode?>? = (adapter as? XdkAdapter)?.compiledCodeAsync(name, method)
+    ): CompletableFuture<XdkCompiledCode?> = compiler.compiledCodeAsync(name, method)
 
     /**
      * The members of the type that [type] names in the module-colon form, declared in [uri], at private access or at public
-     * ([XdkAdapter.typeMembersAsync]), from memory, with no build or file; null for an adapter that does not compile.
+     * ([XdkAdapter.typeMembersAsync]), from a build in memory that writes no file.
      */
     internal fun typeMembers(
         type: String,
         uri: String,
         private: Boolean,
-    ): CompletableFuture<XdkTypeMembers?>? = (adapter as? XdkAdapter)?.typeMembersAsync(type, uri, private)
+    ): CompletableFuture<XdkTypeMembers?> = compiler.typeMembersAsync(type, uri, private)
 
     /**
      * The problems of [text], a whole module's source that no file holds, named [name] in their locations, compiled apart
-     * from the workspace ([XdkAdapter.checkSourceAsync]); null for an adapter that does not compile.
+     * from the workspace ([XdkAdapter.checkSourceAsync]).
      */
     internal fun checkSource(
         text: String,
         name: String,
-    ): CompletableFuture<List<Diagnostic>>? = (adapter as? XdkAdapter)?.checkSourceAsync(text, name)
+    ): CompletableFuture<List<Diagnostic>> = compiler.checkSourceAsync(text, name)
 
     /** xtc/rename's proposal and the compiler's, whose notes it does not show ([XtcTextDocumentService.provedRename]). */
     internal fun provedRename(params: RenameParams): CompletableFuture<ProvedRename?> = textDocumentService.provedRename(params)

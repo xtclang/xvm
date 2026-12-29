@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.xvm.lsp.McpMode
 import org.xvm.lsp.server.PackagedServer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,6 +17,7 @@ import kotlin.io.path.writeText
  * protocol's through all of them, builds, tests, programs that print and edits, with the logging sent there too.
  */
 @Tag("compiler-stdio")
+@McpMode
 class PackagedToolsTest {
     @TempDir lateinit var directory: Path
 

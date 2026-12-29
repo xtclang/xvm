@@ -2,8 +2,6 @@ package org.xvm.lsp.mcp
 
 import org.xvm.lsp.adapter.xdk.XdkCompiledCode
 import org.xvm.lsp.adapter.xdk.XdkCompiledMethod
-import org.xvm.lsp.adapter.xdk.XdkModuleOrigin
-import org.xvm.lsp.model.Diagnostic
 
 /**
  * `xtc_disassemble`: the compiled code of a module's methods, as the `xtc disass` command prints it, which the language
@@ -16,13 +14,14 @@ internal fun disassembleTool(workspace: McpWorkspace): McpTool =
         val method = call[method]
         val server = workspace.ready(call)
         val code =
-            (server.compiledCode(name, method) ?: throw ToolError("The language server's adapter does not compile."))
+            server
+                .compiledCode(name, method)
                 .answer()
                 ?: throw ToolError("No module of the workspace or its libraries is named `$name`; $XTC_STATUS lists the workspace's.")
         ToolResult.text(
             when (code) {
                 is XdkCompiledCode.Unavailable -> throw ToolError(code.reason)
-                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled(name, code.diagnostics, "code"))
+                is XdkCompiledCode.NotCompiled -> throw ToolError(notCompiled("The module `$name`", code.diagnostics, "code"))
                 is XdkCompiledCode.Methods -> methods(name, method, code)
             },
         )
@@ -62,29 +61,8 @@ private fun methods(
 private fun block(method: XdkCompiledMethod): String =
     method.code?.let { "\n${method.identity}\n$it\n" } ?: "\n${method.identity}: no code, as an abstract or native method has none\n"
 
-/** Where a module that the server reads compiled comes from, as a tool's answer says it. */
-internal fun originText(origin: XdkModuleOrigin): String =
-    when (origin) {
-        XdkModuleOrigin.SOURCES -> "compiled from its sources as they are now"
-        XdkModuleOrigin.BUNDLED -> "the XDK library that the language server bundles"
-        XdkModuleOrigin.DEPENDENCY -> "a binary module that the workspace depends on"
-    }
-
-/** Why [name] has no [what] now, as it does not compile: its first errors, for which xtc_diagnostics has the rest. */
-internal fun notCompiled(
-    name: String,
-    diagnostics: List<Diagnostic>,
-    what: String,
-): String {
-    val errors = diagnostics.filter { it.severity == Diagnostic.Severity.ERROR }
-    val shown = errors.take(ERROR_LINES).joinToString("") { "\n  ${it.message.lines().first()}" }
-    return "`$name` does not compile now, so it has no $what: ${counted(errors.size, "error")}$shown\n$XTC_DIAGNOSTICS lists them all."
-}
-
 /** The room kept for the notice of a cut answer. */
 private const val NOTICE_ROOM = 400
-
-private const val ERROR_LINES = 5
 
 private const val DESCRIPTION =
     "Shows the compiled code of an Ecstasy module's methods, op by op, as the `xtc disass` command prints it. A " +

@@ -1,16 +1,13 @@
 package org.xvm.lsp.mcp
 
-import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
-import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
 import java.nio.file.Files
 import java.nio.file.Path
@@ -36,10 +33,23 @@ class WorkspaceToolsTest {
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         OwnWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            val tools = tools(workspace)
-            val asking = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
-            val edits = listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT)
-            assertThat(tools.keys).containsExactlyElementsOf(asking + edits + listOf(XTC_DOCS, XTC_BUILD, XTC_TEST, XTC_RUN))
+            val exploring = listOf(XTC_HIERARCHY, XTC_IMPLEMENTATIONS, XTC_MEMBERS, XTC_INFERRED_TYPES)
+            val projects = listOf(XTC_CHECK_SNIPPET, XTC_NEW_PROJECT, XTC_DISASSEMBLE)
+            assertThat(tools(workspace).keys).doesNotContainAnyElementsOf(exploring + projects + listOf(XTC_DEBUG, XTC_EVALUATE))
+            assertThat(tools(workspace).text(XTC_STATUS)).contains(
+                "\nNot on: the tools of explore (type and call hierarchies, ",
+                "), project (snippet checks, ",
+                "), debug (the debugger: ",
+                "). The user can turn them on in the editor's settings, or with `--tools=explore,project,debug` in the server's " +
+                    "command line.\n",
+            )
+            val tools = tools(workspace, ToolGroup.entries.toSet())
+            val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE) + exploring
+            val running = listOf(XTC_TEST, XTC_RUN, XTC_DEBUG, XTC_EVALUATE)
+            assertThat(tools.keys).containsExactlyElementsOf(
+                reading + listOf(XTC_RENAME, XTC_FIX, XTC_FORMAT, XTC_DOCS, XTC_CHECK_SNIPPET, XTC_BUILD) + running +
+                    listOf(XTC_NEW_PROJECT, XTC_DISASSEMBLE),
+            )
 
             fun hinted(hint: String) =
                 tools
@@ -49,10 +59,10 @@ class WorkspaceToolsTest {
                             .asJsonObject[hint]
                             .asBoolean
                     }.keys
-            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(asking + XTC_DOCS)
+            assertThat(hinted("readOnlyHint")).containsExactlyElementsOf(reading + listOf(XTC_DOCS, XTC_CHECK_SNIPPET, XTC_DISASSEMBLE))
             // what runs the workspace's code may do anything
-            assertThat(hinted("openWorldHint")).containsExactly(XTC_TEST, XTC_RUN)
-            assertThat(hinted("destructiveHint")).contains(XTC_TEST, XTC_RUN).doesNotContain(XTC_BUILD)
+            assertThat(hinted("openWorldHint")).containsExactlyElementsOf(running)
+            assertThat(hinted("destructiveHint")).containsAll(running).doesNotContain(XTC_BUILD)
             // each tool's arguments: with its default, or an exclamation mark where a call must give it
             val arguments =
                 tools.mapValues { (_, tool) ->
@@ -62,7 +72,7 @@ class WorkspaceToolsTest {
                         name + (argument.asJsonObject["default"]?.let { "=$it" } ?: if (name in required) "!" else "")
                     }
                 }
-            assertThat(arguments).containsAllEntriesOf(
+            assertThat(arguments).isEqualTo(
                 mapOf(
                     XTC_STATUS to "",
                     XTC_DIAGNOSTICS to "paths=[], severity=\"warning\", limit=100, detail=\"full\"",
@@ -70,27 +80,32 @@ class WorkspaceToolsTest {
                     XTC_DESCRIBE to "symbol!, at, detail=\"full\"",
                     XTC_REFERENCES to "symbol!, at, limit=100, detail=\"full\"",
                     XTC_OUTLINE to "path, module, depth=3",
+                    XTC_HIERARCHY to "symbol!, at, direction!, depth=1",
+                    XTC_IMPLEMENTATIONS to "symbol!, at, limit=100, detail=\"full\"",
+                    XTC_MEMBERS to "symbol!, at, access=\"public\", scope=\"all\", detail=\"full\"",
+                    XTC_INFERRED_TYPES to "path!, line=1, endLine, detail=\"full\"",
                     XTC_RENAME to "symbol!, at, newName!, detail=\"full\"",
                     XTC_FIX to "path!, line!, column, endLine, endColumn, title, detail=\"full\"",
                     XTC_FORMAT to "paths!, detail=\"full\"",
+                    XTC_DOCS to "topic, query, code",
+                    XTC_CHECK_SNIPPET to "source!",
                     XTC_BUILD to "module, folder, rebuild=false, write=false",
                     XTC_TEST to "module, tests=[], output=false, wait=600",
                     XTC_RUN to "module, method, args=[], runId, action=\"output\", input, end=false, wait=30",
+                    XTC_DEBUG to
+                        "module, tests, method, args=[], stopOnEntry=false, breakpoints, exceptions, debugId, action=\"continue\", fiber, wait=30",
+                    XTC_EVALUATE to "debugId!, expressions=[], frame=1, fiber, run=false",
+                    XTC_NEW_PROJECT to "path!, kind=\"application\", multiModule=false",
+                    XTC_DISASSEMBLE to "module!, method",
                 ),
             )
             // Claude Code cuts a description at 4,096 characters
             assertThat(tools.filterValues { it.description.length >= 4096 }.keys).isEmpty()
             workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
 
-            val status = tools.text(XTC_STATUS)
-            assertThat(status).contains(
-                "State: ready.",
-                "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n",
-                "\nNot on: the tools of explore (type and call hierarchies, implementations, a type's members, and the types that " +
-                    "the compiler infers), project (snippet checks, new projects, and the compiled code of modules), " +
-                    "debug (the debugger: breakpoints, stepping, and the variables of a program or a test that stops). The user can " +
-                    "turn them on in the editor's settings, or with `--tools=explore,project,debug` in the server's command line.\n",
-            )
+            assertThat(
+                tools.text(XTC_STATUS),
+            ).doesNotContain("Not on: ").contains("State: ready.", "Modules (2):\n  Broken  Broken.x\n  Good  lib/Good.x\n")
 
             val all = tools.text(XTC_DIAGNOSTICS)
             assertThat(all.lines().first()).matches("2 errors.* in 1 file in the workspace, of 2 compiled\\..*")

@@ -6,11 +6,13 @@ import org.eclipse.lsp4j.InlayHintParams
 import org.eclipse.lsp4j.Position
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.TextDocumentIdentifier
+import org.xvm.compiler.Lexer
 
 /**
  * `xtc_inferred_types`: the types that the compiler infers for the declarations of a file, or of some of its lines,
- * that name none, as `val` and `var` do: the language server's type hints, each with its `line:column`, the name it
- * follows and, at full `detail`, its source line. Parameter names, the other hints, are left out.
+ * that name none, as `val` and `var` do, and the return types of lambdas: the language server's type hints, each with
+ * its `line:column`, the name it follows or `returns` at a lambda's `->`, and, at full `detail`, its source line.
+ * Parameter names, the other hints, are left out.
  */
 internal fun inferredTypesTool(
     workspace: McpWorkspace,
@@ -22,10 +24,11 @@ internal fun inferredTypesTool(
         val file = roots.resolve(path)
         if (!file.isFile || file.extension != "x") throw ToolError("`$path` is no Ecstasy (.x) file.")
         val server = workspace.ready(call)
-        val uri = server.uri(file)
+        val uri = file.toURI().toString()
         val lines = server.sourceLines(uri)
         val first = call[line, 1..maxOf(1, lines.size)]
-        val last = call[endLine, first..maxOf(first, lines.size)] ?: maxOf(first, lines.size)
+        val end = maxOf(first, lines.size)
+        val last = call[endLine, first..end] ?: end
         val hints =
             server.textDocumentService
                 .inlayHint(
@@ -58,7 +61,10 @@ internal fun inferredTypesTool(
         )
     }
 
-/** The hint as the tool shows it: its line:column, the name before it and its type, and at full [detail] its source line. */
+/**
+ * The hint as the tool shows it: its line:column, the name before it and its type, or `returns` and the type at a lambda's
+ * `->`, and at full [detail] its source line.
+ */
 private fun InlayHint.shown(
     lines: List<String>,
     detail: Detail,
@@ -66,20 +72,32 @@ private fun InlayHint.shown(
     val source = lines.getOrNull(position.line).orEmpty()
     // the hint's label is the type after a colon, ": Square"
     val type = (if (label.isLeft) label.left else label.right.joinToString("") { it.value }).trim().removePrefix(":").trim()
-    val name = NAME.find(source.take(position.character))?.value
-    val line = "${position.line + 1}:${position.character + 1}  ${if (name == null) type else "$name: $type"}"
+    val shown =
+        // a lambda's return type is the hint before its `->` that keeps a space after it, as a parameter's hint may be there too
+        if (paddingRight == true && source.startsWith(ARROW, position.character)) {
+            "returns $type"
+        } else {
+            source
+                .take(position.character)
+                .takeLastWhile(Lexer::isIdentifierPart)
+                .takeIf(String::isNotEmpty)
+                ?.let { "$it: $type" }
+                ?: type
+        }
+    val line = "${position.line + 1}:${position.character + 1}  $shown"
     return if (detail == Detail.FULL && source.isNotBlank()) "$line    ${source.trim().cut(SOURCE_LINE_LIMIT)}" else line
 }
 
-/** The name that ends where a type hint is, after the declaration's name. */
-private val NAME = Regex("[\\w$]+$")
+/** Where the hint of a lambda's return type is. */
+private const val ARROW = "->"
 
 /** The room kept for the notice of a cut list. */
 private const val NOTICE_ROOM = 100
 
 private const val DESCRIPTION =
     "Lists the types that the compiler infers in an Ecstasy file for the declarations that name none, as `val` and " +
-        "`var` declarations do: each with its line:column (1-based), the name and its type, and its source line. " +
+        "`var` declarations do, and lambdas' return types: each with its line:column (1-based), the name and its type, " +
+        "or `returns` and a lambda's return type, and its source line. " +
         "`line` and `endLine`, 1-based and inclusive, narrow it to some of the file's lines. A file that does not " +
         "compile has none. `detail` concise leaves out the source lines."
 

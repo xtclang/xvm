@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import org.xvm.lsp.McpMode
 import org.xvm.lsp.server.PackagedServer
 import java.nio.file.Files
 import java.nio.file.Path
@@ -16,6 +17,7 @@ import kotlin.io.path.readText
  * Each test starts the command that the plugin has for one agent as that agent does, and needs no agent for it.
  */
 @Tag("compiler-stdio")
+@McpMode
 class AgentPluginTest {
     @TempDir lateinit var directory: Path
 

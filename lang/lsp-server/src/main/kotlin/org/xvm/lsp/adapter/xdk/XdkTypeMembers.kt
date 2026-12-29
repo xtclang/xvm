@@ -12,7 +12,6 @@ import org.xvm.asm.ModuleStructure
 import org.xvm.asm.constants.AccessTypeConstant
 import org.xvm.asm.constants.ClassConstant
 import org.xvm.asm.constants.IdentityConstant
-import org.xvm.asm.constants.MethodConstant
 import org.xvm.asm.constants.MethodInfo
 import org.xvm.asm.constants.ModuleConstant
 import org.xvm.asm.constants.ParameterizedTypeConstant
@@ -27,6 +26,7 @@ import org.xvm.compiler.Source
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
 import org.xvm.lsp.util.ExecutionTrace
+import org.xvm.util.Severity
 
 /** A type's members, as [XdkAdapter.typeMembersAsync] answers them: text, which holds no compiler object. */
 internal sealed interface XdkTypeMembers {
@@ -64,9 +64,10 @@ internal sealed interface XdkTypeMembers {
 
         /**
          * The members of the type at [path] in the module [name], its classes' names from the module down, at private
-         * access, which shows a type's own private and protected members too, or at public access; [Unavailable] when no
-         * class is at the path, or the compiler cannot work out the type's information. Runs on the compiler's worker;
-         * [compilation] is that of the module that imports it ([importing]), and [heard] what it reported.
+         * access, which shows a type's own private and protected members too, or at public access; [Unavailable] when the
+         * compiler cannot import the module, no class is at the path, or the compiler cannot work out the type's
+         * information. Runs on the compiler's worker; [compilation] is that of the module that imports it ([importing]),
+         * and [heard] what it reported.
          */
         fun of(
             compilation: EmbeddingSupport.Compilation,
@@ -84,7 +85,10 @@ internal sealed interface XdkTypeMembers {
                     ?.filterIsInstance<ModuleStructure>()
                     ?.firstOrNull { it.name == name }
                     ?.fingerprintOrigin
-                    ?: return Unavailable("The compiler cannot import the module $name: ${heard.errors.firstOrNull()?.messageText}")
+                    ?: return Unavailable(
+                        "The compiler cannot import the module $name" +
+                            (heard.firstError()?.let { ": ${it.messageText}" } ?: "."),
+                    )
             val named = checkNotNull(SymbolInfo.qualified(name, path))
             val structure =
                 path.fold<String, Component?>(module) { holder, name -> holder?.getChild(name) } as? ClassStructure
@@ -96,28 +100,27 @@ internal sealed interface XdkTypeMembers {
                         structure.formalType.ensureAccess(if (private) Access.PRIVATE else Access.PUBLIC).ensureTypeInfo(errors)
                     }
                 if (errors.hasSeriousErrors()) {
-                    Unavailable("The compiler cannot work out the members of $named: ${errors.errors.first().messageText}")
+                    Unavailable(
+                        "The compiler cannot work out the members of $named" +
+                            (errors.firstError()?.let { ": ${it.messageText}" } ?: "."),
+                    )
                 } else {
                     val own = structure.identityConstant
                     val properties =
                         info.properties.values
-                            .filter { topLevel(it.identity) }
+                            .filter { it.identity.isTopLevel }
                             .map { member(it, own) }
                     val methods =
                         info.methods.values
-                            .filter { topLevel(it.identity) && !it.isValidator && !it.isCapped }
+                            .filter { it.identity.isTopLevel && !it.isValidator && !it.isCapped }
                             .map { member(it, own) }
                     Members(named, origin, (properties + methods).sortedWith(compareBy(XdkTypeMember::kind, XdkTypeMember::name)))
                 }
             }
         }
 
-        /** Whether [identity] is a member of a type, not of one of its methods or properties, as an accessor or a lambda is. */
-        private fun topLevel(identity: IdentityConstant): Boolean =
-            identity.namespace.let {
-                it !is MethodConstant &&
-                    it !is PropertyConstant
-            }
+        /** The first of the errors, which are a reason as the warnings are not. */
+        private fun ErrorList.firstError() = errors.firstOrNull { it.severity >= Severity.ERROR }
 
         private fun member(
             property: PropertyInfo,
@@ -158,7 +161,7 @@ internal sealed interface XdkTypeMembers {
         /**
          * [method]'s signature as Ecstasy declares it, for a type of [module], with the types as that type resolves them:
          * its type parameters, `conditional`, its returns, its name and its parameters with their names, as
-         * `<CompileType> Boolean equals(CompileType value1, CompileType value2)`, and ` = …` after one that has a default.
+         * `<CompileType> Boolean equals(CompileType o1, CompileType o2)`, and ` = …` after one that has a default.
          * The parameters' names are its declaration's, which a method without one, as a synthetic one may be, leaves out.
          */
         private fun signature(
@@ -179,11 +182,12 @@ internal sealed interface XdkTypeMembers {
             val spelling = Spelling(module, formals)
             val typeParameters =
                 signature.params.take(typeCount).zip(formals.values).map { (type, name) ->
-                    // Object, which bounds every type, is left out, as a declaration leaves it out
+                    // the bound of a type parameter that names none, Object, as the compiler gives it, is left out, as
+                    // the declaration leaves it out
                     type.paramTypes
                         .singleOrNull()
+                        ?.takeIf { it != it.constantPool.typeObject() }
                         ?.let(spelling::of)
-                        ?.takeIf { it != "Object" }
                         ?.let { "$name extends $it" }
                         ?: name
                 }
@@ -231,17 +235,20 @@ internal sealed interface XdkTypeMembers {
                 }
 
             /**
-             * [type] as source spells a function's type, `function Boolean(Element)`, when it is `Function` of the tuples
-             * of its parameters and returns; null for any other.
+             * [type] as source spells a function's type, `function Boolean(Element)`, when it is a `Function` of the
+             * tuples of its parameters and returns, tested and taken apart as the compiler spells one
+             * (`ParameterizedTypeConstant.getValueString`); null for any other, as a raw `Function`, whose parts the
+             * compiler would give as none.
              */
             private fun function(type: TypeConstant): String? {
-                val (parameters, returns) =
-                    (type as? ParameterizedTypeConstant)
-                        ?.takeIf { it.underlyingType.definingConstant == it.constantPool.typeFunction().definingConstant }
-                        ?.paramTypes
-                        ?.takeIf { it.size == 2 && it.all(TypeConstant::isTuple) }
-                        ?: return null
-                return "function ${returnList(returns.paramTypes.map(::of))}(${parameters.paramTypes.joinToString(transform = ::of)})"
+                val pool = type.constantPool
+                return (type as? ParameterizedTypeConstant)
+                    ?.takeIf { it.underlyingType.isA(pool.typeFunction()) }
+                    ?.takeIf { it.paramTypes.size == FUNCTION_TYPE_PARAMETERS && it.paramTypes.all(TypeConstant::isTuple) }
+                    ?.let {
+                        val parameters = pool.extractFunctionParams(it).joinToString(transform = ::of)
+                        "function ${returnList(pool.extractFunctionReturns(it).map(::of))}($parameters)"
+                    }
             }
 
             /**
@@ -273,14 +280,21 @@ internal sealed interface XdkTypeMembers {
 
         /** The name of the module that only imports another; no file holds it. */
         private const val IMPORTING = "typeMembersImport"
+
+        /**
+         * How many type parameters Ecstasy's `Function<ParamTypes, ReturnTypes>` has: the tuples of its parameters' and its
+         * returns' types. A raw `Function` has none, and is any function.
+         */
+        private const val FUNCTION_TYPE_PARAMETERS = 2
     }
 }
 
 /**
- * One member of a type: its [name], [kind] and [signature], as the compiler writes a method's (`Boolean contains(Key)`)
- * or a property's type and name (`Int size`); [from], the type, in the module-colon form, whose body of it the type
- * uses, which is the type itself for one it declares or overrides; whether that is another type, [inherited]; its
- * [access]; and whether it is [abstract], declared without a body that the type has.
+ * One member of a type: its [name], [kind] and [signature], with the types as the compiler resolves them: a method's with
+ * its parameters' names (`Boolean contains(Key key)`), a property's type and name (`Int64 size`), or a type parameter's
+ * name; [from], the type, in the module-colon form, whose body of it the type uses, which is the type itself for one it
+ * declares or overrides; whether that is another type, [inherited]; its [access]; and whether it is [abstract], declared
+ * without a body that the type has.
  */
 internal data class XdkTypeMember(
     val name: String,

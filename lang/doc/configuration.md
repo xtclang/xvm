@@ -31,11 +31,14 @@ retention defaults and ranges.
 ```bash
 java [JVM options] -jar lsp-server.jar            # LSP over stdin and stdout; also takes --stdio
 java -jar lsp-server.jar --dap [<folder>...]     # a DAP session over stdio, attach only
-java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]     # MCP, for coding agents; always with the compiler
+java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]  # MCP, for coding agents; always with the compiler
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 
-Any other argument is ignored with a warning. Stdout carries only the protocol; stderr has the banner and warnings.
+`--mcp --tools=<group>,...` names the groups of tools that are on, of `explore`, `project` and `debug`; `--tools=none`
+turns all off, and without it `explore` and `project` are on. The language server ignores any other argument with a
+warning; the MCP mode exits with 2 for one.
+Stdout carries only the protocol; stderr has the banner and warnings.
 
 The editors add these:
 
@@ -363,11 +366,12 @@ An agent's host puts each answer in the model's context, and may cut or warn of 
 |-------|-------|--------------------|-------------|
 | An answer | 20,000 characters | A list ends early. A diff leaves out files, which it names. `xtc_evaluate` reads no further expression, and names those left. | `TEXT_LIMIT` |
 | Problems that `xtc_diagnostics` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
-| Uses that `xtc_references` lists, and what `xtc_implementations` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
+| Uses that `xtc_references` lists, and what `xtc_implementations` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LISTED` |
 | Declarations that `xtc_search` lists | 50; `limit`, 1 to 500 | The rest are counted. | `LIMITS` |
 | Levels of the tree that `xtc_outline` shows | 3; `depth`, 1 to 10 | A declaration says how many members it has below. | `depth` |
 | Levels of the tree that `xtc_hierarchy` shows | 1; `depth`, 1 to 5 | The tree ends there. | `depth` |
 | Lines of that tree | 500 | It says how many it shows, and to follow a node. | `NODE_LIMIT` |
+| Errors that `xtc_members` and `xtc_disassemble` show of a module that does not compile | 5 | The rest are counted; `xtc_diagnostics` has them all. | `ERROR_LINES` |
 | Room of the sections that `xtc_docs` gives in full | 16,000 characters | Further ones are listed by place. | `SECTIONS_ROOM` |
 | Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
 | Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
@@ -399,7 +403,6 @@ Lines and names are cut, with a `…`, so that one of them can't fill the answer
 | Files that `xtc_format` could not format | 20 | `REFUSED_LISTED` |
 | Further places that `xtc_docs` names | 20 | `ALSO_LIMIT` |
 | Diagnostic codes that start as an unknown one does | 20 | `NEAR_CODES` |
-| Errors that keep `xtc_disassemble` from a module | 5 | `ERROR_LINES` |
 
 ### The server and its connections
 
@@ -506,6 +509,7 @@ case (`lsp.adapter` is `LSP_ADAPTER`), the Gradle property, the system property,
 | `sourceDateEpoch`, else `SOURCE_DATE_EPOCH` | The build's time | `lsp.build.time`, for reproducible builds (Gradle only). |
 | `lspTests` | `default` | Which tests run: `default` leaves out the `slow` and `heavy` tags and runs the first case of each parameterized test; `all` runs everything; another value is a JUnit tag expression (Gradle only). |
 | `lspMcpTests` | `true` | Whether `test` runs the MCP server's tests too; CI passes `false` and runs them by `mcpTest`, when the MCP server changed (Gradle only). |
+| `lspStdioTests` | none | A JUnit tag expression that narrows `compilerStdioTest`; the MCP server's CI job passes `mcp`, for those that start the MCP mode (Gradle only). |
 | `lspTestForks` | Half the processors, 1 to 8 | Test JVMs in parallel (Gradle only). |
 | `lspTreeSitterTests` | `false` | Also run the Tree-sitter adapter's tests (Gradle only). |
 | `lsp.retentionCycles`, `lsp.soakRounds` | `120`, `5` | The cycles of the retention test and the rounds of the execution soak test (Gradle only). |

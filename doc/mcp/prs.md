@@ -7,13 +7,12 @@ None at the moment.
 
 # Open
 
-- [#1252](https://github.com/xtclang/xvm/pull/1252), open since 2026-12-29: step 1 of the eight tools,
-  the group `explore`, on by default, and `--tools` naming the groups that are on. This branch takes its versions
-  once it merges (`remaining.md`, step 1).
-- [#1253](https://github.com/xtclang/xvm/pull/1253), open since 2026-12-29, which replaced #1245: the MCP server's CI
-  job runs only the packaged server's tests that start the MCP mode, those that the test sources' `McpMode` tags. When
-  this branch takes it, its own tests of the packaged server, `PackagedToolsTest` and `AgentPluginTest`, need the tag,
-  or no CI job of a pull request that changes only the MCP server runs them.
+- [#1252](https://github.com/xtclang/xvm/pull/1252), on 2026-12-29: step 1 of the eight tools, the group `explore`,
+  on by default, and `--tools` naming the groups that are on. This branch has its versions since its rebase onto it
+  (`remaining.md`, step 1).
+- [#1253](https://github.com/xtclang/xvm/pull/1253), on 2026-12-29, which replaced #1245: the MCP server's CI job runs
+  only the packaged server's tests that start the MCP mode, those that the test sources' `McpMode` tags. This branch's
+  own tests of the packaged server, `PackagedToolsTest` and `AgentPluginTest`, have the tag.
 - [#1241](https://github.com/xtclang/xvm/pull/1241), on 2026-12-29: MCP over HTTP, in both protocol eras, and a log
   line for each tool call. This branch has it too, with resources and prompts, and for the server that an editor hosts.
   The pull request also had the user guide's page on coding agents, for what master has, and the configuration
