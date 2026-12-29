@@ -20,6 +20,8 @@ package reflection {
                 passed &= runTest(() -> new ArgumentTests().run());
                 passed &= runTest(() -> new FunctionTests().run());
                 passed &= runTest(() -> new SignatureTests().run());
+                passed &= runTest(() -> new ParameterTests().run());
+                passed &= runTest(() -> new ReturnTests().run());
                 passed &= runTest(() -> new MethodTests().run());
                 passed &= runTest(() -> new ClassTests().run());
                 passed &= runTest(() -> new ComponentTemplateTests().run());
