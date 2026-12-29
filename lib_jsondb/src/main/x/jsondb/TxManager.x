@@ -718,6 +718,10 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                     }
                 }
 
+                if (status == Closed) {
+                    // a commit above triggered panic(), don't write a clean shutdown record
+                    return False;
+                }
                 status = Disabled;
 
                 // finish shutdown here if there were no transactions or the last one was
@@ -1064,11 +1068,9 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             try {
                 if (!commit(pendingCommit)) {
                     log($"Unable to successfully commit a batch of transactions: {pendingCommit}");
-                    panic();
                 }
             } catch (Exception e) {
-                log($"An error occurred committing a batch of transactions: {e}");
-                panic();
+                panic($"An error occurred committing a batch of transactions: {e}");
             }
         }
 
@@ -1086,6 +1088,11 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
      * @return True iff all of the Transactions were successfully committed
      */
     protected Boolean commit(TxRecord[] recs) {
+        if (status == Closed) {
+            // an earlier commit may have triggered panic() while this batch was preparing
+            return False;
+        }
+
         Boolean success = True;
 
         // bundle the results of "sealPrepare()" into a buffer
@@ -1157,19 +1164,18 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             assert storeAll != Null;
 
             Future<Boolean> incrementalResult = storeAll.transformOrHandle((t, e) -> {
-                Boolean localSuccess = True;
-
                 if (e != Null) {
-                    log($"HeuristicException during commit of {rec} caused by: {e}");
-                    // REVIEW should this panic() right here?
-                    localSuccess = False;
+                    // the commit is already logged and the client has been notified
+                    // we must halt the database and leave the transaction in flight
+                    // so the safepoint cannot advance past it
+                    panic($"HeuristicException during commit of {rec} caused by: {e}");
+                    return False;
                 }
 
                 // the existence of this transaction prevents the safepoint from advancing, so once
                 // it completes, it needs to be removed
                 rec.release();
-
-                return localSuccess;
+                return True;
             });
 
             finalResult = finalResult.and(incrementalResult, (ok1, ok2) -> ok1 & ok2);
@@ -2007,6 +2013,10 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
          * @return True iff the Transaction was successfully committed
          */
         protected Boolean commit() {
+            if (this.TxManager.status == Closed) {
+                return False;
+            }
+
             switch (status) {
             case Sealed:
                 // this status is the necessary and exact pre-condition for commit
@@ -2030,9 +2040,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
 
             switch (commitId <=> lastCommitted + 1) {
             case Lesser:
-                log($"Attempting to commit transaction {commitId}, but transaction {lastCommitted} was already committed");
-                panic();
-                assert;
+                panic($"Cannot commit transaction {commitId} after {lastCommitted}");
+                return False;
 
             case Equal:
                 // this is the next transaction in line
@@ -2046,9 +2055,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
                     prevTx.addTermination(() -> {result=this.commit();});
                     return result;
                 } else {
-                    log($"Unable to locate pending commit transaction {commitId-1}");
-                    panic();
-                    assert;
+                    panic($"Unable to locate pending commit transaction {commitId-1}");
+                    return False;
                 }
             }
 
@@ -2085,8 +2093,8 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
             assert commitAll != Null;
             commitAll.whenComplete((t, e) -> {
                 if (e != Null) {
-                    log($"Heuristic Commit Exception: During commit of {idString}: {e}");
-                    panic();
+                    panic($"Heuristic Commit Exception: During commit of {idString}: {e}");
+                    return;
                 }
 
                 // the writes completed, so advance the safepoint by unregistering the in-flight
@@ -3151,9 +3159,23 @@ service TxManager<Schema extends RootSchema>(Catalog<Schema> catalog)
     /**
      * Calmly respond to an irrecoverable disaster.
      */
-    protected void panic() {
-        // TODO halt the db before anything gets corrupted
-        log("TxManager PANIC!!!");
+    protected void panic(String reason) {
+        if (status == Closed) {
+            log(reason);
+            return;
+        }
+
+        log($"TxManager PANIC!!! {reason}");
+
+        // bypass normal shutdown so recovery replays the log from the last recorded safepoint
+        status = Closed;
+        pendingDisable?.complete(False);
+        pendingDisable = Null;
+
+        for (TxRecord rec : byClientId.values) {
+            rec.pending?.complete(DatabaseError);
+        }
+        catalog.close^();
     }
 
     /**
