@@ -62,8 +62,8 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * build.
  *
  * <p>The plugin registers the service ({@link #register}) and listens with it for task
- * completion events, which it ignores, so that every build that applies the plugin has one, and closes it at its end: a
- * build whose tasks are all up to date, from the cache or ATTACHED still ends what earlier
+ * completion events, which it ignores, so that every build that applies the plugin and in which a task ends has one,
+ * and closes it at its end: a build whose tasks are all up to date, from the cache or ATTACHED still ends what earlier
  * builds kept, as {@link KeptCompileRuntimes} says.
  */
 public abstract class DirectRuntimeBuildService
@@ -109,7 +109,8 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * Ignores a task's completion: the service listens only so that it exists for every build, and is closed at its end.
+     * Ignores a task's completion: the service listens only so that it exists for every build in which a task ends,
+     * and is closed at the build's end.
      */
     @Override
     public void onFinish(final FinishEvent event) {

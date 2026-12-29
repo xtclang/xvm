@@ -48,7 +48,7 @@ public class XtcPlugin implements Plugin<@NotNull Project> {
 
         @Override
         public void apply(final @NotNull Project project) {
-            // so that every build of the plugin has its runtime service, which ends what earlier builds kept
+            // so that every build of the plugin in which a task ends has its runtime service, which ends what earlier builds kept
             buildEvents.onTaskCompletion(DirectRuntimeBuildService.register(project.getGradle()));
             new XtcProjectDelegate(project, xtcComponent).apply(project);
         }

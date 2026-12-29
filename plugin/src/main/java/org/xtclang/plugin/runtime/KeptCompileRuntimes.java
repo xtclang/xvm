@@ -60,11 +60,14 @@ import org.gradle.api.logging.Logging;
  *
  * <p>The daemon's keeper is registered in a map of JDK objects that every plugin class loader reaches through the
  * platform MBean server: the keeper as a {@link WeakReference}, so that the registration never keeps a plugin class
- * loader alive, and the build in which it last kept. A build is known by the time Gradle started it, which Gradle
+ * loader alive, and the build in which it last kept. A loader that is collected without its keeper closed leaves its
+ * private copies held, some tens of megabytes on disk, until the daemon ends. A build is known by the time Gradle started it, which Gradle
  * gives every compile task of the build, whatever its plugin class loader; nothing counts builds or services, so a
  * service that is never closed holds up no later build. A claim always has it, as it happens in a compile; the end of
  * a build in which no compile of a service ran knows only the service's own loader: it closes what that loader claimed
- * before the service was made, which a sequence of this loader orders. The registration's name has a version: a map of
+ * before the service was made, which a sequence of this loader orders. That is an earlier build's, unless Gradle makes
+ * the service of an included build only after another one's compile claimed; then this build's is closed, and the next
+ * build makes its own. The registration's name has a version: a map of
  * another shape, as from another plugin version, is not used, and this loader keeps its own instead.
  */
 final class KeptCompileRuntimes implements AutoCloseable {
@@ -391,6 +394,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
             close(runtimes.remove(eldest.get(i)));
             closed++;
         }
+        // so that the locations of every checkout that the daemon ever built do not add up
+        contentAt.values().removeIf(content -> runtimes.keySet().stream().noneMatch(kept -> kept.startsWith(content + "|")));
         return closed;
     }
 
