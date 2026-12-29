@@ -49,6 +49,29 @@ class JsonMapStoreTest {
     }
 
     @Test
+    void shouldPersistKeysWithReservedFileNameChars() {
+        assert TestClient client := clientProvider.getClient();
+        String[] keys = ["/abW", "babW", "\\abW", "Ab/", "Ab\\", "A/W", "/", "/w", "", "\0", "?"];
+        using (client.ensureConnection().createTransaction()) {
+            for (String key : keys) {
+                client.testSchema.mapData.put(key, key);
+            }
+        }
+
+        Directory dir   = closeDatabase(client);
+        String[]  names = dir.dirFor("mapData").names().toArray();
+        assert names.sorted() == ["0.json", "_.json", "ab.json", "ak.json", "aw.json",
+                                  "b.json", "bw.json", "kw.json", "r.json"];
+
+        reopen(dir, schema -> {
+            assert schema.mapData.size == keys.size;
+            for (String key : keys) {
+                assert schema.mapData[key] == key;
+            }
+        });
+    }
+
+    @Test
     void shouldRetainUnchangedEntryAfterRestartAndCleanup() {
         assert TestClient client := clientProvider.getClient();
         client.testSchema.mapData.put("a1z", "one");
