@@ -5,7 +5,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.jetbrains.annotations.NotNull;
+
 import org.xvm.api.ModuleCompiler;
+import org.xvm.asm.ErrorList;
+import org.xvm.asm.ErrorListener;
+import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.BuildRepository;
 
@@ -34,8 +39,11 @@ final class EmbeddedCompilers implements AutoCloseable {
 
     /**
      * A compiler and the library modules of its inputs, which only the compile that leases it uses.
+     *
+     * @param errs what the core's repository reported, such as a module file that cannot be read. It reads a file once,
+     *             for whichever compile needs it first, but every compile with the member has the problem
      */
-    record Member(ModuleCompiler compiler, LibraryModules inputs) {
+    record Member(ModuleCompiler compiler, LibraryModules inputs, ErrorList errs) {
     }
 
     /**
@@ -74,10 +82,18 @@ final class EmbeddedCompilers implements AutoCloseable {
 
         /**
          * @param entries the compile's input entries
+         * @param errs    the listener that a module file that cannot be read is reported to
          * @return the compile's input repository, over the member's library modules; null if there are no entries
          */
-        ModuleRepository inputRepository(final List<File> entries) {
-            return member.inputs().inputRepository(entries);
+        ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs) {
+            return member.inputs().inputRepository(entries, errs);
+        }
+
+        /**
+         * @return what the core's repository has reported so far, for this compile or an earlier one
+         */
+        List<ErrorInfo> coreErrors() {
+            return List.copyOf(member.errs().getErrors());
         }
 
         /**
@@ -120,8 +136,10 @@ final class EmbeddedCompilers implements AutoCloseable {
 
     private static Member newMember(final List<File> core) {
         // without core entries, as ecstasy's and mack's own compile has, the core is empty, as the command line's
-        return new Member(core.isEmpty() ? new ModuleCompiler(new BuildRepository()) : ModuleCompiler.forModulePath(core),
-            new LibraryModules());
+        final var errs = new ErrorList(ErrorList.UNLIMITED);
+        return new Member(
+            core.isEmpty() ? new ModuleCompiler(new BuildRepository()) : ModuleCompiler.forModulePath(core, errs),
+            new LibraryModules(), errs);
     }
 
     /**

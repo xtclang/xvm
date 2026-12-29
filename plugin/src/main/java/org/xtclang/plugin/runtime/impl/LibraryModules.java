@@ -63,12 +63,14 @@ final class LibraryModules {
      * links into a build repository of its own, as the command line's library repository does.
      *
      * @param entries the input entries of the module path
+     * @param errs    the listener that a module file that cannot be read is reported to
      * @return the input repository; null if there are no entries
      */
-    ModuleRepository inputRepository(final List<File> entries) {
+    ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs) {
+        requireNonNull(errs, "errs");
         return entries.isEmpty()
             ? null
-            : new LinkedRepository(entries.stream().map(this::repositoryOf).toArray(ModuleRepository[]::new));
+            : new LinkedRepository(entries.stream().map(entry -> repositoryOf(entry, errs)).toArray(ModuleRepository[]::new));
     }
 
     /**

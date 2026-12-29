@@ -40,6 +40,8 @@ import org.gradle.api.services.BuildServiceParameters;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 
@@ -408,6 +410,36 @@ class EmbeddedCompileRuntimeTest {
                 assertEquals(!warnings.equals("errors"), Files.exists(out.resolve("Warns.xtc")), warnings);
                 assertEquals(!warnings.equals("dropped"),
                     logged.stream().anyMatch(line -> line.startsWith("WARN ") || line.startsWith("ERROR ")), logged::toString);
+            }
+        } finally {
+            service.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void everyCompileHearsOfALibraryThatCannotBeReadAsItsTaskTreatsWarnings(final boolean inCore) throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
+        final File core = copyModules(dir.resolve("core"));
+        final Path input = Files.createDirectories(dir.resolve("input"));
+        Files.writeString((inCore ? core.toPath() : input).resolve("broken.xtc"), "not a compiled module");
+        final DirectRuntimeBuildService service = newService();
+        try {
+            // the core's repository reads the file for the first compile only
+            for (final String warnings : List.of("reported", "again", "dropped", "errors")) {
+                final Path out = dir.resolve(warnings);
+                final var request = new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(),
+                    List.of(core, input.toFile()), List.of(source.toFile()), true, false, false,
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null);
+                final var logged = new ArrayList<String>();
+                final List<String> failures =
+                    service.executeEmbeddedCompile(runtime, request, options(true), recording(logged));
+                assertEquals(warnings.equals("errors"),
+                    failures.stream().anyMatch(failure -> failure.contains("broken.xtc")), failures::toString);
+                assertEquals(!warnings.equals("errors"), Files.exists(out.resolve("Hello.xtc")), warnings);
+                assertEquals(warnings.equals("dropped") ? 0 : 1, logged.stream()
+                    .filter(line -> line.startsWith("WARN ") && line.contains("broken.xtc")).count(), logged::toString);
             }
         } finally {
             service.close();

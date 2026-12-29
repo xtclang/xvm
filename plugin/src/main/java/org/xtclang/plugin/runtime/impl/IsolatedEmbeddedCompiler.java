@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import org.gradle.api.logging.LogLevel;
 import org.gradle.api.logging.Logger;
 
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import org.xvm.api.EmbeddingSupport;
@@ -212,13 +213,16 @@ public final class IsolatedEmbeddedCompiler {
         final long start = System.nanoTime();
         final int reads = lease.inputs().fileReads();
         final int reuses = lease.inputs().reuses();
+        final var errs = new ErrorList(ErrorList.UNLIMITED);
         final ModuleSetBuild build;
         try {
             build = lease.compiler().compileModuleSet(
-                new ModuleSet(modules, lease.inputRepository(split.input()), options(request)), planner);
+                new ModuleSet(modules, lease.inputRepository(split.input(), errs), options(request)),
+                planner);
         } catch (final RuntimeException | Error e) {
             lease.failed();
-            // what the modules reported before the call ended, which may say why it did
+            // what the libraries and the modules reported before the call ended, which may say why it did
+            logErrors(libraryErrors(request, lease, errs), log);
             logDiagnostics(modules, log);
             throw e;
         }
@@ -233,7 +237,26 @@ public final class IsolatedEmbeddedCompiler {
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
             " module compiler(s)");
+        final List<ErrorInfo> libraryErrors = libraryErrors(request, lease, errs);
+        logErrors(libraryErrors, log);
+        if (request.strict() && !libraryErrors.isEmpty() && !isCancelled(cancelled)) {
+            logDiagnostics(modules, log);
+            return libraryErrors.stream().map(error -> "The module path: " + error.getMessage()).toList();
+        }
         return written(build, request.outputDir(), naming, log, cancelled);
+    }
+
+    /**
+     * What the repositories of the compile's module path reported, such as a module file that cannot be read. It belongs
+     * to none of the modules, so it is logged once for the compile. As on the command line, a warning is dropped under
+     * --nowarn, and fails the compile under --strict.
+     */
+    private static List<ErrorInfo> libraryErrors(final DirectCompileRequest request, final EmbeddedCompilers.Lease lease,
+            final @NotNull ErrorList errs) {
+        final boolean suppress = options(request).warnings() == Warnings.SUPPRESS;
+        return Stream.concat(lease.coreErrors().stream(), errs.getErrors().stream())
+            .filter(error -> !suppress || error.getSeverity() != Severity.WARNING)
+            .toList();
     }
 
     /**
@@ -271,12 +294,16 @@ public final class IsolatedEmbeddedCompiler {
     // as the direct mode's console logs the command line's diagnostics; an internal error's exception, which the
     // diagnostic holds, with its stack trace, as nothing else of the compile tells where the compiler failed
     private static void logDiagnostics(final List<SourceModule> modules, final DeferredLog log) {
-        modules.forEach(module -> errors(module).forEach(error -> log.add(switch (error.getSeverity()) {
+        modules.forEach(module -> logErrors(errors(module), log));
+    }
+
+    private static void logErrors(final List<ErrorInfo> errors, final DeferredLog log) {
+        errors.forEach(error -> log.add(switch (error.getSeverity()) {
             case ERROR, FATAL -> LogLevel.ERROR;
             case WARNING -> LogLevel.WARN;
             case INFO -> LogLevel.LIFECYCLE;
             default -> LogLevel.INFO;
-        }, error.toString(), thrown(error))));
+        }, error.toString(), thrown(error)));
     }
 
     private static @Nullable Throwable thrown(final ErrorInfo error) {
