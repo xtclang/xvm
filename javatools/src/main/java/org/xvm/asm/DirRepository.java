@@ -205,12 +205,14 @@ public class DirRepository
     private void rebuildCache(File[] files) {
         Map<File, ModuleInfo> oldModulesByFile = modulesByFile;
         boolean               fWriteCache      = false;
+        boolean               fSaved           = false;
         if (oldModulesByFile.isEmpty()) {
             Map<File, ModuleInfo> cachedModulesByFile = readCache();
             if (cachedModulesByFile == null) {
                 fWriteCache = true;
             } else {
                 oldModulesByFile = cachedModulesByFile;
+                fSaved           = true;
             }
         }
 
@@ -222,7 +224,9 @@ public class DirRepository
         fWriteCache |= files.length != oldModulesByFile.size();
         for (File file : files) {
             ModuleInfo info = oldModulesByFile.get(file);
-            if (info == null || info.timestamp != file.lastModified() || info.size != file.length()) {
+            // a file that the saved index has as unreadable is read again, to report it here too
+            if (info == null || fSaved && info.err ||
+                    info.timestamp != file.lastModified() || info.size != file.length()) {
                 // build a new one to cache
                 info = createModuleInfo(file);
                 fWriteCache = true;

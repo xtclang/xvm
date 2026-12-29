@@ -146,6 +146,27 @@ public class DirRepositoryCacheTest {
     }
 
     /**
+     * A module file that cannot be read is reported to each repository's listener, also where the
+     * index that an earlier repository saved has it as unreadable, and once however often the
+     * repository is asked.
+     */
+    @Test
+    public void unreadableFileIsReportedToEachRepositoryOnce() throws IOException {
+        Path dirCache = temp.resolve("cache");
+        Path dirRepo  = repository("repo", "one");
+        Path broken   = Files.writeString(dirRepo.resolve("broken.xtc"), "not a module");
+
+        for (int i = 0; i < 2; ++i) {
+            List<String>  reports = new ArrayList<>();
+            DirRepository repo    = new CountingRepository(dirRepo, dirCache, err -> reports.add(err.getCode() + " " + err.getParams()[0]));
+            assertEquals(Set.of(name("one")), repo.getModuleNames());
+            assertNull(repo.loadModule("broken"));
+            assertEquals(List.of(ModuleRepository.UNREADABLE_MODULE + " " + broken), reports);
+            assertEquals(1, cacheFiles(dirCache).size());
+        }
+    }
+
+    /**
      * Two repositories whose canonical paths have the same {@link String#hashCode} keep their
      * caches in two files.
      */
@@ -245,8 +266,11 @@ public class DirRepositoryCacheTest {
         int loaded;
 
         CountingRepository(Path dirRepo, Path dirCache) throws IOException {
-            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"),
-                  XdkModules.FAIL_ON_UNREADABLE);
+            this(dirRepo, dirCache, XdkModules.FAIL_ON_UNREADABLE);
+        }
+
+        CountingRepository(Path dirRepo, Path dirCache, ErrorListener errs) throws IOException {
+            super(dirRepo.toFile(), true, dirCache, temp.toRealPath().resolve("tmp"), errs);
         }
 
         @Override
