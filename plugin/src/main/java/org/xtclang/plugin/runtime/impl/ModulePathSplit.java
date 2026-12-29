@@ -14,6 +14,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
@@ -33,6 +34,11 @@ import org.xtclang.plugin.runtime.ContentStore;
  * extracted XDK's library directory, or in the XDK's own build, the files that its ecstasy and bridge tasks built,
  * which every later task links as they are and no later task changes. Every other entry is input, among them each
  * library that this build builds for a later task, such as json for jsondb: it is read as the task finds it.
+ *
+ * <p>The set's input is searched before its core, and the command line searches the module path in order. So a path
+ * where an entry after a core entry holds a module that the core entry holds too, such as a library of the XDK's that
+ * a project's own dependency replaces, has no core: every entry is input, searched in module path order, as the command
+ * line searches it, and the compile shares no pool.
  *
  * <p>Compiles whose cores have the same content share a pool, so an XDK that each project extracted into a
  * directory of its own is one core. The key is the content's digest, and the compilers read a private copy of that
@@ -61,7 +67,37 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         final List<File> core = new ArrayList<>();
         final List<File> input = new ArrayList<>();
         modulePath.forEach(entry -> (isCore(entry, outputDir) ? core : input).add(entry));
+        if (laterEntryHoldsACoreModule(modulePath, core)) {
+            return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of()), modulePath);
+        }
         return new ModulePathSplit(core, CORE_KEY + digest(core), input);
+    }
+
+    // whether an entry after a core entry holds a module of the core entry's, which the command line takes from the core
+    // entry, and the set from its input
+    private static boolean laterEntryHoldsACoreModule(final List<File> modulePath, final List<File> core) {
+        final Set<String> coreModules = new HashSet<>();
+        for (final File entry : modulePath) {
+            final Set<String> modules = moduleNames(entry);
+            if (core.contains(entry)) {
+                coreModules.addAll(modules);
+            } else if (modules.stream().anyMatch(coreModules::contains)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Set<String> moduleNames(final File entry) {
+        final Set<String> names = new HashSet<>();
+        for (final File file : moduleFiles(entry)) {
+            try {
+                names.addAll(FileStructure.readFileInfo(file).modules().keySet());
+            } catch (final IOException | RuntimeException e) {
+                // not a module file that can be read: input, whose repository reports it as the command line would
+            }
+        }
+        return names;
     }
 
     /**
