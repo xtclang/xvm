@@ -22,18 +22,26 @@ mixin KeyBasedStore<Key extends Hashable>
      */
     protected String nameForKey(Key key) {
         return fileNames.computeIfAbsent(key, () -> {
-            return $"{computeURI(key).toLowercase()}.json";
+            String name = key.toString();
+            Int    size = name.size;
+            String stem = switch (size) {
+                case 0   : "_";  // empty string as a key is very rare, but allowed
+                case 1, 2: fileChar(name[0]).toString();
+                default  : fileChar(name[0]) + fileChar(name[size-1]);
+            };
+            return $"{stem}.json";
         });
 
-        private String computeURI(Key key) {
-            String name = key.toString();
+        private Char fileChar(Char ch) {
+            // the alphabet and code point hash must stay stable across restarts and log replay
+            static String SafeChars = "0123456789abcdefghijklmnopqrstuvwxyz";
+            static Int    SafeCount = SafeChars.size;
 
-            // TODO remove illegal chars
-            Int size = name.size;
-            return switch (size) {
-                case 0   : "_";  // empty string as a key is very rare, but allowed
-                case 1, 2: name[0].toString();
-                default  : $"{name[0]}{name[size-1]}";
+            return switch (ch) {
+                case '\0'..'\u001F', '"', '*', '/', ':', '<', '>', '?', '\\', '|':
+                    SafeChars[ch.toInt() % SafeCount];
+                default:
+                    ch.lowercase;
             };
         }
     }
