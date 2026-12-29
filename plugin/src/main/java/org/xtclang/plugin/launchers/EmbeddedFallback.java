@@ -10,10 +10,13 @@ import java.util.zip.ZipFile;
 import org.xtclang.plugin.runtime.DaemonHeap;
 
 /**
- * Why a compile task set to EMBEDDED cannot compile in the daemon, and compiles ATTACHED instead: only where the daemon
- * cannot run the compile at all. Its Java is older than the one javatools was built for, or javatools uses preview
- * features that the daemon has not enabled, so that it cannot load javatools; the javatools jar predates the module-set
- * call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
+ * The check that a compile task set to EMBEDDED makes before it compiles: {@link #reason} reads the javatools jar and
+ * the daemon it would run in, and answers why the daemon cannot run the compile, in which case the task compiles
+ * ATTACHED instead, or nothing, in which case it compiles EMBEDDED.
+ *
+ * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
+ * uses preview features that the daemon has not enabled, so that it cannot load javatools; the javatools jar predates
+ * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
  *
  * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
  * does not have, and none of them changes what the compiler writes: it reads no system property, and assertions,
