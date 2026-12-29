@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 
 import javax.management.InstanceAlreadyExistsException;
 import javax.management.JMException;
+import javax.management.JMX;
 import javax.management.MBeanOperationInfo;
 import javax.management.MBeanServer;
 import javax.management.ObjectName;
@@ -231,7 +232,8 @@ final class KeptCompileRuntimes implements AutoCloseable {
                     // another plugin class loader registered it first
                 }
             }
-            if (server.invoke(name, "get", new Object[0], new String[0]) instanceof Map<?, ?> shared
+            // the model MBean's get operation answers the Supplier's get(), through a proxy that only this loader holds
+            if (JMX.newMBeanProxy(server, name, Supplier.class).get() instanceof Map<?, ?> shared
                     && shared.get(LOCK) != null && shared.get(KEPT_IN) instanceof AtomicLong
                     && (shared.get(KEEPER) == null || shared.get(KEEPER) instanceof WeakReference<?>)) {
                 return (Map<String, Object>) shared;
@@ -252,6 +254,9 @@ final class KeptCompileRuntimes implements AutoCloseable {
 
     /**
      * Registers a shared state, as {@link #shared} does the first time; for tests, one of another shape.
+     *
+     * <p>It is a JDK model MBean over an {@link AtomicReference}, so that the registration, which lasts as long as the
+     * daemon, holds only JDK objects, and no class of this plugin, whose class loader it would then hold for as long.
      */
     static void register(final MBeanServer server, final ObjectName name, final Map<String, Object> shared)
             throws JMException, InvalidTargetObjectTypeException {
