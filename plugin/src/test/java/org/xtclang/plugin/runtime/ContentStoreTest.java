@@ -19,9 +19,11 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -154,7 +156,9 @@ class ContentStoreTest {
         assertFalse(Files.exists(markers("a")));
     }
 
+    // a bound only against a hang: a holder that neither locks nor ends would keep the read waiting
     @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aMarkerLockedByAnotherProcessHoldsItsCopyUntilThatProcessEnds() throws Exception {
         final var store = new ContentStore(dir);
         make(store, ONE, "a");

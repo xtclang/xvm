@@ -366,6 +366,31 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
+    void warningsAreReportedDroppedOrErrorsAsTheTaskSays() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Warns.x"),
+            "module Warns { Boolean test(Int n) = n.is(Int); }\n");
+        final DirectRuntimeBuildService service = newService();
+        try {
+            for (final String warnings : List.of("reported", "dropped", "errors")) {
+                final Path out = dir.resolve(warnings);
+                final var request = new DirectCompileRequest(dir.toFile(), out.toFile(), dir.resolve("resources").toFile(),
+                    List.of(modules()), List.of(source.toFile()), true, false, false,
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null);
+                final var logged = new ArrayList<String>();
+                final List<String> failures =
+                    service.executeEmbeddedCompile(runtime, request, options(true), recording(logged));
+                assertEquals(warnings.equals("errors"), !failures.isEmpty(), failures::toString);
+                assertEquals(!warnings.equals("errors"), Files.exists(out.resolve("Warns.xtc")), warnings);
+                assertEquals(!warnings.equals("dropped"),
+                    logged.stream().anyMatch(line -> line.startsWith("WARN ") || line.startsWith("ERROR ")), logged::toString);
+            }
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void aModuleThatDoesNotCompileIsNamedWithWhyAndLeavesNoFile() throws Exception {
         final Path out = dir.resolve("out");
         final DirectRuntimeBuildService service = newService();
