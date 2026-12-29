@@ -183,6 +183,16 @@ object RunWorker {
             val tests = command["tests"]?.asJsonObject?.let(::injections)
             // tests print to the process's own output, from their start on
             if (tests != null) this.output = output
+
+            fun failed(reason: String) {
+                this.output = null
+                // what it printed goes out ahead of its exit
+                output.close()
+                inputs.remove(id)
+                debuggers.remove(id)
+                channel.exit(id, null, reason)
+            }
+
             val control =
                 try {
                     val repository = modules(command)
@@ -207,19 +217,8 @@ object RunWorker {
                         )
                     }
                 } catch (failure: Exception) {
-                    this.output = null
-                    inputs.remove(id)
-                    debuggers.remove(id)
-                    channel.exit(id, null, failure.toString())
-                    return
-                }
-            if (control == null) {
-                this.output = null
-                inputs.remove(id)
-                debuggers.remove(id)
-                channel.exit(id, null, errors.failure() ?: "The module could not be started")
-                return
-            }
+                    return failed(failure.toString())
+                } ?: return failed(errors.failure() ?: "The module could not be started")
 
             active[id] = control
             this.output = output
