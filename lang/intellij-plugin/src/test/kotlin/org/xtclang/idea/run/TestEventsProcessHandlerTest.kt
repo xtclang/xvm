@@ -18,6 +18,7 @@ class TestEventsProcessHandlerTest {
         events.tested(STARTED)
         assertThat(heard.text()).isEmpty()
 
+        events.startNotify()
         events.attached()
         assertThat(heard.text()).isEqualTo(STARTED.line())
         events.output("inside a\n")
@@ -34,6 +35,7 @@ class TestEventsProcessHandlerTest {
         events.ended(0)
         assertThat(heard.exitCode).isNull()
 
+        events.startNotify()
         events.attached()
         assertThat(heard.text()).isEqualTo(FINISHED.line())
         assertThat(heard.exitCode).isEqualTo(0)

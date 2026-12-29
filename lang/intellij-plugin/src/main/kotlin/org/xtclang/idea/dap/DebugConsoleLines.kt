@@ -3,6 +3,7 @@ package org.xtclang.idea.dap
 import com.google.gson.JsonObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The lines typed in a debug session's console. IntelliJ writes them to the session's process input, which is also
@@ -16,12 +17,22 @@ internal class DebugConsoleLines {
     private val seq = AtomicInteger(FIRST_SEQ)
     private val asked = ConcurrentHashMap.newKeySet<Int>()
 
-    /** The top frame of the stopped fiber, from the client's first stack trace after the stop; none while it runs. */
-    @Volatile
-    private var frame: Int? = null
+    /**
+     * Where the program stopped; null while it runs. The client's requests and the session's messages change it on threads
+     * of their own, so a stop takes its frame only from the answer to the stack trace that was asked for since it, not
+     * from one that comes late, after the program ran on or stopped again.
+     */
+    private val stop = AtomicReference<Stop?>()
 
-    @Volatile
-    private var stopped = false
+    /**
+     * A stop of the fiber [thread], with the number of the client's first request for its stack since, once it has [asked],
+     * and the top [frame] of the answer.
+     */
+    private data class Stop(
+        val thread: Int?,
+        val asked: Int? = null,
+        val frame: Int? = null,
+    )
 
     /** The request that evaluates a typed [line], without its line end. */
     fun request(line: String): JsonObject {
@@ -36,15 +47,25 @@ internal class DebugConsoleLines {
                 JsonObject().apply {
                     addProperty("expression", line.trimEnd('\n', '\r'))
                     addProperty("context", "repl")
-                    frame?.let { addProperty("frameId", it) }
+                    stop.get()?.frame?.let { addProperty("frameId", it) }
                 },
             )
         }
     }
 
-    /** Sees a [message] that the client sends, which resumes the program when it is a request that does. */
+    /** Sees a [message] that the client sends: a request that resumes the program, or that asks for the stopped fiber's stack. */
     fun sent(message: JsonObject) {
-        if (message["type"]?.asString == "request" && message["command"]?.asString in RESUMES) running()
+        if (message["type"]?.asString != "request") return
+        when (message["command"]?.asString) {
+            in RESUMES -> stop.set(null)
+
+            "stackTrace" -> {
+                val thread = message["arguments"]?.asJsonObject?.get("threadId")?.asInt
+                stop.updateAndGet { at ->
+                    at?.takeIf { it.asked == null && it.thread == thread }?.copy(asked = message["seq"]?.asInt) ?: at
+                }
+            }
+        }
     }
 
     /**
@@ -56,35 +77,29 @@ internal class DebugConsoleLines {
         val type = message["type"]?.asString
         if (type == "event") {
             when (message["event"]?.asString) {
-                "stopped" -> {
-                    stopped = true
-                    frame = null
-                }
-
-                "continued", "exited", "terminated" -> running()
+                "stopped" -> stop.set(Stop(message["body"]?.asJsonObject?.get("threadId")?.asInt))
+                "continued", "exited", "terminated" -> stop.set(null)
             }
             return message
         }
         if (type != "response") return message
         val answered = message["request_seq"]?.asInt
         if (answered != null && asked.remove(answered)) return answer(message)
-        if (message["command"]?.asString == "stackTrace" && stopped && frame == null && message["success"]?.asBoolean == true) {
-            frame =
-                message["body"]
-                    ?.asJsonObject
-                    ?.getAsJsonArray("stackFrames")
-                    ?.firstOrNull()
-                    ?.asJsonObject
-                    ?.get("id")
-                    ?.asInt
+        if (message["command"]?.asString == "stackTrace" && message["success"]?.asBoolean == true) {
+            stop.updateAndGet { at -> at?.takeIf { answered != null && it.asked == answered }?.copy(frame = topFrame(message)) ?: at }
         }
         return message
     }
 
-    private fun running() {
-        stopped = false
-        frame = null
-    }
+    /** The first frame's ID in the response to a stack trace; null when it has no frame. */
+    private fun topFrame(response: JsonObject): Int? =
+        response["body"]
+            ?.asJsonObject
+            ?.getAsJsonArray("stackFrames")
+            ?.firstOrNull()
+            ?.asJsonObject
+            ?.get("id")
+            ?.asInt
 
     /** The console output for the response to a typed line: its result, or its failure's message; none without either. */
     private fun answer(response: JsonObject): JsonObject? {

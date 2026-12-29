@@ -434,17 +434,24 @@ internal class TestEventsProcessHandler : ProcessHandler() {
         notifyProcessTerminated(code)
     }
 
-    /** The console is attached: what waited goes to it, and an end that came first ends the events. */
+    /**
+     * The console is attached, and this is started: what waited goes to it, and an end that came first ends the events. Not
+     * on the UI thread, as it goes on for as long as the program prints faster than the console takes it.
+     */
     fun attached() {
-        startNotify()
-        val (text, code) =
-            synchronized(lock) {
-                started = true
-                pending.toString().also { pending.setLength(0) } to exitCode
-            }
-        if (text.isNotEmpty()) notifyTextAvailable(text, ProcessOutputTypes.STDOUT)
-        code?.let(::notifyProcessTerminated)
+        generateSequence(::waited).forEach { notifyTextAvailable(it, ProcessOutputTypes.STDOUT) }
+        synchronized(lock) { exitCode }?.let(::notifyProcessTerminated)
     }
+
+    /**
+     * Takes the text that waits; null once none does, and only from then on does output go straight to the console. What
+     * comes while the console gets the text before it waits too, so no output overtakes another.
+     */
+    private fun waited(): String? =
+        synchronized(lock) {
+            started = pending.isEmpty()
+            if (started) null else pending.toString().also { pending.setLength(0) }
+        }
 
     override fun destroyProcessImpl() = notifyProcessTerminated(exitCode ?: 1)
 
@@ -494,7 +501,8 @@ internal object DebugTestsTab {
                             Disposer.register(content, console)
                             ui.addContent(content)
                             ui.selectAndFocus(content, false, false)
-                            events.attached()
+                            events.startNotify()
+                            ApplicationManager.getApplication().executeOnPooledThread { events.attached() }
                         }, project.disposed)
                     }
                 }

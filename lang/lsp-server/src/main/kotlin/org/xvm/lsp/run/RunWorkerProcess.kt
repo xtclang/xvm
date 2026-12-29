@@ -31,6 +31,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -158,8 +159,9 @@ internal class RunWorkerProcess(
         /** Why the worker serves no further run once its current one ends. */
         var worn: String? = null
 
-        /** Why the server ended this worker, reported to its run instead of an unexpected stop. */
-        @Volatile var ended: String? = null
+        /** Why the server ended this worker, reported to its run instead of an unexpected stop: the first reason given. */
+        val ended: String? get() = firstReason.get()
+        private val firstReason = AtomicReference<String?>()
 
         /** Whether the worker hosts no run and is not being ended or retired. */
         fun idle() = run == null && ended == null
@@ -209,6 +211,7 @@ internal class RunWorkerProcess(
 
         /** Asks the worker to exit, with its input's end after the commands sent so far. */
         fun shutdown() {
+            firstReason.compareAndSet(null, SHUT_DOWN)
             write(JsonObject().apply { addProperty("command", "shutdown") })
             afterCommands(input::close)
         }
@@ -229,7 +232,7 @@ internal class RunWorkerProcess(
 
         /** Ends the process; its reader thread then reports [reason] to the run. */
         fun end(reason: String) {
-            ended = ended ?: reason
+            firstReason.compareAndSet(null, reason)
             process.destroyForcibly()
         }
 
@@ -827,10 +830,7 @@ internal class RunWorkerProcess(
     }
 
     /** Asks an idle worker to exit; its reader thread then removes it. Called under [lock]. */
-    private fun retire(worker: Worker) {
-        worker.ended = SHUT_DOWN
-        worker.shutdown()
-    }
+    private fun retire(worker: Worker) = worker.shutdown()
 
     /** Runs [action] after [delay] on the timer thread; once the timers are shut down, nothing is scheduled. */
     private fun after(

@@ -80,9 +80,17 @@ class LanguageServerDebugProcessHandlerTest {
         handler.startNotify()
 
         fun receive(json: String) = sessions.receive(DebugMessageParams("session-1", JsonParser.parseString(json).asJsonObject))
+
+        fun askStack(seq: Int) = handler.write("""{"seq":$seq,"type":"request","command":"stackTrace","arguments":{"threadId":1}}""")
+        // an earlier stop's stack trace, answered only after the program ran on and stopped again, is not this stop's
+        receive("""{"seq":1,"type":"event","event":"stopped","body":{"reason":"breakpoint","threadId":1}}""")
+        askStack(1)
+        handler.write("""{"seq":2,"type":"request","command":"continue","arguments":{"threadId":1}}""")
         receive("""{"seq":3,"type":"event","event":"stopped","body":{"reason":"breakpoint","threadId":1}}""")
+        receive("""{"seq":4,"type":"response","request_seq":1,"command":"stackTrace","success":true,"body":{"stackFrames":[{"id":5}]}}""")
+        askStack(3)
         receive(
-            """{"seq":4,"type":"response","request_seq":2,"command":"stackTrace","success":true,""" +
+            """{"seq":5,"type":"response","request_seq":3,"command":"stackTrace","success":true,""" +
                 """"body":{"stackFrames":[{"id":7,"name":"deal","line":73},{"id":8,"name":"run","line":6}]}}""",
         )
         handler.processInput.write("size()\n".toByteArray())
@@ -94,7 +102,7 @@ class LanguageServerDebugProcessHandlerTest {
         assertThat(output).contains("\"event\":\"output\"", "\"output\":\"42\\n\"").doesNotContain("\"request_seq\":${typed["seq"]}")
 
         // once the client resumes the program, a typed line is its input again
-        handler.write("""{"seq":5,"type":"request","command":"continue","arguments":{"threadId":1}}""")
+        handler.write("""{"seq":4,"type":"request","command":"continue","arguments":{"threadId":1}}""")
         handler.processInput.write("\n".toByteArray())
         assertThat(
             server.messages
