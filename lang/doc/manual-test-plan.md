@@ -195,7 +195,7 @@ colors and snippets work with any adapter.
 With the compiler, every compilation logs its time and heap:
 
 ```
-XdkAdapter - compile: scope=file:///X.x in 0.1 s, heap 280 MB -> 281 MB [modules=24, constants=207196, invalidations=10]
+XdkCompileEngine - compile: scope=file:///X.x in 0.1 s, heap 280 MB -> 281 MB [modules=24, constants=207196, invalidations=10]
 ```
 
 Compilations run one at a time; the execution trace shows what waits and for how long (7a.5).

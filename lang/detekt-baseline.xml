@@ -133,7 +133,7 @@
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$fun buildAsync: CompletableFuture&lt;XdkBuildResult&gt;</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$override fun getLinkedEditingRanges: LinkedEditingRanges?</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
+    <ID>CyclomaticComplexMethod:XdkCompileEngine.kt:XdkCompileEngine$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>CyclomaticComplexMethod:XdkAdapter.kt:XdkAdapter$private fun proveRename: WorkspaceEdit?</ID>
     <ID>CyclomaticComplexMethod:XdkBuildModel.kt:XdkBuildModel.Companion$private fun runs: Runs?</ID>
     <ID>CyclomaticComplexMethod:XdkCrossModuleMissingMethodsTest.kt:XdkCrossModuleMissingMethodsTest$private fun query</ID>
@@ -254,7 +254,7 @@
     <ID>LongMethod:VimGenerator.kt:VimGenerator$fun generate: String</ID>
     <ID>LongMethod:XdkAdapter.kt:XdkAdapter$fun buildAsync: CompletableFuture&lt;XdkBuildResult&gt;</ID>
     <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>LongMethod:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
+    <ID>LongMethod:XdkCompileEngine.kt:XdkCompileEngine$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>LongMethod:XdkAttachedSources.kt:XdkAttachedSources$fun read: Index</ID>
     <ID>LongMethod:XdkCursorQueries.kt:XdkCursorQueries$fun completions: List&lt;CompletionItem&gt;</ID>
     <ID>LongMethod:XdkCursorQueries.kt:XdkCursorQueries$fun signatureHelp: SignatureHelp?</ID>
@@ -462,7 +462,7 @@
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$override fun renameAsync: CompletableFuture&lt;WorkspaceEdit?&gt;</ID>
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun analyzeAtAsync: CompletableFuture&lt;PartialSemanticModel?&gt;</ID>
-    <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun compileNow: ModuleAnalysis</ID>
+    <ID>ReturnCount:XdkCompileEngine.kt:XdkCompileEngine$fun compile: ModuleAnalysis</ID>
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun installSourceModules: Set&lt;String&gt;</ID>
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun proveRename: WorkspaceEdit?</ID>
     <ID>ReturnCount:XdkAdapter.kt:XdkAdapter$private fun renameRange: PrepareRenameResult?</ID>
@@ -511,7 +511,7 @@
     <ID>SwallowedException:XtcTextDocumentService.kt:XtcTextDocumentService$e: IllegalArgumentException</ID>
     <ID>ThrowsCount:AttachedProgram.kt:AttachedProgram.Companion$private fun answer: AttachedProgram</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun &lt;T&gt; projectQuery: CompletableFuture&lt;T&gt;</ID>
-    <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun analyzeCompiled: ModuleAnalysis</ID>
+    <ID>ThrowsCount:XdkCompileEngine.kt:XdkCompileEngine$private fun analyzeCompiled: ModuleAnalysis</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun runCompilation</ID>
     <ID>ThrowsCount:XdkAdapter.kt:XdkAdapter$private fun runCursorAnalysis</ID>
     <ID>ThrowsCount:XtcTextDocumentService.kt:XtcTextDocumentService$private fun &lt;T, R&gt; startQuery: CompletableFuture&lt;R&gt;</ID>

@@ -69,7 +69,7 @@ class EmbeddedBuildInputsTest {
     }
 
     private companion object {
-        /** XdkAdapter's attempts at a build whose files change while it compiles. */
+        /** XdkEmbeddedBuild's attempts at a build whose files change while it compiles. */
         const val MAX_BUILD_ATTEMPTS = 3
 
         const val APP = "module App {\n    Int run() = Part.half(8);\n}\n"
