@@ -779,6 +779,78 @@ class ModuleSetTest {
     }
 
     @Test
+    void aFinishedListenerStopsPollingThePlannerButStillHonorsItsErrorBudget() throws IOException {
+        ErrorList host = new ErrorList(1);
+        ModuleSet set  = new ModuleSet(List.of(sourceModule("Library", LIBRARY, host)));
+
+        class CountingPlanner implements ModuleSet.Planner {
+            int           polls;
+            ErrorListener retained;
+
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public boolean cancelled() {
+                ++polls;
+                return false;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                retained = done.errs();
+                checkListener();
+            }
+
+            void checkListener() {
+                int before = polls;
+                assertFalse(retained.isAbortDesired());
+                assertEquals(before, polls);
+            }
+        }
+
+        CountingPlanner planner = new CountingPlanner();
+        assertTrue(compiler.compileModuleSet(set, planner).succeeded());
+        planner.checkListener();
+
+        // the host's own error budget still applies to its later analysis
+        planner.retained.error("HOST-01", ErrorListener.NOWHERE);
+        assertTrue(host.hasError("HOST-01"));
+        assertTrue(planner.retained.isAbortDesired());
+    }
+
+    @Test
+    void aFinishedListenerIsUnaffectedWhenTheHostCancelsTheNextModule() throws IOException {
+        List<ModuleSet.Done> finished = new ArrayList<>();
+        ModuleSet set = new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, new ErrorList(25)),
+                sourceModule("Importer", IMPORTER, new ErrorList(25))));
+
+        compiler.compileModuleSet(set, new ModuleSet.Planner() {
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                finished.add(done);
+            }
+
+            @Override
+            public boolean cancelled() {
+                return !finished.isEmpty();
+            }
+        });
+
+        assertEquals(Status.COMPILED, finished.getFirst().outcome().status());
+        assertEquals(Status.CANCELLED, finished.getLast().outcome().status());
+        assertFalse(finished.getFirst().errs().isAbortDesired());
+    }
+
+    @Test
     void aNullPlanIsRefused() throws IOException {
         var set = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())));
         assertThrows(NullPointerException.class, () -> compiler.compileModuleSet(set, new ModuleSet.Planner() {
