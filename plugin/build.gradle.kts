@@ -189,7 +189,7 @@ abstract class EmbeddedIdentityTestInputs : CommandLineArgumentProvider {
     @get:Internal
     abstract val repository: DirectoryProperty
 
-    // not an xtc. property, which the test's Gradle daemon would get, and for which EMBEDDED compiles would fork
+    // not an xtc. property, which the test's Gradle daemon would get
     override fun asArguments(): List<String> = listOf("-DembeddedIdentity.repository=" + repository.get().asFile.absolutePath)
 }
 

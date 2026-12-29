@@ -229,7 +229,7 @@ public final class IsolatedEmbeddedCompiler {
         }
         log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
             (System.nanoTime() - start) / 1_000_000 + " ms, after " + waited / 1_000_000 +
-            " ms waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
+            " ms reading the module path and waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
             " module compiler(s)");

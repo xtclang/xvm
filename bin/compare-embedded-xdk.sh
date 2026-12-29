@@ -41,8 +41,8 @@ rm -f $(modules)
 echo "Compiling the XDK's libraries EMBEDDED..."
 EMBEDDED_LOG="$ATTACHED_DIR/embedded.log"
 ./gradlew "${TASKS[@]}" -PxtcDefaultExecutionMode=EMBEDDED --no-build-cache "$@" 2>&1 | tee "$EMBEDDED_LOG"
-# a compile that ran ATTACHED instead, as a daemon property or a task's jvmArgs make it, would compare ATTACHED with
-# itself
+# a compile that ran ATTACHED instead, as an older Java or a small heap of the daemon makes it, would compare
+# ATTACHED with itself
 if grep -q "run ATTACHED instead" "$EMBEDDED_LOG"; then
     echo "Some EMBEDDED compiles ran ATTACHED instead, so the comparison would prove nothing"
     exit 1
