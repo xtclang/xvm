@@ -40,6 +40,10 @@ class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");
 
+    private static final Pattern REUSED =
+        Pattern.compile("Reusing the compile-only runtime '.*' kept from an earlier build");
+    private static final Pattern CLOSED = Pattern.compile("Closed \\d+ kept compile-only runtime\\(s\\)");
+
     @TempDir
     Path project;
 
@@ -75,6 +79,21 @@ class EmbeddedByteIdentityTest {
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
 
+        // two builds that keep, both with the configuration that the build before them cached, which holds neither the
+        // property nor a build's start: the second compiles in the runtime that the first one kept, and both write the
+        // same modules
+        for (final boolean kept : List.of(false, true)) {
+            for (final String dir : PROJECTS) {
+                deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
+            }
+            final String output = build("EMBEDDED", "-PxtcEmbeddedKeepBetweenBuilds=true", "--info").getOutput();
+            assertTrue(output.contains("Reusing configuration cache"), output);
+            assertEquals(kept, REUSED.matcher(output).find(), output);
+            final Map<String, byte[]> modules = modules();
+            assertEquals(forked.keySet(), modules.keySet());
+            forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
+        }
+
         // a build that runs no task of the plugin still has its runtime service, which ends what earlier builds kept
         final BuildResult help = GradleRunner.create()
             .withProjectDir(project.toFile())
@@ -82,16 +101,16 @@ class EmbeddedByteIdentityTest {
             .withArguments("help", "--info", "--configuration-cache", "--configuration-cache-problems=fail",
                 "--no-watch-fs")
             .build();
-        assertTrue(help.getOutput().contains("[plugin] [DIRECT] Closing build-scoped runtime service"),
-            help.getOutput());
+        assertTrue(CLOSED.matcher(help.getOutput()).find(), help.getOutput());
     }
 
-    private BuildResult build(final String mode) {
+    private BuildResult build(final String mode, final String... more) {
         return GradleRunner.create()
             .withProjectDir(project.toFile())
             .withPluginClasspath()
-            .withArguments("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode, "--configuration-cache",
-                "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace")
+            .withArguments(Stream.concat(Stream.of("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode,
+                "--configuration-cache", "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace"),
+                Stream.of(more)).toList())
             .buildAndFail();
     }
 

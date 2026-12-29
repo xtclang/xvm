@@ -539,6 +539,22 @@ class EmbeddedCompileRuntimeTest {
         assertEquals(0, kept.runtimes());
     }
 
+    @Test
+    void belowTheHeapMinimumACompileThatAsksToKeepIsBuildScoped() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final var kept = KeptCompileRuntimes.instance();
+        kept.closeAll();
+        final DirectRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, helloRequest(dir.resolve("out")), keeping(),
+                DirectRuntimeBuildService.KEEP_MIN_HEAP - 1, LOGGER));
+            assertEquals(0, kept.runtimes());
+            assertTrue(service.findCompileRuntime(runtime, true).isPresent());
+        } finally {
+            service.close();
+        }
+    }
+
     private Path helloSource() throws IOException {
         return Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
     }

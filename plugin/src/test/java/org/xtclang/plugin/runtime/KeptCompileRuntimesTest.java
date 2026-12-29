@@ -16,10 +16,6 @@ import javax.management.MBeanServer;
 import javax.management.MBeanServerFactory;
 import javax.management.ObjectName;
 
-import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
-import org.gradle.api.services.BuildServiceParameters;
-
 import org.junit.jupiter.api.Test;
 
 /**
@@ -215,23 +211,6 @@ class KeptCompileRuntimesTest {
         assertEquals(List.of(1, 0), made.stream().map(runtime -> runtime.closes).toList());
         assertEquals(1, made.getLast().trims);
         assertEquals(1, kept.runtimes());
-    }
-
-    @Test
-    void belowTheHeapMinimumNothingIsKept() {
-        final var service = new DirectRuntimeBuildService() {
-            @Override
-            public BuildServiceParameters.None getParameters() {
-                return null;
-            }
-        };
-        final Logger logger = Logging.getLogger(KeptCompileRuntimesTest.class);
-        try {
-            assertFalse(service.heapAllowsKeeping(DirectRuntimeBuildService.KEEP_MIN_HEAP - 1, logger));
-            assertTrue(service.heapAllowsKeeping(DirectRuntimeBuildService.KEEP_MIN_HEAP, logger));
-        } finally {
-            service.close();
-        }
     }
 
     private KeptCompileRuntimes.KeptRuntime make() {
