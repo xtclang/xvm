@@ -160,20 +160,9 @@ public abstract class BitBasedDelegate
     @Override
     protected int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                        ObjectHandle hValue) {
-        BitArrayHandle hDelegate = (BitArrayHandle) hTarget;
+        byte[] abValue = ((BitArrayHandle) hTarget).ensureSize(lIndex + 1);
 
-        long   cSize   = hDelegate.m_cSize;
-        byte[] abValue = hDelegate.m_abValue;
-
-        if (lIndex >= cSize) {
-            if (index(lIndex) >= abValue.length) {
-                abValue = hDelegate.m_abValue = grow(abValue, storage(lIndex + 1));
-            }
-
-            hDelegate.m_cSize = lIndex + 1;
-        }
-
-        setBit(abValue, (int) lIndex, isSet(hValue));
+        setBit(abValue, lIndex, isSet(hValue));
         return Op.R_NEXT;
     }
 
@@ -250,14 +239,8 @@ public abstract class BitBasedDelegate
     public byte[] getBits(DelegateHandle hDelegate, long ofStart, long cBits, boolean fReverse) {
         BitArrayHandle hBits = (BitArrayHandle) hDelegate;
 
-        byte[] ab = hBits.m_abValue;
-
-        if (hBits.getMutability() == Mutability.Constant &&
-                ofStart == 0 && cBits == ((long) ab.length << 3) && !fReverse) {
-            return ab;
-        }
-
-        byte[] abBits = extractBits(ab, ofStart, cBits);
+        // a mutable copy may be requested even when the source is constant
+        byte[] abBits = extractBits(hBits.m_abValue, ofStart, cBits);
 
         return fReverse ? reverseBits(abBits, cBits) : abBits;
     }
@@ -302,7 +285,7 @@ public abstract class BitBasedDelegate
      * @return the byte array size
      */
     public static int storage(long cBits) {
-        return (int) ((cBits - 1) / 8 + 1);
+        return (int) ((cBits + 7) >>> 3);
     }
 
     /**
@@ -346,6 +329,10 @@ public abstract class BitBasedDelegate
         byte[] abDst;
         if (ofStart == 0) {
             abDst = Arrays.copyOfRange(abSrc, 0, cBytes);
+            if (cBits % 8 != 0) {
+                // clean up bits beyond the end of the slice
+                abDst[cBytes - 1] &= tailMask(cBits - 1);
+            }
         } else {
             abDst = new byte[cBytes];
             for (int i = 0; i < cBits; i++) {
@@ -423,14 +410,8 @@ public abstract class BitBasedDelegate
         }
 
         @Override
-        protected void purgeUnusedSpace() {
-            byte[] ab = m_abValue;
-            int    c  = storage(m_cSize);
-            if (ab.length != c) {
-                byte[] abNew = new byte[c];
-                System.arraycopy(ab, 0, abNew, 0, c);
-                m_abValue = abNew;
-            }
+        protected int getStorageSize(long cSize) {
+            return storage(cSize);
         }
 
         @Override

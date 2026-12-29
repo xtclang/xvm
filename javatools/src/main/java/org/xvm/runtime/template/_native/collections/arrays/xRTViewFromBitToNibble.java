@@ -11,12 +11,10 @@ import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
-import org.xvm.runtime.ObjectHandle.GenericHandle;
 
 import org.xvm.runtime.template.collections.xArray.Mutability;
 
 import org.xvm.runtime.template._native.collections.arrays.xRTSlicingDelegate.SliceHandle;
-import org.xvm.runtime.template.numbers.xInt16;
 import org.xvm.runtime.template.numbers.xNibble;
 
 /**
@@ -47,12 +45,11 @@ public class xRTViewFromBitToNibble
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // bits.slice().asNibbleArray() -> bits.asNibbleArray().slice()
-            ViewHandle hView = new ViewHandle(clzView,
-                    hSlice.f_hSource, hSlice.f_hSource.m_cSize / 2, mutability);
+            ViewHandle hView = new ViewHandle(clzView, hSlice.f_hSource, 4, mutability);
 
             return slice(hView, hSlice.f_ofStart / 4, hSlice.m_cSize / 4, hSlice.f_fReverse);
         }
-        return new ViewHandle(clzView, hSource, hSource.m_cSize / 4, mutability);
+        return new ViewHandle(clzView, hSource, 4, mutability);
     }
 
     // ----- RTDelegate API ------------------------------------------------------------------------
@@ -64,10 +61,13 @@ public class xRTViewFromBitToNibble
         DelegateHandle hSource = hView.f_hSource;
         ClassTemplate  tSource = hSource.getTemplate();
 
-        if (tSource instanceof BitView tView) {
-            byte[] abBits = tView.getBytes(hSource, ofStart / 2, cSize / 2, fReverse);
-
-            return xRTNibbleDelegate.INSTANCE.packHandle(abBits, mutability);
+        if (tSource instanceof ByteView tView) {
+            byte[] anValue = new byte[(int) cSize];
+            for (int i = 0; i < cSize; i++) {
+                long lIndex = ofStart + (fReverse ? cSize - 1 - i : i);
+                anValue[i] = extractNibble(tView, hSource, lIndex);
+            }
+            return xRTNibbleDelegate.INSTANCE.packHandle(anValue, mutability);
         }
 
         throw new UnsupportedOperationException();
@@ -81,13 +81,8 @@ public class xRTViewFromBitToNibble
 
         if (tSource instanceof ByteView tView) {
             // the underlying delegate is a BitView, which is a ByteView
-            int nNibble = tView.extractByte(hSource, lIndex / 2) & 0xFF;
-            if (lIndex % 2 == 0) {
-                nNibble = nNibble >>> 4;
-            } else {
-                nNibble = nNibble & 0x0F;
-            }
-            return frame.assignValue(iReturn, xNibble.INSTANCE.makeJavaLong(nNibble));
+            return frame.assignValue(iReturn,
+                    xNibble.INSTANCE.makeJavaLong(extractNibble(tView, hSource, lIndex)));
         }
 
         throw new UnsupportedOperationException();
@@ -110,10 +105,18 @@ public class xRTViewFromBitToNibble
             } else {
                 bValue = bValue & 0xF0 | nNibble;
             }
-            tView.assignByte(hSource, lIndex, (byte) bValue);
+            tView.assignByte(hSource, lIndex / 2, (byte) bValue);
             return Op.R_NEXT;
         }
 
         throw new UnsupportedOperationException();
+    }
+
+    /**
+     * @return the high or low nibble at the specified nibble index
+     */
+    private static byte extractNibble(ByteView view, DelegateHandle hSource, long lIndex) {
+        int nByte = view.extractByte(hSource, lIndex / 2) & 0xFF;
+        return (byte) (lIndex % 2 == 0 ? nByte >>> 4 : nByte & 0xF);
     }
 }

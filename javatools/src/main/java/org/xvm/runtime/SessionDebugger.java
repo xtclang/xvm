@@ -1549,7 +1549,7 @@ public final class SessionDebugger implements Debugger {
             }
         }
         // the read completes once the answer has been made; one that the resume abandoned has none
-        Completions none = new Completions(Math.max(0, Math.min(offset, text.length())), 0, List.of());
+        Completions none = new Completions(Math.clamp(offset, 0, text.length()), 0, List.of());
         return read.thenApply(_ -> answer.getNow(none));
     }
 
@@ -3078,7 +3078,7 @@ public final class SessionDebugger implements Debugger {
     private List<Variable> elements(Halt current, Frame waitingFrame, ArrayHandle array, boolean hex, long start,
                                     int count) {
         var  vars = new ArrayList<Variable>();
-        long size = array.m_hDelegate.m_cSize;
+        long size = array.m_hDelegate.getSize();
         long end  = Math.min(size, start + (count == 0 ? MAX_ELEMENTS : count));
         for (long i = start; i < end; i++) {
             ObjectHandle element = element(waitingFrame, array, i);
@@ -3187,7 +3187,7 @@ public final class SessionDebugger implements Debugger {
      */
     private static Completions complete(Frame waitingFrame, Completing completing) {
         String text  = completing.text();
-        int    end   = Math.max(0, Math.min(completing.offset(), text.length()));
+        int    end   = Math.clamp(completing.offset(), 0, text.length());
         int    start = end;
         while (start > 0 && Character.isJavaIdentifierPart(text.charAt(start - 1))) {
             --start;
@@ -3309,7 +3309,7 @@ public final class SessionDebugger implements Debugger {
      * @throws IllegalArgumentException if it is not an index of the array
      */
     private static long index(String name, ArrayHandle array) {
-        long size = array.m_hDelegate.m_cSize;
+        long size = array.m_hDelegate.getSize();
         if (name.length() > 2 && name.startsWith("[") && name.endsWith("]")) {
             try {
                 long index = Long.parseLong(name.substring(1, name.length() - 1));
@@ -3395,7 +3395,7 @@ public final class SessionDebugger implements Debugger {
         int thread   = threadId(waitingFrame);
         int children = hasChildren(waitingFrame, shown) ? reference(current, new Children(thread, shown)) : 0;
         int elements = shown instanceof ArrayHandle array
-                ? (int) Math.min(array.m_hDelegate.m_cSize, Integer.MAX_VALUE) : 0;
+                ? (int) Math.min(array.m_hDelegate.getSize(), Integer.MAX_VALUE) : 0;
         return new Variable(name, valueText(shown, hex), typeText(shown),
                 children, false, children == 0 ? 0 : elements);
     }
@@ -3413,7 +3413,7 @@ public final class SessionDebugger implements Debugger {
         return switch (value) {
             case EnumHandle _ -> false;
             case ServiceHandle service when service.f_context != waitingFrame.getContext() -> false;
-            case ArrayHandle array -> array.m_hDelegate.m_cSize > 0;
+            case ArrayHandle array -> array.m_hDelegate.getSize() > 0;
             // an object without fields still has its toString(), and perhaps computed properties
             case GenericHandle _ -> true;
             default -> false;
@@ -3450,7 +3450,7 @@ public final class SessionDebugger implements Debugger {
         if (value instanceof ArrayHandle array) {
             TypeConstant elementType = array.getType().resolveGenericType("Element");
             return identified(value,
-                    (elementType == null ? "" : elementType.getValueString()) + '[' + array.m_hDelegate.m_cSize + ']');
+                    (elementType == null ? "" : elementType.getValueString()) + '[' + array.m_hDelegate.getSize() + ']');
         }
 
         String text = withoutType(value.toString());

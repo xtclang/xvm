@@ -46,30 +46,19 @@ public class xRTViewFromBitToByte
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // bits.slice().asByteArray() -> bits.asByteArray().slice()
-            ViewHandle hView = new ViewHandle(clzView,
-                    hSlice.f_hSource, hSlice.f_hSource.m_cSize / 8, mutability);
+            ViewHandle hView = new ViewHandle(clzView, hSlice.f_hSource, 8, mutability);
 
             return slice(hView, hSlice.f_ofStart / 8, hSlice.m_cSize / 8, hSlice.f_fReverse);
         }
 
-        if (hSource instanceof ByteBasedBitView.ViewHandle hView) {
-            return new ViewHandle(clzView, hView.f_hSource, hView.m_cSize / 8, mutability);
+        if (hSource instanceof ByteBasedBitView.ViewHandle hBits
+                && hBits.f_hSource.getTemplate() instanceof xRTUInt8Delegate) {
+            // bytes.asBitArray().asByteArray() must reverse slices in byte order
+            return new ViewHandle(clzView, hBits.f_hSource, 1, mutability);
         }
 
-        if (hSource instanceof LongBasedBitView.ViewHandle hView) {
-            return new ViewHandle(clzView, hView.f_hSource, hView.m_cSize / 8, mutability);
-        }
-
-        if (hSource instanceof xRTViewFromBit.ViewHandle hView) {
-            return new ViewHandle(clzView, hView.f_hSource, hView.m_cSize / 8, mutability);
-        }
-
-        if (hSource instanceof ByteBasedDelegate.ByteArrayHandle hDelegate) {
-            return new ViewHandle(clzView, hDelegate, hDelegate.getBitCount() / 8, mutability);
-        }
-
-        if (hSource instanceof xRTViewToBitFromFloat64.ViewHandle hView) {
-            return new ViewHandle(clzView, hView, hView.m_cSize / 8, mutability);
+        if (hSource.getTemplate() instanceof ByteView) {
+            return new ViewHandle(clzView, hSource, 8, mutability);
         }
 
         throw new UnsupportedOperationException();
@@ -79,7 +68,7 @@ public class xRTViewFromBitToByte
      * View each pair of packed nibbles as a single byte.
      */
     public DelegateHandle createNibbleViewDelegate(DelegateHandle hSource, Mutability mutability) {
-        return new ViewHandle(getCanonicalClass(), hSource, hSource.m_cSize / 2, mutability);
+        return new ViewHandle(getCanonicalClass(), hSource, 2, mutability);
     }
 
     // ----- RTDelegate API ------------------------------------------------------------------------
@@ -87,17 +76,8 @@ public class xRTViewFromBitToByte
     @Override
     protected DelegateHandle createCopyImpl(DelegateHandle hTarget, Mutability mutability,
                                             long ofStart, long cSize, boolean fReverse) {
-        ViewHandle     hView   = (ViewHandle) hTarget;
-        DelegateHandle hSource = hView.f_hSource;
-        ClassTemplate  tSource = hSource.getTemplate();
-
-        if (tSource instanceof ByteView tView) {
-            byte[] abBits = tView.getBytes(hSource, ofStart, cSize, fReverse);
-
-            return xRTUInt8Delegate.INSTANCE.makeHandle(abBits, cSize, mutability);
-        }
-
-        throw new UnsupportedOperationException();
+        byte[] ab = ((ViewHandle) hTarget).copyBytes(ofStart, cSize, fReverse, mutability);
+        return xRTUInt8Delegate.INSTANCE.makeHandle(ab, cSize, mutability);
     }
 
     @Override

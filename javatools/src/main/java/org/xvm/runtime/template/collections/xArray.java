@@ -346,7 +346,7 @@ public class xArray
         ObjectHandle hIterable   = ahVar[1];
 
         int cCapacity = hIterable instanceof ArrayHandle hA
-                ? (int) hA.m_hDelegate.m_cSize
+                ? (int) hA.m_hDelegate.getSize()
                 : 0;
 
         ArrayHandle    hArray = createEmptyArray(clzArray, cCapacity, Mutability.Mutable);
@@ -499,11 +499,14 @@ public class xArray
             ArrayHandle hArray     = (ArrayHandle) hTarget;
             Mutability  mutability = hArray.m_mutability;
 
-            if (hArray.m_hDelegate.m_cSize > 0) {
+            if (hArray.m_hDelegate.getSize() > 0) {
                 switch (mutability) {
                 case Mutable:
-                    hArray.m_hDelegate = makeDelegate(hArray.getComposition(), 0,
-                        Utils.OBJECTS_NONE, mutability);
+                    // keep the delegate shared by the array and its views
+                    if (!hArray.m_hDelegate.clear()) {
+                        hArray.m_hDelegate = makeDelegate(hArray.getComposition(), 0,
+                            Utils.OBJECTS_NONE, mutability);
+                    }
                     break;
 
                 case Fixed:
@@ -649,7 +652,7 @@ public class xArray
     public long size(ObjectHandle hTarget) {
         ArrayHandle hArray = (ArrayHandle) hTarget;
 
-        return hArray.m_hDelegate.m_cSize;
+        return hArray.m_hDelegate.getSize();
     }
 
     @Override
@@ -755,7 +758,7 @@ public class xArray
             --ixUpper;
         }
 
-        int cSize = (int) hDelegate.m_cSize;
+        int cSize = (int) hDelegate.getSize();
         if (ixUpper >= cSize) {
             return frame.raiseException(xException.outOfBounds(frame, ixUpper, cSize));
         }
@@ -794,7 +797,7 @@ public class xArray
             --ixUpper;
         }
 
-        int cSize = (int) hDelegate.m_cSize;
+        int cSize = (int) hDelegate.getSize();
         if (ixUpper < 0 || ixUpper >= cSize) {
             return frame.raiseException(xException.outOfBounds(frame, ixUpper, cSize));
         }

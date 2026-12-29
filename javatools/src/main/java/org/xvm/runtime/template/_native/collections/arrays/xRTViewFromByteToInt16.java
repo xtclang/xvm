@@ -92,8 +92,8 @@ public class xRTViewFromByteToInt16
         if (tSource instanceof ByteView tView) {
             long lValue = ((JavaLong) hValue).getValue();
 
-            tView.assignByte(hSource, lIndex * 2 + 1, (byte) ((lValue >>>  8) & 0xFF));
-            tView.assignByte(hSource, lIndex * 2    , (byte) ((lValue       ) & 0xFF));
+            tView.assignByte(hSource, lIndex * 2    , (byte) (lValue >>> 8));
+            tView.assignByte(hSource, lIndex * 2 + 1, (byte) lValue);
 
             return Op.R_NEXT;
         }

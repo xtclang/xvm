@@ -18,6 +18,9 @@ module TestNumbers {
         testInfinity();
         testFPMath();
         testConverter();
+        testPackedSlice();
+        testMutableViews();
+        testByteViews();
         testAggregator();
         testDec28();
         testDestringable();
@@ -662,6 +665,120 @@ module TestNumbers {
             data[1..31].asUInt128Array();
             assert;
         } catch (OutOfBounds expected) {}
+    }
+
+    void testPackedSlice() {
+        // growing a copy must not expose values beyond the end of the slice
+        Bit[] bits = [1, 1, 1, 1, 1, 1, 1, 1];
+        Bit[] copy = bits[0..<4].reify(Mutable);
+        copy[7] = 0;
+        assert copy.toByteArray() == #F0;
+
+        copy = bits.reify(Mutable);
+        copy[0] = 0;
+        assert bits[0] == 1;
+        Byte[] octets = bits.asByteArray().reify(Mutable);
+        octets[0] = 0;
+        assert bits[0] == 1;
+
+        Boolean[] flags = [True, True, True, True];
+        Boolean[] pair  = flags[0..<2].reify(Mutable);
+        pair[3] = False;
+        assert !pair[2];
+
+        Nibble[] nibbles = [1, 2, 3, 4, 5, 6];
+        Byte[]   bytes   = nibbles[0..<4].reify(Mutable).asByteArray();
+        bytes[3] = 0xAB;
+        assert bytes == #123400AB;
+    }
+
+    void testMutableViews() {
+        Nibble[] nibbles = new Nibble[];
+        Byte[]   bytes   = nibbles.asByteArray();
+        bytes[0] = 0x12;
+        bytes[8] = 0xAB;
+        assert bytes.size == 9 && nibbles.size == 18;
+        assert nibbles.toByteArray() == #1200000000000000AB;
+        assert nibbles.asBitArray().mutability == Fixed;
+
+        Bit[] bits = new Bit[];
+        assert bits.toByteArray().empty;
+        bytes = bits.asByteArray();
+        bytes[0] = 0x12;
+        assert bytes.size == 1 && bits.size == 8;
+        Nibble[] digits = bits.asNibbleArray();
+        digits[2] = 0xA;
+        Nibble[] copy = digits.reify(Mutable);
+        assert copy.size == 3 && copy[0] == 1 && copy[1] == 2 && copy[2] == 0xA;
+        digits[3] = 0xB;
+        assert digits.size == 4 && bits.toByteArray() == #12AB;
+        Boolean[] flags = bits.asBooleanArray();
+        flags[16] = True;
+        assert flags.size == 17 && bits.size == 17 && bits[16] == 1;
+
+        bytes = new Byte[];
+        Int8[] octets = bytes.asInt8Array();
+        octets[1] = -1;
+        assert octets.size == 2 && bytes == #00FF;
+        Int16[] shorts = bytes.asInt16Array();
+        shorts[1] = 0x1234;
+        assert shorts.size == 2 && bytes == #00FF1234;
+
+        bytes = new Byte[];
+        Int64[] ints = bytes.asInt64Array();
+        ints[0] = 0x0102030405060708;
+        assert ints.size == 1 && bytes == #0102030405060708;
+        Float64[] doubles = bytes.asFloat64Array();
+        doubles[1] = 1.5;
+        assert doubles.size == 2 && bytes.size == 16 && doubles[1] == 1.5;
+
+        UInt128[] pairs = bytes.asUInt128Array();
+        pairs[1] = UInt128.MaxValue;
+        assert pairs.size == 2 && bytes.size == 32 && pairs[1] == UInt128.MaxValue;
+        UInt64[] words = bytes.asUInt64Array();
+        words[4] = 42;
+        assert words.size == 5 && bytes.size == 40 && words[4] == 42;
+
+        // growing a view of a view must extend the original array too
+        bits = new Bit[];
+        bytes = bits.asByteArray();
+        shorts = bytes.asInt16Array();
+        shorts[1] = 0x1234;
+        assert shorts.size == 2 && bytes.size == 4 && bits.toByteArray() == #00001234;
+    }
+
+    void testByteViews() {
+        Nibble[] nibbles = new Nibble[];
+        Byte[]   bytes   = nibbles.asByteArray();
+        Byte[]   other   = nibbles.asByteArray();
+        Int16[]  words   = other.asInt16Array();
+
+        bytes.capacity = 10;
+        assert bytes.empty && other.capacity >= 10 && nibbles.capacity == bytes.capacity * 2;
+        bytes[0] = 0x12;
+        bytes.add(0x34);
+        assert other.size == 2 && other[1] == 0x34;
+        assert words.size == 1 && words[0] == 0x1234;
+
+        other.insert(1, 0x56);
+        assert bytes == #125634 && nibbles.toByteArray() == #125634;
+        bytes.delete(0);
+        assert other.reify() == #5634 && words[0] == 0x5634;
+        try {
+            Byte removed = other[2];
+            assert;
+        } catch (OutOfBounds expected) {}
+
+        other.clear();
+        assert nibbles.empty && bytes.empty && words.empty;
+
+        words.add(0x1234);
+        assert nibbles.toByteArray() == #1234;
+        nibbles.clear();
+        assert bytes.empty && words.empty;
+
+        Byte[] data = #1234;
+        assert new Int16(data.asBitArray().asByteArray()[1..0]) == 0x3412;
     }
 
     package agg import aggregate.xtclang.org;

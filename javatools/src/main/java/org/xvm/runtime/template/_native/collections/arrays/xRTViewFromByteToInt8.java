@@ -44,17 +44,8 @@ public class xRTViewFromByteToInt8
     @Override
     protected DelegateHandle createCopyImpl(DelegateHandle hTarget, Mutability mutability,
                                             long ofStart, long cSize, boolean fReverse) {
-        ViewHandle     hView   = (ViewHandle) hTarget;
-        DelegateHandle hSource = hView.f_hSource;
-        ClassTemplate  tSource = hSource.getTemplate();
-
-        if (tSource instanceof ByteView tView) {
-            byte[] abValue = tView.getBytes(hSource, ofStart, cSize, fReverse);
-
-            return xRTInt8Delegate.INSTANCE.makeHandle(abValue, cSize, mutability);
-        }
-
-        throw new UnsupportedOperationException();
+        byte[] ab = ((ViewHandle) hTarget).copyBytes(ofStart, cSize, fReverse, mutability);
+        return xRTInt8Delegate.INSTANCE.makeHandle(ab, cSize, mutability);
     }
 
     @Override

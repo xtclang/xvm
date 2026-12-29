@@ -54,8 +54,10 @@ public class xNibbleArray
         case "asBitArray": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
 
-            Mutability     mutability = hArray.m_mutability;
-            DelegateHandle hDelegate  = xRTViewToBitFromNibble.INSTANCE.createBitViewDelegate(
+            Mutability mutability = hArray.m_mutability == Mutability.Mutable
+                    ? Mutability.Fixed
+                    : hArray.m_mutability;
+            DelegateHandle hDelegate = xRTViewToBitFromNibble.INSTANCE.createBitViewDelegate(
                     hArray.m_hDelegate, mutability);
 
             return frame.assignValue(iReturn, new ArrayHandle(
@@ -64,7 +66,7 @@ public class xNibbleArray
 
         case "asByteArray": {
             ArrayHandle hArray   = (ArrayHandle) hTarget;
-            long        cNibbles = hArray.m_hDelegate.m_cSize;
+            long        cNibbles = hArray.m_hDelegate.getSize();
             if (cNibbles % 2 != 0) {
                 return frame.raiseException(xException.outOfBounds(
                         frame, "Invalid array size: " + cNibbles));

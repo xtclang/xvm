@@ -45,17 +45,16 @@ public class xRTViewFromBitToBoolean
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // bits.slice().asBooleanArray() -> bits.asBooleanArray().slice()
-            ViewHandle hView = new ViewHandle(clzView,
-                    hSlice.f_hSource, hSlice.f_hSource.m_cSize, mutability);
+            ViewHandle hView = new ViewHandle(clzView, hSlice.f_hSource, 1, mutability);
 
             return slice(hView, hSlice.f_ofStart, hSlice.m_cSize, hSlice.f_fReverse);
         }
 
         if (hSource instanceof ViewHandle hView) {
-            return new ViewHandle(clzView, hView.f_hSource, hSource.m_cSize, mutability);
+            return new ViewHandle(clzView, hView.f_hSource, 1, mutability);
         }
 
-        return new ViewHandle(clzView, hSource, hSource.m_cSize, mutability);
+        return new ViewHandle(clzView, hSource, 1, mutability);
     }
 
     // ----- RTDelegate API ------------------------------------------------------------------------
@@ -68,7 +67,7 @@ public class xRTViewFromBitToBoolean
         ClassTemplate  tSource = hSource.getTemplate();
 
         if (tSource instanceof BitView tView) {
-            byte[] abBits = tView.getBytes(hSource, ofStart, cSize, fReverse);
+            byte[] abBits = tView.getBits(hSource, ofStart, cSize, fReverse);
 
             return xRTBooleanDelegate.INSTANCE.makeHandle(abBits, cSize, mutability);
         }
