@@ -3,6 +3,28 @@
 # misc
 #
 
+# a name is an identifier, which the Ecstasy spec defines; the context-sensitive keywords, such as
+# "class" or "extends", are names wherever the grammar does not quote them, and so are these
+# special names
+Name
+    Identifier
+    "this"
+    "this:class"
+    "this:module"
+    "this:private"
+    "this:protected"
+    "this:public"
+    "this:service"
+    "this:struct"
+    "this:target"
+    "super"
+    "outer"
+
+# a name that is declared, but never read
+VariableName
+    Name
+    "_"
+
 QualifiedName
     Name
     QualifiedName "." Name
@@ -25,11 +47,14 @@ Annotations
     Annotation
     Annotations Annotation
 
+# the argument list belongs to the annotation only if no whitespace precedes its "("
 Annotation
-    "@" NoWhitespace NamedTypeExpression NoWhitespace ArgumentList-opt
+    "@" QualifiedName
+    "@" QualifiedName NoWhitespace ArgumentList
 
 ParameterList
-    "(" Parameters ","-opt ")"     // TODO CP trailing comma support
+    "(" ")"
+    "(" Parameters ","-opt ")"
 
 Parameters
     Parameter
@@ -42,11 +67,12 @@ DefaultValue
     "=" Expression
 
 ArgumentList
-    "(" Arguments-opt ")"
+    "(" ")"
+    "(" Arguments ","-opt ")"
 
 Arguments
-    Argument ","-opt
-    Arguments "," Argument ","-opt
+    Argument
+    Arguments "," Argument
 
 Argument
     NamedArgument-opt ArgumentExpression
@@ -54,14 +80,15 @@ Argument
 # note: the "_" argument allows functions to specify arguments that they are NOT binding
 ArgumentExpression
     "_"
-    "<" ExtendedTypeExpression ">" "_"
+    "<" TypeExpression ">" "_"
     Expression
 
 NamedArgument
     Name "="
 
+# TODO CP trailing comma support (the parser takes none here yet)
 TypeParameterList
-    "<" TypeParameters ","-opt ">"      // TODO CP trailing comma support
+    "<" TypeParameters-opt ">"
 
 TypeParameters
     TypeParameter
@@ -74,74 +101,69 @@ TypeParameterConstraint
     "extends" ExtendedTypeExpression
 
 TypeParameterTypeList
-    "<" TypeExpressionList ">"
+    "<" TypeExpressionList-opt ">"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 TypeExpressionList
-    TypeExpressionListElement ","-opt      // TODO CP trailing comma support
-
-TypeExpressionListElements
     TypeExpressionListElement
-    TypeExpressionListElements "," TypeExpressionListElement
+    TypeExpressionList "," TypeExpressionListElement
 
+# a type sequence type does not nest: its elements are types
 TypeExpressionListElement
-    TypeParameterTypeList                                       # indicates a "type sequence type"
+    "<" ExtendedTypeExpressions-opt ">"                         # indicates a "type sequence type"
     ExtendedTypeExpression
+
+ExtendedTypeExpressions
+    ExtendedTypeExpression
+    ExtendedTypeExpressions "," ExtendedTypeExpression
 
 #
 # compilation unit
 #
 
+# a file holds one type composition; the imports and typedefs that precede it belong to it
 CompilationUnit
-    ImportStatements-opt TypeCompositionStatement
+    CompilationUnitDirectives-opt TypeCompositionStatement
 
-ImportStatements
+CompilationUnitDirectives
+    CompilationUnitDirective
+    CompilationUnitDirectives CompilationUnitDirective
+
+CompilationUnitDirective
     ImportStatement
-    ImportStatements ImportStatement
+    TypeDefStatement
 
 #
 # type compositions
 #
 
+# only a module has a qualified name
 TypeCompositionStatement
-    Modifiers-opt Category QualifiedName TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
+    Modifiers-opt "module" QualifiedName TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
+    Modifiers-opt Category Name TypeParameterList-opt ParameterList-opt Compositions-opt TypeCompositionBody
 
 Category
-    "module"
     "package"
     "class"
     "interface"
     "service"
     "const"
     "enum"
+    "annotation"
     "mixin"
 
+# note: the parser does not read conditional compositions or components, such as an "if" around
+#       "import" compositions
 Compositions
-    ConditionalComposition
-    Compositions ConditionalComposition
-
-# while parsing is of a generic Expression, there are only a few expression forms that are permitted:
-# 1. StringLiteral "." "defined"
-# 2. QualifiedName "." "present"
-# 3. QualifiedName "." "versionMatches" "(" VersionLiteral ")"
-# 4. Any of 1-3 and 5 negated using "!"
-# 5. Any two of 1-5 combined using "&", "&&", "|", or "||"
-ConditionalComposition
-    IfComposition
     Composition
-
-IfComposition
-    "if" "(" Expression ")" "{" Compositions "}" ElseComposition-opt
-
-ElseComposition
-    "else" IfComposition
-    "else" "{" Compositions "}"
+    Compositions Composition
 
 Composition
     "extends" ExtendsList
     "implements" ImplementsList
     "delegates" DelegatesList
     "incorporates" IncorporatesList
-    "into" AnyTypeExpression
+    "into" ExtendedTypeExpression
     "import" ImportModifier-opt QualifiedName VersionRequirement-opt ResourceProvider-opt
     "default" "(" Expression ")"
 
@@ -150,7 +172,7 @@ ExtendsList
     ExtendsList "," ExtendsSingle
 
 ExtendsSingle
-    TypeExpression ArgumentList-opt
+    ExtendedTypeExpression ArgumentList-opt
 
 ImplementsList
     ImplementsSingle
@@ -164,7 +186,7 @@ DelegatesList
     DelegatesList "," DelegatesSingle
 
 DelegatesSingle
-    AnyTypeExpression "(" Expression ")"
+    ExtendedTypeExpression "(" Expression ")"
 
 IncorporatesList
     IncorporatesSingle
@@ -181,14 +203,11 @@ ImportModifier
     "optional"
 
 VersionRequirement
-    Version VersionOverridesList-opt
-
-VersionOverridesList
-    VersionOverrides ","-opt            // TODO CP optional trailing comma
+    Version VersionOverrides-opt
 
 VersionOverrides
     VersionOverride
-    VersionOverrides "," VersionOverride
+    VersionOverrides VersionOverride
 
 VersionOverride
     VersionOverrideVerb Versions
@@ -198,6 +217,7 @@ VersionOverrideVerb
     "avoid"
     "prefer"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 Versions
     Version
     Versions "," Version
@@ -231,40 +251,28 @@ ResourceFinish
 # with constructors specified in the type composition e.g. "const Point(Int x, Int y);"
 TypeCompositionBody
     "{" EnumBody "}"
-    "{" TypeCompositionComponents "}"
+    "{" TypeCompositionComponents-opt "}"
     ";"
 
 EnumBody
     EnumList EnumBodyFinish-opt
 
 EnumList
-    Enums ","-opt       // TODO CP trailing optional comma
+    Enums ","-opt
 
 Enums
     Enum
     Enums "," Enum
 
 EnumBodyFinish
-    ";" TypeCompositionComponents
+    ";" TypeCompositionComponents-opt
 
 Enum
-    Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt TypeCompositionBody-opt
+    Annotations-opt Name TypeParameterTypeList-opt ArgumentList-opt AnonClassBody-opt
 
 TypeCompositionComponents
-    ConditionalTypeCompositionComponent
-    TypeCompositionComponents ConditionalTypeCompositionComponent
-
-ConditionalTypeCompositionComponent
-    IfTypeCompositionComponent
     TypeCompositionComponent
-
-# see special notes on ConditionalComposition related to the Expression
-IfTypeCompositionComponent
-    "if" "(" Expression ")" "{" TypeCompositionComponents "}" ElseTypeCompositionComponent-opt
-
-ElseTypeCompositionComponent
-    "else" IfTypeCompositionComponent
-    "else" "{" TypeCompositionComponents "}"
+    TypeCompositionComponents TypeCompositionComponent
 
 TypeCompositionComponent
     AccessModifier-opt TypeDefStatement
@@ -282,7 +290,7 @@ PropertyDeclarationStatement
 
 PropertyModifiers
     PropertyModifier
-    PropertyModifiers PropertyModifiers
+    PropertyModifiers PropertyModifier
 
 PropertyModifier
     "static"
@@ -296,8 +304,9 @@ PropertyAccessModifier
 PropertyDeclarationFinish
     ";"
     PropertyDeclarationInitialValue
-    "." Name Parameters MethodBody PropertyDeclarationInitialValue-opt
-    TypeCompositionBody PropertyDeclarationInitialValue-opt
+    "." Name ParameterList "=" Expression ";"
+    "." Name ParameterList StatementBlock PropertyDeclarationInitialValue-opt
+    AnonClassBody PropertyDeclarationInitialValue-opt
 
 PropertyDeclarationInitialValue
     "=" Expression ";"
@@ -307,18 +316,12 @@ PropertyDeclarationInitialValue
 #
 
 MethodDeclarationStatement
-    MethodModifiers-opt TypeParameterList-opt MethodIdentity ParameterList MethodDeclarationFinish
+    Modifiers-opt TypeParameterList-opt MethodIdentity ParameterList MethodDeclarationFinish
 
-MethodModifiers
-    MethodModifier
-    MethodModifiers MethodModifier
-
-MethodModifier
-    Modifier
-    Annotation
-
+# "assert" names a validator, which checks the state of a newly constructed object
 MethodIdentity
     "construct"
+    "assert"
     "conditional"-opt ReturnList Name RedundantReturnSpecifier-opt
 
 ReturnList
@@ -330,7 +333,7 @@ SingleReturnList
     TypeExpression
 
 MultiReturnList
-    MultiReturns ","-opt    // TODO CP trailing comma support
+    MultiReturns ","-opt
 
 MultiReturns
     MultiReturn
@@ -340,12 +343,14 @@ MultiReturn
     TypeExpression Name-opt
 
 RedundantReturnSpecifier
-    "<" TypeExpressionList ">"
+    TypeParameterTypeList
 
+# only a constructor has a "finally" block
 MethodDeclarationFinish
     ";"
     "=" Expression ";"
     StatementBlock
+    StatementBlock "finally" StatementBlock
 
 #
 # statements
@@ -379,15 +384,17 @@ Statement
     Expression ";"    # for parsing purposes (compilation will only allow specific expression forms)
 
 StatementBlock
-    "{" Statements "}"
+    "{" Statements-opt "}"
 
 Statements
     Statement
     Statements Statement
 
+# TODO CP trailing comma support in the parenthesized forms (the parser takes none there yet)
 VariableDeclaration
-    VariableTypeExpression Name VariableInitializerFinish-opt
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression      // TODO CP optional trailing comma
+    VariableTypeExpression VariableName VariableInitializerFinish-opt
+    "(" OptionalDeclarations "," OptionalDeclaration ")" "=" Expression
+    "(" OptionalDeclarations "," OptionalDeclaration ")" ":=" Expression
 
 VariableInitializerFinish
     "=" Expression
@@ -396,9 +403,11 @@ OptionalDeclarations
     OptionalDeclaration
     OptionalDeclarations "," OptionalDeclaration
 
+# "_" ignores a value
 OptionalDeclaration
     Assignable
     VariableTypeExpression Name
+    "_"
 
 VariableTypeExpression
     "val"
@@ -408,9 +417,10 @@ VariableTypeExpression
 Assignment
     Assignee AssignmentOperator Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 Assignee
     Assignable
-    "(" AssignableList "," Assignable ","-opt ")"   // TODO CP optional trailing comma
+    "(" AssignableList "," Assignable ")"
 
 AssignableList
     Assignable
@@ -444,20 +454,20 @@ AssignmentOperator
 
 # whitespace is documented here to differentiate from the left hand side type name using ":"+access
 LabeledStatement
-    Name ":" Whitespace Statement
+    Name NoWhitespace ":" Whitespace Statement
 
 AssertStatement
     AssertInstruction ConditionList-opt AssertMessage-opt ";"
 
-AssertInstruction                               # (when active, what gets thrown)
-    "assert"                                    # runtime, IllegalState
-    "assert:arg"                                # runtime, IllegalArgument
-    "assert:bounds"                             # runtime, OutOfBounds
-    "assert:TODO"                               # runtime, NotImplemented
-    "assert:once"                               # runtime, Assertion (only tested "the first time")
-    "assert:rnd(" Expression ")"                # runtime (sampling), IllegalState
-    "assert:test"                               # test mode (e.g. CI/QC), Assertion
-    "assert:debug"                              # debug mode, breakpoint-only (i.e. no throw)
+AssertInstruction                                 # (when active, what gets thrown)
+    "assert"                                      # runtime, IllegalState
+    "assert:arg"                                  # runtime, IllegalArgument
+    "assert:bounds"                               # runtime, OutOfBounds
+    "assert:TODO"                                 # runtime, NotImplemented
+    "assert:once"                                 # runtime, Assertion (only tested "the first time")
+    "assert:rnd" NoWhitespace "(" Expression ")"  # runtime (sampling), IllegalState
+    "assert:test"                                 # test mode (e.g. CI/QC), Assertion
+    "assert:debug"                                # debug mode, breakpoint-only (i.e. no throw)
 
 AssertMessage
     "as" Expression
@@ -468,49 +478,43 @@ ForStatement
 ForCondition
     VariableInitializationList-opt ";" ConditionList-opt ";" VariableModificationList-opt
     OptionalDeclaration ":" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ":" Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ":" Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 VariableInitializationList
-    VariableInitializers ","-opt    // TODO CP optional trailing comma
-
-VariableInitializers
     VariableInitializer
-    VariableInitializers "," VariableInitializer
+    VariableInitializationList "," VariableInitializer
 
 VariableInitializer
     OptionalDeclaration "=" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 VariableModificationList
-    VariableModifications ","-opt       // TODO CP optional trailing comma
-
-VariableModifications
     VariableModification
-    VariableModifications "," VariableModification
+    VariableModificationList "," VariableModification
 
 VariableModification
     Assignment
     Expression    # note: expression must have side-effects (i.e. not a constant)
 
 IfStatement
-    "if" "(" ConditionList ")" StatementBlock ElseStatement-opt
+    "if" "(" ConditionList ","-opt ")" StatementBlock ElseStatement-opt
 
 ElseStatement
     "else" IfStatement
     "else" StatementBlock
 
 DoStatement
-    "do" StatementBlock "while" "(" ConditionList ")" ";"
+    "do" StatementBlock "while" "(" ConditionList ","-opt ")" ";"
 
 WhileStatement
-    "while" "(" ConditionList ")" StatementBlock
+    "while" "(" ConditionList ","-opt ")" StatementBlock
 
+# TODO CP trailing comma support (the parser takes one only where "if", "do" and "while" close the list)
 ConditionList
-    Conditions ","-opt  // TODO CP optional trailing comma
-
-Conditions
     Condition
-    Conditions "," Condition
+    ConditionList "," Condition
 
 Condition
     ConditionalAssignmentCondition
@@ -519,7 +523,7 @@ Condition
 
 ConditionalAssignmentCondition
     OptionalDeclaration ConditionalAssignmentOp Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ConditionalAssignmentOp Expression  // TODO CP optional trailing comma
+    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" ConditionalAssignmentOp Expression
 
 ConditionalAssignmentOp
     ":="
@@ -531,7 +535,7 @@ ImportStatement
 ImportFinish
     ";"
     "as" Name ";"
-    NoWhitespace ".*" ";"
+    "." "*" ";"
 
 ReturnStatement
     "return" ReturnValue-opt ";"
@@ -541,14 +545,12 @@ ReturnValue
     ExpressionList
 
 SwitchStatement
-    "switch" "(" SwitchConditionList ")" "{" SwitchBlocks "}"
+    "switch" "(" SwitchConditionList-opt ")" "{" SwitchBlocks "}"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 SwitchConditionList
-    SwitchConditions ","-opt        // TODO CP optional trailing comma
-
-SwitchConditions
     SwitchCondition
-    SwitchConditions "," SwitchCondition
+    SwitchConditionList "," SwitchCondition
 
 SwitchCondition
     VariableInitializer
@@ -583,7 +585,6 @@ SwitchLabels
 #    (c) the wild-card "_" (compiled as the "blackhole" constant)
 # 5) a CaseExpressionList of all wild-cards is semantically equivalent to the use of a "default"
 #    label, and would predictably conflict with the same if both were specified.
-
 SwitchLabel
     "case" CaseOptionList ":"
     "default" ":"
@@ -598,19 +599,18 @@ BreakStatement
 ContinueStatement
     "continue" Name-opt ";"
 
+# TODO CP trailing comma support (the parser takes none here yet)
 CaseOptionList
-    CaseOptions ","-opt     // TODO CP optional trailing comma
-
-CaseOptions
     CaseOption
-    CaseOptions "," CaseOption
+    CaseOptionList "," CaseOption
 
 CaseOption
     "(" CaseExpressionList ")"
     SafeCaseExpression
 
+# TODO CP trailing comma support (the parser takes none here yet)
 CaseExpressionList
-    CaseExpressions "," CaseExpression ","-opt   // TODO CP optional trailing comma
+    CaseExpressions "," CaseExpression
 
 CaseExpressions
     CaseExpression
@@ -625,11 +625,13 @@ SafeCaseExpression
     "_"
     TernaryExpression
 
+# note: a "try" without a "catch" or a "finally" must have resources, which the compiler checks
 TryStatement
-    "try" TryResources-opt StatementBlock TryFinish
+    "try" TryResources-opt StatementBlock TryFinish-opt
 
+# note: unlike "using", "try" takes no resource that is just an expression
 TryResources
-    "(" UsingResourceList ")"       // TODO CP verify that "try" parses the same as "using"
+    "(" TryResourceList ")"
 
 TryFinish
     Catches
@@ -640,25 +642,33 @@ Catches
     Catches Catch
 
 Catch
-    "catch" "(" TypeExpression Name ")" StatementBlock
+    "catch" "(" TypeExpression VariableName ")" StatementBlock
 
-UsingResourceList
-    UsingResources ","-opt  // TODO CP optional trailing comma
+TryResourceList
+    TryResource
+    TryResourceList "," TryResource
+
+TryResource
+    VariableTypeExpression VariableName ResourceAssignmentOp Expression
+    Assignable ResourceAssignmentOp Expression
+
+ResourceAssignmentOp
+    "="
+    ConditionalAssignmentOp
+
+UsingStatement
+    "using" "(" UsingResources ")" StatementBlock
 
 UsingResources
     UsingResource
     UsingResources "," UsingResource
 
 UsingResource
-    OptionalDeclaration "=" Expression
-    "(" OptionalDeclarations "," OptionalDeclaration ","-opt ")" "=" Expression      // TODO CP optional trailing comma (and can this be simplified to not require >1?)
+    TryResource
     Expression                                          # implicitly "val _ = Expression"
 
-UsingStatement
-    "using" "(" UsingResources ")" StatementBlock
-
 TypeDefStatement
-    "typedef" AnyTypeExpression "as" Name ";"
+    "typedef" ExtendedTypeExpression "as" Name ";"
 
 #
 # expressions
@@ -700,11 +710,12 @@ TypeDefStatement
 #
 #   << >>           bitwise                   7     left to right
 #   >>>
-#   &  &!
+#   &
 #   ^
 #   |
 #
-#   ..              range/interval            8     left to right
+#   ..  >..         range/interval            8     left to right
+#   ..< >..<        (">" and "<" exclude the end that they touch)
 #
 #   <-              assignment                9     right to left
 #
@@ -764,7 +775,10 @@ AssignmentExpression
 
 RangeExpression
     BitwiseExpression
-    RangeExpression ".." BitwiseExpression
+    RangeExpression ".."   BitwiseExpression
+    RangeExpression ">.."  BitwiseExpression
+    RangeExpression "..<"  BitwiseExpression
+    RangeExpression ">..<" BitwiseExpression
 
 BitwiseExpression
     AdditiveExpression
@@ -806,22 +820,25 @@ PostfixExpression
     PrimaryExpression
     PostfixExpression "++"
     PostfixExpression "--"
-    PostfixExpression "(" Arguments-opt ")"
-    PostfixExpression "^(" Arguments-opt ")"
+    PostfixExpression ArgumentList
+    PostfixExpression AsyncArgumentList
     PostfixExpression ArrayDims             # TODO REVIEW - is this correct? (does it imply that the expression is a type expression?)
     PostfixExpression ArrayIndexes
     PostfixExpression NoWhitespace "?"
     PostfixExpression "." "&"-opt DotNameFinish
-    PostfixExpression ".new" NewFinish
-    PostfixExpression ".as" "(" AnyTypeExpression ")"
-    PostfixExpression ".is" "(" AnyTypeExpression ")"
+    PostfixExpression "." "&" "new"
+    PostfixExpression "." "new" NewFinish
+    PostfixExpression "." "as" "(" ExtendedTypeExpression ")"
+    PostfixExpression "." "is" "(" ExtendedTypeExpression ")"
+
+AsyncArgumentList
+    "^(" ")"
+    "^(" Arguments ","-opt ")"
 
 ArrayDims
-    "[" DimIndicatorList-opt "]"
+    "[" DimIndicators-opt "]"
 
-DimIndicatorList
-    DimIndicators ","-opt       // TODO CP optional trailing comma
-
+# TODO CP trailing comma support (the parser takes none here yet)
 DimIndicators
     DimIndicator
     DimIndicators "," DimIndicator
@@ -832,19 +849,19 @@ DimIndicator
 ArrayIndexes
     "[" ExpressionList "]"
 
+# TODO CP trailing comma support (the parser takes one only in tuple and collection literals)
 ExpressionList
-    Expressions ","-opt // TODO CP optional trailing comma
-
-Expressions
     Expression
-    Expressions "," Expression
+    ExpressionList "," Expression
 
 DotNameFinish
     Name TypeParameterTypeList-opt
     "default"
 
+# the arguments are optional only after an array type, as in "new String[]"; the sizes of an array
+# follow its type, as in "new Int[size](i -> 0)", and are not part of the TypeExpression
 NewFinish
-    TypeExpression NewArguments AnonClassBody-opt
+    TypeExpression NewArguments-opt AnonClassBody-opt
     ArgumentList
 
 NewArguments
@@ -860,18 +877,28 @@ NewArguments
 #       TypeParameterList is parsed speculatively if the '<' opening token is encountered after
 #       a name, because it could (might/will occasionally) still be a "less than sign" and not a
 #       parametized type.
+# Note: An expression that starts with "function", "immutable" or an annotation is a type.
 PrimaryExpression
-    "(" Expression ")"
+    "(" ExtendedExpression ")"
     "new" NewFinish
-    "&"-opt "construct"-opt QualifiedName TypeParameterTypeList-opt
+    "&"-opt "construct"-opt QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt
     StatementExpression
     SwitchExpression
     LambdaExpression
     "_"
     Literal
+    FunctionTypeExpression
+    "immutable" PrefixTypeExpression
+    Annotation PrefixTypeExpression
+
+# in parentheses, the parser also reads the types that only an ExtendedTypeExpression allows, such
+# as "(private Node)"
+ExtendedExpression
+    Expression
+    ExtendedTypeExpression
 
 AnonClassBody
-    "{" TypeCompositionComponents "}"
+    "{" TypeCompositionComponents-opt "}"
 
 # a "block expression" is a lambda with an implicit "()->" preamble and with an implicit "()"
 # trailing invocation, i.e. it is a block of statements that executes, and at the end, it must
@@ -889,14 +916,14 @@ AlwaysAssertInstruction
     "assert:TODO"                               # runtime, NotImplemented
 
 SwitchExpression
-    "switch" "(" SwitchConditionList ")" "{" SwitchExpressionBlocks "}"
+    "switch" "(" SwitchConditionList-opt ")" "{" SwitchExpressionBlocks "}"
 
 SwitchExpressionBlocks
     SwitchExpressionBlock
     SwitchExpressionBlocks SwitchExpressionBlock
 
 SwitchExpressionBlock
-    SwitchLabels ExpressionList ";"
+    SwitchLabels Expression ";"
 
 LambdaExpression
     LambdaInputs "->" LambdaBody
@@ -907,6 +934,7 @@ LambdaInputs
     LambdaParameterList
 
 LambdaInferredList
+    "(" ")"
     "(" LambdaParameterNames ","-opt ")"
 
 LambdaParameterNames
@@ -914,7 +942,7 @@ LambdaParameterNames
     LambdaParameterNames "," LambdaParameterName
 
 LambdaParameterList
-    "(" LambdaParameters ")"
+    "(" LambdaParameters ","-opt ")"
 
 LambdaParameters
     LambdaParameter
@@ -931,6 +959,7 @@ LambdaBody
     Expression
     StatementBlock
 
+# the line form ends the statement: the parser acts as if a ";" followed it
 TodoFinish
     InputCharacter-not-"(" InputCharacters LineTerminator
     NoWhitespace "(" Expression-opt ")"
@@ -944,7 +973,7 @@ Literal
     StringLiteral
     BinaryLiteral
     TupleLiteral
-    ListLiteral
+    CollectionLiteral
     MapLiteral
     VersionLiteral
     DateLiteral
@@ -958,8 +987,8 @@ Literal
     FileStoreLiteral
 
 TypedNumericLiteral
-    IntTypeName ":" IntLiteral
-    FPTypeName ":" FPLiteral
+    IntTypeName NoWhitespace ":" NoWhitespace IntLiteral
+    FPTypeName NoWhitespace ":" NoWhitespace FPLiteral
 
 FPLiteral
     IntLiteral
@@ -967,6 +996,8 @@ FPLiteral
     FPBinaryLiteral
 
 IntTypeName
+    "Bit"
+    "Nibble"
     "Int"
     "Int8"
     "Int16"
@@ -993,7 +1024,9 @@ FPTypeName
     "Float8e5"
     "BFloat16"
     "Float16"
+    "Float"
     "Float32"
+    "Double"
     "Float64"
     "Float128"
     "FloatN"
@@ -1020,27 +1053,34 @@ FreeformChars
     FreeformChars FreeformChar
 
 FreeformChar
-    InputCharacter except LineTerminator
+    InputCharacter-not-LineTerminator
 
 BinaryLiteral
     "#" NoWhitespace Hexits                                     # "Hexits" defined in language spec
     "#|" FreeformLiteral                                        # containing only Hexits and whitespace
     "#" NoWhitespace File                                       # file to include as binary data
 
+# a single expression in parentheses is a tuple only if a comma follows it
 TupleLiteral
-    "(" ExpressionList-opt ")"                                  # implicit type is Tuple, except for a single expression
-    TypeExpression NoWhitespace ":" "(" ExpressionList-opt ")"  # type must be a Tuple
+    "(" ","-opt ")"                                             # the empty Tuple
+    "(" Expression "," ")"
+    "(" Expression "," ExpressionList ","-opt ")"               # implicit type is Tuple
+    "Tuple" TypeParameterTypeList-opt NoWhitespace ":" "(" ExpressionList-opt ")"
 
+# the type of a typed collection literal must be Collection, Set, List, or Array
 CollectionLiteral
-    "[" ExpressionList-opt "]"                                  # compile/runtime type is Array
-    TypeExpression NoWhitespace ":" "[" ExpressionList-opt "]"  # type must be Collection, Set, List, or Array
+    "[" CollectionContents-opt "]"                                  # compile/runtime type is Array
+    TypeExpression NoWhitespace ":" "[" CollectionContents-opt "]"
+
+CollectionContents
+    ExpressionList ","-opt
 
 MapLiteral
-    "[" EntryList-opt "]"                                         # compile/runtime type is Map
-    TypeExpression NoWhitespace ":" "[" Entries-opt "]"         # type must be Map
+    "[" EntryList "]"                                           # compile/runtime type is Map
+    TypeExpression NoWhitespace ":" "[" EntryList-opt "]"       # type must be Map
 
 EntryList
-    Entries ","-opt     // TODO CP trailing comma support
+    Entries ","-opt
 
 Entries
     Entry
@@ -1062,12 +1102,12 @@ VersionNumbers
     VersionNumbers NoWhitespace "." NoWhitespace DigitsNoUnderscores
 
 VersionFinish
-     "-" NoWhitespace NonGASuffix
-     "." NoWhitespace NonGASuffix
-     NonGASuffix
+    "-" NoWhitespace NonGASuffix
+    "." NoWhitespace NonGASuffix
+    NonGASuffix
 
 NonGASuffix
-      NonGAPrefix NoWhitespace NonGAVersion-opt
+    NonGAPrefix NoWhitespace NonGAVersion-opt
 
 NonGAVersion
     "-" NoWhitespace DigitsNoUnderscores
@@ -1148,17 +1188,20 @@ MinutesDuration
 SecondsDuration
     DigitsNoUnderscores NoWhitespace "S"
 
+# whitespace may follow the ":" of a typed path, file, directory or file store literal
 PathLiteral
-    "Path:" NoWhitespace Dir NoWhitespace PathName-opt
+    "Path" NoWhitespace ":" Dir NoWhitespace PathName-opt
 
 FileLiteral
-    "File:"-opt NoWhitespace File
+    "File" NoWhitespace ":" File
+    File
 
 DirectoryLiteral
-    "Directory:"-opt NoWhitespace Dir
+    "Directory" NoWhitespace ":" Dir
+    Dir
 
 FileStoreLiteral
-    "FileStore:" NoWhitespace Dir NoWhitespace PathName-opt
+    "FileStore" NoWhitespace ":" Dir NoWhitespace PathName-opt
 
 # Dir and File paths are not intended to support all possible directory and file names -- just the
 # ones likely to actually occur in the real world; names in a File are NOT permitted to end
@@ -1176,6 +1219,7 @@ DirElements
     DirElements NoWhitespace DirElement
 
 DirElement
+    "./"
     "../"
     PathName NoWhitespace "/"
 
@@ -1186,6 +1230,7 @@ PathNameParts
     PathNamePart
     PathNameParts NoWhitespace PathNameSpecial NoWhitespace PathNamePart
 
+# a keyword is a name in a path, except "TODO"
 PathNamePart
     IdentifierTrails
 
@@ -1207,11 +1252,10 @@ IdentifierTrail
 TypeExpression
     IntersectingTypeExpression
 
+# the extended form also allows the types that name a kind of class or a view of an object, e.g.
+# "const", "struct Point" or "private Node"
 ExtendedTypeExpression
     ExtendedIntersectingTypeExpression
-
-AnyTypeExpression
-    ExtendedTypeExpression
 
 # '+' creates an intersection of two types; '-' creates a difference of two types
 IntersectingTypeExpression
@@ -1233,37 +1277,16 @@ ExtendedUnionedTypeExpression
     ExtendedUnionedTypeExpression "|" ExtendedPrefixTypeExpression
 
 PrefixTypeExpression
-    "immutable"-opt Annotations-opt PostfixTypeExpression
+    PostfixTypeExpression
+    "immutable" PrefixTypeExpression
+    Annotation PrefixTypeExpression
 
+# a lone "immutable" is followed by one of "as", ")", ">", ",", "|", "+" or "-"
 ExtendedPrefixTypeExpression
-    "immutable"-opt TypeAccessModifier-opt Annotations-opt ExtendedPostfixTypeExpression
-
-TypeAccessModifier
-    "struct"
-    AccessModifier
-
-PostfixTypeExpression
-    PrimaryTypeExpression
-    PostfixTypeExpression NoWhitespace "?"
-    PostfixTypeExpression ArrayDims
-    PostfixTypeExpression ArrayIndexes           # ArrayIndexes is not consumed by this construction
-
-ExtendedPostfixTypeExpression
-    ExtendedPrimaryTypeExpression
-    ExtendedPostfixTypeExpression NoWhitespace "?"
-    ExtendedPostfixTypeExpression ArrayDims
-    ExtendedPostfixTypeExpression ArrayIndexes   # ArrayIndexes is not consumed by this construction
-
-PrimaryTypeExpression
-    "(" ExtendedTypeExpression ")"
-    NamedTypeExpression
-    FunctionTypeExpression
-
-ExtendedPrimaryTypeExpression
-    "(" ExtendedTypeExpression ")"
-    NamedTypeExpression
-    FunctionTypeExpression
-    AnonTypeExpression
+    ExtendedPostfixTypeExpression
+    "immutable" ExtendedPrefixTypeExpression
+    Annotation ExtendedPrefixTypeExpression
+    "immutable"
     "const"
     "enum"
     "module"
@@ -1271,48 +1294,47 @@ ExtendedPrimaryTypeExpression
     "service"
     "class"
 
+# the sizes of an array, as in "Int[5]", are not part of the type; see NewFinish
+PostfixTypeExpression
+    PrimaryTypeExpression
+    PostfixTypeExpression NoWhitespace "?"
+    PostfixTypeExpression ArrayDims
+
+ExtendedPostfixTypeExpression
+    ExtendedPrimaryTypeExpression
+    ExtendedPostfixTypeExpression NoWhitespace "?"
+    ExtendedPostfixTypeExpression ArrayDims
+
+PrimaryTypeExpression
+    "(" ExtendedTypeExpression ")"
+    NamedTypeExpression
+    FunctionTypeExpression
+    "_"
+
+ExtendedPrimaryTypeExpression
+    PrimaryTypeExpression
+    TypeAccessModifier NamedTypeExpression
+
+TypeAccessModifier
+    "struct"
+    AccessModifier
+
 NamedTypeExpression
     NamedTypeExpressionPart
-    NamedTypeExpression "." Annotations-opt NamedTypeExpressionPart
+    NamedTypeExpression "." NamedTypeExpressionPart
 
 NamedTypeExpressionPart
-    QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt TypeValueSet-opt
+    QualifiedName NoAutoNarrowModifier-opt TypeParameterTypeList-opt
 
 NoAutoNarrowModifier
     NoWhitespace "!"
 
-TypeValueSet
-    "{" TypeValueList "}"
-
-TypeValueList
-    TypeValues ","-opt  // TODO CP trailing comma support
-
-TypeValues
-    TypeValue
-    TypeValues "," TypeValue
-
-# 1. the expression must be a "constant expression", i.e. compiler has to be able to determine the
-#    value (or a constant that points to a value that is constant at run-time)
-# 2. the '!' aka "not" operator is permitted; it indicates exclusion from the set
-# 3. the '..' aka "range" operator is permitted; it indicates a range of values; when combined with
-#    the '!' operator, precedence rules require the range to be inside parens, e.g. "!(v1..v2)"
-TypeValue
-    Expression
-
-AnonTypeExpression
-    "{" NameOrSignatureList ";" "}"             # note: at least one name or signature is required
-
-NameOrSignatureList
-    NameOrSignature
-    NameOrSignatureList ";" NameOrSignature
-
-NameOrSignature
-    Name                                                                    # ref to 1+ property/method
-    PropertyModifiers-opt TypeExpression Name                               # property
-    MethodModifiers-opt TypeParameterList-opt MethodIdentity ParameterList  # method
-
-# Note: in the case that the name precedes the ParameterTypeList, the token
-#       stream is re-ordered such that the name is deposited into the stream
-#       after the ParameterTypeList, and is not consumed by this construction
+# Note: in the case that the name precedes the ParameterTypeList, as in
+#       "function Boolean process(Element)", the token stream is re-ordered such that the name is
+#       deposited into the stream after the ParameterTypeList, and is not consumed by this
+#       construction
 FunctionTypeExpression
-    "function" "conditional"-opt ReturnList Name-opt "(" TypeExpressionList-opt ")"
+    "function" "conditional"-opt ReturnList ParameterTypeList
+
+ParameterTypeList
+    "(" ExtendedTypeExpressions-opt ")"
