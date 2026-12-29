@@ -10,7 +10,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 
 import org.gradle.api.logging.LogLevel;
@@ -93,10 +94,10 @@ public final class IsolatedEmbeddedCompiler {
      * that core share, and its other module path entries are the set's input, whose modules the member keeps by
      * content for its later compiles.
      *
-     * <p>The compile runs on a thread of its own, with the stack that the task's {@code -Xss} gives, as a forked
-     * compile's main thread would have it: a deep recursion in the compiler then fails or not as it would there, and a
-     * larger stack cannot change what the compiler writes. Its diagnostics reach the task's logger when it is done.
-     * The task's thread makes the copy and leases the member, so that a task whose thread is interrupted, as when the
+     * <p>The compile runs on a thread of its own, which nothing interrupts: an interrupt fails a read through
+     * {@link java.nio.file.Files#newInputStream}, as the compiler reads module files, and so would fail a read into the
+     * member's repositories, which the pool's later compiles share. Its diagnostics reach the task's logger when it is
+     * done. The task's thread makes the copy and leases the member, so that a task whose thread is interrupted, as when the
      * build is cancelled, while it waits for a member fails at once and starts no compile. If it is interrupted while
      * the compile runs, the compile is cancelled, writes no files, and is waited for, so that its lease is given back
      * before the task fails; a thread interrupted already fails at once, and starts no compile.
@@ -118,33 +119,25 @@ public final class IsolatedEmbeddedCompiler {
                 .copiedTo(new ContentStore(options.copies().toPath()));
              EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
             final long waited = System.nanoTime() - start;
-            final var failures = new AtomicReference<List<String>>();
-            final var thrown = new AtomicReference<Throwable>();
             // counted down once, when the compile is cancelled
             final var cancelled = new CountDownLatch(1);
-            final var thread = new Thread(null, () -> {
-                try {
-                    failures.set(compile(request, log, compilers, lease, copied.split(), waited, cancelled));
-                } catch (final Throwable e) {
-                    thrown.set(e);
-                }
-            }, "xtc-embedded-compile");
+            final var compile = new FutureTask<List<String>>(
+                () -> compile(request, log, compilers, lease, copied.split(), waited, cancelled));
+            final var thread = new Thread(compile, "xtc-embedded-compile");
             thread.start();
             try {
-                thread.join();
+                return compile.get();
             } catch (final InterruptedException e) {
                 cancelled.countDown();
                 joinUninterruptibly(thread);
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted while compiling: the compile was cancelled", e);
-            }
-            switch (thrown.get()) {
-                case null -> {
-                    return failures.get();
+            } catch (final ExecutionException e) {
+                switch (e.getCause()) {
+                    case RuntimeException cause -> throw cause;
+                    case Error cause -> throw cause;
+                    default -> throw new IllegalStateException(e.getCause());
                 }
-                case RuntimeException e -> throw e;
-                case Error e -> throw e;
-                default -> throw new IllegalStateException(thrown.get());
             }
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
