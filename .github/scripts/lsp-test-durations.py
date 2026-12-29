@@ -7,9 +7,9 @@ a tier: a class's seconds, summed over the parts, as a part may run some of a cl
     lsp-test-durations.py TIER DIR...
 
 TIER is default, which pull requests and master pushes run, or all, which nightly.yml and a dispatch of commit.yml with
-lsp-heavy-tests run. Download the
-run's lsp-test-results-part-* artifacts (gh run download RUN --pattern 'lsp-test-results-part-*') and pass their
-directories; the script writes lang/lsp-server/src/test/resources/test-durations/TIER.txt.
+lsp-heavy-tests run, or mcp, the MCP server's tests, which commit.yml's mcp-tests job runs. Download the
+run's lsp-test-results-part-* artifacts (gh run download RUN --pattern 'lsp-test-results-part-*'), or for mcp its
+mcp-test-results-* artifact, and pass their directories; the script writes lang/lsp-server/src/test/resources/test-durations/TIER.txt.
 """
 
 import argparse
@@ -25,7 +25,7 @@ OUTPUT = Path(__file__).resolve().parents[2] / "lang/lsp-server/src/test/resourc
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("tier", choices=["default", "all"])
+    parser.add_argument("tier", choices=["default", "all", "mcp"])
     parser.add_argument("dirs", nargs="+", type=Path)
     args = parser.parse_args()
 

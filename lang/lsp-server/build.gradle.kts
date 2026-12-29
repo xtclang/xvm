@@ -366,9 +366,8 @@ tasks.test {
     providers.gradleProperty("lspTestPart").orNull?.let { part ->
         val (k, n) = part.split('/').map(String::toInt)
         require(k in 1..n) { "-PlspTestPart=$part is not k/n with 1 <= k <= n" }
-        systemProperty("xtc.lsp.testPart", part)
         // the slow classes go to the parts by the durations of the tier that runs: the default tests', or every test's
-        systemProperty("xtc.lsp.testDurations", if (lspTests() == "default") "default" else "all")
+        testPart(part, if (lspTests() == "default") "default" else "all")
     }
     // -PlspMcpTests=false leaves out the MCP server's tests, which CI runs on their own (mcpTest), when it changed
     if (!mcpTests()) {
@@ -376,6 +375,15 @@ tasks.test {
     }
 }
 reportTimings(tasks.test)
+
+/** Runs only [part], `k/n`, of a run's tests, whose slow classes go to the parts by [durations] (the test sources' TestParts). */
+fun Test.testPart(
+    part: String,
+    durations: String,
+) {
+    systemProperty("xtc.lsp.testPart", part)
+    systemProperty("xtc.lsp.testDurations", durations)
+}
 
 /** Log where [test]'s time went after each run of it, passed or failed (TestTimingReportTask). */
 fun reportTimings(test: TaskProvider<Test>) {
@@ -411,8 +419,24 @@ fun focusedTest(
         filter { classes.forEach { includeTestsMatching("org.xvm.lsp.$it") } }
     }.also(::reportTimings)
 
+// The MCP server's tests in parts, which run side by side in a JVM each. Gradle deals a task's classes to its JVMs in turn,
+// however long each takes, and so gave most of the slow ones, which start programs, to one JVM.
+val mcpTestParts =
+    (1..3).map { part ->
+        focusedTest("mcpTest$part", "Test part $part of 3 of the MCP server and its tools", "mcp.*").also { test ->
+            test.configure {
+                maxParallelForks = 1
+                testPart("$part/3", "mcp")
+            }
+        }
+    }
+
 // What CI runs for a change to the MCP server
-focusedTest("mcpTest", "Test the MCP server and its tools", "mcp.*")
+tasks.register("mcpTest") {
+    group = "verification"
+    description = "Test the MCP server and its tools"
+    dependsOn(mcpTestParts)
+}
 
 // The checks that the docs run on their own: lang/doc/manual-test-plan.md's compiler output checks, dependency and
 // source graph host checks, and configured graph queries (its section I), and javatools/lsp-compiler.md's

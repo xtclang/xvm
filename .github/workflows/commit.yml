@@ -1224,9 +1224,11 @@ jobs:
                   if-no-files-found: ignore
                   retention-days: 7
 
-    # The tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its own tests,
+    # The tests of the LSP server's MCP server and its tools, slow ones included, and the server's checks but its other tests,
     # for a change to the MCP server, which nothing else in the server uses. A change to the rest of the server can break
-    # them too: nightly.yml, which runs every test, finds that.
+    # them too: nightly.yml, which runs every test, finds that. Of the packaged server's tests it runs only those of the
+    # jar's command line, which starts the MCP server: the others are the language server's, which the lang job runs. The
+    # tests run in four JVMs at once, one for each core: mcpTest's three parts and the packaged server's.
     mcp-tests:
         name: MCP server tests
         needs: [changes, lang-plan]
@@ -1260,14 +1262,18 @@ jobs:
                   GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
               run: |
                   ./gradlew ${{ steps.versions.outputs.gradle-options }} -PincludeBuildLang=true -PincludeBuildAttachLang=true \
-                      -Plsp.adapter=compiler -PlspTests=all :lang:lsp-server:mcpTest :lang:lsp-server:check -x :lang:lsp-server:test
+                      -Dorg.gradle.workers.max=4 -Plsp.adapter=compiler -PlspTests=all :lang:lsp-server:mcpTest \
+                      :lang:lsp-server:compilerStdioTest --tests '*.CommandLineJarTest' \
+                      :lang:lsp-server:check -x :lang:lsp-server:test
 
             - name: Upload MCP test results
               if: always()
               uses: actions/upload-artifact@v7
               with:
                   name: mcp-test-results-${{ env.ARTIFACT_SHA }}
-                  path: lang/lsp-server/build/test-results/mcpTest/*.xml
+                  path: |
+                      lang/lsp-server/build/test-results/mcpTest*/*.xml
+                      lang/lsp-server/build/test-results/compilerStdioTest/*.xml
                   if-no-files-found: ignore
                   retention-days: 7
 

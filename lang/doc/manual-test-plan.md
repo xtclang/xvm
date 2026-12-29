@@ -2864,7 +2864,7 @@ and start the agent there. The *Automated by* column names the test that asks th
 | AG9 | `xtc_fix` | *Generate a documentation comment for `average`* | a comment with `@param items` and `@return` above it | `EditToolsTest`, on files of its own |
 | AG10 | `xtc_format` | Indent line 14 by six spaces, save, and ask *Format `Shop.x`* | line 14 has eight again, and nothing else changes | `EditToolsTest`, on files of its own |
 | AG11 | `xtc_build` | *Build it* | it succeeds, one module, and writes no `.xtc` file unless asked to | `RunToolsTest`, on files of its own |
-| AG12 | `xtc_test` | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `RunToolsTest` |
+| AG12 | `xtc_test` | *Run the tests* | one passed; `shouldFail` failed, at `Shop.x:38`, with the values of its assertion | `TestToolTest` |
 | AG13 | `xtc_run` | *Run it, and answer its question with Ann* | `total 32`, then `hello Ann`, and exit code 0 | `RunToolsTest` |
 | AG14 | `xtc_run` | *Run it without answering its question*, then *Stop it* | the run goes on under a run ID; stopping it ends it, though one idle `java` worker may stay up to 10 minutes for the next run | `RunToolsTest`, on files of its own |
 | AG15 | `xtc_run` | Run it again as in AG14, and close the agent while it waits | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |

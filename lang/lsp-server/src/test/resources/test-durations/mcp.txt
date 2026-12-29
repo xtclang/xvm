@@ -1,0 +1,8 @@
+# The seconds that each LSP server test class of at least 2 s took in CI's mcp tier, over every
+# part: the classes that TestParts spreads over the parts by duration; any other class goes by its methods' hashes.
+# Written by .github/scripts/lsp-test-durations.py from one CI run's results.
+120.0 org.xvm.lsp.mcp.DebugToolsTest
+114.0 org.xvm.lsp.mcp.TestToolTest
+103.0 org.xvm.lsp.mcp.RunToolsTest
+24.6 org.xvm.lsp.mcp.EditToolsTest
+19.2 org.xvm.lsp.mcp.WorkspaceToolsTest

@@ -2,30 +2,21 @@ package org.xvm.lsp.mcp
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.Slow
-import org.xvm.lsp.adapter.CompilerTestSupport
-import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.protocol.BuildDiagnostic
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.DocumentDiagnostics
 import org.xvm.lsp.run.LIVELOCK_LIMITS
-import org.xvm.lsp.run.RunWorkerProcess
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.CompletableFuture
 import kotlin.time.Duration
 
 /**
- * The tools that build and run the workspace's code, as a model calls them: `xtc_build` compiles its modules, `xtc_test`
- * runs their xunit tests, and `xtc_run` runs a module, whose program may outlive the call. No program outlives a call
- * that is cancelled, or the workspace.
+ * The tools that build and run the workspace's code, as a model calls them: `xtc_build` compiles its modules, and
+ * `xtc_run` runs one, whose program may outlive the call. No program outlives a call that is cancelled, or the
+ * workspace. [TestToolTest] runs tests by `xtc_test`.
  */
-class RunToolsTest {
-    @TempDir lateinit var directory: Path
-
+class RunToolsTest : RunToolsTestBase() {
     @Test
     fun `xtc_build builds a module, a folder's or all, into memory, and to files only when asked`() {
         write("Broken.x", BROKEN)
@@ -113,33 +104,6 @@ class RunToolsTest {
 
     @Test
     @Slow
-    fun `xtc_test runs a module's tests, or those that its selectors select, and says each failure with its message and place`() {
-        // the message names xunit, as a user's may, which hides no frame
-        write("Mathy.x", MATHY.replace("one and one are not three", "not three, says xunit"))
-        write("Shop.x", SHOP)
-        withTools { workspace, tools ->
-            // every module's that has tests; a failure has its message, its place and its stack down to the test
-            assertThat(tools.text(XTC_TEST, """{"wait": $MAX_WAIT}"""))
-                .startsWith("Tests of `Mathy`: 2 passed, 1 failed, in ")
-                .contains("\n✗ fails  Mathy.x:8\n    not three, says xunit\n", "\n    at fails() (Mathy.x:10)\n\nThe run's output, ")
-                .contains("\nTests of `Shop`: 1 passed, 1 failed, in ", "\n✗ shouldFail  Shop.x:38\n")
-                .doesNotContain("executor.", "inside works")
-            assertThat(tools.text(XTC_TEST, """{"module": "Mathy", "tests": ["adds", "Inner"], "output": true, "wait": $MAX_WAIT}"""))
-                .startsWith("Tests of `Mathy`: 2 passed, in ")
-                .contains("\nOutput:\n", "inside works")
-            // a test that never ends is stopped once `wait` runs out, whether it started by then or not
-            write("Loops.x", LOOPS)
-            assertThat(tools.text(XTC_TEST, """{"module": "Loops", "wait": 1}""")).contains("`wait`, 1 s, ran out")
-
-            // a cancel, as when the client is gone, ends the call and the program whose test still runs
-            val finished = CompletableFuture<Unit>()
-            val call = call("""{"module": "Loops"}""") { message -> if (message.startsWith("loops")) finished.complete(Unit) }
-            workspace.endsPrograms({ finished.awaited("the first test to finish") }) { interrupted(tools.getValue(XTC_TEST), call, it) }
-        }
-    }
-
-    @Test
-    @Slow
     fun `a cancelled xtc_run or xtc_debug ends its program, while it waits for it and once it has its answer`() {
         write("Spin.x", SPIN)
         // a process ends with its program, so that its end says that the program's was
@@ -199,73 +163,8 @@ class RunToolsTest {
         awaitUntil("the programs end with the workspace") { running.none { ProcessHandle.of(it).isPresent } }
     }
 
-    private fun write(
-        path: String,
-        text: String,
-    ) {
-        val file = directory.resolve(path)
-        Files.createDirectories(file.parent)
-        Files.writeString(file, text)
-    }
-
-    /** Checks that [cancel] ends the processes that run programs once [started] has returned, which it is given to call. */
-    private fun McpWorkspace.endsPrograms(
-        started: () -> Unit,
-        cancel: (running: () -> Unit) -> Unit,
-    ) {
-        val server = server.awaited()
-        var workers = emptyList<Long>()
-        cancel {
-            started()
-            workers = server.runWorkerPids()
-        }
-        assertThat(workers).isNotEmpty()
-        awaitUntil("the program's process ends") { server.runWorkerPids().none(workers::contains) }
-    }
-
-    /** What [test] gives with a workspace over [directory] and its tools, once its first diagnostics are pulled. */
-    private fun <T> withTools(
-        limits: RunWorkerProcess.Limits = LIVELOCK_LIMITS,
-        test: (McpWorkspace, Map<String, McpTool>) -> T,
-    ): T {
-        CompilerTestSupport.configure()
-        return McpWorkspace(listOf(directory.toFile().canonicalFile), limits) { XdkAdapter() }.use { workspace ->
-            workspace.firstDiagnostics.awaited("the workspace's first diagnostics")
-            test(workspace, tools(workspace, setOf(ToolGroup.DEBUG)))
-        }
-    }
-
     private companion object {
-        /** The module of the manual test plan's section on coding agents. */
-        val SHOP: String =
-            Files.readString(Path.of(System.getProperty("xtc.composite.root"), "lang/test-fixtures/coding-agents/Shop.x"))
-
         const val BROKEN = "module Broken {\n    void run() {\n        Int x = \"nope\";\n    }\n}\n"
-
-        /** A module with a test that passes, one that fails, and one in a class that prints. */
-        val MATHY =
-            """
-            module Mathy {
-                @Test
-                void adds() {
-                    assert 1 + 1 == 2;
-                }
-
-                @Test
-                void fails() {
-                    Int n = 1;
-                    assert n + n == 3 as "one and one are not three";
-                }
-
-                class Inner {
-                    @Test
-                    void works() {
-                        @Inject Console console;
-                        console.print("inside works");
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
 
         /** A program that says its first argument ahead of each line it reads, until an empty one. */
         val ECHO =
@@ -291,26 +190,6 @@ class RunToolsTest {
                 void run() {
                     Int n = 0;
                     while (True) {
-                        n++;
-                    }
-                }
-            }
-            """.trimIndent() + "\n"
-
-        /** A module with a test that passes with its first argument, and never ends with its second. */
-        val LOOPS =
-            """
-            module Loops {
-                package xunit import xunit.xtclang.org;
-
-                import xunit.annotations.ParameterizedTest;
-
-                static Boolean[] outcomes() = [True, False];
-
-                @ParameterizedTest(outcomes)
-                void loops(Boolean ends) {
-                    Int n = 0;
-                    while (!ends) {
                         n++;
                     }
                 }

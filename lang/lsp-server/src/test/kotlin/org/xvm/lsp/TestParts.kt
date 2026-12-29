@@ -10,12 +10,12 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Runs only the part of the suite that the system property [PART] names, `k/n` for the k-th of n, as CI's test jobs set
- * it (`-PlspTestPart`) to run the parts side by side; every test runs otherwise. The slow classes, which the durations
- * of the tier that the system property [DURATIONS] names list, go whole to the parts by how long they took ([spread]);
- * Gradle runs a class in one JVM anyway. Any other test method's part follows from a SHA-256 of its class and name, so a
- * parameterized test's cases stay together, and with thousands of such methods each part gets about as many of them,
- * whichever tests come and go. A class none of whose methods are in the part does not run. JUnit registers it through
- * its service file.
+ * it (`-PlspTestPart`), and the parts of `mcpTest`, to run the parts side by side; every test runs otherwise. The slow
+ * classes, which the durations of the tier that the system property [DURATIONS] names list, go whole to the parts by
+ * how long they took ([spread]); Gradle runs a class in one JVM anyway. Any other test method's part follows from a
+ * SHA-256 of its class and name, so a parameterized test's cases stay together, and with thousands of such methods each
+ * part gets about as many of them, whichever tests come and go. A class none of whose methods are in the part does not
+ * run. JUnit registers it through its service file.
  */
 class TestParts : PostDiscoveryFilter {
     override fun apply(descriptor: TestDescriptor): FilterResult {
@@ -38,7 +38,7 @@ class TestParts : PostDiscoveryFilter {
         const val PART = "xtc.lsp.testPart"
 
         /**
-         * The system property that names the tier whose durations spread the slow classes: `default` or `all`, for the
+         * The system property that names the tier whose durations spread the slow classes: `default`, `all` or `mcp`, for the
          * resource `test-durations/<tier>.txt`, which `.github/scripts/lsp-test-durations.py` writes from a CI run's test
          * results. Without it, every test method's part follows from its hash.
          */
