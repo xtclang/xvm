@@ -136,6 +136,21 @@ dependencies {
 }
 ```
 
+**How `EMBEDDED` compiles:**
+- The task first asks `EmbeddedFallback` whether the daemon can run the compile at all; where it cannot, the task
+  compiles `ATTACHED`.
+- The task's source files become one `ModuleSet`: a source module for each, with the task's resource directory, and
+  the task's version, timestamp and warning options. The libraries of its module path are the set's input.
+- `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set, on a thread of its own, with a
+  `ModuleCompiler` that it leases from `EmbeddedCompilers`, a pool for each set of shared libraries. The call orders
+  the modules by their imports and compiles them group by group, each against what the groups before it compiled to.
+- Its planner writes each module's file as the module's group finishes, named as the command line names it, or
+  deletes the earlier file of a module that did not compile. When the call ends, the task logs each module's
+  diagnostics. A cancelled build cancels the call, and the task waits for it to end.
+- The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
+  `DirectRuntimeBuildService` keeps for the build, or `KeptCompileRuntimes` for later builds. `ContentStore` makes the
+  private copies that the class loader and the pools read.
+
 **Configuration:**
 ```kotlin
 import org.xtclang.plugin.launchers.ExecutionMode
