@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -254,6 +255,9 @@ public class Compiler extends Launcher<CompilerOptions> {
         }
 
         var infoByName = new LinkedHashMap<String, ModuleInfo>();
+        // the target that each output file is for: two source files of one name in two
+        // directories get one file, unless the files are named after the modules
+        var infoByBinary = new HashMap<File, ModuleInfo>();
         for (int i = 0; i < cTargets; ++i) {
             ModuleInfo info    = targets.get(i);
             String     sModule = info.getQualifiedModuleName();
@@ -283,6 +287,14 @@ public class Compiler extends Launcher<CompilerOptions> {
                         + "project may be missing a \"build\" or \"target\" directory",
                         info.getFileSpec());
             } else {
+                ModuleInfo other   = infoByBinary.putIfAbsent(binFile.getAbsoluteFile(), info);
+                File       srcPrev = other == null ? null : other.getSourceFile();
+                if (srcPrev != null && srcFile != null &&
+                        !srcPrev.getAbsoluteFile().equals(srcFile.getAbsoluteFile())) {
+                    log(ERROR, "The modules of {} and {} would both be written to {}; use " +
+                            "--qualify to name each file after its module, or compile them to " +
+                            "different directories", srcPrev, srcFile, binFile);
+                }
                 parentOf(binFile)
                         .filter(dir -> !dir.isDirectory() && dir.exists())
                         .ifPresent(_ -> log(ERROR,
