@@ -1025,6 +1025,21 @@ class ModuleSetTest {
     }
 
     @Test
+    void whatThePlannerThrowsAsTheSetIsOrderedEndsTheCallBeforeTheNextSupplierIsAsked() throws IOException {
+        var thrown  = new IllegalStateException("the planner's own failure");
+        var asked   = new AtomicInteger();
+        var set     = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new ErrorList(25)), new SourceModule(() -> {
+            asked.incrementAndGet();
+            throw new IllegalStateException("no sources");
+        }, new ErrorList(25))));
+        assertSame(thrown, assertThrows(IllegalStateException.class, () -> compiler.compileModuleSet(set,
+                planner(Map.of(), new ArrayList<>(), () -> {
+                    throw thrown;
+                }))));
+        assertEquals(0, asked.get());
+    }
+
+    @Test
     void aNullPlanIsRefused() throws IOException {
         var set = new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>())));
         assertThrows(NullPointerException.class, () -> compiler.compileModuleSet(set, new ModuleSet.Planner() {

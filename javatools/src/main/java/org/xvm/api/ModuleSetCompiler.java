@@ -265,7 +265,7 @@ final class ModuleSetCompiler {
         var pending  = new ArrayDeque<>(groups);
         var outcomes = new ArrayList<Outcome>();
         var statuses = new HashMap<String, Status>();
-        throwWhatThePlannerThrew(List.of());
+        throwWhatThePlannerThrew(groups.stream().flatMap(List::stream).toList());
         for (int turn = 0; !pending.isEmpty(); ++turn) {
             List<Unit> group = pending.removeFirst();
             List<Result> done = compileGroup(group, statuses);
@@ -377,7 +377,13 @@ final class ModuleSetCompiler {
      * @return the set's modules, each loaded once to order them, in their groups, in build order
      */
     private List<List<Unit>> orderedGroups() {
-        List<Unit> units = duplicatesFailed(set.modules().stream().map(this::order).toList());
+        var ordered = new ArrayList<Unit>();
+        for (SourceModule sourceModule : set.modules()) {
+            ordered.add(order(sourceModule));
+            // no later supplier is asked once the planner threw
+            throwWhatThePlannerThrew(ordered);
+        }
+        List<Unit> units = duplicatesFailed(ordered);
         units.stream().map(Unit::known).filter(Objects::nonNull).forEach(setNames::add);
         return groups(units);
     }
