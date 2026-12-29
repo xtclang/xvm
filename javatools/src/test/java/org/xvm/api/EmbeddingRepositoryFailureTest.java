@@ -87,8 +87,6 @@ class EmbeddingRepositoryFailureTest {
             var support = EmbeddingSupport.instance();
             var first   = new ErrorList();
             var second  = new ErrorList();
-            var host    = new ErrorList();
-            var prior   = support.setRepositoryListener(host);
             // The missing test module configures the XDK without opening any of its files.
             assertNull(support.runTests(new BuildRepository(), "Missing", Map.of(), null, first));
             assertTrue(support.isConfigured());
@@ -97,15 +95,15 @@ class EmbeddingRepositoryFailureTest {
             assertSame(core, support.getConfiguredRepository());
             assertFalse(first.hasError(ModuleRepository.UNREADABLE_MODULE), first.getErrors()::toString);
             assertTrue(second.hasError(ModuleRepository.UNREADABLE_MODULE), second.getErrors()::toString);
-            assertFalse(host.hasErrors());
-            assertSame(host, support.setRepositoryListener(prior));
 
             // Another instance discovers the file during a passive lookup after the call ends.
             var passive = new EmbeddingSupport();
-            passive.setRepositoryListener(host);
+            var listing = new ErrorList();
+            assertEquals(0, passive.footprint(null, listing).modules());
+            assertFalse(passive.isConfigured());
             assertNull(passive.runTests(new BuildRepository(), "Missing", Map.of(), null, first));
-            passive.footprint();
-            assertTrue(host.hasError(ModuleRepository.UNREADABLE_MODULE), host.getErrors()::toString);
+            assertEquals(0, passive.footprint(null, listing).modules());
+            assertTrue(listing.hasError(ModuleRepository.UNREADABLE_MODULE), listing.getErrors()::toString);
             assertFalse(first.hasError(ModuleRepository.UNREADABLE_MODULE), first.getErrors()::toString);
         }
     }

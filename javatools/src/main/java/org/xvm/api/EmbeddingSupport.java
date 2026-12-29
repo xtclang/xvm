@@ -18,8 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import java.util.concurrent.atomic.AtomicReference;
-
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.TestOnly;
@@ -69,8 +67,7 @@ import static org.xvm.util.Handy.quoted;
  * Ecstasy classes. Without configuration, EmbeddingSupport will attempt to locate the core Ecstasy
  * classes in the lib/ and javatools/ directories of the XDK that the "XDK_HOME" environment
  * variable names. That shared repository reports to the listener of the operation reading it.
- * Lookups outside such an operation, including footprint queries, use the host's
- * {@linkplain #setRepositoryListener repository listener} or the system logger.
+ * Lookups outside such an operation use the system logger.
  *
  * <p>EmbeddingSupport is a singleton because running a module requires the interpreter, whose state
  * is shared by the whole JVM. For the same reason, its core repository can be configured only once,
@@ -169,20 +166,37 @@ public class EmbeddingSupport {
      * @return the snapshot; pool counts are zero if no file structure was built
      */
     public Footprint footprint(Compilation compilation) {
-        var pool = compilation == null ? null : compilation.pool();
-        var runtime = Runtime.getRuntime();
-        return new Footprint(cfgRepo == null ? 0 : cfgRepo.getModuleNames().size(), pool == null ? 0 : pool.size(),
-                pool == null ? 0 : pool.getInvalidationCount(), runtime.totalMemory() - runtime.freeMemory());
+        return footprint(compilation, active.orElse(LOG_WARNINGS));
     }
 
-    // Only the automatically configured XDK uses these. A repository supplied by a host
-    // continues to report directly to the listener that the host gave it.
-    private final ScopedValue<ErrorListener>     active = ScopedValue.newInstance();
-    private final AtomicReference<ErrorListener> host   = new AtomicReference<>(err ->
-            System.getLogger(EmbeddingSupport.class.getName()).log(System.Logger.Level.WARNING, err::getMessage));
+    /**
+     * Take the same snapshot as {@link #footprint(Compilation)}, with a listener for warnings
+     * encountered while listing the automatically configured XDK. Without an explicit listener,
+     * these warnings go to the enclosing operation's listener or the system logger. A repository
+     * supplied by the host always uses its own listener.
+     *
+     * @param compilation  the compilation to measure, or null for repository and heap counts only
+     * @param errs         the listener for warnings from the automatic XDK
+     *
+     * @return the snapshot, without configuring the XDK or starting the runtime
+     */
+    public Footprint footprint(Compilation compilation, @NotNull ErrorListener errs) {
+        requireNonNull(errs, "errs");
+        var repo = getConfiguredRepository();
+        int modules = repo == null ? 0 : ScopedValue.where(active, errs).call(() -> repo.getModuleNames().size());
+        var pool = compilation == null ? null : compilation.pool();
+        var runtime = Runtime.getRuntime();
+        return new Footprint(modules, pool == null ? 0 : pool.size(), pool == null ? 0 : pool.getInvalidationCount(),
+                runtime.totalMemory() - runtime.freeMemory());
+    }
+
+    private static final ErrorListener LOG_WARNINGS = err ->
+            System.getLogger(EmbeddingSupport.class.getName()).log(System.Logger.Level.WARNING, err::getMessage);
+
+    private final ScopedValue<ErrorListener> active = ScopedValue.newInstance();
 
     private void report(ErrorInfo report) {
-        active.orElse(host.get()).log(report);
+        active.orElse(LOG_WARNINGS).log(report);
     }
 
     /**
@@ -324,20 +338,6 @@ public class EmbeddingSupport {
      */
     public static EmbeddingSupport instance() {
         return Singleton.instance;
-    }
-
-    /**
-     * Set the host listener for the repository built from {@code XDK_HOME}. It receives
-     * warnings from lookups outside a call with a listener, such as {@link #footprint()},
-     * direct repository reads, and reads on independent runtime threads. By default these
-     * warnings go to the system logger. A host-supplied repository keeps its own listener.
-     *
-     * @param errs  a long-lived listener that can be called from multiple threads
-     *
-     * @return the previous listener, which the host may restore when it is done
-     */
-    public ErrorListener setRepositoryListener(@NotNull ErrorListener errs) {
-        return host.getAndSet(requireNonNull(errs, "errs"));
     }
 
     /**
