@@ -5444,6 +5444,8 @@ public class CommonBuilder
         Map.entry("org.xtclang.ecstasy.reflect.Argument",
             Set.of("compare", "equals", "hashCode")),
         Map.entry("org.xtclang.ecstasy.reflect.Type",
-            Set.of("collectMultimethods", "defaultConstructor", "duckTypeableTo"))
+            Set.of("collectMultimethods", "defaultConstructor", "duckTypeableTo")),
+        Map.entry("org.xtclang.ecstasy.reflect.Version",
+            Set.of("satisfies"))
     );
 }
