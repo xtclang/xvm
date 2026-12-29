@@ -36,6 +36,7 @@ import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.ModuleRepository;
+import org.xvm.asm.ModuleStructure;
 
 import org.xvm.compiler.BuildRepository;
 
@@ -89,14 +90,14 @@ public final class XdkModuleSetHarness {
      * @return true if every compile succeeded
      */
     static boolean run(String[] args, Console console) throws IOException {
-        var root  = new File(args.length > 0 ? args[0] : ".").getCanonicalFile();
-        var out   = new File(args.length > 1 ? args[1] : "build/module-set-harness");
-        var all   = !(args.length > 2 && args[2].equals("libraries"));
+        File root = new File(args.length > 0 ? args[0] : ".").getCanonicalFile();
+        var out = new File(args.length > 1 ? args[1] : "build/module-set-harness");
+        boolean all = !(args.length > 2 && args[2].equals("libraries"));
         int times = args.length > 3 ? Integer.parseInt(args[3]) : 3;
 
-        var libraries = libraries(root, all);
-        var gradleEcstasy = new FileStructure(new File(root, "lib_ecstasy/build/xtc/main/lib/ecstasy.xtc")).getModule();
-        var options = ModuleSet.Options.DEFAULT.withVersion(gradleEcstasy.getVersion());
+        List<Library> libraries = libraries(root, all);
+        ModuleStructure gradleEcstasy = new FileStructure(new File(root, "lib_ecstasy/build/xtc/main/lib/ecstasy.xtc")).getModule();
+        ModuleSet.Options options = ModuleSet.Options.DEFAULT.withVersion(gradleEcstasy.getVersion());
         if (gradleEcstasy.getTimestamp() != null) {
             options = options.withTimestamp(Instant.parse(gradleEcstasy.getTimestamp().getValueString()
                     .replaceAll("^.*'(.*)'.*$", "$1")));
@@ -110,16 +111,16 @@ public final class XdkModuleSetHarness {
         var compiler = new ModuleCompiler(core);
         ModuleSetBuild last = null;
         for (int time = 1; time <= times; ++time) {
-            var errs    = new LinkedHashMap<String, ErrorList>();
-            var modules = libraries.stream()
+            var errs = new LinkedHashMap<String, ErrorList>();
+            List<SourceModule> modules = libraries.stream()
                     .map(library -> {
                         var list = new ErrorList(100);
                         errs.put(library.source().getName(), list);
                         return SourceModule.of(library.source(), library.resources(), list);
                     })
                     .toList();
-            var timer   = new Timer(modules.size(), time == times ? () -> histogram(console) : () -> {});
-            var pools   = ManagementFactory.getMemoryPoolMXBeans().stream()
+            var timer = new Timer(modules.size(), time == times ? () -> histogram(console) : () -> {});
+            List<MemoryPoolMXBean> pools = ManagementFactory.getMemoryPoolMXBeans().stream()
                     .filter(pool -> pool.getType() == MemoryType.HEAP)
                     .toList();
             // nothing of the compile before is kept during this one
@@ -145,7 +146,7 @@ public final class XdkModuleSetHarness {
             }
         }
 
-        var written = last.write(out, ModuleSetBuild.Naming.SOURCE_FILE);
+        List<File> written = last.write(out, ModuleSetBuild.Naming.SOURCE_FILE);
         console.out("wrote %d modules to %s".formatted(written.size(), out));
         compare(last, libraries, out, console);
         return true;
@@ -158,15 +159,15 @@ public final class XdkModuleSetHarness {
      * {@code console}.
      */
     private static void histogram(Console console) {
-        var file = System.getProperty("harness.histogram");
+        String file = System.getProperty("harness.histogram");
         if (file == null) {
             return;
         }
-        var jcmd = ProcessHandle.current().info().command()
+        String jcmd = ProcessHandle.current().info().command()
                 .map(java -> new File(new File(java).getParentFile(), "jcmd").getPath())
                 .orElse("jcmd");
         try {
-            var process = new ProcessBuilder(jcmd, String.valueOf(ProcessHandle.current().pid()), "GC.class_histogram")
+            Process process = new ProcessBuilder(jcmd, String.valueOf(ProcessHandle.current().pid()), "GC.class_histogram")
                     .redirectErrorStream(true)
                     .redirectOutput(new File(file))
                     .start();
@@ -196,15 +197,15 @@ public final class XdkModuleSetHarness {
                     new File(root, "javatools_bridge/build/xtc/main/lib/_native.xtc")));
         }
         try (Stream<Path> dirs = Files.list(root.toPath())) {
-            for (var dir : dirs.map(Path::toFile).filter(file -> file.getName().startsWith("lib_")
+            for (File dir : dirs.map(Path::toFile).filter(file -> file.getName().startsWith("lib_")
                     && !file.getName().equals("lib_ecstasy")).sorted().toList()) {
-                var sources = new File(dir, "src/main/x").listFiles((_, name) -> name.endsWith(".x"));
+                File[] sources = new File(dir, "src/main/x").listFiles((_, name) -> name.endsWith(".x"));
                 if (sources == null) {
                     continue;
                 }
                 Arrays.sort(sources);
-                for (var source : sources) {
-                    var name = source.getName().replace(".x", ".xtc");
+                for (File source : sources) {
+                    String name = source.getName().replace(".x", ".xtc");
                     result.add(new Library(source, List.of(), new File(dir, "build/xtc/main/lib/" + name)));
                 }
             }
@@ -220,16 +221,16 @@ public final class XdkModuleSetHarness {
             throws IOException {
         int same = 0;
         var differ = new ArrayList<String>();
-        for (var library : libraries) {
-            var name    = library.gradle().getName();
+        for (Library library : libraries) {
+            String name = library.gradle().getName();
             var ours    = new File(out, name);
             byte[] mine = Files.readAllBytes(ours.toPath());
             byte[] them = Files.readAllBytes(library.gradle().toPath());
             if (Arrays.equals(mine, them)) {
                 ++same;
             } else {
-                var structure = structure(new FileStructure(ours, false));
-                var expected  = structure(new FileStructure(library.gradle(), false));
+                Map<String, String> structure = structure(new FileStructure(ours, false));
+                Map<String, String> expected  = structure(new FileStructure(library.gradle(), false));
                 differ.add(name + " (" + mine.length + " against " + them.length + " bytes; structure " +
                         (structure.equals(expected) ? "the same" : "differs at " + firstDifference(structure, expected)) + ")");
             }
@@ -253,8 +254,8 @@ public final class XdkModuleSetHarness {
     }
 
     private static void collect(Component component, String path, Map<String, String> result) {
-        var id   = component.getIdentityConstant().getValueString().replaceAll("_:\\d+", "_:#");
-        var here = path + "/" + id;
+        String id   = component.getIdentityConstant().getValueString().replaceAll("_:\\d+", "_:#");
+        String here = path + "/" + id;
         result.put(here, component.getFormat() + " " + component.getAccess());
         component.children().forEach(child -> collect(child, here, result));
     }
@@ -305,8 +306,8 @@ public final class XdkModuleSetHarness {
 
         @Override
         public void finished(ModuleSet.Done done) {
-            var  outcome = done.outcome();
-            long now     = System.nanoTime();
+            Outcome outcome = done.outcome();
+            long now = System.nanoTime();
             if (outcome.group().getFirst().equals(outcome.name())) {
                 millis.put(outcome.group().size() == 1 ? outcome.name() : String.join("+", outcome.group()),
                         (now - last) / 1_000_000);
