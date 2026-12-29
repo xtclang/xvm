@@ -669,6 +669,18 @@ class ModuleSetTest {
         }
         assertEquals(List.of("First.xtc", "Second.xtc"),
                 both.write(work.resolve("qualified").toFile(), Naming.QUALIFIED).stream().map(File::getName).toList());
+
+        // two names that differ only in case, in either naming, are one file where case is ignored
+        ModuleSetBuild cased = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Thing", "module Thing.east.org {}\n", new ErrorList(25)),
+                sourceModule("thing", "module thing.east.org {}\n", new ErrorList(25)))));
+        assertTrue(cased.succeeded());
+        for (Naming naming : Naming.values()) {
+            File dir = work.resolve("cased-" + naming).toFile();
+            FileSystemException refused = assertThrows(FileSystemException.class, () -> cased.write(dir, naming));
+            assertTrue(refused.getMessage().contains("Thing") && refused.getMessage().contains("thing"), refused::getMessage);
+            assertFalse(dir.exists());
+        }
     }
 
     @Test

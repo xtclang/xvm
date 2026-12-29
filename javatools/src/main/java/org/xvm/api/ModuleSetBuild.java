@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -277,9 +278,13 @@ public final class ModuleSetBuild {
         var named = new HashMap<String, Outcome>();
         for (Outcome outcome : outcomes) {
             String name = outcome.fileName(naming);
-            Outcome other = named.putIfAbsent(name, outcome);
+            // two names that differ only in case are one file where the file system ignores case,
+            // as macOS's and Windows' do by default, so they are refused on every file system
+            Outcome other = named.putIfAbsent(name.toLowerCase(Locale.ROOT), outcome);
             if (other != null && (other.file() != null || outcome.file() != null)) {
-                throw new FileSystemException(new File(dir, name).getPath(), null,
+                String otherName = other.fileName(naming);
+                throw new FileSystemException(new File(dir, name).getPath(),
+                        otherName.equals(name) ? null : new File(dir, otherName).getPath(),
                         "the modules " + known(other) + " and " + known(outcome) + " are both named so");
             }
         }
