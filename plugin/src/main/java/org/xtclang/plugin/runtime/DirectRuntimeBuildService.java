@@ -70,7 +70,7 @@ public abstract class DirectRuntimeBuildService
      */
     public int executeCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request, final Logger logger) {
         final var entry = getOrCreateRuntime(runtime, logger);
-        return (Integer) invoke(entry.compileMethod(), request, logger, entry.libraryModules());
+        return (Integer) invoke("DIRECT compile", entry.compileMethod(), request, logger, entry.libraryModules());
     }
 
     public int executeRun(final XtcLauncherRuntime runtime, final DirectRunRequest request, final Logger logger) {
@@ -108,7 +108,7 @@ public abstract class DirectRuntimeBuildService
             throw failure(e, "Interrupted while waiting for another run or test in this runtime to end");
         }
         try {
-            return (Integer) invoke(method, request, logger);
+            return (Integer) invoke("DIRECT run or test", method, request, logger);
         } finally {
             programs.unlock();
         }
@@ -126,19 +126,19 @@ public abstract class DirectRuntimeBuildService
     public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
             final EmbeddedCompileOptions options, final Logger logger) {
         final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, options, logger);
-        final var failures = (List<String>) invoke(entry.compileMethod(), request, logger, entry.compilers(), options);
+        final var failures = (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
         entry.compiles().incrementAndGet();
         return failures;
     }
 
-    private static Object invoke(final Method method, final Object... arguments) {
+    private static Object invoke(final String what, final Method method, final Object... arguments) {
         try {
             return method.invoke(null, arguments);
         } catch (final InvocationTargetException e) {
             final var cause = e.getCause();
-            throw failure(cause == null ? e : cause, "Direct runtime invocation failed in {}()", method.getName());
+            throw failure(cause == null ? e : cause, "The {} failed in {}()", what, method.getName());
         } catch (final Exception e) {
-            throw failure(e, "Failed to invoke isolated direct runtime method {}()", method.getName());
+            throw failure(e, "The {} could not call {}()", what, method.getName());
         }
     }
 

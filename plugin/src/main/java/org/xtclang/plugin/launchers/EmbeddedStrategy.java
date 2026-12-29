@@ -51,8 +51,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
         final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(runtime,
             DirectStrategy.createCompileRequest(task), options, logger);
         if (!failures.isEmpty()) {
-            throw failure("Compilation failed: {} module(s) did not compile:\n  {}", failures.size(),
-                String.join("\n  ", failures));
+            throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
         }
         return 0;
     }
