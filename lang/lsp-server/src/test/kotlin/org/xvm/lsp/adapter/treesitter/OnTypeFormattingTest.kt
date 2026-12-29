@@ -1,15 +1,9 @@
 package org.xvm.lsp.adapter.treesitter
 
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.Assumptions
-import org.junit.jupiter.api.BeforeAll
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestInstance
-import org.xvm.lsp.TreeSitter
 import org.xvm.lsp.adapter.AdapterFormatter
 import org.xvm.lsp.adapter.AdapterNode
 import org.xvm.lsp.adapter.AdapterTree
@@ -18,7 +12,6 @@ import org.xvm.lsp.adapter.FormattingOptions
 import org.xvm.lsp.adapter.TextEdit
 import org.xvm.lsp.adapter.XdkOnTypeFormattingTest
 import org.xvm.lsp.treesitter.XtcParser
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Unit tests for on-type formatting (`textDocument/onTypeFormatting`) in [TreeSitterAdapter].
@@ -29,38 +22,13 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * All tests are skipped (not failed) when the tree-sitter native library is unavailable.
  */
-@TreeSitter
 @DisplayName("OnTypeFormatting")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class OnTypeFormattingTest {
-    private var adapter: TreeSitterAdapter? = null
-    private val uriCounter = AtomicInteger(0)
-
-    private val ts: TreeSitterAdapter
-        get() = adapter!!
-
-    private fun freshUri(): String = "file:///fmt${uriCounter.incrementAndGet()}.x"
-
+class OnTypeFormattingTest : TreeSitterTestBase() {
     private val defaultOptions =
         FormattingOptions(
             tabSize = 4,
             insertSpaces = true,
         )
-
-    @BeforeAll
-    fun setUpAdapter() {
-        adapter = runCatching { TreeSitterAdapter() }.getOrNull()
-    }
-
-    @BeforeEach
-    fun assumeAvailable() {
-        Assumptions.assumeTrue(adapter != null, "Tree-sitter native library not available")
-    }
-
-    @AfterAll
-    fun tearDown() {
-        adapter?.close()
-    }
 
     /**
      * Helper: compile source, then call onTypeFormatting. Returns the desired indent (new text
