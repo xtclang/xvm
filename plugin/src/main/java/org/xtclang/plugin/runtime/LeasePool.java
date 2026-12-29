@@ -84,8 +84,8 @@ public final class LeasePool<M> {
     }
 
     /**
-     * Closes every member, and forgets them; a member leased now is closed under its compile, which the member's own
-     * close waits for, and is not leased again.
+     * Closes every member, and forgets them; a member leased now is closed while its compile uses it, so
+     * the closer has to allow that, and is not leased again.
      *
      * @return how many were closed
      */

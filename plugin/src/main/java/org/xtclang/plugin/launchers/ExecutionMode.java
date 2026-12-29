@@ -6,9 +6,9 @@ package org.xtclang.plugin.launchers;
 public enum ExecutionMode {
     /**
      * In the Gradle daemon, through the launcher, in an isolated class loader for each javatools runtime and build,
-     * for compiles, runs and tests. To be deprecated once {@link #EMBEDDED} lands: a compile task set to it will
-     * compile as {@code EMBEDDED}, and a run or test task will fork as {@link #ATTACHED}, each with a deprecation
-     * warning, and a release or two later it will be removed. See the plugin's README.
+     * for compiles, runs and tests. To be deprecated in a later release: a compile task set to it will then
+     * compile as {@link #EMBEDDED}, and a run or test task will fork as {@link #ATTACHED}, each with a deprecation
+     * warning, and after that it will be removed. See the plugin's README.
      */
     DIRECT,
 
@@ -28,7 +28,7 @@ public enum ExecutionMode {
      * Compile tasks only: compiles in the Gradle daemon through the embedding API's module-set call, in a compile-only
      * isolated class loader that never runs a program, with output byte-identical to {@link #ATTACHED}'s on the same
      * Java, with assertions enabled or not. Where the daemon cannot run the compile (its Java is older than the one
-     * javatools needs, or has not enabled the preview features that javatools uses; the javatools jar has no module-set
+     * javatools needs, or cannot run the preview features that javatools uses; the javatools jar has no module-set
      * call, as an older XDK's has not; or the daemon's maximum heap is below 512 MiB), a compile runs ATTACHED and the
      * build says why. Run and test tasks run as in {@code ATTACHED}.
      */

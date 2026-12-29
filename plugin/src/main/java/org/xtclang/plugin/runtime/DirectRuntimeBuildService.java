@@ -116,8 +116,8 @@ public abstract class DirectRuntimeBuildService
 
     /**
      * Compiles a compile task's modules as one module set in the compile-only runtime, on a module compiler for
-     * its core, with its other module path entries as the set's input, writing each module's file as its group
-     * finishes.
+     * its core, with its other module path entries as the set's input, and writes the modules' files when the call is
+     * done.
      *
      * @param options what the compile takes from its task besides the request
      * @return for each module that did not compile, its name and why; empty if all compiled

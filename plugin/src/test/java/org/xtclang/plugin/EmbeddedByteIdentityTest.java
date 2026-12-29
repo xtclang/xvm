@@ -112,7 +112,7 @@ class EmbeddedByteIdentityTest {
         final Path repository = Path.of(System.getProperty("embeddedIdentity.repository")).toAbsolutePath();
         write("settings.gradle.kts", "rootProject.name = \"identity\"\ninclude(" + String.join(", ",
             PROJECTS.stream().map(name -> '"' + name + '"').toList()) + ")\n");
-        // in-daemon compiles need more than Gradle's default heap; the forked ones get the same daemon
+        // more than Gradle's default heap, as large builds want for EMBEDDED compiles; every mode gets the same daemon
         write("gradle.properties", "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8\n");
         write("build.gradle.kts", "");
 
