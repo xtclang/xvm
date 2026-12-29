@@ -196,7 +196,7 @@ claude mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 codex mcp add ecstasy -- java -jar /path/to/lsp-server-<version>-all.jar --mcp
 ```
 
-The first six tools only read. The next three write the workspace's files, and answer with a diff of
+The first ten tools only read. The next three write the workspace's files, and answer with a diff of
 what they wrote. The others build and run the workspace's own code. Each tool's annotations say what
 it may do, so that an agent can ask first:
 
@@ -208,6 +208,10 @@ it may do, so that an agent can ask first:
 | `xtc_describe` | One declaration, by the name that `xtc_search` gives: its signature, its comment and its source |
 | `xtc_references` | The uses in the workspace of one of its declarations, or of a library's |
 | `xtc_outline` | What a file, a folder or a module declares, with the types that each takes and gives |
+| `xtc_hierarchy` | A type's supertypes or subtypes, or a method's callers or callees, as a tree; of a library's, its subtypes or callers in the workspace |
+| `xtc_implementations` | What implements an interface or a method, or extends a class, in the workspace, also of a library's |
+| `xtc_members` | A type's members, the inherited ones too, each with its signature and the type it comes from, as the compiler works them out |
+| `xtc_inferred_types` | The types that the compiler infers for a file's declarations that name none, as `val` and `var`, and lambdas' return types |
 | `xtc_rename` | Renames a declaration and its uses, and moves the file or folder named after it, as an editor's Rename does |
 | `xtc_fix` | The quick fixes and refactorings at a place or a selection, or, given one's title, what applying it changed |
 | `xtc_format` | Formats files or folders, each with its `.editorconfig` settings |
@@ -217,9 +221,11 @@ it may do, so that an agent can ask first:
 | `xtc_debug` | Where a module, or a test of it, stopped under the debugger, at a breakpoint, an exception or a step: its source lines, variables and stack |
 | `xtc_evaluate` | The values of expressions, or of all variables, in a frame of a program that `xtc_debug` stopped |
 
-The debugger's two tools, `xtc_debug` and `xtc_evaluate`, are off until `--tools=debug` after `--mcp`, as in
-`claude mcp add ecstasy -- java -jar … --mcp --tools=debug`, turns them on: an agent's host may put each
-tool's definition in the model's context, used or not.
+The tools come in groups, as an agent's host may put each tool's definition in the model's context, used
+or not: the four after `xtc_outline` are the group `explore`, which is on at first, and the debugger's two
+tools, `xtc_debug` and `xtc_evaluate`, the group `debug`, which is off. `--tools` after `--mcp` names the
+groups that are on, as in `claude mcp add ecstasy -- java -jar … --mcp --tools=explore,debug`, and
+`--tools=none` turns both off.
 
 Before a rename, the compiler checks it over every module of the workspace that can use the declaration.
 A rename that would change what another name means is refused, and so is one that it can't check. The

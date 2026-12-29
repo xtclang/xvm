@@ -16,49 +16,69 @@ import java.util.concurrent.ExecutionException
 internal fun workspaceTools(
     workspace: McpWorkspace,
     info: Implementation,
-    groups: Set<ToolGroup> = emptySet(),
+    groups: Set<ToolGroup>,
 ): List<McpTool> {
     val roots = Roots(workspace.folders)
-    val always =
-        listOf(
-            statusTool(workspace, roots, info, groups),
-            diagnosticsTool(workspace, roots),
-            searchTool(workspace, roots),
-            describeTool(workspace, roots),
-            referencesTool(workspace, roots),
-            outlineTool(workspace, roots),
-            renameTool(workspace, roots),
-            fixTool(workspace, roots),
-            formatTool(workspace, roots),
-            buildTool(workspace, roots),
-            testTool(workspace, roots),
-            runTool(workspace, roots),
-        )
-    val debug = listOf(debugTool(workspace, roots), evaluateTool(workspace, roots))
-    return if (ToolGroup.DEBUG in groups) always + debug else always
+    return buildList {
+        add(statusTool(workspace, roots, info, groups))
+        add(diagnosticsTool(workspace, roots))
+        add(searchTool(workspace, roots))
+        add(describeTool(workspace, roots))
+        add(referencesTool(workspace, roots))
+        add(outlineTool(workspace, roots))
+        if (ToolGroup.EXPLORE in groups) {
+            add(hierarchyTool(workspace, roots))
+            add(implementationsTool(workspace, roots))
+            add(membersTool(workspace, roots))
+            add(inferredTypesTool(workspace, roots))
+        }
+        add(renameTool(workspace, roots))
+        add(fixTool(workspace, roots))
+        add(formatTool(workspace, roots))
+        add(buildTool(workspace, roots))
+        add(testTool(workspace, roots))
+        add(runTool(workspace, roots))
+        if (ToolGroup.DEBUG in groups) {
+            add(debugTool(workspace, roots))
+            add(evaluateTool(workspace, roots))
+        }
+    }
 }
 
 /**
- * The tools that the user turns on, by group, as most tasks do without them. Each tool is a definition that a host may put
- * in the model's context whether the model calls it or not.
+ * The tools that the user can turn on and off, by group: those that most tasks need are always on. Each tool is a
+ * definition that a host may put in the model's context whether the model calls it or not.
  */
 internal enum class ToolGroup(
     /** What the group's tools answer, as `xtc_status` and the command line's help name it. */
     val gist: String,
+    /** Whether the group is on until the user says which are, with `--tools`. */
+    val byDefault: Boolean,
 ) {
-    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops"),
+    EXPLORE("type and call hierarchies, implementations, a type's members, and the types that the compiler infers", true),
+    DEBUG("the debugger: breakpoints, stepping, and the variables of a program or a test that stops", false),
     ;
 
     /** The group's name in `--tools`. */
     val flag: String = name.lowercase()
 
     companion object {
-        /** The groups that [names], `--tools`'s comma-separated value, names; null when a name is no group's. */
+        /** The groups that are on until the user says which are. */
+        val DEFAULT: Set<ToolGroup> = entries.filter { it.byDefault }.toSet()
+
+        /** `--tools`'s value that turns every group off. */
+        private const val NONE = "none"
+
+        /** The groups that [names], `--tools`'s comma-separated value or [NONE], names; null when a name is no group's. */
         fun named(names: String): Set<ToolGroup>? =
-            names
-                .split(',')
-                .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
-                .toSet()
+            if (names == NONE) {
+                emptySet()
+            } else {
+                names
+                    .split(',')
+                    .map { name -> entries.firstOrNull { it.flag == name.trim() } ?: return null }
+                    .toSet()
+            }
     }
 }
 
@@ -68,13 +88,20 @@ internal fun instructions(groups: Set<ToolGroup>): String =
         "Call $XTC_STATUS first, for the workspace's modules and the server's state. " +
         "Find declarations, the workspace's and the XDK's, with $XTC_SEARCH, and read one with $XTC_DESCRIBE. " +
         "Before changing a declaration, list its uses with $XTC_REFERENCES. See what a file or module declares with " +
-        "$XTC_OUTLINE. Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
+        "$XTC_OUTLINE. " +
+        (if (ToolGroup.EXPLORE in groups) EXPLORING else "") +
+        "Rename a declaration with $XTC_RENAME, list and apply quick fixes and refactorings with $XTC_FIX, and " +
         "format files with $XTC_FORMAT: they write the files and answer with a diff. Make other edits with your own " +
         "tools; after each edit, call $XTC_DIAGNOSTICS, which compiles the files as they are on disk. Build the modules " +
         "with $XTC_BUILD, run their tests with $XTC_TEST, and run a module with $XTC_RUN. " +
         (if (ToolGroup.DEBUG in groups) DEBUGGING else "") +
         "Places are path:line:column, 1-based, with paths relative to a workspace folder. A long answer is cut, and says so; that " +
-        "of a tool that only reads says how to narrow it: `limit`, `paths`, or `detail` concise."
+        "of a tool that only reads says how to narrow it, such as by `limit`, `paths`, `depth` or `detail` concise."
+
+private const val EXPLORING =
+    "Follow a type's supertypes or subtypes, or a method's callers or callees, with $XTC_HIERARCHY, find what implements a " +
+        "declaration with $XTC_IMPLEMENTATIONS, list a type's members, the inherited ones too, with $XTC_MEMBERS, and the " +
+        "types that the compiler infers in a file with $XTC_INFERRED_TYPES. "
 
 private const val DEBUGGING =
     "Find out why a program or a test goes wrong with $XTC_DEBUG, which stops it at breakpoints and exceptions and steps " +

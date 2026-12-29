@@ -17,9 +17,10 @@ import java.security.SecureRandom
  * The MCP mode, `java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]`: an
  * MCP server over standard input and output, in MCP's stdio framing, or with `--http` over HTTP ([McpHttp]), whose tools
  * have the language server read, edit, build and run the code in the folders given, the working directory when none is
- * ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. `--tools` turns on groups of tools
- * ([ToolGroup]) beside those that always are. Any MCP client starts it with this one command line, its workspace as the
- * arguments: the server reads no host's settings.
+ * ([McpWorkspace]), always with the compiler, as the tools' answers are its answers. `--tools` names the groups of tools
+ * ([ToolGroup]) that are on beside those that always are, or `none`; without it they are [ToolGroup.DEFAULT]. Any MCP
+ * client starts the server with this one command line, its workspace as the arguments: the server reads no host's
+ * settings.
  *
  * Standard output carries MCP alone: whatever else prints there goes to standard error, as the startup banner, warnings
  * and errors of the log do; the server log has all of it.
@@ -59,18 +60,23 @@ internal fun mcpMode(
         if (refusal != null) {
             failed(refusal)
         } else {
+            val on =
+                if (groups.isEmpty()) {
+                    ToolGroup.DEFAULT
+                } else {
+                    groups.values
+                        .filterNotNull()
+                        .flatten()
+                        .toSet()
+                }
             val startup = LoggerFactory.getLogger(STARTUP_LOGGER)
             val port = ports.singleOrNull()
             val transport = if (port == null) "standard input and output" else "HTTP"
             startup.info("Ecstasy MCP server v{}, over {}, for {}", version, transport, folders.joinToString(" "))
+            if (on.isNotEmpty()) startup.info("with the tools of {}", on.joinToString { it.flag })
             startup.info("log file: {}", ServerLogs.directory.resolve("server.log").toUri())
             // an agent's host starts many a server, and each has its folder of logs
             runCatching { ServerLogs.prune() }.onFailure { startup.warn("Could not prune inactive Ecstasy log sessions", it) }
-            val on =
-                groups.values
-                    .filterNotNull()
-                    .flatten()
-                    .toSet()
             val info = Implementation(SERVER_NAME, version)
             if (port == null) {
                 serveMcp(folders, info, ::XdkAdapter, System.`in`, protocol, on)
@@ -98,7 +104,7 @@ internal fun serveMcp(
     adapter: () -> Adapter,
     input: InputStream,
     output: OutputStream,
-    groups: Set<ToolGroup> = emptySet(),
+    groups: Set<ToolGroup> = ToolGroup.DEFAULT,
 ) {
     McpWorkspace(folders, adapter = adapter).use { mcpServer(it, info, groups).serve(input, output) }
 }
@@ -137,7 +143,7 @@ private fun serveHttp(
 /** The name in the server's `serverInfo`. */
 internal const val SERVER_NAME = "ecstasy"
 
-/** The option that turns tool groups on, as `--tools=debug`. */
+/** The option that names the tool groups that are on, as `--tools=explore,debug`. */
 private const val TOOLS = "--tools="
 
 /** The option that serves HTTP on the port it names, 0 for any that is free, as `--http=7420`. */
@@ -163,4 +169,5 @@ private const val TOKEN_BYTES = 32
 
 private val USAGE =
     "Usage: java -jar lsp-server-<version>-all.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>...]\n" +
-        "Tool groups, which are off without --tools: ${ToolGroup.entries.joinToString("; ") { "${it.flag}, ${it.gist}" }}"
+        "Tool groups: ${ToolGroup.entries.joinToString("; ") { "${it.flag}, ${it.gist}" }}. " +
+        "On without --tools: ${ToolGroup.DEFAULT.joinToString { it.flag }}; --tools=none turns all off."

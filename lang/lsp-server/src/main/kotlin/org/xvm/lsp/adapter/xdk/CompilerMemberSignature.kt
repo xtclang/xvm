@@ -105,28 +105,18 @@ internal fun returnList(returns: List<String>): String =
     }
 
 /**
- * Supported type constructors and this method's own formals. Recursive aliases require a proven
- * destination spelling and import route before code generation can support them.
+ * A type made of others, as source spells it from what [spell] makes of its parts: a parameterized or immutable type, or
+ * a union, intersection or difference, in parentheses, as it may be a part itself; null when [spell] has none for a part,
+ * and for any other type.
  */
-internal fun TypeConstant.memberSourceType(
-    owner: IdentityConstant,
-    formals: Map<TypeParameterConstant, String>,
-    modules: Map<String, String>,
-): String? {
-    return when (this) {
-        // A recursive alias is a TerminalTypeConstant without a single defining constant.
-        is RecursiveTypeConstant -> null
-
+internal fun TypeConstant.spelled(spell: (TypeConstant) -> String?): String? =
+    when (this) {
         is ParameterizedTypeConstant -> {
-            val base = underlyingType.memberSourceType(owner, formals, modules) ?: return null
-            val arguments =
-                paramTypes.map {
-                    it.memberSourceType(owner, formals, modules) ?: return null
-                }
-            arguments.joinToString(", ", "$base<", ">")
+            val base = spell(underlyingType) ?: return null
+            paramTypes.map { spell(it) ?: return null }.joinToString(", ", "$base<", ">")
         }
 
-        is ImmutableTypeConstant -> underlyingType.memberSourceType(owner, formals, modules)?.let { "immutable $it" }
+        is ImmutableTypeConstant -> spell(underlyingType)?.let { "immutable $it" }
 
         is RelationalTypeConstant -> {
             val operator =
@@ -136,10 +126,26 @@ internal fun TypeConstant.memberSourceType(
                     is DifferenceTypeConstant -> "-"
                     else -> return null
                 }
-            val left = underlyingType.memberSourceType(owner, formals, modules) ?: return null
-            val right = underlyingType2.memberSourceType(owner, formals, modules) ?: return null
+            val left = spell(underlyingType) ?: return null
+            val right = spell(underlyingType2) ?: return null
             "($left $operator $right)"
         }
+
+        else -> null
+    }
+
+/**
+ * Supported type constructors and this method's own formals. Recursive aliases require a proven
+ * destination spelling and import route before code generation can support them.
+ */
+internal fun TypeConstant.memberSourceType(
+    owner: IdentityConstant,
+    formals: Map<TypeParameterConstant, String>,
+    modules: Map<String, String>,
+): String? =
+    when (this) {
+        // A recursive alias is a TerminalTypeConstant without a single defining constant.
+        is RecursiveTypeConstant -> null
 
         is TerminalTypeConstant -> {
             when (val identity = definingConstant) {
@@ -175,9 +181,8 @@ internal fun TypeConstant.memberSourceType(
             }
         }
 
-        else -> null
+        else -> spelled { it.memberSourceType(owner, formals, modules) }
     }
-}
 
 /** Inspect only type structures whose source spelling the renderer understands. */
 internal fun TypeConstant.memberClasses(): List<ClassConstant> =

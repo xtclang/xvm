@@ -35,7 +35,8 @@ java -jar lsp-server.jar --mcp [--http=<port>] [--tools=<group>,...] [<folder>..
 java -jar lsp-server.jar --version               # the versions; --help prints the usage
 ```
 
-`--mcp --tools=debug` serves the debugger's tools too. The language server ignores any other argument with a warning;
+`--mcp --tools=<group>,...` names the groups of tools that are on, of `explore` and `debug`; `--tools=none` turns both
+off, and without it `explore` is on. The language server ignores any other argument with a warning;
 the MCP mode exits with 2 for one.
 Stdout carries only the protocol; stderr has the banner and warnings.
 
@@ -364,9 +365,12 @@ An agent's host puts each answer in the model's context, and may cut or warn of 
 |-------|-------|--------------------|-------------|
 | An answer | 20,000 characters | A list ends early. A diff leaves out files, which it names. `xtc_evaluate` reads no further expression, and names those left. | `TEXT_LIMIT` |
 | Problems that `xtc_diagnostics` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
-| Uses that `xtc_references` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LIMITS` |
+| Uses that `xtc_references` lists, and what `xtc_implementations` lists | 100; `limit`, 1 to 1,000 | The rest are counted. | `LISTED` |
 | Declarations that `xtc_search` lists | 50; `limit`, 1 to 500 | The rest are counted. | `LIMITS` |
 | Levels of the tree that `xtc_outline` shows | 3; `depth`, 1 to 10 | A declaration says how many members it has below. | `depth` |
+| Levels of the tree that `xtc_hierarchy` shows | 1; `depth`, 1 to 5 | The tree ends there. | `depth` |
+| Lines of that tree | 500 | It says how many it shows, and to follow a node. | `NODE_LIMIT` |
+| Errors that `xtc_members` shows of a module that does not compile | 5 | The rest are counted; `xtc_diagnostics` has them all. | `ERROR_LINES` |
 | Overloads that `xtc_describe` describes | 10 | The rest are listed by place. | `DECLARATION_LIMIT` |
 | Lines of a declaration's source | 20 | It says on which line the declaration ends. | `EXCERPT_LINES` |
 | Problems of a failed build | 20 | The rest are counted; `xtc_diagnostics` has them all. | `PROBLEM_LINES` |

@@ -250,7 +250,7 @@ private val USAGE =
     |      an MCP server for coding agents, over standard input and output, or over HTTP at
     |      http://127.0.0.1:<port>/mcp, for requests with the token of XTC_MCP_TOKEN, or with one that it
     |      prints; its tools read, edit, build and run the code in the folders (the working directory);
-    |      --tools turns on the tools of
+    |      --tools names the groups of tools that are on, or none (without it: ${ToolGroup.DEFAULT.joinToString { it.flag }}), of
     ${ToolGroup.entries.joinToString("\n") { "|        ${it.flag}: ${it.gist}" }}
     |  java -jar lsp-server-<version>-all.jar --version
     |      the server's version, the commit of the XDK that it bundles, and the version of its xtc/ messages

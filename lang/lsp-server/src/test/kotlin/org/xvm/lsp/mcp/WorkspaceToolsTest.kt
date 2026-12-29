@@ -33,12 +33,15 @@ class WorkspaceToolsTest {
         write("Broken.x", "module Broken {\n    void run() {\n        Int n = \"text\";\n        String s = 3;\n    }\n}\n")
         write("lib/Good.x", "module Good {\n    /** The answer. */\n    Int answer() = 42;\n\n    Int twice() = answer() * 2;\n}\n")
         McpWorkspace(listOf(directory.toFile().canonicalFile)) { XdkAdapter() }.use { workspace ->
-            assertThat(tools(workspace).keys).doesNotContain(XTC_DEBUG, XTC_EVALUATE)
-            assertThat(
-                tools(workspace).text(XTC_STATUS),
-            ).contains("\nNot on: the debugger: ", " with `--tools=debug` in the server's command line.\n")
-            val tools = tools(workspace, setOf(ToolGroup.DEBUG))
-            val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE)
+            val exploring = listOf(XTC_HIERARCHY, XTC_IMPLEMENTATIONS, XTC_MEMBERS, XTC_INFERRED_TYPES)
+            assertThat(tools(workspace).keys).doesNotContainAnyElementsOf(exploring + listOf(XTC_DEBUG, XTC_EVALUATE))
+            assertThat(tools(workspace).text(XTC_STATUS)).contains(
+                "\nNot on: the tools of explore (type and call hierarchies, ",
+                "), debug (the debugger: ",
+                "). The user can turn them on with `--tools=explore,debug` in the server's command line.\n",
+            )
+            val tools = tools(workspace, ToolGroup.entries.toSet())
+            val reading = listOf(XTC_STATUS, XTC_DIAGNOSTICS, XTC_SEARCH, XTC_DESCRIBE, XTC_REFERENCES, XTC_OUTLINE) + exploring
             val running = listOf(XTC_TEST, XTC_RUN, XTC_DEBUG, XTC_EVALUATE)
             assertThat(
                 tools.keys,
@@ -73,6 +76,10 @@ class WorkspaceToolsTest {
                     XTC_DESCRIBE to "symbol!, at, detail=\"full\"",
                     XTC_REFERENCES to "symbol!, at, limit=100, detail=\"full\"",
                     XTC_OUTLINE to "path, module, depth=3",
+                    XTC_HIERARCHY to "symbol!, at, direction!, depth=1",
+                    XTC_IMPLEMENTATIONS to "symbol!, at, limit=100, detail=\"full\"",
+                    XTC_MEMBERS to "symbol!, at, access=\"public\", scope=\"all\", detail=\"full\"",
+                    XTC_INFERRED_TYPES to "path!, line=1, endLine, detail=\"full\"",
                     XTC_RENAME to "symbol!, at, newName!, detail=\"full\"",
                     XTC_FIX to "path!, line!, column, endLine, endColumn, title, detail=\"full\"",
                     XTC_FORMAT to "paths!, detail=\"full\"",

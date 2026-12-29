@@ -86,6 +86,7 @@ import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.XdkSources
+import org.xvm.lsp.adapter.xdk.XdkTypeMembers
 import org.xvm.lsp.adapter.xdk.matchRank
 import org.xvm.lsp.heap.HeapRoot
 import org.xvm.lsp.model.Diagnostic
@@ -1727,6 +1728,16 @@ class XtcLanguageServer internal constructor(
 
     /** Hosts opting into this extension own persistence and undo of explicit graph replacements. */
     override fun renameProposal(params: RenameParams): CompletableFuture<RenameProposal?> = textDocumentService.renameProposal(params)
+
+    /**
+     * The members of the type that [type] names in the module-colon form, declared in [uri], at private access or at public
+     * ([XdkAdapter.typeMembersAsync]), from a build in memory that writes no file.
+     */
+    internal fun typeMembers(
+        type: String,
+        uri: String,
+        private: Boolean,
+    ): CompletableFuture<XdkTypeMembers?> = compiler.typeMembersAsync(type, uri, private)
 
     /** xtc/rename's proposal and the compiler's, whose notes it does not show ([XtcTextDocumentService.provedRename]). */
     internal fun provedRename(params: RenameParams): CompletableFuture<ProvedRename?> = textDocumentService.provedRename(params)

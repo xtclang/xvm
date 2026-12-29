@@ -55,6 +55,15 @@ internal class XdkCalls(
                 }
             }
 
+    /** The item of [method], a library's method, which the library's source at [uri] declares; null when it has no place there. */
+    fun libraryItem(
+        method: SemanticModel.Symbol,
+        uri: String,
+    ): CallHierarchyItem? =
+        method.declaration?.toRange()?.let { name ->
+            CallHierarchyItem(method.name, SymbolKind.METHOD, uri, name, name)
+        }
+
     /** Whether [item] is one that these calls gave, and not an earlier analysis. */
     operator fun contains(item: CallHierarchyItem): Boolean = resolve(item) != null
 

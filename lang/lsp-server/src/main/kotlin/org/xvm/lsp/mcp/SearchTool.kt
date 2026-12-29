@@ -89,7 +89,10 @@ internal fun kindName(kind: SymbolKind): String =
     }
 
 /** The kinds of the declarations of types: classes, interfaces, enums, consts and structs. */
-private val TYPE_KINDS = setOf(SymbolKind.Class, SymbolKind.Interface, SymbolKind.Enum, SymbolKind.Constant, SymbolKind.Struct)
+internal val TYPE_KINDS = setOf(SymbolKind.Class, SymbolKind.Interface, SymbolKind.Enum, SymbolKind.Constant, SymbolKind.Struct)
+
+/** The kinds of declaration that are methods, functions and constructors. */
+internal val METHOD_KINDS = setOf(SymbolKind.Method, SymbolKind.Constructor, SymbolKind.Function)
 
 /** The `kind` argument's values, by the kinds of declaration that each lists. */
 private val KINDS =
@@ -97,7 +100,7 @@ private val KINDS =
         "module" to setOf(SymbolKind.Module),
         "package" to setOf(SymbolKind.Package),
         "type" to TYPE_KINDS,
-        "method" to setOf(SymbolKind.Method, SymbolKind.Constructor, SymbolKind.Function),
+        "method" to METHOD_KINDS,
         "property" to setOf(SymbolKind.Property, SymbolKind.Field),
     )
 

@@ -107,6 +107,7 @@ Every page of the guide with its sections, and the areas of the lookup pages:
   - [Set it up](coding-agents.md#set-it-up)
   - [Try it](coding-agents.md#try-it)
   - [The tools](coding-agents.md#the-tools)
+    - [Choose the tools](coding-agents.md#choose-the-tools)
   - [Several agents](coding-agents.md#several-agents)
   - [When something doesn't work](coding-agents.md#when-something-doesnt-work)
 - [Settings, troubleshooting and limitations](settings-and-troubleshooting.md)

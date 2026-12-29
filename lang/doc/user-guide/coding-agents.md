@@ -96,11 +96,12 @@ and Claude Code. Then ask in your own words. You don't have to name the tools:
 
 - *"What modules are there here, and do they compile?"*
 - *"Which methods does Ecstasy's `List` have for sorting?"*
+- *"What implements `Priced`, and what calls `total`?"*
 - *"Rename `Order.total` to `sum`."*
 - *"The tests of `Shop` fail. Find out why, and fix it."*
 - *"Run `Shop`, and answer its question with `yes`."*
 - *"Debug the test `averages` in `Shop`, and tell me what `total` is where it fails."* (with the debugger
-  [turned on](#the-tools))
+  [turned on](#choose-the-tools))
 
 An agent may ask you before it uses a tool. The tools say which of them only read, which write files and which run
 your code, so that you can allow the first and still be asked about the others.
@@ -115,18 +116,21 @@ your code, so that you can allow the first and still be asked about the others.
 | `xtc_describe` | shows one declaration: its signature, its comment and its source |
 | `xtc_references` | lists the uses of a declaration |
 | `xtc_outline` | shows what a file, a folder or a module declares |
+| `xtc_hierarchy` | shows a type's supertypes or subtypes, or a method's callers or callees, as a tree (`explore`) |
+| `xtc_implementations` | lists what implements an interface or a method, or extends a class (`explore`) |
+| `xtc_members` | lists a type's members, the inherited ones too, each with the type it comes from (`explore`) |
+| `xtc_inferred_types` | shows the types that the compiler infers for a file's `val` and `var` declarations, and lambdas' return types (`explore`) |
 | `xtc_rename` | renames a declaration and its uses |
 | `xtc_fix` | lists the quick fixes and refactorings at a place, and applies the one named |
 | `xtc_format` | formats files with their `.editorconfig` settings |
 | `xtc_build` | builds the modules, and writes `.xtc` files when asked to |
 | `xtc_test` | runs xunit tests: all of a module's, or those named |
 | `xtc_run` | runs a module, and gives it console input |
-| `xtc_debug` | runs a module or a test under the debugger, stops it at breakpoints and exceptions, and steps through it |
-| `xtc_evaluate` | shows the variables where the program stopped, and evaluates expressions there |
+| `xtc_debug` | runs a module or a test under the debugger, stops it at breakpoints and exceptions, and steps through it (`debug`) |
+| `xtc_evaluate` | shows the variables where the program stopped, and evaluates expressions there (`debug`) |
 
-The last two are off at first, since most agents put every tool in the model's context, used or not. To turn them
-on, end the command that starts the server with `--mcp --tools=debug`. For an agent that has the server already, remove it
-first, with `codex mcp remove ecstasy` or `claude mcp remove ecstasy`, then add it again.
+The names in parentheses are groups that you can [turn on and off](#choose-the-tools). `explore` is on at first, and
+`debug` is off.
 
 `xtc_rename`, `xtc_fix` and `xtc_format` write the files themselves, only inside the workspace, and answer with a
 diff. There is no undo, so commit before a large change, or have your agent do so. Other edits the agent makes with its
@@ -139,6 +143,22 @@ asks about it for 10 minutes, and when the server ends.
 The [server's README](../../lsp-server/README.md#coding-agents-over-mcp) has the details of each. How many programs run
 at once, how long a call waits, how much an answer holds and every other number is in the configuration reference, under
 [Coding agents: every limit](../configuration.md#coding-agents-every-limit).
+
+### Choose the tools
+
+Each tool's definition takes room in the model's context, whether the agent uses the tool or not. The tools
+that most tasks need are always on, and take about 4,800 tokens. The others come in two groups, which you
+can turn on and off:
+
+| Group | At first | The agent uses it when it | Takes about |
+|---|---|---|---|
+| `explore` | on | works in code that it doesn't know: it finds what implements a type, who calls a method and what a type has, which a text search can't tell | 1,600 tokens |
+| `debug` | off | looks for a bug that the tests' failures and the program's output don't explain | 1,300 tokens |
+
+An agent sees only the tools that are on, so turn `debug` on when you want it to use the debugger. To choose,
+end the command that starts the server with `--tools=` and all the groups that are to be on, as
+`--mcp --tools=explore,debug`, or with `--tools=none` for none. For an agent that has the server already, remove it
+first, with `codex mcp remove ecstasy` or `claude mcp remove ecstasy`, then add it again.
 
 ## Several agents
 
@@ -158,7 +178,7 @@ codex mcp add ecstasy --url http://127.0.0.1:7420/mcp --bearer-token-env-var XTC
 claude mcp add --transport http ecstasy http://127.0.0.1:7420/mcp --header 'Authorization: Bearer ${XTC_MCP_TOKEN}'
 ```
 
-An agent that has the server already needs it removed first, as [above](#the-tools). Start the agents where
+An agent that has the server already needs it removed first, as [above](#choose-the-tools). Start the agents where
 `XTC_MCP_TOKEN` is set, as they read the token from it. Only programs on your machine can reach the server, and only
 with the token: keep it to yourself, as the tools write files and run programs.
 
