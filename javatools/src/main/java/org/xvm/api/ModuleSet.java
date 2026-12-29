@@ -378,7 +378,8 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * @param name          its name, as its source declares it
      * @param imports       the modules of the set that it needs and whose groups came before its
      *                      own, by name, in name order, each with its outcome: those it imports,
-     *                      and the system modules of the set, which every module links. So a host
+     *                      also through modules of the input repository, and the system modules of
+     *                      the set, which every module links. So a host
      *                      can tell, before it reuses the module, whether one of them compiled
      *                      again
      */

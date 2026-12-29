@@ -606,6 +606,47 @@ class ModuleSetTest {
         }
     }
 
+    @Test
+    void aModuleThatReachesAFailedModuleOfTheSetThroughTheInputIsSkippedIfItMaySeeIt() throws IOException {
+        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+        List<File> input = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
+                .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
+        var user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
+        var modules = new DirRepository(input.getFirst().getParentFile(), true);
+
+        // the input's earlier Library never takes the place of the set's, which failed
+        ModuleSetBuild failed = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("User", user, new HashMap<>()),
+                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>())), modules, ModuleSet.Options.DEFAULT));
+        Outcome skipped = failed.outcome("User").orElseThrow();
+        assertEquals(Status.SKIPPED, skipped.status());
+        assertEquals(Set.of("Library"), skipped.failedDependencies());
+
+        // a User that may not see the set's Library has nothing of it to wait for
+        ModuleSetBuild blind = compiler.compileModuleSet(new ModuleSet(List.of(
+                seeing("User", user, new ErrorList(25), ModuleSet.Visibility.only(Set.of("Middle"))),
+                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>())), modules, ModuleSet.Options.DEFAULT));
+        assertNotEquals(Status.SKIPPED, blind.outcome("User").orElseThrow().status());
+
+        // and a host hears of the Library that User reaches, before it plans to reuse User
+        var imports = new HashMap<String, Set<String>>();
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("User", user, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>())),
+                modules, ModuleSet.Options.DEFAULT), new ModuleSet.Planner() {
+                    @Override
+                    public Plan plan(ModuleSet.Turn turn) {
+                        imports.put(turn.name(), turn.imports().keySet());
+                        return Plan.COMPILE;
+                    }
+
+                    @Override
+                    public void finished(ModuleSet.Done done) {}
+                });
+        assertTrue(build.succeeded());
+        assertEquals(Map.of("Library", Set.of(), "User", Set.of("Library")), imports);
+    }
+
     /**
      * The importer heard EMB-15 alone, naming both modules.
      */
