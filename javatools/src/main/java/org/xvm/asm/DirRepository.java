@@ -143,11 +143,23 @@ public class DirRepository
             throw new IOException("repository is read-only: " + this);
         }
 
+        ensureCache();
+
         String name = module.getIdentityConstant().getName();
         ModuleInfo info = modulesByName.get(name);
         File file = (info == null)
                 ? new File(m_dir, module.getIdentityConstant().getUnqualifiedName() + ".xtc")
                 : info.file;
+
+        if (info == null && file.exists()) {
+            // the name may be another module's with the same unqualified name, or with one that
+            // differs only in case where the file system ignores that
+            ModuleInfo other = createModuleInfo(file);
+            if (!other.err && !other.name.equals(name)) {
+                throw new IOException("unable to store module " + name + ": " + file +
+                        " contains module " + other.name);
+            }
+        }
 
         if (file.exists() && !file.delete()) {
             throw new IOException("unable to delete " + file);

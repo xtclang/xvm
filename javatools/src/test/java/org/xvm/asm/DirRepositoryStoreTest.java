@@ -1,0 +1,83 @@
+package org.xvm.asm;
+
+import java.io.IOException;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import java.util.Set;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * {@link DirRepository#storeModule} replaces the module of the same name, and no other's file.
+ */
+public class DirRepositoryStoreTest {
+    @TempDir
+    Path dir;
+
+    private Path file;
+
+    @BeforeEach
+    void storeFirst() throws IOException {
+        repository().storeModule(module("test.first.org"));
+        file = dir.resolve("test.xtc");
+    }
+
+    @Test
+    void aModuleReplacesItsOwnFileInANewRepository() throws IOException {
+        Path renamed = Files.move(file, dir.resolve("other.xtc"));
+        repository().storeModule(module("test.first.org"));
+
+        assertEquals(Set.of("test.first.org"), repository().getModuleNames());
+        assertEquals(Set.of(renamed.getFileName().toString()), Set.of(dir.toFile().list()));
+    }
+
+    @Test
+    void aModuleDoesNotReplaceAnotherOfTheSameUnqualifiedName() throws IOException {
+        assertRefused("test.second.org");
+    }
+
+    @Test
+    void aModuleDoesNotReplaceAnotherWhoseNameDiffersInCase() throws IOException {
+        if (Files.exists(dir.resolve("TEST.xtc"))) {
+            assertRefused("Test.first.org");
+        } else {
+            // the file system keeps the two apart
+            repository().storeModule(module("Test.first.org"));
+            assertEquals(Set.of("test.first.org", "Test.first.org"), repository().getModuleNames());
+        }
+    }
+
+    @Test
+    void aFileThatIsNoModuleIsReplaced() throws IOException {
+        Files.writeString(file, "not a module");
+        repository().storeModule(module("test.second.org"));
+
+        assertEquals(Set.of("test.second.org"), repository().getModuleNames());
+    }
+
+    private void assertRefused(String name) throws IOException {
+        byte[]      before = Files.readAllBytes(file);
+        IOException e      = assertThrows(IOException.class, () -> repository().storeModule(module(name)));
+
+        assertTrue(e.getMessage().contains(name) && e.getMessage().contains("test.first.org"), e.getMessage());
+        assertArrayEquals(before, Files.readAllBytes(file));
+        assertEquals(Set.of("test.first.org"), repository().getModuleNames());
+    }
+
+    private DirRepository repository() {
+        return new DirRepository(dir.toFile(), false, null, null, new ErrorList());
+    }
+
+    private static ModuleStructure module(String name) {
+        return new FileStructure(name).getModule();
+    }
+}
