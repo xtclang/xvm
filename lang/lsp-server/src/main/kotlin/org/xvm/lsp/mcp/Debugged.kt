@@ -105,6 +105,7 @@ internal class DebuggedProgram(
     /** Completes where the program halts next, or halted, until it is set going again. */
     private val halt = AtomicReference(CompletableFuture<Halt>())
     private val ended = CompletableFuture<Halt.End>()
+    override val running get() = !ended.isDone
 
     @Volatile
     private var exitCode = 0

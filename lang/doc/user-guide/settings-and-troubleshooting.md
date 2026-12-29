@@ -192,4 +192,4 @@ differences between the editors in detail.
 
 ---
 
-[← The debugger](debugging.md) · [Contents](README.md)
+[← Coding agents](coding-agents.md) · [Contents](README.md)

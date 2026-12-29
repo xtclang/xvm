@@ -6,7 +6,8 @@ refactorings, including analysis of incomplete source. Both editors can also bui
 test modules with that compiler (embedded mode), beside Gradle and, in IntelliJ, `xtc` itself, and
 debug a program run outside the editor; see
 [embedded build and run](lsp-server/README.md#embedded-build-and-run). Tree-sitter is a
-selectable syntax-only adapter. See the [manual playbook](doc/manual-test-plan.md) for feature
+selectable syntax-only adapter. Coding agents, such as Codex and Claude Code, can use the server too; see
+[Coding agents](doc/user-guide/coding-agents.md). See the [manual playbook](doc/manual-test-plan.md) for feature
 boundaries, test fixtures, native harness commands and client compatibility limits.
 
 ## Status

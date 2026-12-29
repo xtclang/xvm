@@ -7,12 +7,13 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import org.slf4j.LoggerFactory
-import java.io.BufferedReader
+import org.xvm.lsp.util.ExecutionTrace
 import java.io.IOException
 import java.io.InputStream
-import java.io.InputStreamReader
 import java.io.OutputStream
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit.MILLISECONDS
@@ -24,7 +25,8 @@ import kotlin.time.toJavaDuration
 
 /**
  * An MCP server that offers [tools], as [info], with [instructions] for the model when they aren't empty, to clients of
- * both of MCP's eras, over a byte stream in MCP's stdio framing: one JSON-RPC message per line, in UTF-8.
+ * both of MCP's eras, over a byte stream in MCP's stdio framing, one JSON-RPC message per line, in UTF-8 ([serve]), or
+ * one request at a time ([exchange]), as over HTTP ([McpHttp]).
  *
  * - A request whose `_meta` names a modern revision ([MODERN_VERSIONS]) is served by itself, as the modern revision
  *   has every request do: `server/discover`, `tools/list` and `tools/call`. Its answer says that it is complete and
@@ -37,11 +39,11 @@ import kotlin.time.toJavaDuration
  *   sends ends the stream, an unknown method included.
  *
  * The protocol's own methods are answered on the thread that reads the input, so that their answers don't wait for
- * tool calls; each tool call runs on a virtual thread of its own ([McpTool]). `notifications/cancelled` interrupts its
- * call, which then sends no answer; a call whose request carries a `progressToken` may send progress notifications
- * until its answer goes out.
+ * tool calls; each tool call runs on a virtual thread of its own ([McpTool]). A cancel interrupts its call, which then
+ * sends no answer: `notifications/cancelled` in a stream, and what its caller says in an exchange. A call whose request
+ * carries a `progressToken` may send progress notifications until its answer goes out.
  *
- * The server holds no state of its own: the stream that [serve] serves has it.
+ * The server holds no state of its own: the stream that [serve] serves has it, and each [exchange] its own.
  */
 internal class McpServer(
     val info: Implementation,
@@ -67,22 +69,46 @@ internal class McpServer(
         answerLimit: Duration = ANSWER_LIMIT,
         cancelLimit: Duration = CANCEL_LIMIT,
     ) {
-        val lines = Lines(output)
-        Session(lines).serve(input, answerLimit, cancelLimit)
-        lines.failure?.let { throw it }
+        val messages =
+            Messages({ logger.warn("the output can't be written, and ends: {}", it.message) }) { message ->
+                output.write((message.wireText() + "\n").toByteArray(Charsets.UTF_8))
+                output.flush()
+            }
+        Session(messages).serve(input, answerLimit, cancelLimit)
+        messages.failure?.let { throw it }
     }
 
-    /** The state of one stream: its calls still to be answered, and whether a legacy client has opened it. */
+    /**
+     * Serves [message] alone, a request of either era, and returns once its answer is out: [send] sends the answer, and any
+     * progress before it. [idle] is called each [interval] until then, and tells whether the client is still there: an
+     * [IOException] of either cancels the call, as nobody waits for its answer, also when it is the answer that can't go out.
+     * So does [cancelled], once it is complete; the call then has no answer. A legacy request is served as after
+     * `initialize`, which the server can't tell of. [client] is how the log names a client that the request doesn't name.
+     */
+    fun exchange(
+        message: String,
+        interval: Duration,
+        send: (JsonObject) -> Unit,
+        idle: () -> Unit,
+        cancelled: CompletableFuture<Unit> = CompletableFuture(),
+        client: String = UNNAMED,
+    ) {
+        val messages = Messages({ logger.info("the client left before its answer, which cancels its call: {}", it.message) }, send)
+        Session(messages, legacy = client).exchange(message, interval, idle, cancelled)
+    }
+
+    /**
+     * The state of one stream: its calls still to be answered, and how the log names the [legacy] client that it is of, null
+     * until `initialize` has opened it for one, which only the thread that reads the input sees.
+     */
     private inner class Session(
-        private val lines: Lines,
+        private val messages: Messages,
+        private var legacy: String? = null,
     ) {
         /** The tool calls whose answers are still to be sent, by their requests' IDs. */
         private val calls = ConcurrentHashMap<JsonElement, Call>()
 
         private val executor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("xtc-mcp-call-", 0).factory())
-
-        /** Whether `initialize` has opened the stream for a legacy client; only the thread that reads the input sees it. */
-        private var opened = false
 
         fun serve(
             input: InputStream,
@@ -90,7 +116,8 @@ internal class McpServer(
             cancelLimit: Duration,
         ) {
             try {
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8))
+                input
+                    .bufferedReader()
                     .lineSequence()
                     .filter(String::isNotBlank)
                     .forEach(::receive)
@@ -99,15 +126,38 @@ internal class McpServer(
             }
         }
 
+        fun exchange(
+            message: String,
+            interval: Duration,
+            idle: () -> Unit,
+            cancelled: CompletableFuture<Unit>,
+        ) {
+            try {
+                receive(message)
+                cancelled.thenRun(::cancelAll)
+                executor.shutdown()
+                while (messages.failure == null && !executor.awaitTermination(interval)) {
+                    // a call leaves [calls] before its answer goes out, so nothing follows the answer
+                    messages.locked { if (calls.isNotEmpty()) attempt(idle) }
+                }
+            } finally {
+                // a call that still runs has no client any more, or its thread was interrupted as the server closes
+                cancelAll()
+                messages.end(CANCEL_LIMIT)
+            }
+        }
+
+        private fun cancelAll() = calls.keys.toList().forEach { cancel(it) }
+
         private fun receive(line: String) {
             val message =
                 try {
                     JsonParser.parseString(line)
                 } catch (failure: JsonParseException) {
-                    return lines.send(errorResponse(id = null, McpError(Codes.PARSE_ERROR, "Parse error: ${failure.message}")))
+                    return messages.send(errorResponse(id = null, McpError(Codes.PARSE_ERROR, "Parse error: ${failure.message}")))
                 }
             if (message !is JsonObject) {
-                return lines.send(
+                return messages.send(
                     errorResponse(id = null, McpError(Codes.INVALID_REQUEST, "A message is one JSON object; MCP has no batches")),
                 )
             }
@@ -133,11 +183,12 @@ internal class McpServer(
                 if (id == null) {
                     logger.debug("a notification that the server can't take ({}): {}", error.message, line)
                 } else {
-                    lines.send(errorResponse(id.takeIf(JsonElement::isIdentifier), error))
+                    logger.debug("a request that the server can't serve ({}): {}", error.message, line)
+                    messages.send(errorResponse(id.takeIf(JsonElement::isIdentifier), error))
                 }
             } catch (failure: Exception) {
                 logger.warn("the message failed: {}", line, failure)
-                if (id != null) lines.send(errorResponse(id.takeIf(JsonElement::isIdentifier), internalError(failure)))
+                if (id != null) messages.send(errorResponse(id.takeIf(JsonElement::isIdentifier), internalError(failure)))
             }
         }
 
@@ -158,12 +209,20 @@ internal class McpServer(
             params: JsonObject,
         ) {
             val meta = params.objectMember("_meta")
-            when {
-                method == "initialize" -> initialize(id, params)
-                meta.has(PROTOCOL_VERSION) -> served(id, method, params, meta, modernEra(meta))
-                method == "ping" -> lines.send(response(id, JsonObject()))
-                opened -> served(id, method, params, meta, Era.Legacy)
-                else -> throw McpError(Codes.INVALID_PARAMS, NOT_OPENED)
+            val log = RequestLog(id, RequestLog.client(meta.objectMember(CLIENT_INFO)) ?: legacy ?: UNNAMED, method, params)
+            try {
+                when {
+                    meta.has(PROTOCOL_VERSION) -> served(id, method, params, meta, modernEra(meta), log)
+                    method == "initialize" -> initialize(id, params)
+                    method == "ping" -> messages.send(response(id, JsonObject()))
+                    legacy != null -> served(id, method, params, meta, Era.Legacy, log)
+                    else -> throw McpError(Codes.INVALID_PARAMS, NOT_OPENED)
+                }
+                // a tool call goes on, and says itself how it ends
+                if (method != "tools/call") log.ended("answered")
+            } catch (failure: Exception) {
+                log.ended("refused", failure.message)
+                throw failure
             }
         }
 
@@ -172,9 +231,10 @@ internal class McpServer(
             params: JsonObject,
         ) {
             val version = legacyVersion(params.string("protocolVersion"))
-            opened = true
-            logger.info("a legacy client, {}, opens the stream with {}", params["clientInfo"], version)
-            lines.send(
+            val client = legacy ?: (params["clientInfo"] as? JsonObject)?.let { RequestLog.client(it) } ?: UNNAMED
+            legacy = client
+            logger.info("a legacy client, {}, starts with {}, as client={}", params["clientInfo"] ?: UNNAMED, version, client)
+            messages.send(
                 response(
                     id,
                     JsonObject().apply {
@@ -193,11 +253,12 @@ internal class McpServer(
             params: JsonObject,
             meta: JsonObject,
             era: Era,
+            log: RequestLog,
         ) {
             when (method) {
                 "server/discover" -> if (era == Era.Modern) answer(id, era, discovery(), cacheable = true) else throw notFound(method)
                 "tools/list" -> answer(id, era, toolList(params), cacheable = true)
-                "tools/call" -> call(id, params, meta, era)
+                "tools/call" -> call(id, params, meta, era, log)
                 else -> throw notFound(method)
             }
         }
@@ -207,7 +268,7 @@ internal class McpServer(
             era: Era,
             result: JsonObject,
             cacheable: Boolean = false,
-        ) = lines.send(response(id, era.complete(result, info, cacheable)))
+        ) = messages.send(response(id, era.complete(result, info, cacheable)))
 
         private fun discovery(): JsonObject =
             JsonObject().apply {
@@ -228,27 +289,27 @@ internal class McpServer(
             params: JsonObject,
             meta: JsonObject,
             era: Era,
+            log: RequestLog,
         ) {
             val name = params.string("name") ?: throw McpError(Codes.INVALID_PARAMS, "tools/call names no tool")
             val tool = byName[name] ?: throw McpError(Codes.INVALID_PARAMS, "Unknown tool: $name")
-            val call = Call(id, era, meta[PROGRESS_TOKEN]?.takeIf(JsonElement::isIdentifier), tool, params.objectMember("arguments"))
+            val call = Call(id, era, meta[PROGRESS_TOKEN]?.takeIf(JsonElement::isIdentifier), tool, params.objectMember("arguments"), log)
             if (calls.putIfAbsent(id, call) != null) throw McpError(Codes.INVALID_REQUEST, "The call $id is still running")
             executor.execute(call.task)
         }
 
         /**
          * Cancels the call [id], if it still runs, with [answer] when it is to have one: its thread is interrupted, and
-         * it sends nothing more, as it leaves [calls] under the lock of [lines], under which its progress checks that it
+         * it sends nothing more, as it leaves [calls] under the lock of [messages], under which its progress checks that it
          * is still there.
          */
         private fun cancel(
             id: JsonElement,
             answer: JsonObject? = null,
         ) {
-            lines
+            messages
                 .locked { calls.remove(id)?.also { answer?.let(::write) } }
                 ?.let { call ->
-                    logger.debug("the call {} is cancelled", id)
                     call.cancel()
                 }
         }
@@ -259,7 +320,7 @@ internal class McpServer(
         ) {
             try {
                 executor.shutdown()
-                if (!executor.awaitTermination(answerLimit.inWholeMilliseconds, MILLISECONDS)) {
+                if (!executor.awaitTermination(answerLimit)) {
                     logger.warn("the input has ended, and {} tool calls still run after {}: they are cancelled", calls.size, answerLimit)
                     val late =
                         McpError(
@@ -272,12 +333,12 @@ internal class McpServer(
                         .name("xtc-mcp-end")
                         .start { calls.keys.toList().forEach { cancel(it, errorResponse(it, late)) } }
                         .join(cancelLimit.toJavaDuration())
-                    if (!executor.awaitTermination(cancelLimit.inWholeMilliseconds, MILLISECONDS)) {
+                    if (!executor.awaitTermination(cancelLimit)) {
                         logger.warn("tool calls still run {} after their cancel", cancelLimit)
                     }
                 }
             } finally {
-                lines.end(cancelLimit)
+                messages.end(cancelLimit)
             }
         }
 
@@ -288,16 +349,18 @@ internal class McpServer(
             private val token: JsonElement?,
             tool: McpTool,
             arguments: JsonObject,
+            private val log: RequestLog,
         ) {
-            /** The last progress sent, under the lock of [lines]. */
+            /** The last progress sent, under the lock of [messages]. */
             private var progressed = Double.NEGATIVE_INFINITY
 
             private val made = ToolCall(arguments, ::progress)
 
-            val task = FutureTask { finish(runCatching { tool.call(made) }) }
+            val task = FutureTask { finish(runCatching { ExecutionTrace.within(log.span) { tool.call(made) } }) }
 
             /** Interrupts the call, and undoes what it started, if it has its result already: it left [calls] without an answer. */
             fun cancel() {
+                log.ended("cancelled")
                 task.cancel(true)
                 made.cancel()
             }
@@ -308,7 +371,7 @@ internal class McpServer(
                 message: String,
             ) {
                 if (token == null) return
-                lines.locked {
+                messages.locked {
                     if (calls[id] === this@Call && done > progressed) {
                         progressed = done
                         write(
@@ -326,16 +389,28 @@ internal class McpServer(
                 }
             }
 
-            /** Sends the call's answer, unless it was cancelled: the server's own failure is an internal error. */
+            /**
+             * Sends the call's answer, unless it was cancelled: the server's own failure is an internal error. An answer
+             * that can't go out cancels the call too, as only it tells the client what the call started.
+             */
             private fun finish(outcome: Result<ToolResult>) {
                 if (!calls.remove(id, this)) return
-                lines.send(
+                val answer =
                     outcome
                         .mapCatching { result -> response(id, era.complete(result.json(), info)) }
                         .getOrElse { failure ->
                             logger.warn("the call {} failed", id, failure)
                             errorResponse(id, internalError(failure))
-                        },
+                        }
+                val sent = messages.locked { write(answer) }
+                if (!sent) made.cancel()
+                log.ended(
+                    when {
+                        !sent -> "unanswered"
+                        outcome.isFailure -> "failed"
+                        outcome.getOrNull()?.isError == true -> "tool-error"
+                        else -> "completed"
+                    },
                 )
             }
         }
@@ -343,11 +418,13 @@ internal class McpServer(
 }
 
 /**
- * The output of a stream: one message per line, written whole under one lock, so that the threads of several calls never
- * write into each other's lines. A write that fails ends the output, and [failure] says why.
+ * The output of a stream: one message at a time, which [output] writes whole under one lock, so that the threads of
+ * several calls never write into each other's messages. A write that fails ends the output: [failed] is told, once, and
+ * [failure] says why.
  */
-private class Lines(
-    private val output: OutputStream,
+private class Messages(
+    private val failed: (IOException) -> Unit,
+    private val output: (JsonObject) -> Unit,
 ) {
     private val lock = ReentrantLock()
 
@@ -358,21 +435,30 @@ private class Lines(
     @Volatile var failure: IOException? = null
         private set
 
-    fun send(message: JsonObject) = lock.withLock { write(message) }
+    fun send(message: JsonObject) {
+        lock.withLock { write(message) }
+    }
 
     /** Runs [block] under the lock, for a check and a [write] that must happen together, and gives what it gives. */
-    fun <T> locked(block: Lines.() -> T): T = lock.withLock { block() }
+    fun <T> locked(block: Messages.() -> T): T = lock.withLock { block() }
 
-    /** Writes [message] as one line; the caller holds the lock. */
-    fun write(message: JsonObject) {
+    /** Writes [message], and says whether it went out; the caller holds the lock. */
+    fun write(message: JsonObject): Boolean = attempt { output(message) }
+
+    /**
+     * Runs [action], which writes to where the messages go, unless the output has ended, and says whether it did; the
+     * caller holds the lock.
+     */
+    fun attempt(action: () -> Unit): Boolean {
         check(lock.isHeldByCurrentThread)
-        if (ended || failure != null) return
-        try {
-            output.write((GSON.toJson(message) + "\n").toByteArray(Charsets.UTF_8))
-            output.flush()
-        } catch (failed: IOException) {
-            failure = failed
-            logger.warn("the output can't be written, and ends: {}", failed.message)
+        if (ended || failure != null) return false
+        return try {
+            action()
+            true
+        } catch (lost: IOException) {
+            failure = lost
+            failed(lost)
+            false
         }
     }
 
@@ -394,6 +480,12 @@ private fun notFound(method: String) = McpError(Codes.METHOD_NOT_FOUND, "Method 
 
 private fun internalError(failure: Throwable) = McpError(Codes.INTERNAL_ERROR, "Internal error: ${failure.message ?: failure}")
 
+/** Waits up to [limit] for the last of these tasks to end, and says whether it did. */
+private fun ExecutorService.awaitTermination(limit: Duration): Boolean = awaitTermination(limit.inWholeMilliseconds, MILLISECONDS)
+
+/** How the log names a client that has not said its name. */
+private const val UNNAMED = "unnamed"
+
 /** Why a request is refused when it names no modern revision and no legacy client has opened the stream. */
 private const val NOT_OPENED =
     "The request names no protocol revision: a modern request names its revision in _meta.$PROTOCOL_VERSION, " +
@@ -407,5 +499,8 @@ private val CANCEL_LIMIT: Duration = 10.seconds
 
 /** Writes a message on one line, as JSON's escapes keep a string's line breaks out of it. */
 private val GSON = GsonBuilder().disableHtmlEscaping().create()
+
+/** The message as it goes out ([GSON]). */
+internal fun JsonObject.wireText(): String = GSON.toJson(this)
 
 private val logger = LoggerFactory.getLogger("org.xvm.lsp.mcp.McpServer")

@@ -106,6 +106,7 @@ class DebugToolsTest {
                     XTC_DEBUG,
                     """{"module": "Shop", "tests": [], "breakpoints": [{"path": "Shop.x", "line": 33}], "wait": $MAX_WAIT}""",
                 )
+            assertThat(tools.text(XTC_STATUS)).contains("\n  Shop  $XTC_DEBUG with debugId ${debugId(stopped)}\n")
             assertThat(tools.text(XTC_DEBUG, """{"debugId": "${debugId(stopped)}", "action": "stop"}"""))
                 .startsWith("`Shop` was stopped.\n")
                 .contains("\n… averages  Shop.x:30\n    had not finished when the run ended\n")

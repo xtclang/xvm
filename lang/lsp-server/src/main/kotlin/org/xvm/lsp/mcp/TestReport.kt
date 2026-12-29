@@ -65,7 +65,7 @@ internal data class TestRun(
         val said = counts.filter { (_, count) -> count > 0 }.joinToString { (what, count) -> "$count $what" }.ifEmpty { "none finished" }
         val took = finished.firstOrNull { started[it.id]?.parent == null }?.durationMillis?.milliseconds
         val header =
-            "Tests of `$name`: $said" + took?.let { ", in ${seconds(it)}" }.orEmpty() +
+            "Tests of `$name`: $said" + took?.let { ", in $it" }.orEmpty() +
                 (stoppedAfter?.let { "; stopped, as `wait`, ${it.inWholeSeconds} s, ran out.\n" } ?: ".\n") +
                 early?.let { "The run ended early, so some tests may not have run: $it\n" }.orEmpty()
 
@@ -133,8 +133,6 @@ internal data class TestRun(
 
 /** This test and those under it, depth first. */
 internal fun ServerTest.flatten(): List<ServerTest> = listOf(this) + children.flatMap { it.flatten() }
-
-private fun seconds(duration: Duration): String = "%.1f s".format(duration.inWholeMilliseconds / 1000.0)
 
 private const val PASSED = "passed"
 private const val FAILED = "failed"

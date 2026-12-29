@@ -8,6 +8,8 @@ import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
+import java.net.URI
+import java.net.http.HttpRequest
 import java.nio.channels.Channels
 import java.nio.channels.Pipe
 import java.util.concurrent.CompletableFuture
@@ -15,6 +17,33 @@ import java.util.concurrent.LinkedBlockingQueue
 
 /** The `_meta` members of a modern request of the tests: its revision and the client's capabilities. */
 internal const val MODERN = """"$PROTOCOL_VERSION": "2026-07-28", "$CLIENT_CAPABILITIES": {}"""
+
+/**
+ * A modern client's request over HTTP for [method] of the endpoint at [uri], with [token]. It is about [name], if it is
+ * about something by name, and has the other [params], and [meta] as its whole `_meta`.
+ */
+internal fun httpRequest(
+    uri: URI,
+    token: String,
+    method: String,
+    name: String? = null,
+    params: String = "{}",
+    meta: String = "{$MODERN}",
+): HttpRequest {
+    val body = JsonParser.parseString("""{"jsonrpc": "2.0", "id": 1, "method": "$method", "params": $params}""").asJsonObject
+    body.getAsJsonObject("params").apply {
+        name?.let { addProperty("name", it) }
+        add("_meta", JsonParser.parseString(meta))
+    }
+    return HttpRequest
+        .newBuilder(uri)
+        .header("Authorization", "Bearer $token")
+        .header("MCP-Protocol-Version", "2026-07-28")
+        .header("Mcp-Method", method)
+        .apply { name?.let { header("Mcp-Name", it) } }
+        .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+        .build()
+}
 
 /**
  * A client of the MCP server that [serve] serves over pipes, as a host speaks to a stdio server: [request] and [send]

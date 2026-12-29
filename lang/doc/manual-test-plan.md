@@ -2870,6 +2870,7 @@ and start the agent there. The *Automated by* column names the test that asks th
 | AG15 | `xtc_run` | Run it again as in AG14, and close the agent while it waits | the server, the program and its worker end with it | `RunToolsTest`, for the server's own end |
 | AG16 | `xtc_debug` | With the server started with `--tools=debug`: *Debug the test `shouldFail`, with a breakpoint on line 23* | it stops there: the source, `items` and `sum` = 2, and the stack; it steps, goes on and stops when asked | `DebugToolsTest`, on a file of its own |
 | AG17 | `xtc_evaluate` | At that stop, *What is `sum`? What is `items.size`?* | 2; the size only after the agent asks to run it as code, which gives 1 | `DebugToolsTest`, on a file of its own |
+| AG18 | all | Start the server with `--http=7420`, and call it without its token: `curl -i -X POST http://127.0.0.1:7420/mcp`. Then add it to Claude Code and to Codex as the server's README says, and ask each as in AG1 | refused with 401, and the answer names `XTC_MCP_TOKEN`; then as in AG1 | `McpServerTest`, `CommandLineJarTest` |
 
 ---
 

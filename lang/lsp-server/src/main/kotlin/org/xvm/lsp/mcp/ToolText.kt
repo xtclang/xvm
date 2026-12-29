@@ -1,5 +1,8 @@
 package org.xvm.lsp.mcp
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+
 /** The most characters of a tool's answer, below a host's warning for a long result. */
 internal const val TEXT_LIMIT = 20_000
 
@@ -26,6 +29,12 @@ internal fun <T> Sequence<T>.fitting(
             add(item)
         }
     }
+
+/**
+ * This to the millisecond, as an answer and the log show it: `52ms` or `1.5s` in every locale, as `toString` with a number
+ * of decimals does not.
+ */
+internal fun Duration.rounded(): Duration = inWholeMilliseconds.milliseconds
 
 /** The text, or its first [limit] characters with an ellipsis as the last when it is longer. */
 internal fun String.cut(limit: Int): String = if (length <= limit) this else take(limit - 1) + "…"

@@ -27,6 +27,9 @@ internal val LEGACY_VERSIONS: List<String> = listOf("2025-11-25", "2025-06-18")
 /** The `_meta` key of a modern request's revision. */
 internal const val PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
 
+/** The `_meta` key of the client that sends a modern request. */
+internal const val CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
+
 /** The `_meta` key of the capabilities that a modern request's client declares for it. */
 internal const val CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
 
@@ -49,6 +52,9 @@ internal object Codes {
     const val METHOD_NOT_FOUND = -32601
     const val INVALID_PARAMS = -32602
     const val INTERNAL_ERROR = -32603
+
+    /** An HTTP request's headers don't say what its body does. */
+    const val HEADER_MISMATCH = -32020
 
     /** A modern request names a revision that the server doesn't serve; the error's data names those it does. */
     const val UNSUPPORTED_PROTOCOL_VERSION = -32022

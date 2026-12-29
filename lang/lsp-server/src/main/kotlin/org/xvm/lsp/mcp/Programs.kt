@@ -18,6 +18,9 @@ internal abstract class Program(
     val id: String = UUID.randomUUID().toString()
     val output = Output()
 
+    /** Whether the program has not ended yet, as far as is known. */
+    abstract val running: Boolean
+
     /** The calls about the program that go on now, and the number of those that have ended. */
     private var calls = 0
     private var ended = 0
@@ -63,6 +66,9 @@ internal open class Programs<P : Program>(
 
     /** The program that a report about [id] is of, or null when no tool started it, or has forgotten it. */
     protected fun reported(id: String): P? = programs[id]
+
+    /** The programs that have not ended, by their modules' names. */
+    fun running(): List<P> = programs.values.filter(Program::running).sortedBy(Program::module)
 
     /** The program that a tool started as [id]; a tool error when there is none. */
     fun find(id: String): P = programs[id] ?: throw forgotten(id)
