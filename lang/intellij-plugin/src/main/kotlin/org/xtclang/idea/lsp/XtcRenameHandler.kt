@@ -69,22 +69,15 @@ class XtcRenameHandler : RenameHandler {
                 if (project.isDisposed || editor.isDisposed) return@invokeLater
                 when {
                     error != null -> {
-                        renameFailure(error)?.let { HintManager.getInstance().showErrorHint(editor, it) }
+                        renameFailure(error)?.let { showError(editor, it) }
                     }
 
                     stamp != editor.document.modificationStamp -> {
-                        HintManager
-                            .getInstance()
-                            .showErrorHint(
-                                editor,
-                                "Source changed; invoke Rename again.",
-                            )
+                        showError(editor, "Source changed; invoke Rename again.")
                     }
 
                     prepared == null -> {
-                        HintManager
-                            .getInstance()
-                            .showErrorHint(editor, "This symbol cannot be renamed.")
+                        showError(editor, "This symbol cannot be renamed.")
                     }
 
                     else -> RenameDialog(file, editor, offset, prepared).show()
@@ -201,22 +194,15 @@ class XtcRenameHandler : RenameHandler {
                     if (file.project.isDisposed || editor.isDisposed) return@invokeLater
                     when {
                         error != null -> {
-                            renameFailure(error)?.let { HintManager.getInstance().showErrorHint(editor, it) }
+                            renameFailure(error)?.let { showError(editor, it) }
                         }
 
                         edit == null -> {
-                            HintManager
-                                .getInstance()
-                                .showErrorHint(
-                                    editor,
-                                    "This rename is not supported or would change another binding.",
-                                )
+                            showError(editor, "This rename is not supported or would change another binding.")
                         }
 
                         !edit.apply() -> {
-                            HintManager
-                                .getInstance()
-                                .showErrorHint(editor, "Sources changed; invoke Rename again.")
+                            showError(editor, "Sources changed; invoke Rename again.")
                         }
                     }
                 }
@@ -230,6 +216,28 @@ class XtcRenameHandler : RenameHandler {
 }
 
 private fun supportsRename(provider: Either<Boolean, RenameOptions>?): Boolean = provider?.let { it.isRight || it.left == true } == true
+
+/**
+ * Shows [text] at the caret of [editor] until a key or an edit closes it. HintManager's own error hint also closes when
+ * the editor scrolls, as IntelliJ makes it do to keep the text in place when code lenses arrive above it, so that the
+ * reason could go before it was read. This one moves with the text.
+ */
+private fun showError(
+    editor: Editor,
+    text: String,
+) {
+    val offset = editor.caretModel.offset
+    HintManager.getInstance().showErrorHint(
+        editor,
+        text,
+        offset,
+        offset,
+        HintManager.ABOVE,
+        HintManager.HIDE_BY_ANY_KEY or HintManager.HIDE_BY_TEXT_CHANGE or
+            HintManager.UPDATE_BY_SCROLLING or HintManager.HIDE_IF_OUT_OF_EDITOR,
+        0,
+    )
+}
 
 /** What the rename's hint says when a change of the project overtook the server's proof. */
 internal const val RENAME_OVERTAKEN = "The project changed during the rename; invoke Rename again."
