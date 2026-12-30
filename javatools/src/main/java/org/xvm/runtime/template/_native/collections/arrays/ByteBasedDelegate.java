@@ -26,6 +26,8 @@ import org.xvm.runtime.template.numbers.xInt8;
 import org.xvm.runtime.template.numbers.xInt64;
 import org.xvm.runtime.template.numbers.xUInt8;
 
+import org.xvm.util.Handy;
+
 /**
  * A base class for native ArrayDelegate implementations based on byte arrays.
  */
@@ -116,21 +118,9 @@ public abstract class ByteBasedDelegate
     @Override
     protected int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                        ObjectHandle hValue) {
-        ByteArrayHandle hDelegate = (ByteArrayHandle) hTarget;
+        byte[] abValue = ((ByteArrayHandle) hTarget).ensureSize(lIndex + 1);
 
-        int    cSize   = (int) hDelegate.m_cSize;
-        byte[] abValue = hDelegate.m_abValue;
-        int    nIndex  = (int) lIndex;
-
-        if (nIndex >= cSize) {
-            if (nIndex >= abValue.length) {
-                abValue = hDelegate.m_abValue = grow(abValue, nIndex + 1);
-            }
-
-            hDelegate.m_cSize = nIndex + 1;
-        }
-
-        abValue[nIndex] = (byte) ((JavaLong) hValue).getValue();
+        abValue[(int) lIndex] = (byte) ((JavaLong) hValue).getValue();
         return Op.R_NEXT;
     }
 
@@ -531,9 +521,44 @@ public abstract class ByteBasedDelegate
             return m_cSize * 8;
         }
 
+        /**
+         * @return the number of bytes needed for the specified number of elements
+         */
+        protected int getStorageSize(long cSize) {
+            return (int) cSize;
+        }
+
+        /**
+         * Grow the array if necessary and return its backing storage.
+         */
+        protected byte[] ensureSize(long cSize) {
+            if (cSize > m_cSize) {
+                ensureCapacity(cSize);
+                m_cSize = cSize;
+            }
+            return m_abValue;
+        }
+
+        /**
+         * Reserve space for the specified number of elements without changing the size.
+         */
+        protected void ensureCapacity(long cSize) {
+            int cb = getStorageSize(cSize);
+            if (cb > m_abValue.length) {
+                m_abValue = grow(m_abValue, cb);
+            }
+        }
+
+        @Override
+        public boolean clear() {
+            m_abValue = Handy.EMPTY_BYTE_ARRAY;
+            m_cSize   = 0;
+            return true;
+        }
+
         protected void purgeUnusedSpace() {
             byte[] ab = m_abValue;
-            int    c  = (int) m_cSize;
+            int    c  = getStorageSize(m_cSize);
             if (ab.length != c) {
                 byte[] abNew = new byte[c];
                 System.arraycopy(ab, 0, abNew, 0, c);

@@ -139,9 +139,9 @@ public class xByteArray
 
         case "asInt16Array": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
-            if (hArray.m_hDelegate.m_cSize % 2 != 0) {
+            if (hArray.m_hDelegate.getSize() % 2 != 0) {
                 return frame.raiseException(xException.illegalArgument(frame,
-                            "Invalid array size: " + hArray.m_hDelegate.m_cSize));
+                            "Invalid array size: " + hArray.m_hDelegate.getSize()));
             }
 
             Mutability     mutability = hArray.m_mutability;
@@ -153,9 +153,9 @@ public class xByteArray
 
         case "asInt64Array": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
-            if (hArray.m_hDelegate.m_cSize % 8 != 0) {
+            if (hArray.m_hDelegate.getSize() % 8 != 0) {
                 return frame.raiseException(xException.illegalArgument(frame,
-                            "Invalid array size: " + hArray.m_hDelegate.m_cSize));
+                            "Invalid array size: " + hArray.m_hDelegate.getSize()));
             }
 
             Mutability     mutability = hArray.m_mutability;
@@ -173,9 +173,9 @@ public class xByteArray
 
         case "asFloat64Array": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
-            if (hArray.m_hDelegate.m_cSize % 8 != 0) {
+            if (hArray.m_hDelegate.getSize() % 8 != 0) {
                 return frame.raiseException(xException.illegalArgument(frame,
-                            "Invalid array size: " + hArray.m_hDelegate.m_cSize));
+                            "Invalid array size: " + hArray.m_hDelegate.getSize()));
             }
 
             Mutability     mutability = hArray.m_mutability;
@@ -191,7 +191,7 @@ public class xByteArray
 
     private int invokeUIntView(Frame frame, ArrayHandle hArray, xRTViewFromByteToUInt view,
                                int iReturn) {
-        long cBytes = hArray.m_hDelegate.m_cSize;
+        long cBytes = hArray.m_hDelegate.getSize();
         if (cBytes % view.getBytesPerElement() != 0) {
             return frame.raiseException(
                     xException.outOfBounds(frame, "Invalid array size: " + cBytes));
@@ -214,7 +214,7 @@ public class xByteArray
     private static StringHandle tryUnpackUtf8(DelegateHandle hTarget) {
         DelegateHandle hSource  = hTarget;
         long           ofStart  = 0;
-        long           cBytes   = hTarget.m_cSize;
+        long           cBytes   = hTarget.getSize();
         boolean        fReverse = false;
 
         if (hTarget instanceof SliceHandle hSlice) {
@@ -250,7 +250,7 @@ public class xByteArray
      */
     public static byte[] getBytes(ArrayHandle hArray) {
         DelegateHandle hDelegate = hArray.m_hDelegate;
-        long           cSize     = hDelegate.m_cSize;
+        long           cSize     = hDelegate.getSize();
         long           ofStart   = 0;
         boolean        fReverse  = false;
 

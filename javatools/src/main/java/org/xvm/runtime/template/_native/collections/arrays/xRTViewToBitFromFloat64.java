@@ -191,7 +191,7 @@ public class xRTViewToBitFromFloat64
         }
 
         for (long i = 0; i < cBits; i++) {
-            BitBasedDelegate.setBit(abBits, ofDest + i, getBit(adValue, ofStart + i));
+            BitBasedDelegate.setBit(abBits, ofDest * 8L + i, getBit(adValue, ofStart + i));
         }
         return abBits;
     }

@@ -155,7 +155,7 @@ public class xRTSlicingDelegate
         DelegateHandle hSource = hSlice.f_hSource;
         long           ofStart = hSlice.f_ofStart;
         long           cSize   = hSlice.m_cSize;
-        long           cSource = hSource.m_cSize;
+        long           cSource = hSource.getSize();
 
         if (cSize > 0 && ofStart + cSize > cSource) {
             long iMissing = hSlice.f_fReverse ? ofStart + cSize - 1 : Math.max(ofStart, cSource);

@@ -96,20 +96,10 @@ public class xRTViewFromBit
      * {@code DelegateArray<NumType>} view delegate.
      */
     protected static class ViewHandle
-            extends xRTView.ViewHandle {
-        public final DelegateHandle f_hSource;
-
+            extends PackedViewHandle {
         protected ViewHandle(TypeComposition clazz, DelegateHandle hSource,
-                             long cSize, Mutability mutability) {
-            super(clazz, mutability);
-
-            f_hSource = hSource;
-            m_cSize   = cSize;
-        }
-
-        @Override
-        public DelegateHandle getSource() {
-            return f_hSource;
+                             int cElements, Mutability mutability) {
+            super(clazz, hSource, cElements, mutability);
         }
     }
 }

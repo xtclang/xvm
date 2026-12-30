@@ -12,6 +12,7 @@ import org.xvm.runtime.ObjectHandle;
 
 import org.xvm.runtime.template.xException;
 
+import org.xvm.runtime.template._native.collections.arrays.ByteView;
 import org.xvm.runtime.template._native.collections.arrays.xRTDelegate.DelegateHandle;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewFromBitToByte;
 import org.xvm.runtime.template._native.collections.arrays.xRTViewToBitFromNibble;
@@ -53,8 +54,10 @@ public class xNibbleArray
         case "asBitArray": {
             ArrayHandle hArray = (ArrayHandle) hTarget;
 
-            Mutability     mutability = hArray.m_mutability;
-            DelegateHandle hDelegate  = xRTViewToBitFromNibble.INSTANCE.createBitViewDelegate(
+            Mutability mutability = hArray.m_mutability == Mutability.Mutable
+                    ? Mutability.Fixed
+                    : hArray.m_mutability;
+            DelegateHandle hDelegate = xRTViewToBitFromNibble.INSTANCE.createBitViewDelegate(
                     hArray.m_hDelegate, mutability);
 
             return frame.assignValue(iReturn, new ArrayHandle(
@@ -63,14 +66,19 @@ public class xNibbleArray
 
         case "asByteArray": {
             ArrayHandle hArray   = (ArrayHandle) hTarget;
-            long        cNibbles = hArray.m_hDelegate.m_cSize;
+            long        cNibbles = hArray.m_hDelegate.getSize();
             if (cNibbles % 2 != 0) {
                 return frame.raiseException(xException.outOfBounds(
                         frame, "Invalid array size: " + cNibbles));
             }
 
+            // TODO support nibble slices, including reversed slices and odd starting offsets
+            if (!(hArray.m_hDelegate.getTemplate() instanceof ByteView)) {
+                return frame.raiseException(xException.unsupported(frame, "Nibble slice as Byte[]"));
+            }
+
             Mutability     mutability = hArray.m_mutability;
-            DelegateHandle hDelegate  = xRTViewFromBitToByte.INSTANCE.createBitViewDelegate(
+            DelegateHandle hDelegate  = xRTViewFromBitToByte.INSTANCE.createNibbleViewDelegate(
                     hArray.m_hDelegate, mutability);
 
             return frame.assignValue(iReturn, new ArrayHandle(

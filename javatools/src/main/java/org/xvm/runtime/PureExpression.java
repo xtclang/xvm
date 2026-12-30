@@ -724,7 +724,7 @@ record PureExpression(String text, Node root) {
         if (!(value instanceof ArrayHandle array)) {
             throw new IllegalArgumentException(path + ": " + SessionDebugger.typeText(value) + " is not an array.");
         }
-        long         size    = array.m_hDelegate.m_cSize;
+        long         size    = array.m_hDelegate.getSize();
         ObjectHandle element = index >= 0 && index < size ? SessionDebugger.element(waitingFrame, array, index) : null;
         if (element == null) {
             throw new IllegalArgumentException(path + ": index " + index + " is out of bounds for size " + size + ".");

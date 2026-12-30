@@ -94,20 +94,9 @@ public abstract class LongDelegate
     protected int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                        ObjectHandle hValue) {
         LongArrayHandle hDelegate = (LongArrayHandle) hTarget;
+        long[]          alValue   = hDelegate.ensureSize(lIndex + 1);
 
-        int    cSize   = (int) hDelegate.m_cSize;
-        long[] alValue = hDelegate.m_alValue;
-        int    nIndex  = (int) lIndex;
-
-        if (nIndex >= cSize) {
-            if (nIndex >= alValue.length) {
-                alValue = hDelegate.m_alValue = grow(alValue, nIndex + 1);
-            }
-
-            hDelegate.m_cSize = nIndex + 1;
-        }
-
-        alValue[nIndex] = ((JavaLong) hValue).getValue();
+        alValue[(int) lIndex] = ((JavaLong) hValue).getValue();
         return Op.R_NEXT;
     }
 

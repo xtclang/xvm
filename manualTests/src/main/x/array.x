@@ -7,6 +7,7 @@ module TestArray {
         testConstElement();
         testConstSlice();
         testFreezeSlice();
+        testFreezeInt128();
         testSliceIdentity();
 
         testArrayList();
@@ -81,6 +82,18 @@ module TestArray {
         immutable Byte[] frozen = slice.freeze(inPlace=True);
         source[1] = 7;
         assert frozen[0] == 3 && frozen[1] == 2;
+    }
+
+    void testFreezeInt128() {
+        Int128[] ints = new Int128[](4);
+        ints[0] = Int128.MinValue;
+        immutable Int128[] frozen = ints.freeze(inPlace=True);
+        assert frozen.size == 1 && frozen[0] == Int128.MinValue;
+
+        UInt128[] uints = new UInt128[](4);
+        uints[0] = UInt128.MaxValue;
+        immutable UInt128[] unsigned = uints.freeze(inPlace=True);
+        assert unsigned.size == 1 && unsigned[0] == UInt128.MaxValue;
     }
 
     void testSliceIdentity() {
@@ -510,6 +523,30 @@ module TestArray {
         assert !checkedGet(s, -1);
         assert !checkedGet(arr, 8);
         assert !checkedGet(arr, -1);
+
+        Byte[] bytes = new Byte[](2);
+        bytes[0] = 1;
+        try {
+            bytes[0x1_0000_0000] = 42;
+            assert;
+        } catch (OutOfBounds expected) {}
+        assert bytes.size == 1 && bytes[0] == 1;
+
+        Int[] ints = new Int[](2);
+        ints[0] = 1;
+        try {
+            ints[0x1_0000_0000] = 42;
+            assert;
+        } catch (OutOfBounds expected) {}
+        assert ints.size == 1 && ints[0] == 1;
+
+        // each Int128 requires two storage words
+        Int128[] wide = new Int128[];
+        try {
+            wide[0x4000_0000] = 1;
+            assert;
+        } catch (OutOfBounds expected) {}
+        assert wide.empty;
     }
 
     /**

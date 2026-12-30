@@ -62,7 +62,7 @@ public abstract class xNumber
                 // construct(Byte[] bytes)
                 ArrayHandle hArray = (ArrayHandle) ahVar[0];
                 byte[]      abVal  = xByteArray.getBytes(hArray);
-                int         cBytes = (int) hArray.m_hDelegate.m_cSize;
+                int         cBytes = (int) hArray.m_hDelegate.getSize();
 
                 return constructFromBytes(frame, abVal, cBytes, iReturn);
             }
@@ -71,7 +71,7 @@ public abstract class xNumber
                 // construct(Bit[] bits)
                 ArrayHandle hArray = (ArrayHandle) ahVar[0];
                 byte[]      abBits = xBitArray.getBits(hArray);
-                int         cBits  = (int) hArray.m_hDelegate.m_cSize;
+                int         cBits  = (int) hArray.m_hDelegate.getSize();
 
                 return constructFromBits(frame, abBits, cBits, iReturn);
             }

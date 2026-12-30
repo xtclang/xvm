@@ -1458,7 +1458,7 @@ public final class DebugConsole
                 if (cLines > cMid) {
                     // adjust the amount of code and console displayed based on vertical constraints
                     int cAvail = m_cHeight - cBot;
-                    cMid = Math.min(cLines, Math.max(7, Math.max(cAvail - cTop, cAvail / 2)));
+                    cMid = Math.clamp(Math.max(7, cAvail / 2), cMid, cLines);
                     cTop = cAvail - cMid;
 
                     // need to show just a portion; nLine is the current (1-based) line of code that
@@ -1689,7 +1689,7 @@ public final class DebugConsole
 
                 if (hVar instanceof ArrayHandle hArray) {
                     fArray    = true;
-                    cElements = hArray.m_hDelegate.m_cSize;
+                    cElements = hArray.m_hDelegate.getSize();
                     if (cElements > 0) {
                         fCanExpand = true;
                     }
@@ -2281,7 +2281,7 @@ public final class DebugConsole
 
             if (hVar instanceof ArrayHandle hArray) {
                 isArray = true;
-                size    = hArray.m_hDelegate.m_cSize;
+                size    = hArray.m_hDelegate.getSize();
             } else {
                 isArray = false;
                 size    = 0;
@@ -2387,7 +2387,7 @@ public final class DebugConsole
                 throw new UnsupportedOperationException();
 
             case ELEM:
-                long cElements = ((ArrayHandle) hVar).m_hDelegate.m_cSize;
+                long cElements = ((ArrayHandle) hVar).m_hDelegate.getSize();
 
                 // extractArrayValue returns only R_NEXT or R_EXCEPTION (out of bounds)
                 return cElements > 0 && index >= 0 && index < cElements &&

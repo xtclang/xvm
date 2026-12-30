@@ -54,12 +54,24 @@ public class xRTViewFromByte
         ClassComposition clzView = getCanonicalClass();
         if (hSource instanceof SliceHandle hSlice) {
             // e.g.: bytes.slice().asInt64Array() -> bytes.asInt64Array().slice()
-            ViewHandle hView = new ViewHandle(clzView, hSlice.f_hSource,
-                                    hSlice.f_hSource.m_cSize / nBytes, mutability);
+            ViewHandle hView = new ViewHandle(clzView, hSlice.f_hSource, nBytes, mutability);
 
             return slice(hView, hSlice.f_ofStart / nBytes, hSlice.m_cSize / nBytes, hSlice.f_fReverse);
         }
-        return new ViewHandle(clzView, hSource, hSource.m_cSize / nBytes, mutability);
+        return new ViewHandle(clzView, hSource, nBytes, mutability);
+    }
+
+    /**
+     * Write a big-endian 64-bit value at the specified byte offset.
+     */
+    protected static void writeLong(DelegateHandle hSource, long of, long value) {
+        DelegateHandle hBytes = hSource instanceof SliceHandle hSlice ? hSlice.f_hSource : hSource;
+        ByteView       view   = (ByteView) hBytes.getTemplate();
+        int            step   = hSource.step();
+        long           index  = hSource.firstIndex() + of * step;
+        for (int shift = 56; shift >= 0; shift -= 8, index += step) {
+            view.assignByte(hBytes, index, (byte) (value >>> shift));
+        }
     }
 
     // ----- handle --------------------------------------------------------------------------------
@@ -68,20 +80,10 @@ public class xRTViewFromByte
      * {@code DelegateArray<NumType>} view delegate.
      */
     protected static class ViewHandle
-            extends xRTView.ViewHandle {
-        public final DelegateHandle f_hSource;
-
+            extends PackedViewHandle {
         protected ViewHandle(TypeComposition clazz, DelegateHandle hSource,
-                             long cSize, Mutability mutability) {
-            super(clazz, mutability);
-
-            f_hSource = hSource;
-            m_cSize   = cSize;
-        }
-
-        @Override
-        public DelegateHandle getSource() {
-            return f_hSource;
+                             int cElements, Mutability mutability) {
+            super(clazz, hSource, cElements, mutability);
         }
     }
 }

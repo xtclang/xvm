@@ -7,8 +7,6 @@ import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 
-import org.xvm.runtime.template.xException;
-
 import org.xvm.runtime.template.collections.xArray.Mutability;
 
 import org.xvm.runtime.template._native.collections.arrays.LongBasedDelegate.LongArrayHandle;
@@ -31,7 +29,7 @@ public abstract class xRTViewFromByteToUInt
 
     public DelegateHandle createByteView(DelegateHandle hSource, Mutability mutability) {
         // keep the byte slice intact; it may be unaligned or reverse the bytes within each word
-        return new ViewHandle(getCanonicalClass(), hSource, hSource.m_cSize / f_cBytes, mutability);
+        return new ViewHandle(getCanonicalClass(), hSource, f_cBytes, mutability);
     }
 
     @Override
@@ -60,10 +58,6 @@ public abstract class xRTViewFromByteToUInt
     @Override
     protected int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                        ObjectHandle hValue) {
-        if (lIndex >= hTarget.m_cSize) {
-            return frame.raiseException(xException.outOfBounds(frame, lIndex, hTarget.m_cSize));
-        }
-
         DelegateHandle hSource = ((ViewHandle) hTarget).f_hSource;
         writeValue(hSource, lIndex * f_cBytes, hValue);
         return Op.R_NEXT;
@@ -83,16 +77,6 @@ public abstract class xRTViewFromByteToUInt
             value = value << 8 | (view.extractByte(hBytes, index) & 0xFF);
         }
         return value;
-    }
-
-    protected static void writeLong(DelegateHandle hSource, long of, long value) {
-        DelegateHandle hBytes = hSource instanceof SliceHandle hSlice ? hSlice.f_hSource : hSource;
-        ByteView       view   = (ByteView) hBytes.getTemplate();
-        int            step   = hSource.step();
-        long           index  = hSource.firstIndex() + of * step;
-        for (int shift = 56; shift >= 0; shift -= 8, index += step) {
-            view.assignByte(hBytes, index, (byte) (value >>> shift));
-        }
     }
 
     private final int f_cBytes;

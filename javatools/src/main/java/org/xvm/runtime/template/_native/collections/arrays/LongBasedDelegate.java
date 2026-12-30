@@ -46,8 +46,8 @@ public abstract class LongBasedDelegate
 
         f_nBitsPerValue  = nBitsPerValue;
         f_nValuesPerLong = 64 / nBitsPerValue;
-        f_nIndexShift    = f_nValuesPerLong >> 1;
-        f_nIndexMask     = (1 << f_nIndexShift) - 1;
+        f_nIndexShift    = Integer.numberOfTrailingZeros(f_nValuesPerLong);
+        f_nIndexMask     = f_nValuesPerLong - 1;
         f_lValueMask     = -1L >>> (64 - f_nBitsPerValue);
         f_lSignBit       = 1L << (f_nBitsPerValue - 1);
         f_fSigned        = fSigned;
@@ -131,11 +131,15 @@ public abstract class LongBasedDelegate
 
         long[] alOld = hDelegate.m_alValue;
         long[] alNew;
-        if ((ofStart & (f_nValuesPerLong - 1)) == 0) {
+        if (cSize > 0 && (ofStart & f_nIndexMask) == 0) {
             int nStart = valueIndex(ofStart);
             alNew = Arrays.copyOfRange(alOld, nStart, nStart + storage(cSize));
             if (fReverse) {
                 alNew = reverse(alNew, (int) cSize);
+            } else if ((cSize & f_nIndexMask) != 0) {
+                // clear values past the end of the slice so they don't affect equality
+                // or become visible if the copy grows
+                alNew[alNew.length - 1] &= -1L << shiftCount(cSize - 1);
             }
         } else {
             alNew = new long[storage(cSize)];
@@ -161,16 +165,7 @@ public abstract class LongBasedDelegate
     protected int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                        ObjectHandle hValue) {
         LongArrayHandle hDelegate = (LongArrayHandle) hTarget;
-        long            cSize     = hDelegate.m_cSize;
-        long[]          alValue   = hDelegate.m_alValue;
-
-        if (lIndex >= cSize) {
-            if (valueIndex(lIndex) >= alValue.length) {
-                alValue = hDelegate.m_alValue = grow(alValue, storage(lIndex + 1));
-            }
-
-            hDelegate.m_cSize = lIndex + 1;
-        }
+        long[]          alValue   = hDelegate.ensureSize(lIndex + 1);
 
         setValue(alValue, lIndex, ((JavaLong) hValue).getValue());
         return Op.R_NEXT;
@@ -472,7 +467,7 @@ public abstract class LongBasedDelegate
         }
 
         for (long i = 0; i < cBits; i++) {
-            BitBasedDelegate.setBit(abBits, ofDest + i, getBit(alValue, ofStart + i));
+            BitBasedDelegate.setBit(abBits, ofDest * 8L + i, getBit(alValue, ofStart + i));
         }
         return abBits;
     }
@@ -555,9 +550,48 @@ public abstract class LongBasedDelegate
             return super.makeImmutable();
         }
 
+        @Override
+        public boolean clear() {
+            m_alValue = new long[getStorageSize(0)];
+            m_cSize   = 0;
+            return true;
+        }
+
+        /**
+         * @return the number of longs occupied by the elements of this array
+         */
+        private int getStorageSize(long cSize) {
+            return getTemplate() instanceof LongBasedDelegate delegateLong
+                    ? delegateLong.storage(cSize)
+                    : (int) cSize * 2;
+        }
+
+        /**
+         * Grow the delegate if necessary to hold at least the specified number of elements.
+         *
+         * @return the backing array
+         */
+        protected long[] ensureSize(long cSize) {
+            if (cSize > m_cSize) {
+                ensureCapacity(cSize);
+                m_cSize = cSize;
+            }
+            return m_alValue;
+        }
+
+        /**
+         * Reserve space for the specified number of elements without changing the size.
+         */
+        protected void ensureCapacity(long cSize) {
+            int cLongs = getStorageSize(cSize);
+            if (cLongs > m_alValue.length) {
+                m_alValue = grow(m_alValue, cLongs);
+            }
+        }
+
         protected void purgeUnusedSpace() {
             long[] al = m_alValue;
-            int    c  = ((LongBasedDelegate) getTemplate()).storage(m_cSize);
+            int    c  = getStorageSize(m_cSize);
             if (al.length != c) {
                 long[] alNew = new long[c];
                 System.arraycopy(al, 0, alNew, 0, c);
@@ -593,7 +627,7 @@ public abstract class LongBasedDelegate
                 return (int) (cThis - cThat);
             }
 
-            int c = ((LongBasedDelegate) getTemplate()).storage(cThis);
+            int c = getStorageSize(cThis);
             for (int i = 0; i < c; i++) {
                 long iDiff = alThis[i] - alThat[i];
                 if (iDiff != 0) {

@@ -81,26 +81,11 @@ public class xRTViewFromByteToFloat64
     @Override
     public int assignArrayValueImpl(Frame frame, DelegateHandle hTarget, long lIndex,
                                     ObjectHandle hValue) {
-        ViewHandle     hView   = (ViewHandle) hTarget;
-        DelegateHandle hSource = hView.f_hSource;
-        ClassTemplate  tSource = hSource.getTemplate();
+        DelegateHandle hSource = ((ViewHandle) hTarget).f_hSource;
+        long           lValue  = Double.doubleToRawLongBits(((FloatHandle) hValue).getValue());
 
-        if (tSource instanceof ByteView tView) {
-            long lValue = Double.doubleToRawLongBits(((FloatHandle) hValue).getValue());
-
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 56) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 48) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 40) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 32) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 24) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>> 16) & 0xFF));
-            tView.assignByte(hSource, (lIndex++) * 8, (byte) ((lValue >>>  8) & 0xFF));
-            tView.assignByte(hSource, (lIndex  ) * 8, (byte) ((lValue       ) & 0xFF));
-
-            return Op.R_NEXT;
-        }
-
-        throw new UnsupportedOperationException();
+        writeLong(hSource, lIndex * Long.BYTES, lValue);
+        return Op.R_NEXT;
     }
 
 }
