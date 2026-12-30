@@ -939,11 +939,13 @@ class XtcTextDocumentService(
             )
             outOfSync.remove(uri)
             // as a client opens its files again after a restart: the module's analyses already read this text
-            val edited = !onDisk(uri, params.textDocument.text)
+            // and a library's document, which is no file, or a copy of one, has the text that the server gave for it
+            val compiler = adapter as? XdkAdapter
+            val library = compiler?.isLibraryDocument(uri) == true
+            val edited = !library && !onDisk(uri, params.textDocument.text)
             // and the graph's queries too, of a member of the graph, as VS Code opens one for a peek or a search, unless
             // the document closed with other text while they were pending, or the analyses read other text of the file:
             // it changed on disk since, which no watcher has reported yet
-            val compiler = adapter as? XdkAdapter
             val unchanged =
                 !edited &&
                     released[uri].let { it == null || it.text == params.textDocument.text } &&
@@ -961,7 +963,8 @@ class XtcTextDocumentService(
                     opened.remove(uri)
                 }
                 analyze(uri, params.textDocument.text, params.textDocument.version, edited = edited, unchanged = unchanged)
-                if (unchanged && pendingQueries.isNotEmpty()) openDocuments[uri]?.let { opened[uri] = it.basis }
+                // nor does a library's document, whose text never changes, change anything that a pending query reads
+                if ((unchanged || library) && pendingQueries.isNotEmpty()) openDocuments[uri]?.let { opened[uri] = it.basis }
             }
         }
     }
