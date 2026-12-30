@@ -4,6 +4,7 @@ import java.io.IOException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 
 import java.util.List;
 import java.util.Set;
@@ -48,14 +49,24 @@ public class DirRepositoryStoreTest {
         for (String copy : List.of("test.first.org.xtc", "a.xtc", "z.xtc")) {
             Path other = Files.copy(file, dir.resolve(copy));
             for (String version : List.of("1.0", "2.0")) {
-                ModuleStructure module = module("test.first.org");
-                module.setVersion(new Version(version));
-                repository().storeModule(module);
+                repository().storeModule(module("test.first.org", version));
 
                 assertEquals(new Version(version), repository().loadModule("test.first.org").getVersion(), copy);
             }
             Files.delete(other);
         }
+    }
+
+    @Test
+    void theNewestFileOfAModuleIsLoadedWhateverItsName() throws IOException {
+        // what a compile with --qualify leaves next to the file of one without it
+        Path qualified = dir.resolve("test.first.org.xtc");
+        write(file, "1.0", 1_000);
+        write(qualified, "2.0", 2_000);
+        assertEquals(new Version("2.0"), repository().loadModule("test.first.org").getVersion());
+
+        write(file, "3.0", 3_000);
+        assertEquals(new Version("3.0"), repository().loadModule("test.first.org").getVersion());
     }
 
     @Test
@@ -93,6 +104,17 @@ public class DirRepositoryStoreTest {
 
     private DirRepository repository() {
         return new DirRepository(dir.toFile(), false, null, null, new ErrorList());
+    }
+
+    private static void write(Path file, String version, long time) throws IOException {
+        module("test.first.org", version).getFileStructure().writeTo(file.toFile());
+        Files.setLastModifiedTime(file, FileTime.fromMillis(time));
+    }
+
+    private static ModuleStructure module(String name, String version) {
+        ModuleStructure module = module(name);
+        module.setVersion(new Version(version));
+        return module;
     }
 
     private static ModuleStructure module(String name) {

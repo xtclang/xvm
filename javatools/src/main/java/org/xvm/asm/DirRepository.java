@@ -236,7 +236,10 @@ public class DirRepository
 
             newModulesByFile.put(file, info);
             if (!info.err) {
-                modulesByName.put(info.name, info);
+                // of two files with the same module, the newer one has what was compiled last, such
+                // as after a compile with "--qualify" and one without; a later file wins a tie
+                modulesByName.merge(info.name, info,
+                        (prev, next) -> prev.timestamp > next.timestamp ? prev : next);
             }
         }
 
