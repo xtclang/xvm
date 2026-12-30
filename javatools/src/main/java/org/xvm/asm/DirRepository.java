@@ -247,8 +247,8 @@ public class DirRepository
     }
 
     /**
-     * Determine the file to store a module in: the one named after the module, unless the module is
-     * already in another one.
+     * Determine the file to store a module in: the one that the module is loaded from, whatever its
+     * name, or for a new module, the one named after it.
      *
      * @param idModule  the identity of the module
      *
@@ -259,17 +259,12 @@ public class DirRepository
     private File fileFor(ModuleConstant idModule)
             throws IOException {
         String     name = idModule.getName();
-        File       file = new File(m_dir, idModule.getUnqualifiedName() + ".xtc");
-        ModuleInfo info = modulesByFile.get(file);
-        if (info != null && name.equals(info.name)) {
-            return file;
-        }
-
-        info = modulesByName.get(name);
+        ModuleInfo info = modulesByName.get(name);
         if (info != null) {
             return info.file;
         }
 
+        File file = new File(m_dir, idModule.getUnqualifiedName() + ".xtc");
         if (file.exists()) {
             // the name may be another module's with the same unqualified name, or with one that
             // differs only in case where the file system ignores that
