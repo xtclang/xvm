@@ -4,8 +4,6 @@ import java.util.Collections;
 import java.util.List;
 
 import org.gradle.api.file.ConfigurableFileCollection;
-import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
@@ -20,8 +18,6 @@ import org.xtclang.plugin.XtcPluginUtils;
 import org.xtclang.plugin.launchers.ExecutionMode;
 
 public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTaskExtension {
-    private static final Logger LOGGER = Logging.getLogger(DefaultXtcLauncherTaskExtension.class);
-
     protected final ObjectFactory objects;
     protected final ProviderFactory providers;
     protected final ConfigurableFileCollection modulePath;
@@ -34,9 +30,6 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
     protected final Property<@NotNull String> stderrPath;
 
     protected DefaultXtcLauncherTaskExtension(final ObjectFactory objects, final ProviderFactory providers) {
-        final var executionModeProperty =
-            providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE);
-
         this.objects = objects;
         this.providers = providers;
         this.modulePath = objects.fileCollection();
@@ -48,12 +41,6 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
         // only the build script's, empty until it gives some; the plugin's own options and -ea are not among them
         this.jvmArgs = objects.listProperty(String.class);
         this.enableAssertions = objects.property(Boolean.class).convention(XtcLauncherDefaults.enableAssertions());
-        LOGGER.info("[plugin] Launcher JVM options: {}, assertions enabled by default: {}",
-            XtcLauncherDefaults.jvmOptions(), XtcLauncherDefaults.enableAssertions());
-        if (executionModeProperty.isPresent()) {
-            LOGGER.info("[plugin] Default execution mode overridden by Gradle property '{}={}'",
-                XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE, executionModeProperty.get());
-        }
     }
 
     @Override

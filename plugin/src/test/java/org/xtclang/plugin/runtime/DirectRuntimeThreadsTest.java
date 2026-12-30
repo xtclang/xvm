@@ -38,7 +38,7 @@ import org.xtclang.plugin.XtcLauncherRuntime;
  */
 class DirectRuntimeThreadsTest {
     private static final long LIMIT_SECONDS = 30;
-    private static final Logger LOGGER = Logging.getLogger(DirectRuntimeThreadsTest.class);
+    private static final Logger LOG = Logging.getLogger(DirectRuntimeThreadsTest.class);
     private static final String WORKER = "XvmWorker@";
     private static final String TIMER = "ecstasy:LocalClock";
 
@@ -67,9 +67,9 @@ class DirectRuntimeThreadsTest {
         thread.setContextClassLoader(marker);
         try {
             assertEquals(0, service.executeCompile(runtime, new DirectCompileRequest(dir.toFile(), output, null,
-                modules, List.of(source), true, false, false, false, false, false, null, null), LOGGER));
+                modules, List.of(source), true, false, false, false, false, false, null, null), LOG));
             assertEquals(0, service.executeRun(runtime, new DirectRunRequest(dir.toFile(), modulePath, false, false,
-                false, "Threads", "run", List.of(), List.of("greeting=hi=there")), LOGGER));
+                false, "Threads", "run", List.of(), List.of("greeting=hi=there")), LOG));
         } finally {
             thread.setContextClassLoader(previous);
         }

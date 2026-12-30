@@ -58,7 +58,8 @@ public abstract class XtcModuleApiTransform implements TransformAction<XtcModule
 
     private static final String API_FILE_EXTENSION = "api";
 
-    private static final Logger LOG = Logging.getLogger(XtcModuleApiTransform.class);
+    // Gradle gives a transform no logger of its own
+    private final Logger logger = Logging.getLogger(XtcModuleApiTransform.class);
 
     public interface Parameters extends TransformParameters {
         /**
@@ -85,7 +86,7 @@ public abstract class XtcModuleApiTransform implements TransformAction<XtcModule
                 getParameters().getJavaTools().getFiles().stream().filter(File::isFile).toList(), null);
         try {
             if (runtime == null) {
-                LOG.info("[plugin] Found no javatools.jar to read the APIs of the modules in '{}' with: compiles depend on the whole modules.", input);
+                logger.info("[plugin] Found no javatools.jar to read the APIs of the modules in '{}' with: compiles depend on the whole modules.", input);
                 for (final Path module : modules) {
                     copy(module, output);
                 }
@@ -110,16 +111,16 @@ public abstract class XtcModuleApiTransform implements TransformAction<XtcModule
      * Write the API of a module, or a copy of the module if it cannot be read as one: a compile then depends on the
      * whole file, as it did before, and reports what is wrong with it itself.
      */
-    private static void writeApi(final Method write, final Path module, final File output)
+    private void writeApi(final Method write, final Path module, final File output)
             throws IOException, IllegalAccessException {
         try {
             write.invoke(null, module, apiFile(module, output));
         } catch (final InvocationTargetException e) {
-            LOG.info("[plugin] Cannot read the API of '{}' ({}): compiles depend on the whole module.", module, e.getCause().toString());
+            logger.info("[plugin] Cannot read the API of '{}' ({}): compiles depend on the whole module.", module, e.getCause().toString());
             copy(module, output);
         } catch (final LinkageError e) {
             // javatools cannot run in this JVM, such as one older than the javatools was built for
-            LOG.info("[plugin] Cannot run javatools in this JVM to read the API of '{}' ({}): compiles depend on the whole module.", module, e.toString());
+            logger.info("[plugin] Cannot run javatools in this JVM to read the API of '{}' ({}): compiles depend on the whole module.", module, e.toString());
             copy(module, output);
         }
     }
@@ -156,11 +157,11 @@ public abstract class XtcModuleApiTransform implements TransformAction<XtcModule
      *         such as one older than the javatools was built for: the compiles themselves run javatools in their own
      *         JVM
      */
-    private static Method moduleApiWriter(final ClassLoader loader) {
+    private Method moduleApiWriter(final ClassLoader loader) {
         try {
             return loader.loadClass(API_WRITER_CLASS).getMethod(API_WRITER_METHOD, Path.class, Path.class);
         } catch (final ClassNotFoundException | NoSuchMethodException | LinkageError e) {
-            LOG.info("[plugin] Cannot use {}.{} from this javatools ({}): compiles depend on whole modules.", API_WRITER_CLASS, API_WRITER_METHOD, e.toString());
+            logger.info("[plugin] Cannot use {}.{} from this javatools ({}): compiles depend on whole modules.", API_WRITER_CLASS, API_WRITER_METHOD, e.toString());
             return null;
         }
     }
