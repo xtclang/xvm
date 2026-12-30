@@ -2,14 +2,18 @@ package org.xvm.lsp.adapter.xdk
 
 import org.xvm.asm.Constant
 import org.xvm.asm.constants.ArrayConstant
+import org.xvm.asm.constants.BFloat16Constant
 import org.xvm.asm.constants.ByteConstant
 import org.xvm.asm.constants.CharConstant
 import org.xvm.asm.constants.DecimalAutoConstant
 import org.xvm.asm.constants.DecimalConstant
 import org.xvm.asm.constants.FPNConstant
 import org.xvm.asm.constants.Float128Constant
+import org.xvm.asm.constants.Float16Constant
+import org.xvm.asm.constants.Float32Constant
 import org.xvm.asm.constants.Float64Constant
-import org.xvm.asm.constants.FloatConstant
+import org.xvm.asm.constants.Float8e4Constant
+import org.xvm.asm.constants.Float8e5Constant
 import org.xvm.asm.constants.IntConstant
 import org.xvm.asm.constants.LiteralConstant
 import org.xvm.asm.constants.MapConstant
@@ -41,7 +45,15 @@ internal fun annotationIdentity(
 
         is ByteConstant, is CharConstant, is IntConstant, is StringConstant, is LiteralConstant -> scalar(value.valueString)
 
-        is FloatConstant -> scalar(value.value.toRawBits().toString())
+        is Float8e4Constant -> scalar(value.bits.toString())
+
+        is Float8e5Constant -> scalar(value.bits.toString())
+
+        is BFloat16Constant -> scalar(value.bits.toString())
+
+        is Float16Constant -> scalar(value.bits.toString())
+
+        is Float32Constant -> scalar(value.value.toRawBits().toString())
 
         is Float64Constant -> scalar(value.value.toRawBits().toString())
 

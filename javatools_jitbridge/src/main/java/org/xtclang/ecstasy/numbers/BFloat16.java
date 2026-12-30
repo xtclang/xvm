@@ -15,42 +15,53 @@ public class BFloat16 extends BinaryFPNumber {
     /**
      * Construct an Ecstasy BFloat16 object.
      *
-     * @param value  the 32-bit float value
+     * @param value  the raw BFloat16 bits
      */
-    private BFloat16(float value) {
-        // TODO this class should use short, not float
-        $value = $narrow(value);
+    private BFloat16(short value) {
+        $value = value;
     }
 
-    public final float $value;
+    public final short $value;
 
-    public static BFloat16 $box(float value) {
+    public static BFloat16 $box(short value) {
         return new BFloat16(value);
-    }
-
-    public static float $narrow(float value) {
-        return $bf16ToFloat($floatToBf16(value));
     }
 
     @Override
     public String toString(Ctx ctx) {
-        return String.of(ctx, Float.toString($value));
+        return toString$p($value, ctx);
     }
 
-    public static String toString$p(float thi$, Ctx ctx) {
-        return String.of(ctx, Float.toString(thi$));
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
+    public static String toString$p(short thi$, Ctx ctx) {
+        return String.of(ctx, Float.toString($bf16ToFloat(thi$)));
     }
 
-    public static long estimateStringLength$p(float thi$, Ctx ctx) {
-        return Float.toString(thi$).length();
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
+    public static long estimateStringLength$p(short thi$, Ctx ctx) {
+        return Float.toString($bf16ToFloat(thi$)).length();
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
         return appendTo$p($value, ctx, appender);
     }
 
-    public static AppenderᐸCharᐳ appendTo$p(float thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : Float.toString(thi$).toCharArray()) {
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
+    public static AppenderᐸCharᐳ appendTo$p(short thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
+        for (char c : Float.toString($bf16ToFloat(thi$)).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -58,11 +69,26 @@ public class BFloat16 extends BinaryFPNumber {
 
     @Override
     public BigDecimal $toBigDecimal() {
-        return new BigDecimal($value);
+        return new BigDecimal($bf16ToFloat($value));
     }
 
     // ----- conversion ----------------------------------------------------------------------------
 
+    /**
+     * Native implementation of:
+     *     {@code Float32 toFloat32()}
+     */
+    public static float toFloat32$p(short thi$, Ctx ctx) {
+        return $bf16ToFloat(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float64 toFloat64()}
+     */
+    public static double toFloat64$p(short thi$, Ctx ctx) {
+        return $bf16ToFloat(thi$);
+    }
     /**
      * Convert a 16-bit "brain float" value to a "full precision" 32-bit float.
      *
@@ -104,13 +130,5 @@ public class BFloat16 extends BinaryFPNumber {
         // leave exactly representable values alone, so round trips looked clean, but it moved
         // 12.5% of the values that actually need rounding to the wrong neighbor.
         return (short) (nBits + 0x7FFF + (nBits >>> 16 & 0x1) >>> 16);
-    }
-
-    public static float toFloat32$p(float thi$, Ctx ctx) {
-        return thi$;
-    }
-
-    public static double toFloat64$p(float thi$, Ctx ctx) {
-        return thi$;
     }
 }

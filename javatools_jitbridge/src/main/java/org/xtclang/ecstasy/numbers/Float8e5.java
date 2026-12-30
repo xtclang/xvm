@@ -15,7 +15,7 @@ import org.xvm.javajit.Ctx;
 /**
  * Native Float8e5 ("E5M2") wrapper.
  *
- * <p>Unlike [Float16], the value is carried as the 8-bit FP8 encoding held in a Java byte, not as a
+ * <p>The value is carried as the 8-bit FP8 encoding held in a Java byte, not as a
  * Java float. An FP8 format has only 256 values, so the encoding is the natural carrier: every
  * representable value is exact by construction, and the box cache below is complete.
  */
@@ -95,18 +95,34 @@ public class Float8e5 extends BinaryFPNumber {
         return $toBits($toFloat(bits1) + $toFloat(bits2));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 sub(Float8e5 n)}
+     */
     public static int $sub(int bits1, int bits2) {
         return $toBits($toFloat(bits1) - $toFloat(bits2));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 mul(Float8e5 n)}
+     */
     public static int $mul(int bits1, int bits2) {
         return $toBits($toFloat(bits1) * $toFloat(bits2));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 div(Float8e5 n)}
+     */
     public static int $div(int bits1, int bits2) {
         return $toBits($toFloat(bits1) / $toFloat(bits2));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 mod(Float8e5 n)}
+     */
     public static int $mod(int bits1, int bits2) {
         float divisor = $toFloat(bits2);
         float mod     = $toFloat(bits1) % divisor;
@@ -114,6 +130,10 @@ public class Float8e5 extends BinaryFPNumber {
         return $toBits(mod != 0 && (mod < 0) != (divisor < 0) ? mod + divisor : mod);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Number remainder(Number n)}
+     */
     public static int $rem(int bits1, int bits2) {
         return $toBits($toFloat(bits1) % $toFloat(bits2));
     }
@@ -142,18 +162,34 @@ public class Float8e5 extends BinaryFPNumber {
         return String.of(ctx, Float.toString($toFloat($value)));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(int thi$, Ctx ctx) {
         return String.of(ctx, Float.toString($toFloat(thi$)));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
         return Float.toString($toFloat(thi$)).length();
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
         return appendTo$p($value, ctx, appender);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
     public static AppenderᐸCharᐳ appendTo$p(int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
         for (char c : Float.toString($toFloat(thi$)).toCharArray()) {
             appender = appender.add$p(ctx, c);
@@ -168,10 +204,18 @@ public class Float8e5 extends BinaryFPNumber {
 
     // ----- conversion ----------------------------------------------------------------------------
 
+    /**
+     * Native implementation of:
+     *     {@code Float32 toFloat32()}
+     */
     public static float toFloat32$p(int thi$, Ctx ctx) {
         return $toFloat(thi$);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Float64 toFloat64()}
+     */
     public static double toFloat64$p(int thi$, Ctx ctx) {
         return $toFloat(thi$);
     }

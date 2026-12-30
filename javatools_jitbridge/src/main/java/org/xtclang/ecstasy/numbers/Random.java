@@ -107,11 +107,11 @@ public interface Random extends Object {
 
     @JitName
     @JitGenerated
-    float bfloat16$p(Ctx ctx);
+    short bfloat16$p(Ctx ctx);
 
     @JitName
     @JitGenerated
-    float float16$p(Ctx ctx);
+    short float16$p(Ctx ctx);
 
     @JitName
     @JitGenerated

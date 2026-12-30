@@ -53,7 +53,7 @@ public class Float128Constant
     // ----- type-specific methods -----------------------------------------------------------------
 
     /**
-     * Add another FloatConstant to the value of this FloatConstant.
+     * Add another Float128Constant to the value of this Float128Constant.
      *
      * @param that  a Float128Constant
      *

@@ -980,7 +980,7 @@ public class IntConstant
             return toDecConstant(Format.Dec128);
         }
         if (typeOut.equals(pool.typeFloat32())) {
-            return toFloatConstant(Format.Float32);
+            return toFloat32Constant();
         }
         if (typeOut.equals(pool.typeFloat64())) {
             return toFloat64Constant();
@@ -1032,14 +1032,12 @@ public class IntConstant
     }
 
     /**
-     * Convert this IntConstant to a FloatConstant of the specified format.
-     *
-     * @param format  the format of the DecimalConstant to use
-     *
-     * @return a DecimalConstant
+     * Convert this IntConstant to a Float32Constant.
      */
-    public FloatConstant toFloatConstant(Format format) {
-        return toFloatConstant(format, getValue(), getConstantPool());
+    public Float32Constant toFloat32Constant() {
+        PackedInteger pi = getValue();
+        return new Float32Constant(getConstantPool(),
+                pi.isBig() ? pi.getBigInteger().floatValue() : (float) pi.getLong());
     }
 
     /**
@@ -1091,24 +1089,6 @@ public class IntConstant
             case Dec128 -> pool.ensureDecConstant(
                    new Decimal128(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL128)));
             default -> null; // the error will be reported by the compiler
-        };
-    }
-
-    /**
-     * Convert the specified PackedInteger to a FloatConstant of the specified format.
-     *
-     * @param format  the format of the FloatConstant to use
-     * @param pi      the PackedInteger value
-     * @param pool    the ConstantPool to use
-     *
-     * @return a FloatConstant
-     */
-    public static FloatConstant toFloatConstant(Format format, PackedInteger pi, ConstantPool pool) {
-        return switch (format) {
-            case Float32 -> new Float32Constant(pool, pi.isBig()
-                    ? pi.getBigInteger().floatValue()
-                    : (float) pi.getLong());
-            default -> null;
         };
     }
 

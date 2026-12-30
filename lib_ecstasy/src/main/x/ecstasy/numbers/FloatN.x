@@ -51,18 +51,6 @@ const FloatN
         TODO return 1.0;
     }
 
-    // ----- Number properties ---------------------------------------------------------------------
-
-    @Override
-    Signum sign.get() {
-        eachBit: for (Bit bit : bits) {
-            if (bit == 1 && !eachBit.first) {
-                return negative ? Negative : Positive;
-            }
-        }
-        return Zero;
-    }
-
     // ----- Number operations ---------------------------------------------------------------------
 
     @Override

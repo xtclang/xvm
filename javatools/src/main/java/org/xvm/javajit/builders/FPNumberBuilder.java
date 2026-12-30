@@ -14,6 +14,7 @@ import org.xvm.asm.constants.PropertyInfo;
 
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitTypeDesc;
+import org.xvm.javajit.NumberSupport;
 import org.xvm.javajit.TypeSystem;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -21,6 +22,7 @@ import static java.lang.constant.ConstantDescs.CD_double;
 import static java.lang.constant.ConstantDescs.CD_float;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
+import static java.lang.constant.ConstantDescs.CD_short;
 import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
@@ -62,6 +64,36 @@ public class FPNumberBuilder extends NumberBuilder {
     }
 
     // ----- properties ----------------------------------------------------------------------------
+
+    @Override
+    protected void generateNegativeGet(CodeBuilder code, JitMethodDesc jmd) {
+        if (!thisType.isA(pool().typeBinFPNumber())) {
+            super.generateNegativeGet(code, jmd);
+            return;
+        }
+
+        // negative is the raw sign bit, even when sign is Zero
+        int slot     = code.parameterSlot(0);
+        int bitCount = getBitLength();
+        switch (bitCount) {
+        case 8, 16:
+            code.iload(slot).loadConstant(bitCount - 1).iushr().iconst_1().iand();
+            break;
+        case 32:
+            code.fload(slot)
+                .invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float))
+                .loadConstant(Integer.SIZE - 1).iushr();
+            break;
+        case 64:
+            code.dload(slot)
+                .invokestatic(CD_JavaDouble, "doubleToRawLongBits", md(CD_long, CD_double))
+                .loadConstant(Long.SIZE - 1).lushr().l2i();
+            break;
+        default:
+            throw new IllegalStateException("Unsupported binary float width: " + bitCount);
+        }
+        code.ireturn();
+    }
 
     // TODO - this can probably be removed after constructor/primitive-conversion path is fixed
 
@@ -173,9 +205,9 @@ public class FPNumberBuilder extends NumberBuilder {
             int       slot = code.parameterSlot(0);
 
             switch (cd.descriptorString()) {
-                case "I", "S", "B", "Z":
+            case "I", "S", "B", "Z":
                 code.iload(slot)
-                    .loadConstant(Integer.MAX_VALUE)
+                    .loadConstant(cd.equals(CD_short) ? 0x7FFF : Integer.MAX_VALUE)
                     .iand()
                     .loadConstant(sigLen)
                     .iushr()
@@ -228,12 +260,10 @@ public class FPNumberBuilder extends NumberBuilder {
             int       slot = code.parameterSlot(0);
 
             switch (cd.descriptorString()) {
-                case "I", "S", "B", "Z":
+            case "I", "S", "B", "Z":
                 code.iload(slot)
-                    .loadConstant(shift)
-                    .ishl()
-                    .loadConstant(shift)
-                    .iushr()
+                    .loadConstant((1 << sigLen) - 1)
+                    .iand()
                     .i2l();
                 break;
             case "J":
@@ -316,7 +346,7 @@ public class FPNumberBuilder extends NumberBuilder {
     }
 
     /**
-     * Generate a rounding operation for Float16, Float32, or Float64.
+     * Generate a rounding operation for a binary floating point type.
      */
     protected void generateBinaryRounding(CodeBuilder code, JitMethodDesc jmd, String mode) {
         ClassDesc valueCD = JitTypeDesc.requireJavaPrimitive(thisType);
@@ -355,11 +385,11 @@ public class FPNumberBuilder extends NumberBuilder {
             // an FP8 value is carried as its 8-bit encoding, so re-encode the result
             return code.d2f().invokestatic(fp8CD, "$toBits", md(CD_int, CD_float));
         }
+        if (valueCD.equals(CD_short)) {
+            return NumberSupport.narrowFloat16(code.d2f(), thisType);
+        }
         if (valueCD.equals(CD_float)) {
-            code.d2f();
-            return thisType.equals(pool().typeBFloat16())
-                    ? code.invokestatic(CD_BFloat16, "$narrow", md(CD_float, CD_float))
-                    : code;
+            return code.d2f();
         }
         assert valueCD.equals(CD_double) : "unsupported \"double\" conversion: " + valueCD;
         return code;
@@ -371,6 +401,10 @@ public class FPNumberBuilder extends NumberBuilder {
     protected CodeBuilder loadIsFinite(CodeBuilder code, ClassDesc valueCD) {
         if (fp8ClassDesc() instanceof ClassDesc fp8CD && valueCD.equals(CD_int)) {
             return code.invokestatic(fp8CD, "$finite", MD_FP8Predicate);
+        }
+        if (valueCD.equals(CD_short)) {
+            return NumberSupport.widenFloat16(code, thisType)
+                    .invokestatic(CD_JavaFloat, "isFinite", md(CD_boolean, CD_float));
         }
         return code.invokestatic(valueCD.equals(CD_float) ? CD_JavaFloat : CD_JavaDouble,
                 "isFinite", md(CD_boolean, valueCD));
@@ -412,6 +446,9 @@ public class FPNumberBuilder extends NumberBuilder {
 
         if (valueCD.equals(CD_double)) {
             return code;
+        }
+        if (valueCD.equals(CD_short)) {
+            return NumberSupport.widenFloat16(code, thisType).f2d();
         }
         if (valueCD.equals(CD_float)) {
             return code.f2d();

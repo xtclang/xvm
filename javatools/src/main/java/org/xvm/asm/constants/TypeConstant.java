@@ -64,6 +64,7 @@ import org.xvm.javajit.Builder.Loader;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.ModuleLoader;
+import org.xvm.javajit.NumberSupport;
 import org.xvm.javajit.RegisterInfo;
 import org.xvm.javajit.TypeSystem;
 
@@ -8003,6 +8004,13 @@ public abstract class TypeConstant
                 Builder.unbox(code, this);
             }
             convertIfUnsignedPrimitive(code);
+
+            // Float16 and BFloat16 compare equal by encoding, but order by numeric value
+            if (desc.equals("S") && nOp != Op.OP_IS_EQ && nOp != Op.OP_JMP_EQ
+                                 && nOp != Op.OP_IS_NEQ && nOp != Op.OP_JMP_NEQ) {
+                NumberSupport.widenFloat16Pair(code, this);
+                desc = "F";
+            }
 
             ClassDesc cdFP8 = switch (getSingleUnderlyingClass(false).getName()) {
                 case "Float8e4" -> Builder.CD_Float8e4;

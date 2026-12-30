@@ -37,6 +37,10 @@ public class Int128 extends IntNumber {
         return toString;
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(long thi$Lo, long thi$Hi, Ctx ctx) {
         return String.of(ctx, $toBigInteger(thi$Lo, thi$Hi).toString());
     }

@@ -29,6 +29,17 @@
         super(bytes);
     }
 
+    // ----- Number properties ---------------------------------------------------------------------
+
+    @Override
+    Signum sign.get() {
+        Bit[] encoding = bits;
+        if (encoding.indexOf(1, 1)) {
+            return encoding[0] == 1 ? Negative : Positive;
+        }
+        return Zero;
+    }
+
     // ----- FPNumber properties -------------------------------------------------------------------
 
     @Override

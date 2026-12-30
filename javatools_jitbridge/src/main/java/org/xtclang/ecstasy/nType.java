@@ -589,15 +589,16 @@ public class nType
                 case UInt128 n1 -> UInt128.$equals(n1.$lowValue, n1.$highValue,
                         ((UInt128) value2).$lowValue, ((UInt128) value2).$highValue);
 
-                case BFloat16 n1 -> Float.compare(n1.$value, ((BFloat16) value2).$value) == 0;
+                // TODO verify correctness of FP comparisons w.r.t. zeros, NaNs
+                case BFloat16 n1 -> n1.$value == ((BFloat16) value2).$value;
+                case Float16  n1 -> n1.$value == ((Float16) value2).$value;
                 case Float8e4 n1 -> Float8e4.$compare(n1.$value, ((Float8e4) value2).$value) == 0;
                 case Float8e5 n1 -> Float8e5.$compare(n1.$value, ((Float8e5) value2).$value) == 0;
-                case Float16 n1 -> Float.compare(n1.$value, ((Float16) value2).$value) == 0;
-                case Float32 n1 -> Float.compare(n1.$value, ((Float32) value2).$value) == 0;
-                case Float64 n1 -> Double.compare(n1.$value, ((Float64) value2).$value) == 0;
+                case Float32  n1 -> Float.compare(n1.$value, ((Float32) value2).$value) == 0;
+                case Float64  n1 -> Double.compare(n1.$value, ((Float64) value2).$value) == 0;
 
-                case Dec32 n1 -> Dec32.$equals(n1.$bits, ((Dec32) value2).$bits);
-                case Dec64 n1 -> Dec64.$equals(n1.$bits, ((Dec64) value2).$bits);
+                case Dec32  n1 -> Dec32.$equals(n1.$bits, ((Dec32) value2).$bits);
+                case Dec64  n1 -> Dec64.$equals(n1.$bits, ((Dec64) value2).$bits);
                 case Dec128 n1 -> Dec128.$equals(n1.$lowBits, n1.$highBits,
                         ((Dec128) value2).$lowBits, ((Dec128) value2).$highBits);
 
@@ -651,15 +652,18 @@ public class nType
                 case UInt128 n1 -> UInt128.$compare(n1.$lowValue, n1.$highValue,
                         ((UInt128) value2).$lowValue, ((UInt128) value2).$highValue);
 
-                case BFloat16 n1 -> Float.compare(n1.$value, ((BFloat16) value2).$value);
+                // TODO verify correctness of FP comparisons w.r.t. zeros, NaNs
+                case BFloat16 n1 -> Float.compare(BFloat16.toFloat32$p(n1.$value, ctx),
+                        BFloat16.toFloat32$p(((BFloat16) value2).$value, ctx));
                 case Float8e4 n1 -> Float8e4.$compare(n1.$value, ((Float8e4) value2).$value);
                 case Float8e5 n1 -> Float8e5.$compare(n1.$value, ((Float8e5) value2).$value);
-                case Float16 n1 -> Float.compare(n1.$value, ((Float16) value2).$value);
-                case Float32 n1 -> Float.compare(n1.$value, ((Float32) value2).$value);
-                case Float64 n1 -> Double.compare(n1.$value, ((Float64) value2).$value);
+                case Float16  n1 -> Float.compare(Float16.toFloat32$p(n1.$value, ctx),
+                        Float16.toFloat32$p(((Float16) value2).$value, ctx));
+                case Float32  n1 -> Float.compare(n1.$value, ((Float32) value2).$value);
+                case Float64  n1 -> Double.compare(n1.$value, ((Float64) value2).$value);
 
-                case Dec32 n1 -> Dec32.$compare(n1.$bits, ((Dec32)  value2).$bits);
-                case Dec64 n1 -> Dec64.$compare(n1.$bits, ((Dec64)  value2).$bits);
+                case Dec32  n1 -> Dec32.$compare(n1.$bits, ((Dec32)  value2).$bits);
+                case Dec64  n1 -> Dec64.$compare(n1.$bits, ((Dec64)  value2).$bits);
                 case Dec128 n1 -> Dec128.$compare(n1.$lowBits, n1.$highBits,
                         ((Dec128) value2).$lowBits, ((Dec128) value2).$highBits);
 
@@ -707,7 +711,8 @@ public class nType
                 case Int128  n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
                 case UInt128 n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
 
-                case BFloat16 n1 -> collector.addInt16(Float.floatToIntBits(n1.$value) >>> 16);
+                case BFloat16 n1 -> collector.addInt16(n1.$value);
+                case Float16  n1 -> collector.addInt16(n1.$value);
                 case Float8e4 n1 -> collector.addInt8(Float8e4.$NaN(n1.$value) ? 0x7F : n1.$value);
                 case Float8e5 n1 -> collector.addInt8(Float8e5.$NaN(n1.$value) ? 0x7F : n1.$value);
                 case Float32  n1 -> collector.addInt32(Float.floatToRawIntBits(n1.$value));

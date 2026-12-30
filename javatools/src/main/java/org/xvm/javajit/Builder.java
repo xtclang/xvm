@@ -481,40 +481,30 @@ public abstract class Builder {
                             + decConstant.getFormat());
             };
 
+        case Float8e4Constant float8e4:
+            // an FP8 value is carried as its 8-bit encoding, not as a Java float
+            code.loadConstant(float8e4.getBits());
+            return new SingleSlot(constant.getType(), Primitive, CD_int, "");
+
+        case Float8e5Constant float8e5:
+            code.loadConstant(float8e5.getBits());
+            return new SingleSlot(constant.getType(), Primitive, CD_int, "");
+
         case BFloat16Constant bfloatConstant:
-            code.loadConstant(bfloatConstant.getValue().floatValue());
+            code.loadConstant((int) bfloatConstant.getBits());
+            return new SingleSlot(constant.getType(), Primitive, CD_short, "");
+
+        case Float16Constant halfConstant:
+            code.loadConstant((int) halfConstant.getBits());
+            return new SingleSlot(constant.getType(), Primitive, CD_short, "");
+
+        case Float32Constant float32:
+            code.loadConstant(float32.getValue().floatValue());
             return new SingleSlot(constant.getType(), Primitive, CD_float, "");
 
-        case FloatConstant floatConstant:
-            return switch (floatConstant.getFormat()) {
-                case Float16, Float32 -> {
-                    code.loadConstant(floatConstant.getValue().floatValue());
-                    yield new SingleSlot(constant.getType(), Primitive, CD_float, "");
-                }
-                case Float8e4 -> {
-                    // an FP8 value is carried as its 8-bit encoding, not as a Java float
-                    code.loadConstant(Float8e4Constant.toBits(floatConstant.getValue()));
-                    yield new SingleSlot(constant.getType(), Primitive, CD_int, "");
-                }
-                case Float8e5 -> {
-                    code.loadConstant(Float8e5Constant.toBits(floatConstant.getValue()));
-                    yield new SingleSlot(constant.getType(), Primitive, CD_int, "");
-                }
-                default ->
-                        throw new IllegalStateException("Unsupported FloatConstant type "
-                                + floatConstant.getFormat());
-            };
-
-        case Float64Constant float64Constant:
-            return switch (float64Constant.getFormat()) {
-                case Float64 -> {
-                    code.loadConstant(float64Constant.getValue().doubleValue());
-                    yield new SingleSlot(constant.getType(), Primitive, CD_double, "");
-                }
-                default ->
-                        throw new IllegalStateException("Unsupported Float64Constant type "
-                                + float64Constant.getFormat());
-            };
+        case Float64Constant float64:
+            code.loadConstant(float64.getValue().doubleValue());
+            return new SingleSlot(constant.getType(), Primitive, CD_double, "");
 
         case ByteConstant byteConstant:
             code.ldc(byteConstant.getValue());
@@ -1706,8 +1696,8 @@ public abstract class Builder {
             }
             case "Float8e4" -> code.getfield(CD_Float8e4, "$value", CD_byte).ldc(0xFF).iand();
             case "Float8e5" -> code.getfield(CD_Float8e5, "$value", CD_byte).ldc(0xFF).iand();
-            case "BFloat16" -> code.getfield(CD_BFloat16, "$value", CD_float);
-            case "Float16" -> code.getfield(CD_Float16, "$value", CD_float);
+            case "BFloat16" -> code.getfield(CD_BFloat16, "$value", CD_short);
+            case "Float16" -> code.getfield(CD_Float16, "$value", CD_short);
             case "Float32" -> code.getfield(CD_Float32, "$value", CD_float);
             case "Float64" -> code.getfield(CD_Float64, "$value", CD_double);
             case "Int8"    -> code.getfield(CD_Int8,    "$value", CD_int);
@@ -2996,8 +2986,8 @@ public abstract class Builder {
     public static final MethodTypeDesc MD_Dec128_box   = md(CD_Dec128, CD_long, CD_long);
     public static final MethodTypeDesc MD_Float8e4_box = md(CD_Float8e4, CD_int);
     public static final MethodTypeDesc MD_Float8e5_box = md(CD_Float8e5, CD_int);
-    public static final MethodTypeDesc MD_BFloat16_box = md(CD_BFloat16, CD_float);
-    public static final MethodTypeDesc MD_Float16_box  = md(CD_Float16, CD_float);
+    public static final MethodTypeDesc MD_BFloat16_box = md(CD_BFloat16, CD_short);
+    public static final MethodTypeDesc MD_Float16_box  = md(CD_Float16, CD_short);
     public static final MethodTypeDesc MD_Float32_box  = md(CD_Float32, CD_float);
     public static final MethodTypeDesc MD_Float64_box  = md(CD_Float64, CD_double);
     public static final MethodTypeDesc MD_Nibble_box   = md(CD_Nibble, CD_int);
