@@ -41,7 +41,7 @@ mixin KeyBasedStore<Key extends Hashable>
                 case '\0'..'\u001F', '"', '*', '/', ':', '<', '>', '?', '\\', '|':
                     SafeChars[ch.toInt() % SafeCount];
                 default:
-                    ch.lowercase;
+                    ch.ascii ? ch.lowercase : SafeChars[ch.toInt() % SafeCount];
             };
         }
     }

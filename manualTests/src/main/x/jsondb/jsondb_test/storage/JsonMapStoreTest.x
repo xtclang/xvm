@@ -56,7 +56,8 @@ class JsonMapStoreTest {
     @Test
     void shouldPersistKeysWithReservedFileNameChars() {
         assert TestClient client := clientProvider.getClient();
-        String[] keys = ["/abW", "babW", "\\abW", "Ab/", "Ab\\", "A/W", "/", "/w", "", "\0", "?"];
+        String[] keys = ["/abW", "babW", "\\abW", "Ab/", "Ab\\", "A/W", "/", "/w", "", "\0", "?",
+                         "\u03C3", "\u03C2", "\u00E9"];
         using (client.ensureConnection().createTransaction()) {
             for (String key : keys) {
                 client.testSchema.mapData.put(key, key);
@@ -66,7 +67,7 @@ class JsonMapStoreTest {
         Directory dir   = closeDatabase(client);
         String[]  names = dir.dirFor("mapData").names().toArray();
         assert names.sorted() == ["0.json", "_.json", "ab.json", "ak.json", "aw.json",
-                                  "b.json", "bw.json", "kw.json", "r.json"];
+                                  "b.json", "bw.json", "h.json", "kw.json", "q.json", "r.json"];
 
         reopen(dir, schema -> {
             assert schema.mapData.size == keys.size;
