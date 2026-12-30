@@ -247,7 +247,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         logErrors(libraryErrors, log);
         if (request.strict() && !libraryErrors.isEmpty() && !isCancelled(cancelled)) {
             logDiagnostics(modules, log);
-            return libraryErrors.stream().map(error -> "The module path: " + error.getMessage()).toList();
+            return Stream.concat(libraryErrors.stream().map(error -> "The module path: " + error.getMessage()),
+                failures(build)).toList();
         }
         return written(build, request.outputDir(), naming, log, cancelled);
     }
@@ -283,10 +284,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
         }
         logDiagnostics(build.outcomes().stream().map(Outcome::sourceModule).toList(), log);
-        final List<String> failures = new ArrayList<>(build.outcomes().stream()
-            .filter(outcome -> outcome.file() == null)
-            .map(outcome -> describe(outcome, errors(outcome)))
-            .toList());
+        final List<String> failures = new ArrayList<>(failures(build).toList());
         try {
             build.write(outputDir, naming).forEach(file -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
@@ -295,6 +293,13 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
         }
         return List.copyOf(failures);
+    }
+
+    // each module that did not compile, and why
+    private static Stream<String> failures(final ModuleSetBuild build) {
+        return build.outcomes().stream()
+            .filter(outcome -> outcome.file() == null)
+            .map(outcome -> describe(outcome, errors(outcome)));
     }
 
     // as the direct mode's console logs the command line's diagnostics; an internal error's exception, which the
