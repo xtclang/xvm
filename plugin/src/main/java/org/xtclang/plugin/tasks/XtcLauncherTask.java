@@ -170,7 +170,8 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         this.directRuntimeService = project.getGradle().getSharedServices()
             .registerIfAbsent(DIRECT_RUNTIME_SERVICE_NAME, DirectRuntimeBuildService.class, spec -> {
             });
-
+        // so that Gradle closes it only once no task needs it
+        usesService(directRuntimeService);
     }
 
     protected abstract void executeTask();
