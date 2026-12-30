@@ -365,6 +365,7 @@ class XtcTextDocumentService(
         logParams: String,
         logResult: (R) -> String = { "completed" },
         uri: String? = null,
+        waitsFor: (String) -> Boolean = { true },
         sourceOnly: Boolean = false,
         progress: WorkDoneProgressParams? = null,
         partial: ((R) -> PartialResults.Plan<R>)? = null,
@@ -388,6 +389,7 @@ class XtcTextDocumentService(
                 }
             },
             workspace = uri == null,
+            waitsFor = waitsFor,
             sourceOnly = sourceOnly,
             progress = progress,
             partial = partial,
@@ -3068,6 +3070,8 @@ class XtcTextDocumentService(
         supplyAsync(
             "workspace/symbol",
             params.query,
+            // it reads no analysis of a library's source, whose compile can take longer than LSP4IJ waits for an answer
+            waitsFor = { (adapter as? XdkAdapter)?.isLibraryDocument(it) != true },
             progress = params,
             partial = PartialResults::eitherLists,
         ) {
