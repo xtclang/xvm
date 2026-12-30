@@ -14,7 +14,10 @@ export function inlineCompletionCases(): void {
             const editor = await vscode.window.showTextDocument(document);
             const configuration = vscode.workspace.getConfiguration('editor', document.uri);
             const previous = configuration.inspect<boolean>('inlineSuggest.enabled')?.workspaceValue;
+            const quickSuggestions = configuration.inspect('quickSuggestions')?.workspaceValue;
             await configuration.update('inlineSuggest.enabled', true, vscode.ConfigurationTarget.Workspace);
+            // VS Code shows no inline suggestion while its completion list is open, which typing opens after a delay
+            await configuration.update('quickSuggestions', false, vscode.ConfigurationTarget.Workspace);
             const ui = await WorkbenchUi.connect();
             try {
                 await focusTestEditor(document);
@@ -74,6 +77,7 @@ export function inlineCompletionCases(): void {
             } finally {
                 await ui.close();
                 await vscode.commands.executeCommand('editor.action.inlineSuggest.hide');
+                await configuration.update('quickSuggestions', quickSuggestions, vscode.ConfigurationTarget.Workspace);
                 await configuration.update('inlineSuggest.enabled', previous, vscode.ConfigurationTarget.Workspace);
             }
         });
