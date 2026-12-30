@@ -452,14 +452,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         assert file.isFile();
         final var dir = file.getParentFile();
         assert dir != null && dir.isDirectory();
-        final var isTopLevelSrc = getSourceDirectoriesInternal().contains(dir);
-        logger.debug("[plugin] Checking if {} is a module definition (currently, just checking if it's a top level file): {}",
-            file.getAbsolutePath(), isTopLevelSrc);
-        if (isTopLevelSrc || "mack.x".equalsIgnoreCase(file.getName())) {
-            logger.info("[plugin] Found module definition: {}", file.getAbsolutePath());
-            return true;
-        }
-        return false;
+        return getSourceDirectoriesInternal().contains(dir) || "mack.x".equalsIgnoreCase(file.getName());
     }
 
     private Set<File> getSourceDirectoriesInternal() {
