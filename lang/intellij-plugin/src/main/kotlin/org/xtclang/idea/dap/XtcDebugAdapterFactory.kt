@@ -11,9 +11,7 @@ import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.xdebugger.XDebugSession
 import com.redhat.devtools.lsp4ij.dap.DebugMode
-import com.redhat.devtools.lsp4ij.dap.breakpoints.DAPBreakpointHandlerBase
 import com.redhat.devtools.lsp4ij.dap.definitions.DebugAdapterServerDefinition
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptor
 import com.redhat.devtools.lsp4ij.dap.descriptors.DebugAdapterDescriptorFactory
@@ -133,11 +131,6 @@ class XtcDebugAdapterDescriptor(
     override fun startServer(debugMode: DebugMode): ProcessHandler = startServer()
 
     override fun getServerReadyConfig(debugMode: DebugMode): ServerReadyConfig = ServerReadyConfig(0)
-
-    override fun createBreakpointHandler(
-        session: XDebugSession,
-        project: Project,
-    ): DAPBreakpointHandlerBase<*> = XtcBreakpointHandler(session, this, project)
 
     /**
      * No Evaluate Expression while the program runs: LSP4IJ would send it as an `evaluate` in the repl context without a
