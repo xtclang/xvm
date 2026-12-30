@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.FileStructure;
@@ -53,7 +52,6 @@ import org.xtclang.plugin.runtime.ContentStore;
  * @param input the other entries, in module path order
  */
 record ModulePathSplit(List<File> core, String key, List<File> input) {
-    private static final Logger LOG = Logging.getLogger(ModulePathSplit.class);
     private static final Set<String> CORE_MODULES = Set.of(ECSTASY_MODULE, TURTLE_MODULE, NATIVE_MODULE);
     private static final String CORE_KEY = "core:";
     private static final String UNREADABLE = "unreadable:";
@@ -66,24 +64,26 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     /**
      * @param modulePath the module path of a compile
      * @param outputDir  the directory the compile writes
+     * @param logger     the compile task's logger
      * @return the path, split into the core and the input
      */
-    static ModulePathSplit of(final List<File> modulePath, final File outputDir) {
+    static ModulePathSplit of(final List<File> modulePath, final File outputDir, final Logger logger) {
         final Map<Boolean, List<File>> entries = modulePath.stream()
-            .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir)));
+            .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir, logger)));
         final List<File> core = entries.get(true);
-        if (laterEntryHoldsACoreModule(modulePath, core)) {
-            return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of()), modulePath);
+        if (laterEntryHoldsACoreModule(modulePath, core, logger)) {
+            return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of(), logger), modulePath);
         }
-        return new ModulePathSplit(core, CORE_KEY + digest(core), entries.get(false));
+        return new ModulePathSplit(core, CORE_KEY + digest(core, logger), entries.get(false));
     }
 
     // whether an entry after a core entry holds a module of the core entry's, which the command line takes from the core
     // entry, and the set from its input
-    private static boolean laterEntryHoldsACoreModule(final List<File> modulePath, final List<File> core) {
+    private static boolean laterEntryHoldsACoreModule(final List<File> modulePath, final List<File> core,
+            final Logger logger) {
         final Set<String> coreModules = new HashSet<>();
         for (final File entry : modulePath) {
-            final Set<String> modules = moduleNames(entry);
+            final Set<String> modules = moduleNames(entry, logger);
             if (core.contains(entry)) {
                 coreModules.addAll(modules);
             } else if (modules.stream().anyMatch(coreModules::contains)) {
@@ -93,18 +93,18 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         return false;
     }
 
-    private static Set<String> moduleNames(final File entry) {
+    private static Set<String> moduleNames(final File entry, final Logger logger) {
         return moduleFiles(entry).stream()
-            .flatMap(file -> moduleNamesIn(file).stream())
+            .flatMap(file -> moduleNamesIn(file, logger).stream())
             .collect(Collectors.toSet());
     }
 
     // none if it is not a module file that can be read: input, whose repository reports it as the command line would
-    private static Set<String> moduleNamesIn(final File file) {
+    private static Set<String> moduleNamesIn(final File file, final Logger logger) {
         try {
             return FileStructure.readFileInfo(file).modules().keySet();
         } catch (final IOException | RuntimeException e) {
-            LOG.debug("[plugin] [EMBEDDED] Cannot read the modules of {}", file, e);
+            logger.debug("[plugin] [EMBEDDED] Cannot read the modules of {}", file, e);
             return Set.of();
         }
     }
@@ -126,15 +126,16 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
      * Returns this split with its core entries replaced by their private copy ({@link ContentStore}), made once for
      * their content, which no build writes, so that compilers over the core read only what this compile's core held.
      *
-     * @param store where the copies go
+     * @param store  where the copies go
+     * @param logger the compile task's logger
      * @return the split over the copy, held; this, holding nothing, if there is no core, or its files could not be read
      */
-    Copied copiedTo(final ContentStore store) {
+    Copied copiedTo(final ContentStore store, final Logger logger) {
         if (core.isEmpty() || key.startsWith(CORE_KEY + UNREADABLE)) {
             return new Copied(this, ContentStore.Hold.none());
         }
         final ContentStore.Hold hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
-            copy -> digest(entriesIn(copy)));
+            copy -> digest(entriesIn(copy), logger));
         return new Copied(new ModulePathSplit(entriesIn(hold.dir()), key, input), hold);
     }
 
@@ -157,15 +158,15 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         }).toList();
     }
 
-    private static boolean isCore(final File entry, final File outputDir) {
+    private static boolean isCore(final File entry, final File outputDir, final Logger logger) {
         if (entry.equals(outputDir) || outputDir.equals(entry.getParentFile())) {
             return false;
         }
-        return moduleFiles(entry).stream().anyMatch(ModulePathSplit::holdsCoreModule);
+        return moduleFiles(entry).stream().anyMatch(file -> holdsCoreModule(file, logger));
     }
 
-    private static boolean holdsCoreModule(final File file) {
-        return moduleNamesIn(file).stream().anyMatch(CORE_MODULES::contains);
+    private static boolean holdsCoreModule(final File file, final Logger logger) {
+        return moduleNamesIn(file, logger).stream().anyMatch(CORE_MODULES::contains);
     }
 
     private static List<File> moduleFiles(final File entry) {
@@ -176,7 +177,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     }
 
     // each core entry's module files by name and content, in order: equal for two extracted copies of one XDK
-    private static String digest(final List<File> core) {
+    private static String digest(final List<File> core, final Logger logger) {
         try {
             final var digest = MessageDigest.getInstance("SHA-256");
             for (final File entry : core) {
@@ -189,7 +190,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
             return HexFormat.of().formatHex(digest.digest());
         } catch (final IOException e) {
             // unreadable: a core of its own, which reports the entry as the command line would
-            LOG.debug("[plugin] [EMBEDDED] Cannot read the core entries {}", core, e);
+            logger.debug("[plugin] [EMBEDDED] Cannot read the core entries {}", core, e);
             return UNREADABLE + core;
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException("Every Java runtime has SHA-256", e);

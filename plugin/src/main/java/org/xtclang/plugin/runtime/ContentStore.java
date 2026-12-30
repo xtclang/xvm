@@ -29,7 +29,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 
 /**
  * Private copies by content, under a directory of the Gradle user home: the javatools jars that a compile-only runtime
@@ -49,7 +48,6 @@ import org.gradle.api.logging.Logging;
  * as held without a lock, as one of its class loaders may hold it. Copies are made and removed under the store's lock.
  */
 public final class ContentStore {
-    private static final Logger LOG = Logging.getLogger(ContentStore.class);
 
     /**
      * How long a copy stays without use, whatever its kind's bound.
@@ -82,6 +80,7 @@ public final class ContentStore {
     private static final Map<Path, Marker> HOLDS = new HashMap<>();
 
     private final Path root;
+    private final Logger logger;
 
     /**
      * A kind of copy, a directory of its own under the root.
@@ -124,14 +123,14 @@ public final class ContentStore {
             this.lock = lock;
         }
 
-        private void close() {
+        private void close(final Logger logger) {
             try (channel) {
                 if (lock != null) {
                     lock.release();
                 }
             } catch (final IOException e) {
                 // the channel is closed regardless, which releases the lock
-                LOG.debug("[plugin] [EMBEDDED] Cannot release the lock of a private copy by itself", e);
+                logger.debug("[plugin] [EMBEDDED] Cannot release the lock of a private copy by itself", e);
             }
         }
     }
@@ -140,15 +139,17 @@ public final class ContentStore {
      * A hold on a copy, which keeps it from being removed until it is closed.
      */
     public static final class Hold implements AutoCloseable {
-        private static final Hold NONE = new Hold(null, null);
+        private static final Hold NONE = new Hold(null, null, null);
 
         private final Path dir;
         private final Path marker;
+        private final Logger logger;
         private final AtomicBoolean closed = new AtomicBoolean();
 
-        private Hold(final Path dir, final Path marker) {
+        private Hold(final Path dir, final Path marker, final Logger logger) {
             this.dir = dir;
             this.marker = marker;
+            this.logger = logger;
         }
 
         /**
@@ -179,22 +180,24 @@ public final class ContentStore {
                 }
                 HOLDS.get(marker).holds++;
             }
-            return new Hold(dir, marker);
+            return new Hold(dir, marker, logger);
         }
 
         @Override
         public void close() {
             if (marker != null && closed.compareAndSet(false, true)) {
-                release(marker);
+                release(marker, logger);
             }
         }
     }
 
     /**
-     * @param root the directory of the copies
+     * @param root   the directory of the copies
+     * @param logger the logger of the task that makes or holds copies; its holds log to it until they are closed
      */
-    public ContentStore(final Path root) {
+    public ContentStore(final Path root, final Logger logger) {
         this.root = root;
+        this.logger = logger;
     }
 
     /**
@@ -278,7 +281,7 @@ public final class ContentStore {
     }
 
     // a hold's marker, made and locked if this loader holds it no more, or if it was deleted, as with the whole store
-    private static Hold acquire(final Path dir, final Path marker) throws IOException {
+    private Hold acquire(final Path dir, final Path marker) throws IOException {
         synchronized (HOLDS) {
             Marker held = HOLDS.get(marker);
             if (held == null || !Files.exists(marker)) {
@@ -289,35 +292,35 @@ public final class ContentStore {
                     lock = channel.tryLock(0, Long.MAX_VALUE, true);
                 } catch (final IOException | UnsupportedOperationException e) {
                     // a file system without locks: the marker holds anyway, as one that cannot be locked
-                    LOG.info("[plugin] [EMBEDDED] Cannot lock {}, so its copy is never removed", marker, e);
+                    logger.info("[plugin] [EMBEDDED] Cannot lock {}, so its copy is never removed", marker, e);
                     lock = null;
                 }
                 final var made = new Marker(channel, lock);
                 if (held != null) {
                     made.holds = held.holds;
-                    held.close();
+                    held.close(logger);
                 }
                 held = made;
                 HOLDS.put(marker, held);
             }
             held.holds++;
         }
-        return new Hold(dir, marker);
+        return new Hold(dir, marker, logger);
     }
 
-    private static void release(final Path marker) {
+    private static void release(final Path marker, final Logger logger) {
         synchronized (HOLDS) {
             final Marker held = HOLDS.get(marker);
             if (held == null || --held.holds > 0) {
                 return;
             }
             HOLDS.remove(marker);
-            held.close();
+            held.close(logger);
             try {
                 Files.deleteIfExists(marker);
             } catch (final IOException e) {
                 // a marker left behind, unlocked, holds nothing
-                LOG.debug("[plugin] [EMBEDDED] Cannot delete the marker {}", marker, e);
+                logger.debug("[plugin] [EMBEDDED] Cannot delete the marker {}", marker, e);
             }
         }
     }
@@ -341,7 +344,7 @@ public final class ContentStore {
                 }
             }
         } catch (final IOException | UncheckedIOException e) {
-            LOG.info("[plugin] [EMBEDDED] Cannot list the copies in {}, so no old one is removed", root, e);
+            logger.info("[plugin] [EMBEDDED] Cannot list the copies in {}, so no old one is removed", root, e);
             return;
         }
         copies.sort(Comparator.comparing(Copy::used).reversed());
@@ -362,12 +365,12 @@ public final class ContentStore {
         void run() throws IOException;
     }
 
-    private static void tryTo(final Removal removal) {
+    private void tryTo(final Removal removal) {
         try {
             removal.run();
         } catch (final IOException | UncheckedIOException e) {
             // left for the next copy made
-            LOG.info("[plugin] [EMBEDDED] An old copy cannot be removed now", e);
+            logger.info("[plugin] [EMBEDDED] An old copy cannot be removed now", e);
         }
     }
 

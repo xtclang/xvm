@@ -23,6 +23,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
+import org.gradle.api.logging.Logger;
+import org.gradle.api.logging.Logging;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.io.TempDir;
  * explicitly, and a holder in another process that the test starts and ends.
  */
 class ContentStoreTest {
+    private static final Logger LOG = Logging.getLogger(ContentStoreTest.class);
     private static final ContentStore.Kind ONE = new ContentStore.Kind("test", 1);
     private static final ContentStore.Kind TWO = new ContentStore.Kind("test", 2);
 
@@ -64,7 +68,7 @@ class ContentStoreTest {
 
     @Test
     void aCopyIsMadeOnceForItsContent() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         try (ContentStore.Hold first = store.hold(TWO, "abc", this::write, copy -> "abc");
              ContentStore.Hold second = store.hold(TWO, "abc", this::write, copy -> "abc")) {
             assertEquals(first.dir(), second.dir());
@@ -80,14 +84,14 @@ class ContentStoreTest {
 
     @Test
     void aCopyWhoseFilesAreNotTheContentIsRefusedAndLeavesNothing() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         assertThrows(UncheckedIOException.class, () -> store.hold(TWO, "abc", this::write, copy -> "changed"));
         assertEquals(List.of(), names(dir.resolve("test")));
     }
 
     @Test
     void aCopyWithoutItsCompletenessMarkerIsMadeAgain() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, TWO, "a");
         Files.delete(dir.resolve("test/a").resolve(ContentStore.COMPLETE));
         Files.delete(dir.resolve("test/a/module.xtc"));
@@ -100,7 +104,7 @@ class ContentStoreTest {
     @Test
     void aCopyIsMovedAwayWholeBeforeItIsDeleted() throws IOException {
         assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, ONE, "a");
         // a file that cannot be deleted, after the module file in the order of deletion: a deletion that fails halfway
         final Path stuck = Files.createDirectories(dir.resolve("test/a/a-stuck"));
@@ -126,7 +130,7 @@ class ContentStoreTest {
 
     @Test
     void makingACopyBeyondTheBoundRemovesTheLeastRecentlyUsed() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, TWO, "a");
         make(store, TWO, "b");
         age("a", Duration.ofHours(3));
@@ -140,7 +144,7 @@ class ContentStoreTest {
 
     @Test
     void aHeldCopyIsNeverRemovedEvenBeyondTheBound() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         try (ContentStore.Hold a = store.hold(ONE, "a", this::write, copy -> "a")) {
             age("a", Duration.ofHours(2));
             make(store, ONE, "b");
@@ -161,7 +165,7 @@ class ContentStoreTest {
     @Test
     @Timeout(value = 2, unit = TimeUnit.MINUTES, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
     void aMarkerLockedByAnotherProcessHoldsItsCopyUntilThatProcessEnds() throws Exception {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, ONE, "a");
         age("a", Duration.ofHours(2));
         final Path source = Files.writeString(dir.resolve("MarkerHolder.java"), HOLDER);
@@ -186,7 +190,7 @@ class ContentStoreTest {
 
     @Test
     void anUnlockedMarkerOfAnotherProcessHoldsNothing() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, ONE, "a");
         final Path marker = Files.write(Files.createDirectories(markers("a")).resolve("other-daemon"), new byte[0]);
         assertFalse(ContentStore.isLocked(marker));
@@ -198,7 +202,7 @@ class ContentStoreTest {
 
     @Test
     void aMarkerOfThisProcessIsHeldWithoutBeingOpened() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, ONE, "a");
         // as another class loader of this daemon holds one: opening it would release that loader's lock
         final Path marker = Files.write(Files.createDirectories(markers("a"))
@@ -211,7 +215,7 @@ class ContentStoreTest {
 
     @Test
     void anUnlockedMarkerOfAnEarlierProcessWithThisPidHoldsNothing() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         make(store, ONE, "a");
         // as a container's daemon that crashed left it, and the next daemon has its pid
         final Path marker = Files.write(Files.createDirectories(markers("a"))
@@ -225,7 +229,7 @@ class ContentStoreTest {
 
     @Test
     void aDeletedMarkerIsMadeAgainByTheNextHold() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         try (ContentStore.Hold _ = store.hold(TWO, "a", this::write, copy -> "a")) {
             assertEquals(1, names(markers("a")).size());
             // the whole store deleted while the copy is held, as by hand
@@ -245,7 +249,7 @@ class ContentStoreTest {
 
     @Test
     void aRetainedHoldOutlivesTheHoldItCameFrom() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         final ContentStore.Hold first = store.hold(TWO, "a", this::write, copy -> "a");
         final ContentStore.Hold second = first.retain();
         first.close();
@@ -257,7 +261,7 @@ class ContentStoreTest {
 
     @Test
     void makingACopyRemovesTheCopiesOfItsKindUnusedForAWeek() throws IOException {
-        final var store = new ContentStore(dir);
+        final var store = new ContentStore(dir, LOG);
         final var many = new ContentStore.Kind("test", 10);
         final var other = new ContentStore.Kind("other", 10);
         make(store, many, "old");

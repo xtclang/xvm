@@ -22,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -455,6 +456,8 @@ class EmbeddedCompileRuntimeTest {
                 assertEquals(!warnings.equals("errors"), Files.exists(out.resolve("Hello.xtc")), warnings);
                 assertEquals(warnings.equals("dropped") ? 0 : 1, logged.stream()
                     .filter(line -> line.startsWith("WARN ") && line.contains("broken.xtc")).count(), logged::toString);
+                assertTrue(logged.stream().anyMatch(line -> line.startsWith("DEBUG ") &&
+                    line.contains("Cannot read the modules of") && line.contains("broken.xtc")), logged::toString);
             }
         } finally {
             service.close();
@@ -725,8 +728,11 @@ class EmbeddedCompileRuntimeTest {
     private static Logger recording(final List<String> lines) {
         return (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(), new Class<?>[] {Logger.class},
             (_, method, arguments) -> {
-                if (method.getName().equals("log")) {
-                    lines.add(arguments[0] + " " + arguments[1]);
+                switch (method.getName()) {
+                    case "log" -> lines.add(arguments[0] + " " + arguments[1]);
+                    case "debug" -> lines.add("DEBUG " + Arrays.deepToString(arguments));
+                    default -> {
+                    }
                 }
                 return method.invoke(LOG, arguments);
             });

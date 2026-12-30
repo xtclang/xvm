@@ -122,8 +122,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         }
         final var log = new DeferredLog();
         final long start = System.nanoTime();
-        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir())
-                .copiedTo(new ContentStore(options.copies().toPath()));
+        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir(), logger)
+                .copiedTo(new ContentStore(options.copies().toPath(), logger), logger);
              EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
             final long waited = System.nanoTime() - start;
             // a lease that need not wait does not look at an interrupt

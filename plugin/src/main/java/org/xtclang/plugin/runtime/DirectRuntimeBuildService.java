@@ -194,7 +194,7 @@ public abstract class DirectRuntimeBuildService
 
     private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
             final EmbeddedCompileOptions options, final Logger logger) {
-        final List<ContentStore.Hold> copies = copyJavatools(runtime, new ContentStore(options.copies().toPath()));
+        final List<ContentStore.Hold> copies = copyJavatools(runtime, new ContentStore(options.copies().toPath(), logger));
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
                 copies.stream().map(copy -> toUrl(copy.dir().resolve(COPIED_JAR).toFile()))).toArray(URL[]::new);
