@@ -7,6 +7,7 @@ import org.xvm.api.EmbeddingSupport.Compilation
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.model.Location
 import org.xvm.testing.awaited
@@ -19,15 +20,19 @@ import org.xvm.testing.awaited
 class XdkDiagnosticTest {
     @Test
     fun `binary only structure diagnostics keep the document fallback`() {
-        XdkAdapter { _, errors ->
-            val binary = FileStructure("Binary")
-            errors.error(
-                "PARSER-03",
-                ErrorListener.at(binary.module.identityConstant),
-                "identifier",
-            )
-            Compilation.forFile(binary)
-        }.use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { _, _, errors ->
+                    val binary = FileStructure("Binary")
+                    errors.error(
+                        "PARSER-03",
+                        ErrorListener.at(binary.module.identityConstant),
+                        "identifier",
+                    )
+                    Compilation.forFile(binary)
+                },
+            ),
+        ).use { adapter ->
             assertThat(
                 adapter
                     .compile(URI, "module Current {}")
@@ -41,10 +46,14 @@ class XdkDiagnosticTest {
     @Test
     fun `foreign source locations retain their identity`() {
         for (name in listOf("file:///Other.x", "untitled:Other.x")) {
-            XdkAdapter { _, errs ->
-                val foreign = Source("\n  broken", name)
-                reportAtEnd(foreign, errs)
-            }.use { adapter ->
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { _, _, errs ->
+                        val foreign = Source("\n  broken", name)
+                        reportAtEnd(foreign, errs)
+                    },
+                ),
+            ).use { adapter ->
                 val diagnostic = adapter.compile(URI, "module Current {}").diagnostics.single()
                 assertThat(diagnostic.location).isEqualTo(Location(name, 1, 8, 1, 8))
             }
@@ -54,12 +63,16 @@ class XdkDiagnosticTest {
     @Test
     fun `relative and unnamed foreign sources do not borrow current document positions`() {
         for (name in listOf(null, "Other.x")) {
-            XdkAdapter { _, errs ->
-                reportAtEnd(
-                    if (name == null) Source("\n  broken") else Source("\n  broken", name),
-                    errs,
-                )
-            }.use { adapter ->
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { _, _, errs ->
+                        reportAtEnd(
+                            if (name == null) Source("\n  broken") else Source("\n  broken", name),
+                            errs,
+                        )
+                    },
+                ),
+            ).use { adapter ->
                 val diagnostic = adapter.compile(URI, "module Current {}").diagnostics.single()
                 assertThat(diagnostic.location).isEqualTo(Location(URI, 0, 0, 0, 0))
                 assertThat(diagnostic.message)
@@ -72,7 +85,7 @@ class XdkDiagnosticTest {
     fun `source offsets preserve UTF-16 columns CRLF and end of file`() {
         for (newline in listOf("\n", "\r\n")) {
             val text = "// first$newline// café 😀"
-            XdkAdapter(::reportAtEnd).use { adapter ->
+            XdkAdapter(CompilerHooks(compileSource = { source, _, errors -> reportAtEnd(source, errors) })).use { adapter ->
                 val diagnostic = adapter.compile(URI, text).diagnostics.single()
                 assertThat(diagnostic.location)
                     .isEqualTo(Location(URI, 1, "// café 😀".length, 1, "// café 😀".length))
@@ -82,7 +95,7 @@ class XdkDiagnosticTest {
 
     @Test
     fun `an unexpected failure is not mislabeled as unavailable configuration`() {
-        XdkAdapter { _, _ -> throw IllegalStateException("unexpected compiler failure") }
+        XdkAdapter(CompilerHooks(compileSource = { _, _, _ -> throw IllegalStateException("unexpected compiler failure") }))
             .use { adapter ->
                 assertThatThrownBy {
                     adapter.compileAsync(URI, "module Current {}").awaited()

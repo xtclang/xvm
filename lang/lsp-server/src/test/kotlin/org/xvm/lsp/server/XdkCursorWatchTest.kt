@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.mockito.Mockito.mock
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.nio.file.Path
@@ -50,15 +51,13 @@ class XdkCursorWatchTest {
         val support = EmbeddingSupport.instance()
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> support.compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    support.compileModule(sources, repository, errors)
-                },
-                { source, _, cursor, repository, errors ->
-                    entered.countDown()
-                    check(release.awaited())
-                    support.analyzeIncomplete(source, cursor, repository, errors)
-                },
+                CompilerHooks(
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        entered.countDown()
+                        check(release.awaited())
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
             )
         val server = XtcLanguageServer(adapter)
         server.connect(mock(LanguageClient::class.java))

@@ -146,7 +146,7 @@ the editor's side, and [the debugger](../doc/user-guide/debugging.md) the debugg
 #### How a build uses the module-set call
 
 A build makes one `EmbeddingSupport.compileModuleSet` call for the folder's modules, in the order
-of their dependencies (`XdkAdapter`'s `buildClosure`):
+of their dependencies (`XdkCompileEngine`'s `build`):
 
 - If earlier compiles of the same sources and dependencies answer every module, and the build does
   not ask to rebuild, it makes no call.

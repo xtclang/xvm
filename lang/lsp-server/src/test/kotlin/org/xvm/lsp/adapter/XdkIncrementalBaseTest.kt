@@ -8,6 +8,7 @@ import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ConstantPool
 import org.xvm.asm.FileStructure
 import org.xvm.lsp.adapter.CodeAction.CodeActionKind
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.CompilerRenameFacts
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkCodeActionCache
@@ -442,18 +443,19 @@ class XdkIncrementalBaseTest {
         CompilerTestSupport.configure()
         val support = EmbeddingSupport.instance()
         return XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                if (holdFile.get() == sources.sourceFile.name && holdFile.getAndSet(null) != null) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                support.compileModule(sources, repository, errors).also {
-                    compiles.incrementAndGet()
-                    compiledFiles += sources.sourceFile.name
-                }
-            },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    if (holdFile.get() == sources.sourceFile.name && holdFile.getAndSet(null) != null) {
+                        entered.countDown()
+                        check(release.awaited())
+                    }
+                    support.compileModule(sources, repository, errors).also {
+                        compiles.incrementAndGet()
+                        compiledFiles += sources.sourceFile.name
+                    }
+                },
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            ),
         ).use { adapter ->
             if (modules == null) adapter.initializeWorkspace(listOf(root.path)) else adapter.replaceSourceModules(modules(root))
             body(adapter)

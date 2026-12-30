@@ -29,6 +29,7 @@ import org.xvm.lsp.Heavy
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.hookedSet
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
@@ -842,14 +843,15 @@ class EmbeddedExecutionTest {
             }
         }
         return XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                hold(sources, errors::isAbortDesired)
-                support.compileModule(sources, repository, errors)
-            },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-            debounce,
-            compileSet = hookedSet(support) { module, cancelled -> hold(module.sources.get(), cancelled) },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    hold(sources, errors::isAbortDesired)
+                    support.compileModule(sources, repository, errors)
+                },
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+                compileSet = hookedSet(support) { module, cancelled -> hold(module.sources.get(), cancelled) },
+            ),
+            debounce = debounce,
         )
     }
 

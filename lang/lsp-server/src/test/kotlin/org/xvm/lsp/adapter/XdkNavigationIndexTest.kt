@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkNavigationIndex
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
@@ -174,21 +175,22 @@ class XdkNavigationIndexTest {
         lateinit var adapter: XdkAdapter
         adapter =
             XdkAdapter(
-                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    assertThat(repository?.moduleNames).isEmpty()
-                    if (watched.size == 48) {
-                        assertThat(watched.reachedFrom(adapter, EmbeddingSupport.instance()))
-                            .describedAs("earlier compiler attempts still reached while the graph is still compiling")
-                            .isEmpty()
-                    }
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors).also { result ->
-                        watched.add(result)
-                        watched.add(result.pool())
-                        result.sourceTrees().forEach(watched::add)
-                    }
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        assertThat(repository?.moduleNames).isEmpty()
+                        if (watched.size == 48) {
+                            assertThat(watched.reachedFrom(adapter, EmbeddingSupport.instance()))
+                                .describedAs("earlier compiler attempts still reached while the graph is still compiling")
+                                .isEmpty()
+                        }
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors).also { result ->
+                            watched.add(result)
+                            watched.add(result.pool())
+                            result.sourceTrees().forEach(watched::add)
+                        }
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
         adapter.use {
             adapter.replaceSourceModules(roots)
@@ -222,12 +224,13 @@ class XdkNavigationIndexTest {
     private fun adapter(): XdkAdapter {
         CompilerTestSupport.configure()
         return XdkAdapter(
-            { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                compiled.computeIfAbsent(sources.sourceFile.nameWithoutExtension) { AtomicInteger() }.incrementAndGet()
-                EmbeddingSupport.instance().compileModule(sources, repository, errors)
-            },
-            { _, _, _, _, _ -> error("Navigation must not invoke cursor analysis") },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    compiled.computeIfAbsent(sources.sourceFile.nameWithoutExtension) { AtomicInteger() }.incrementAndGet()
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                analyzeCursor = { _, _, _, _, _ -> error("Navigation must not invoke cursor analysis") },
+            ),
         )
     }
 

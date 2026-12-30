@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSources
 import org.xvm.testing.awaited
@@ -256,14 +257,16 @@ class XdkModuleSessionTest {
         val first = AtomicBoolean(true)
         val embedding = EmbeddingSupport.instance()
         XdkAdapter(
-            { source, errors -> embedding.compileModule(source, null, errors) },
-            { sources, errors ->
-                if (first.getAndSet(false)) {
-                    started.countDown()
-                    check(release.awaited())
-                }
-                embedding.compileModule(sources, null, errors)
-            },
+            CompilerHooks(
+                compileSource = { source, _, errors -> embedding.compileModule(source, null, errors) },
+                compileTree = { sources, _, errors ->
+                    if (first.getAndSet(false)) {
+                        started.countDown()
+                        check(release.awaited())
+                    }
+                    embedding.compileModule(sources, null, errors)
+                },
+            ),
         ).use { adapter ->
             val old = adapter.compileAsync(root.toURI().toString(), root.readText())
             try {

@@ -3,6 +3,7 @@ package org.xvm.lsp.adapter
 import org.xvm.api.EmbeddingSupport
 import org.xvm.api.ModuleSet
 import org.xvm.api.ModuleSetBuild
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.tool.ModuleInfo
 
@@ -16,14 +17,15 @@ internal fun hookedAdapter(
 ): XdkAdapter {
     val support = EmbeddingSupport.instance()
     return XdkAdapter(
-        { source, repository, errors -> support.compileModule(source, repository, errors) },
-        { sources, repository, errors ->
-            beforeCompile(sources)
-            support.compileModule(sources, repository, errors)
-        },
-        { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+        CompilerHooks(
+            compileTree = { sources, repository, errors ->
+                beforeCompile(sources)
+                support.compileModule(sources, repository, errors)
+            },
+            analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            compileSet = hookedSet(support) { module, _ -> beforeCompile(module.sources.get()) },
+        ),
         reusesCompileOnOpen = reusesCompileOnOpen,
-        compileSet = hookedSet(support) { module, _ -> beforeCompile(module.sources.get()) },
     )
 }
 
