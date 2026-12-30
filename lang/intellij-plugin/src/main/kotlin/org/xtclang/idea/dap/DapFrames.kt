@@ -11,19 +11,11 @@ import java.io.IOException
 internal object DapFrames {
     private val headerEnd = "\r\n\r\n".toByteArray(Charsets.US_ASCII)
 
-    /** How every header line of a DAP message starts, as `Content-Length:` does. */
-    private val headerStart = "Content-".toByteArray(Charsets.US_ASCII)
-
     fun frame(json: String): String = "Content-Length: ${json.toByteArray(Charsets.UTF_8).size}\r\n\r\n$json"
 
-    /**
-     * Collects written bytes and passes on each complete message's JSON text, in order. Bytes that do not start a
-     * message where one would start are a line that the session's console wrote to the same stream, as a line
-     * typed there is written: once its newline comes, it goes to [typed], and the messages go on after it.
-     */
+    /** Collects written bytes and passes on each complete message's JSON text, in order. */
     class Decoder(
         private val message: (String) -> Unit,
-        private val typed: (String) -> Unit = { throw IOException("Not a DAP message: $it") },
     ) {
         private val pending = ByteArrayOutputStream()
 
@@ -36,14 +28,6 @@ internal object DapFrames {
             pending.write(bytes, offset, length)
             while (true) {
                 val data = pending.toByteArray()
-                if (data.isEmpty()) return
-                if (!startsHeader(data)) {
-                    val newline = data.indexOf('\n'.code.toByte())
-                    if (newline < 0) return
-                    consume(data, newline + 1)
-                    typed(String(data, 0, newline + 1, Charsets.UTF_8))
-                    continue
-                }
                 val end = indexOf(data, headerEnd)
                 if (end < 0) return
                 val header = String(data, 0, end, Charsets.US_ASCII)
@@ -62,17 +46,6 @@ internal object DapFrames {
                 consume(data, start + size)
                 message(String(data, start, size, Charsets.UTF_8))
             }
-        }
-
-        /** Whether [data] starts as a message's header does, or as much of it as has come. */
-        private fun startsHeader(data: ByteArray): Boolean {
-            val compared = minOf(data.size, headerStart.size)
-            return String(
-                data,
-                0,
-                compared,
-                Charsets.ISO_8859_1,
-            ).equals(String(headerStart, 0, compared, Charsets.ISO_8859_1), ignoreCase = true)
         }
 
         /** Takes the first [count] bytes of [data], the pending bytes, as handled. */

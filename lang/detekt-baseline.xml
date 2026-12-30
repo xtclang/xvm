@@ -14,7 +14,6 @@
     <ID>ComplexCondition:CompilerProjectConfigurable.kt:CompilerProjectConfigurable$!project.isDisposed &amp;&amp; reportRevision.get() == revision &amp;&amp; CompilerSettings.content(project) == settings &amp;&amp; LanguageServiceSettings.effective(project) == serviceSettings &amp;&amp; connections.all { (wrapper, server) -&gt; wrapper in accessor.startedServers &amp;&amp; wrapper.languageServer === server }</ID>
     <ID>ComplexCondition:CompilerRenameFacts.kt:contract !is ProofIdentity.Source &amp;&amp; contract !is ProofIdentity.Binary &amp;&amp; !( contract is ProofIdentity.Method &amp;&amp; contract.parent is ProofIdentity.Binary )</ID>
     <ID>ComplexCondition:ConnectionProgress.kt:ConnectionProgress$closed.get() || entry.result.isDone || entries[token] !== entry || token !in begun</ID>
-    <ID>ComplexCondition:DebugConsoleLines.kt:DebugConsoleLines$message["command"]?.asString == "stackTrace" &amp;&amp; stopped &amp;&amp; frame == null &amp;&amp; message["success"]?.asBoolean == true</ID>
     <ID>ComplexCondition:FileMoveTargets.kt:FileMoveTargets$name != null &amp;&amp; ( sources.size != 1 || name.isBlank() || name != name.trim() || name in setOf(".", "..") || name.any { it == '/' || it == '\\' } )</ID>
     <ID>ComplexCondition:LanguageServiceConfigurable.kt:LanguageServiceConfigurable$!owner.isDisposed &amp;&amp; reportRevision.get() == revision &amp;&amp; LanguageServiceSettings.effective(owner) == savedPreferences &amp;&amp; ServerRuntimeSettings.getInstance().state == savedRuntime &amp;&amp; wrapper in LanguageServiceAccessor.getInstance(owner).startedServers &amp;&amp; wrapper.languageServer === connection</ID>
     <ID>ComplexCondition:RefreshRequests.kt:RefreshRequests$wrapper === owner &amp;&amp; message is RequestMessage &amp;&amp; message.method.startsWith("workspace/") &amp;&amp; message.method.endsWith("/refresh")</ID>
@@ -440,12 +439,10 @@
     <ID>ReturnCount:CompilerReceiverIdentity.kt:internal fun receiverIdentity: ProofIdentity?</ID>
     <ID>ReturnCount:CompilerResourceValues.kt:fun append: Boolean</ID>
     <ID>ReturnCount:DapFrames.kt:DapFrames.Decoder$@Synchronized fun write</ID>
-    <ID>ReturnCount:DslPowerShowcaseTest.kt:DslPowerShowcaseTest$private fun findXvmRoot: File?</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$fun input: Boolean</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$fun stop: Boolean</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$private fun startTests: CompletableFuture&lt;Unit&gt;</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$private fun taskModule: String</ID>
-    <ID>ReturnCount:LanguageModelTest.kt:LanguageModelTest$private fun findXvmRoot: File?</ID>
     <ID>ReturnCount:PopupChoices.kt:PopupChoices$@JvmStatic fun chooseTableRowContaining: Boolean</ID>
     <ID>ReturnCount:RunWorkerProcess.kt:RunWorkerProcess$private fun firstLine: String?</ID>
     <ID>ReturnCount:SemanticModel.kt:SemanticModel$fun declarationLocationsAt: List&lt;SourceLocation&gt;</ID>

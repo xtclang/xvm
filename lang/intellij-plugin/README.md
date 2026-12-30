@@ -561,7 +561,7 @@ stale sandbox state, or missing artifacts:
 ```
 [runIde] ─── Version Matrix (gradle/libs.versions.toml) ───
 [runIde]   IntelliJ IDEA: <version> (sinceBuild=<build>)
-[runIde]   LSP4IJ:        0.31.1
+[runIde]   LSP4IJ:        0.31.2
 [runIde]   XTC plugin:    0.4.4-SNAPSHOT
 [runIde] ─── Sandbox ───
 [runIde]   Path:      .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>
@@ -800,7 +800,7 @@ channel that `xdk.intellij.release.channel` names, `alpha` by default, which
 ### Upstream compatibility bridges
 
 Labels use Ecstasy; implementation names retain Xtc. Upstream compatibility bridges carry searchable
-`// TODO LSP4IJ:` comments with their removal conditions and their affected behavior in the
+`// TODO LSP4IJ:`, `// TODO INTELLIJ:` or `// TODO LSP4J:` comments with their removal conditions and their affected behavior in the
 [client compatibility limits](../doc/manual-test-plan.md#client-compatibility-limits).
 
 ### How the plugin talks to the language server

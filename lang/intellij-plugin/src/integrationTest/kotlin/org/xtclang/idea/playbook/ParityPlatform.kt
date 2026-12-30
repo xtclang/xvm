@@ -1059,7 +1059,7 @@ internal fun ParityScenarios.platformCases() {
             with(driver) {
                 JsonParser
                     .parseString(
-                        utility(NativeEditorUi::class).goToSymbol(singleProject(), data.string("module"), false),
+                        utility(NativeEditorUi::class).goToSymbol(singleProject(), data.string("module"), "", false),
                     ).asJsonObject
             }
         check(!opened["range"].asBoolean && opened.string("path") == Path.of(URI(resolved.string("uri"))).toString()) {

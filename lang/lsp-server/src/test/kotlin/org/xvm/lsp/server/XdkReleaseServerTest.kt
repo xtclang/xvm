@@ -74,7 +74,8 @@ import java.util.concurrent.atomic.AtomicReference
  * editor's release of a document with its text as the file has it, outside the graph or a member of it, as VS Code
  * releases one that no editor shows some minutes after an extension or a navigation opened it, a second didClose of a
  * document that is not open, as the language client sends for one that the playbook's cleanup closed itself, and the open
- * of a member of the graph with its file's text, as VS Code opens one for a peek or a search. Each request's graph query
+ * of a member of the graph with its file's text, as VS Code opens one for a peek or a search, or of a library's source,
+ * as Go to Definition opens one. Each request's graph query
  * queues behind the graph's held compile, the event comes, and then the compile: by ordering, not timing.
  */
 class XdkReleaseServerTest {
@@ -208,6 +209,18 @@ class XdkReleaseServerTest {
             override fun prepare(session: Session) = session.openLibrary()
 
             override fun of(session: Session) = session.library
+        },
+
+        /** The open of the library's source of [LIBRARY], as Go to Symbol opens one while the next search waits. */
+        LIBRARY_OPEN {
+            override fun prepare(session: Session) {
+                LIBRARY.prepare(session)
+                LIBRARY.act(session)
+            }
+
+            override fun of(session: Session) = session.library
+
+            override fun act(session: Session) = session.server.textDocumentService.didOpen(session.libraryItem)
         },
 
         /** A second didClose: of the graph's consumer, which no editor has open, as of one the playbook closed itself. */
@@ -378,6 +391,10 @@ class XdkReleaseServerTest {
     @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
     fun `a workspace request outlasts the release of a library's source`(request: Request) = run(request, Event.LIBRARY)
+
+    @ParameterizedTest(name = "{displayName} [{index}] {0}")
+    @EnumSource(Request::class)
+    fun `a workspace request outlasts the open of a library's source`(request: Request) = run(request, Event.LIBRARY_OPEN)
 
     @ParameterizedTest(name = "{displayName} [{index}] {0}")
     @EnumSource(Request::class)
@@ -1167,6 +1184,9 @@ class XdkReleaseServerTest {
             }
         val server = XtcLanguageServer(adapter)
         lateinit var library: String
+
+        /** [library]'s open, with the text that the server gives for it. */
+        lateinit var libraryItem: DidOpenTextDocumentParams
         private val graph = listOf(XdkSourceModule("Node0", uri("Node0")), XdkSourceModule("Consumer", uri("Consumer"), setOf("Node0")))
 
         init {
@@ -1281,7 +1301,8 @@ class XdkReleaseServerTest {
                     .textDocumentContent(TextDocumentContentParams(library))
                     .awaited()
                     .text
-            server.textDocumentService.didOpen(DidOpenTextDocumentParams(TextDocumentItem(library, "xtc", 1, text)))
+            libraryItem = DidOpenTextDocumentParams(TextDocumentItem(library, "xtc", 1, text))
+            server.textDocumentService.didOpen(libraryItem)
             server.textDocumentService.documentSymbol(DocumentSymbolParams(TextDocumentIdentifier(library))).awaited()
         }
 

@@ -2523,7 +2523,9 @@ async function debugging(tour: Tour): Promise<void> {
         act: async () => {
             await command('workbench.action.debug.continue');
             await tour.until('The game waits for Enter', () => tour.dapOutput(logged).includes('Press Enter'), () => tour.dapOutput(logged).slice(-300));
-            await play(tour, logged, 'The logpoint prints its message', () => tour.dapOutput(logged).includes(' holds '));
+            // the message comes in the middle of a turn, so the game waits again only at the prompt after it
+            await play(tour, logged, 'The logpoint prints its message, and the game waits again',
+                () => / holds [^]*Press Enter/.test(tour.dapOutput(logged)));
             const paused = tour.dap.length;
             await command('workbench.action.debug.pause');
             // a program whose fibers all wait, as for input, stops when one of them next runs, as the adapter says:
@@ -2536,9 +2538,9 @@ async function debugging(tour: Tour): Promise<void> {
         check: async () => {
             // the debugger shows a String as Ecstasy writes it, in quotes: "Alice" holds cardGame:Card[4]
             expect(/\S+ holds \S*Card\[\d+\]/.test(tour.dapOutput(logged)), () => `No log message: ${tour.dapOutput(logged).slice(-400)}`);
-            // it stops at the next line the game runs, once it has its line, in the game's own code
+            // it stops wherever the game next runs, once it has its line: in its own code, or in the library's below it
             const stop = tour.stopped()!;
-            expect(stop.frames.length > 0 && (stop.file ?? '').startsWith(tour.project), () => `Stopped in ${stop.file}: ${stop.frames.join(' | ')}`);
+            expect(stop.frames.some(frame => frame.includes('playGame')), () => `Stopped in ${stop.file}: ${stop.frames.join(' | ')}`);
         },
     });
     await tour.verify('Disable a breakpoint', 'setBreakpoints', async () => {
@@ -3250,8 +3252,7 @@ async function settings(tour: Tour): Promise<void> {
         const java = process.env.JAVA_HOME;
         const before = getClient();
         const roots = await fs.mkdtemp(path.join(os.tmpdir(), 'xtc-roots-'));
-        // the tour's own retention, which keeps the run's sessions for the protocol section: the server that starts
-        // with these settings deletes the sessions they do not keep
+        // the tour's own retention, put back after the check
         const logs = vscode.workspace.getConfiguration('xtc').inspect('server.logs')?.globalValue;
         try {
             await setting('xtc.java.vmOptions', ['-Xmx1500m']);

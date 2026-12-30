@@ -215,7 +215,10 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         middleware: {
             // the version is the one the report is asked for: the client drops a report the document has moved past
             provideDiagnostics: async (document, previousResultId, token, next) => {
-                const opened = document instanceof vscode.Uri ? undefined : document;
+                // the client asks for a tab's file by its URI, also once the file is open and edited
+                const opened = document instanceof vscode.Uri
+                    ? vscode.workspace.textDocuments.find(each => each.uri.toString() === document.toString())
+                    : document;
                 const version = opened?.version;
                 const key = opened?.uri.toString();
                 const pulled = (outcome: string) => {
