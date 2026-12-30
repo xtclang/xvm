@@ -465,6 +465,36 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
+    void aCoreEntryThatHoldsAModuleTwiceIsReadWhereItIsAndSharesNoCompiler() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final DirectRuntimeBuildService service = newService();
+        try {
+            // one Main in the XDK's directory shares its core; a second file with Main, as compiles with and without
+            // qualified names leave, makes the choice between the two the directory's, which a copy need not repeat
+            final File sdk = copyModules(dir.resolve("sdk"));
+            final Path main = Files.writeString(Files.createDirectories(dir.resolve("main")).resolve("Main.x"),
+                "module Main {}\n");
+            assertEquals(List.of(), service.executeEmbeddedCompile(runtime, request(List.of(modules()), sdk.toPath(),
+                main), options(true), LOG));
+            assertTrue(compiledAgainst(service, runtime, sdk).contains("against 1 core and 0 input entries"));
+            Files.copy(sdk.toPath().resolve("Main.xtc"), sdk.toPath().resolve("other.xtc"));
+            assertTrue(compiledAgainst(service, runtime, sdk).contains("against 0 core and 1 input entries"));
+        } finally {
+            service.close();
+        }
+    }
+
+    // what a compile with one module path entry logs of its module path
+    private String compiledAgainst(final DirectRuntimeBuildService service, final XtcLauncherRuntime runtime,
+            final File entry) throws IOException {
+        final Path hello = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
+        final var logged = new ArrayList<String>();
+        assertEquals(List.of(), service.executeEmbeddedCompile(runtime,
+            request(List.of(entry), dir.resolve("out"), hello), options(true), recording(logged)));
+        return logged.stream().filter(line -> line.contains(" module(s) in ")).findFirst().orElseThrow();
+    }
+
+    @Test
     void aModuleThatDoesNotCompileIsNamedWithWhyAndLeavesNoFile() throws Exception {
         final Path out = dir.resolve("out");
         final DirectRuntimeBuildService service = newService();

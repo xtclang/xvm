@@ -41,7 +41,9 @@ import org.xtclang.plugin.runtime.ContentStore;
  * <p>The set's input is searched before its core, and the command line searches the module path in order. So a path
  * where an entry after a core entry holds a module that the core entry holds too, such as a library of the XDK's that
  * a project's own dependency replaces, has no core: every entry is input, searched in module path order, as the command
- * line searches it. Compiles without a core share one pool, whose compilers have no library loaded.
+ * line searches it. So has a path with a core entry that holds one module in two files: which of them is the module is up
+ * to the directory, by its order or its files' times, and a copy of it could answer otherwise. Compiles without a core
+ * share one pool, whose compilers have no library loaded.
  *
  * <p>Compiles whose cores have the same content share a pool, so an XDK that each project extracted into a
  * directory of its own is one core. The key is the content's digest, and the compilers read a private copy of that
@@ -71,20 +73,23 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         final Map<Boolean, List<File>> entries = modulePath.stream()
             .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir, logger)));
         final List<File> core = entries.get(true);
-        if (laterEntryHoldsACoreModule(modulePath, core, logger)) {
+        if (coreIsAmbiguous(modulePath, core, logger)) {
             return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of(), logger), modulePath);
         }
         return new ModulePathSplit(core, CORE_KEY + digest(core, logger), entries.get(false));
     }
 
-    // whether an entry after a core entry holds a module of the core entry's, which the command line takes from the core
-    // entry, and the set from its input
-    private static boolean laterEntryHoldsACoreModule(final List<File> modulePath, final List<File> core,
+    // whether a core entry holds a module twice, or an entry after a core entry holds a module of the core entry's, which
+    // the command line takes from the core entry, and the set from its input
+    private static boolean coreIsAmbiguous(final List<File> modulePath, final List<File> core,
             final Logger logger) {
         final Set<String> coreModules = new HashSet<>();
         for (final File entry : modulePath) {
-            final Set<String> modules = moduleNames(entry, logger);
+            final List<String> modules = moduleNames(entry, logger);
             if (core.contains(entry)) {
+                if (Set.copyOf(modules).size() < modules.size()) {
+                    return true;
+                }
                 coreModules.addAll(modules);
             } else if (modules.stream().anyMatch(coreModules::contains)) {
                 return true;
@@ -93,13 +98,13 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         return false;
     }
 
-    private static Set<String> moduleNames(final File entry, final Logger logger) {
+    private static List<String> moduleNames(final File entry, final Logger logger) {
         return moduleFiles(entry).stream()
             .flatMap(file -> moduleNamesIn(file, logger).stream())
-            .collect(Collectors.toSet());
+            .toList();
     }
 
-    // none if it is not a module file that can be read: input, whose repository reports it as the command line would
+    // none if it is not a module file that can be read, which the entry's repository reports as the command line would
     private static Set<String> moduleNamesIn(final File file, final Logger logger) {
         try {
             return FileStructure.readFileInfo(file).modules().keySet();
