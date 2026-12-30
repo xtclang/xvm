@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -52,7 +53,7 @@ final class LibraryModules {
         final List<ModuleRepository> repositories = new ArrayList<>(path.size() + 1);
         repositories.add(new BuildRepository());
         for (final var entry : path) {
-            repositories.add(repositoryOf(entry, errs));
+            repositories.add(repositoryOf(entry, errs, _ -> {}));
         }
         return new LinkedRepository(true, errs, repositories.toArray(ModuleRepository[]::new));
     }
@@ -64,13 +65,17 @@ final class LibraryModules {
      *
      * @param entries the input entries of the module path
      * @param errs    the listener that a module file that cannot be read is reported to
+     * @param log     hears of each module file whether it was read or reused
      * @return the input repository; null if there are no entries
      */
-    ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs) {
+    ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs,
+            final Consumer<String> log) {
         requireNonNull(errs, "errs");
         return entries.isEmpty()
             ? null
-            : new LinkedRepository(entries.stream().map(entry -> repositoryOf(entry, errs)).toArray(ModuleRepository[]::new));
+            : new LinkedRepository(entries.stream()
+                .map(entry -> repositoryOf(entry, errs, log))
+                .toArray(ModuleRepository[]::new));
     }
 
     /**
@@ -92,7 +97,7 @@ final class LibraryModules {
      * {@link DirRepository} takes, or a module file. Each file must hold one module. Anything else, or a file that
      * cannot be read, gets the repository that the command line would use, which reports it to the compile's listener.
      */
-    private ModuleRepository repositoryOf(final File entry, final ErrorListener errs) {
+    private ModuleRepository repositoryOf(final File entry, final ErrorListener errs, final Consumer<String> log) {
         final var moduleFiles = entry.isDirectory()
             ? entry.listFiles(DirRepository.ModulesOnly)
             : entry.isFile() ? new File[] {entry} : null;
@@ -103,8 +108,10 @@ final class LibraryModules {
         final Map<String, ModuleStructure> modules = new HashMap<>();
         for (final var file : moduleFiles) {
             final FileStructure structure;
+            final int reuses = files.reuses();
             try {
                 structure = files.get(file);
+                log.accept((files.reuses() > reuses ? "Reused " : "Read ") + file);
             } catch (final IOException | RuntimeException e) {
                 return repository(entry, errs);
             }

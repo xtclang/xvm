@@ -599,10 +599,16 @@ class EmbeddedCompileRuntimeTest {
             final DirectRuntimeBuildService.CompileRuntimeEntry compile =
                 service.findCompileRuntime(runtime, true).orElseThrow();
             final int reuses = inputReuses(compile);
+            final var logged = new CopyOnWriteArrayList<String>();
             assertEquals(List.of(), service.executeEmbeddedCompile(runtime,
                 request(List.of(core2, libOut.toFile(), appOut.toFile()), appOut, dir.resolve("app/App.x")), options(true),
-                LOG));
+                recording(logged)));
             assertTrue(inputReuses(compile) > reuses);
+            // and its log says so, and what became of the module
+            assertTrue(logged.contains("DEBUG [plugin] [EMBEDDED] Reused " + libOut.resolve("Lib.xtc")), logged::toString);
+            assertTrue(logged.contains("DEBUG [plugin] [EMBEDDED] Turn of App, which needs of this set: []"), logged::toString);
+            assertTrue(logged.stream().anyMatch(line -> line.startsWith("INFO [plugin] [EMBEDDED] App: compiled, ")),
+                logged::toString);
         } finally {
             service.close();
         }

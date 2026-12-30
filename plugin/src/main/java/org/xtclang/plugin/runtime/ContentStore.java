@@ -220,6 +220,9 @@ public final class ContentStore {
                     // nothing that is not complete is used: a copy whose removal or making did not finish
                     remove(dir);
                     make(dir, key, writer, checker);
+                    logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);
+                } else {
+                    logger.debug("[plugin] [EMBEDDED] Reusing the private copy {}", dir);
                 }
                 Files.setLastModifiedTime(dir, FileTime.from(Instant.now()));
                 final Hold hold = acquire(dir, held(kind, key).resolve(HOLDER));
@@ -356,6 +359,9 @@ public final class ContentStore {
                 if (!isHeld(markers)) {
                     remove(dir);
                     deleteTree(markers);
+                    logger.info("[plugin] [EMBEDDED] Removed the old private copy {}", dir);
+                } else {
+                    logger.debug("[plugin] [EMBEDDED] Kept the old private copy {}, which is in use", dir);
                 }
             }));
     }

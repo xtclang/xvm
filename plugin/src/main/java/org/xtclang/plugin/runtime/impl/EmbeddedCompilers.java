@@ -4,6 +4,7 @@ import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -83,10 +84,12 @@ final class EmbeddedCompilers implements AutoCloseable {
         /**
          * @param entries the compile's input entries
          * @param errs    the listener that a module file that cannot be read is reported to
+         * @param log     hears of each module file whether it was read or reused
          * @return the compile's input repository, over the member's library modules; null if there are no entries
          */
-        ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs) {
-            return member.inputs().inputRepository(entries, errs);
+        ModuleRepository inputRepository(final List<File> entries, final @NotNull ErrorListener errs,
+                final Consumer<String> log) {
+            return member.inputs().inputRepository(entries, errs, log);
         }
 
         /**

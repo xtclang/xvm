@@ -7,14 +7,18 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.gradle.api.logging.LogLevel;
@@ -126,6 +130,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
                 .copiedTo(new ContentStore(options.copies().toPath(), logger), logger);
              EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
             final long waited = System.nanoTime() - start;
+            // before the compile starts, so that one that never ends has said what it compiles, and with what
+            logStart(request, copied.split(), lease, logger);
             // a lease that need not wait does not look at an interrupt
             if (Thread.interrupted()) {
                 throw new InterruptedException();
@@ -139,6 +145,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             try {
                 return compile.get();
             } catch (final InterruptedException e) {
+                logger.info("[plugin] [EMBEDDED] Interrupted: cancelling the compile, and waiting for it to end");
                 cancelled.countDown();
                 joinUninterruptibly(thread);
                 Thread.currentThread().interrupt();
@@ -164,6 +171,20 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     @Override
     public void close() {
         compilers.close();
+    }
+
+    private static void logStart(final DirectCompileRequest request, final ModulePathSplit split,
+            final EmbeddedCompilers.Lease lease, final Logger logger) {
+        logger.info("[plugin] [EMBEDDED] Compiling {} module(s) to {}", request.sourceFiles().size(),
+            request.outputDir());
+        logger.debug("[plugin] [EMBEDDED] Sources: {}; resources: {}", request.sourceFiles(), request.resourceDir());
+        logger.debug("[plugin] [EMBEDDED] Version: {}; timestamp: {}; strict: {}; warnings disabled: {}; qualified names: {}",
+            request.xtcVersion(), request.timestamp(), request.strict(), request.disableWarnings(),
+            request.qualifiedOutputName());
+        logger.debug("[plugin] [EMBEDDED] Core entries: {}, as {}", split.core(), split.key());
+        logger.debug("[plugin] [EMBEDDED] Input entries: {}", split.input());
+        // the same one in two compiles is one that the second reuses, with what it has loaded
+        logger.debug("[plugin] [EMBEDDED] Module compiler: {}", Objects.toIdentityString(lease.compiler()));
     }
 
     private static boolean isCancelled(final CountDownLatch cancelled) {
@@ -203,13 +224,25 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         // every module compiles, and the task's cancel cancels the call: the group that compiles stops, and no other is
         // planned
         final Planner planner = new Planner() {
+            private final Map<SourceModule, Long> turns = new IdentityHashMap<>();
+
             @Override
             public Plan plan(final Turn turn) {
+                turns.put(turn.sourceModule(), System.nanoTime());
+                log.add(LogLevel.DEBUG, "[plugin] [EMBEDDED] Turn of " + turn.name() + ", which needs of this set: " +
+                    turn.imports().entrySet().stream()
+                        .map(needed -> needed.getKey() + " (" + status(needed.getValue()) + ")")
+                        .collect(Collectors.joining(", ", "[", "]")));
                 return Plan.COMPILE;
             }
 
             @Override
             public void finished(final Done done) {
+                // no turn: one that did not load, or that needs a module that failed
+                final Long turn = turns.remove(done.outcome().sourceModule());
+                log.add(LogLevel.INFO, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
+                    status(done.outcome()) +
+                    (turn == null ? ", without a turn" : ", " + millisSince(turn) + " ms after its turn"));
             }
 
             @Override
@@ -224,10 +257,11 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         final ModuleSetBuild build;
         try {
             build = lease.compiler().compileModuleSet(
-                new ModuleSet(modules, lease.inputRepository(split.input(), errs), options(request)),
+                new ModuleSet(modules, lease.inputRepository(split.input(), errs,
+                    line -> log.add(LogLevel.DEBUG, "[plugin] [EMBEDDED] " + line)), options(request)),
                 planner);
         } catch (final RuntimeException | Error e) {
-            lease.failed();
+            drop(lease, log);
             // what the libraries and the modules reported before the call ended, which may say why it did
             logErrors(libraryErrors(request, lease, errs), log);
             logDiagnostics(modules, log);
@@ -236,10 +270,10 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         // a module's compile that failed with an internal error, an exception that the compiler caught
         if (build.outcomes().stream().flatMap(outcome -> errors(outcome).stream())
                 .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
-            lease.failed();
+            drop(lease, log);
         }
         log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
-            (System.nanoTime() - start) / 1_000_000 + " ms, after " + waited / 1_000_000 +
+            millisSince(start) + " ms, after " + waited / 1_000_000 +
             " ms reading the module path and waiting for a compiler, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused; " + compilers.moduleCompilers().size() +
@@ -252,6 +286,20 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
                 failures(build)).toList();
         }
         return written(build, request.outputDir(), naming, log, cancelled);
+    }
+
+    private static void drop(final EmbeddedCompilers.Lease lease, final DeferredLog log) {
+        lease.failed();
+        log.add(LogLevel.INFO, "[plugin] [EMBEDDED] The compile threw or hit an internal error, so its module compiler is" +
+            " dropped, and a later compile makes a new one");
+    }
+
+    private static long millisSince(final long start) {
+        return (System.nanoTime() - start) / 1_000_000;
+    }
+
+    private static String status(final Outcome outcome) {
+        return outcome.status().name().toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -281,7 +329,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         if (isCancelled(cancelled)) {
             // the task has failed; how far each module came when the cancel reached the compiler
             build.outcomes().forEach(outcome -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] After the cancel: " +
-                moduleName(outcome) + " " + outcome.status().name().toLowerCase(Locale.ROOT)));
+                moduleName(outcome) + " " + status(outcome)));
             return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
         }
         logDiagnostics(build.outcomes().stream().map(Outcome::sourceModule).toList(), log);
@@ -338,7 +386,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             .filter(error -> error.getSeverity().compareTo(Severity.ERROR) >= 0)
             .map(ErrorInfo::getMessage)
             .toList();
-        final var why = new StringBuilder(outcome.status().name().toLowerCase(Locale.ROOT));
+        final var why = new StringBuilder(status(outcome));
         if (!outcome.failedDependencies().isEmpty()) {
             why.append(", needs ").append(String.join(", ", outcome.failedDependencies()));
         }

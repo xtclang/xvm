@@ -88,10 +88,13 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
             final List<String> modules = moduleNames(entry, logger);
             if (core.contains(entry)) {
                 if (Set.copyOf(modules).size() < modules.size()) {
+                    logger.info("[plugin] [EMBEDDED] No shared core: {} holds a module in two files, of {}", entry, modules);
                     return true;
                 }
                 coreModules.addAll(modules);
             } else if (modules.stream().anyMatch(coreModules::contains)) {
+                logger.info("[plugin] [EMBEDDED] No shared core: {} holds {}, and so does an earlier core entry", entry,
+                    modules.stream().filter(coreModules::contains).toList());
                 return true;
             }
         }
@@ -141,6 +144,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
         }
         final ContentStore.Hold hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
             copy -> digest(entriesIn(copy), logger));
+        logger.debug("[plugin] [EMBEDDED] Core entries {} are read from {}", core, hold.dir());
         return new Copied(new ModulePathSplit(entriesIn(hold.dir()), key, input), hold);
     }
 
