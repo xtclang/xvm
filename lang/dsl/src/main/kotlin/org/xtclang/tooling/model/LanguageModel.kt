@@ -151,10 +151,6 @@ data class LanguageModel(
     val abstractConcepts: List<ConceptDefinition>
         get() = concepts.filter { it.isAbstract }
 
-    /** Get operators sorted by precedence (lowest to highest). */
-    val operatorsByPrecedence: List<OperatorDefinition>
-        get() = operators.sortedBy { it.precedence }
-
     /** Get constants by category (e.g., "boolean", "null"). */
     private fun constantsByCategory(category: String): List<ConstantDefinition> =
         constants.filter {

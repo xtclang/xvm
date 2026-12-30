@@ -439,12 +439,10 @@
     <ID>ReturnCount:CompilerReceiverIdentity.kt:internal fun receiverIdentity: ProofIdentity?</ID>
     <ID>ReturnCount:CompilerResourceValues.kt:fun append: Boolean</ID>
     <ID>ReturnCount:DapFrames.kt:DapFrames.Decoder$@Synchronized fun write</ID>
-    <ID>ReturnCount:DslPowerShowcaseTest.kt:DslPowerShowcaseTest$private fun findXvmRoot: File?</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$fun input: Boolean</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$fun stop: Boolean</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$private fun startTests: CompletableFuture&lt;Unit&gt;</ID>
     <ID>ReturnCount:EmbeddedRuns.kt:EmbeddedRuns$private fun taskModule: String</ID>
-    <ID>ReturnCount:LanguageModelTest.kt:LanguageModelTest$private fun findXvmRoot: File?</ID>
     <ID>ReturnCount:PopupChoices.kt:PopupChoices$@JvmStatic fun chooseTableRowContaining: Boolean</ID>
     <ID>ReturnCount:RunWorkerProcess.kt:RunWorkerProcess$private fun firstLine: String?</ID>
     <ID>ReturnCount:SemanticModel.kt:SemanticModel$fun declarationLocationsAt: List&lt;SourceLocation&gt;</ID>
