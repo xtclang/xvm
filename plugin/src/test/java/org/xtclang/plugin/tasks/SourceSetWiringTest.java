@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
 
 import org.gradle.api.tasks.Copy;
 import org.gradle.testfixtures.ProjectBuilder;
@@ -60,7 +62,8 @@ class SourceSetWiringTest {
         final var extra = XtcProjectDelegate.getSourceSets(project).create("integration");
 
         assertNotNull(extra.getExtensions().findByType(XtcSourceDirectorySet.class));
-        final var dependency = Files.writeString(directory.resolve("dependency.xtc"), "dependency").toFile();
+        final var dependency = Files.write(directory.resolve("dependency.xtc"),
+            new byte[] {(byte) 0xEC, 0x57, (byte) 0xA5, (byte) 0xEE}).toFile();
         project.getDependencies().add("xtcModuleIntegration", project.files(dependency));
         final var compile = tasks.named("compileIntegrationXtc", XtcCompileTask.class).get();
 
@@ -71,5 +74,17 @@ class SourceSetWiringTest {
         assertTrue(run.getTaskDependencies().getDependencies(run).contains(compile));
         assertTrue(compile.getTaskDependencies().getDependencies(compile)
             .contains(tasks.named("processIntegrationXtcResources").get()));
+
+        // a compile's module path has what its own source set and main have, a run's has what every source set has
+        final var main = project.file("build/xtc/main/lib");
+        final var test = project.file("build/xtc/test/lib");
+        final var integration = project.file("build/xtc/integration/lib");
+        for (final var output : List.of(main, test, integration)) {
+            // an output directory is on the path once it has a file
+            Files.writeString(Files.createDirectories(output.toPath()).resolve("marker"), "");
+        }
+        assertEquals(List.of(main), tasks.named("compileXtc", XtcCompileTask.class).get().resolveFullModulePath());
+        assertEquals(Set.of(dependency, main, integration), Set.copyOf(compile.resolveFullModulePath()));
+        assertEquals(Set.of(dependency, main, test, integration), Set.copyOf(run.resolveFullModulePath()));
     }
 }

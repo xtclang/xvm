@@ -218,12 +218,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return getSource().filter(this::isTopLevelXtcSourceFile);
     }
 
-    // There is one source set to compile, but there other may be needed for the module path.
-    // The compileXXXXtc task should only use XXX as sources, but the module path for compilation
-    // should point out the other source sets as well, for example for a test task, but not for the
-    // main task. I suppose the most generic way to do this is to be able to add a source set to the
-    // module path in the task, but let's try to work incrementally.
-
     @Internal
     @Override
     public final String getJavaLauncherClassName() {
