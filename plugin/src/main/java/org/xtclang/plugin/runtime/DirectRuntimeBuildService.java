@@ -122,11 +122,15 @@ public abstract class DirectRuntimeBuildService
      * @param options what the compile takes from its task besides the request
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    @SuppressWarnings("unchecked")
     public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
             final EmbeddedCompileOptions options, final Logger logger) {
         final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, options, logger);
-        final var failures = (List<String>) invoke("EMBEDDED compile", entry.compileMethod(), request, logger, entry.compilers(), options);
+        final List<String> failures;
+        try {
+            failures = entry.compiler().compile(request, options, logger);
+        } catch (final RuntimeException | Error e) {
+            throw failure(e, "The EMBEDDED compile failed");
+        }
         entry.compiles().incrementAndGet();
         return failures;
     }
@@ -212,17 +216,11 @@ public abstract class DirectRuntimeBuildService
     static CompileRuntimeEntry loadCompileRuntimeEntry(final PluginRuntimeClassLoader loader,
             final List<ContentStore.Hold> copies) throws ReflectiveOperationException {
         try {
-            final Class<?> compilerType = loader.loadClass(EMBEDDED_COMPILER_CLASS);
-            final Object compilers =
-                compilerType.getMethod("newCompilers", long.class).invoke(null, DaemonHeap.maximum());
-            return new CompileRuntimeEntry(
-                loader,
-                compilerType.getMethod("executeCompile", DirectCompileRequest.class, Logger.class, compilers.getClass(),
-                    EmbeddedCompileOptions.class),
-                (AutoCloseable) compilers,
-                copies,
-                new AtomicInteger()
-            );
+            final EmbeddedCompiler compiler = loader.loadClass(EMBEDDED_COMPILER_CLASS)
+                .asSubclass(EmbeddedCompiler.class)
+                .getConstructor(long.class)
+                .newInstance(DaemonHeap.maximum());
+            return new CompileRuntimeEntry(loader, compiler, copies, new AtomicInteger());
         } catch (final ReflectiveOperationException | RuntimeException | Error e) {
             try {
                 loader.close();
@@ -404,22 +402,20 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * A compile-only runtime: its classloader, which never runs a program, its compiler's entry points, the
-     * module compilers that its compiles share, of a type that only its classloader knows, and the holds on the
-     * javatools copies that its classloader reads. Closing it drops the compilers, closes the loader, and then releases
-     * the copies.
+     * A compile-only runtime: its classloader, which never runs a program, its compiler, and the holds on the
+     * javatools copies that its classloader reads. Closing it closes the compiler and the loader, and then releases the
+     * copies.
      */
     record CompileRuntimeEntry(
             PluginRuntimeClassLoader classLoader,
-            Method compileMethod,
-            AutoCloseable compilers,
+            EmbeddedCompiler compiler,
             List<ContentStore.Hold> copies,
             AtomicInteger compiles) implements IsolatedRuntime {
 
         @Override
         public void close() {
             try (classLoader) {
-                compilers.close();
+                compiler.close();
             } catch (final Exception e) {
                 throw failure(e, "Failed to close compile-only runtime");
             } finally {

@@ -242,8 +242,10 @@ dependencies {
 (`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools runtime,
 and keeps it for the rest of the build.
 
-**Invocation**: when it creates a runtime, the plugin looks up the bridge's `executeCompile`, `executeRun` and
-`executeTest` by reflection; the bridge then calls javatools' compiler, `Runner` and `TestRunner` directly.
+**Invocation**: an `EMBEDDED` compile calls the bridge through an interface of the plugin, `EmbeddedCompiler`, and only
+making the compiler takes reflection. For `DIRECT`, the plugin looks up the bridge's `executeCompile`, `executeRun` and
+`executeTest` by reflection when it creates a runtime. The bridge then calls javatools' compiler, `Runner` and
+`TestRunner` directly.
 
 #### Benefits
 

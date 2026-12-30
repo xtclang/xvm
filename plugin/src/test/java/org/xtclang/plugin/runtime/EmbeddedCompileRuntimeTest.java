@@ -133,10 +133,11 @@ class EmbeddedCompileRuntimeTest {
             assertSame(loader, loader.loadClass("org.xvm.asm.ErrorListener").getClassLoader());
             assertEquals(loader.findResource("errors.properties"), loader.getResource("errors.properties"));
             assertSame(EmbeddedCompileOptions.class, loader.loadClass(EmbeddedCompileOptions.class.getName()));
-            final Class<?> bridge = loader.loadClass("org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler");
-            final Method create = bridge.getMethod("newCompilers", long.class);
-            try (var compilers = (AutoCloseable) create.invoke(null, Runtime.getRuntime().maxMemory())) {
-                assertSame(loader, compilers.getClass().getClassLoader());
+            try (EmbeddedCompiler made = loader.loadClass("org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler")
+                    .asSubclass(EmbeddedCompiler.class)
+                    .getConstructor(long.class)
+                    .newInstance(Runtime.getRuntime().maxMemory())) {
+                assertSame(loader, made.getClass().getClassLoader());
             }
         }
     }
@@ -342,14 +343,22 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private static int poolSize(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final Field poolSize = compile.compilers().getClass().getDeclaredField("poolSize");
+        final Object compilers = compilers(compile);
+        final Field poolSize = compilers.getClass().getDeclaredField("poolSize");
         poolSize.setAccessible(true);
-        return poolSize.getInt(compile.compilers());
+        return poolSize.getInt(compilers);
     }
 
-    // the hook of the compile-only loader's own copy of the compiler's entry points
+    // the compiler's pools, of a type that only the compile-only loader knows
+    private static Object compilers(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
+        final Field compilers = compile.compiler().getClass().getDeclaredField("compilers");
+        compilers.setAccessible(true);
+        return compilers.get(compile.compiler());
+    }
+
+    // the hook of the compile-only loader's own copy of the compiler's class
     private static Field beforeCompile(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final Field hook = compile.compileMethod().getDeclaringClass().getDeclaredField("beforeCompile");
+        final Field hook = compile.compiler().getClass().getDeclaredField("beforeCompile");
         hook.setAccessible(true);
         return hook;
     }
@@ -662,15 +671,17 @@ class EmbeddedCompileRuntimeTest {
     }
 
     private static int inputReuses(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final Method reuses = compile.compilers().getClass().getDeclaredMethod("inputReuses");
+        final Object compilers = compilers(compile);
+        final Method reuses = compilers.getClass().getDeclaredMethod("inputReuses");
         reuses.setAccessible(true);
-        return (Integer) reuses.invoke(compile.compilers());
+        return (Integer) reuses.invoke(compilers);
     }
 
     private static List<?> moduleCompilers(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {
-        final Method moduleCompilers = compile.compilers().getClass().getDeclaredMethod("moduleCompilers");
+        final Object compilers = compilers(compile);
+        final Method moduleCompilers = compilers.getClass().getDeclaredMethod("moduleCompilers");
         moduleCompilers.setAccessible(true);
-        return (List<?>) moduleCompilers.invoke(compile.compilers());
+        return (List<?>) moduleCompilers.invoke(compilers);
     }
 
     private static void assertNoInterpreter(final DirectRuntimeBuildService.CompileRuntimeEntry compile) throws Exception {

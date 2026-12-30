@@ -43,14 +43,15 @@ import org.xvm.util.Severity;
 import org.xtclang.plugin.runtime.ContentStore;
 import org.xtclang.plugin.runtime.DirectCompileRequest;
 import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
+import org.xtclang.plugin.runtime.EmbeddedCompiler;
 
 /**
- * The entry points of the compile-only runtime of EMBEDDED compiles, loaded inside a
+ * The compiler of the compile-only runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
  * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
  * never set in that loader. Runs and tests, which set it, go through the Runner in other loaders.
  */
-public final class IsolatedEmbeddedCompiler {
+public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     private static final int DEFAULT_ERROR_LIMIT = 100;
 
     /**
@@ -62,23 +63,22 @@ public final class IsolatedEmbeddedCompiler {
 
     private static final long POOL_HEAP = 1L << 30;
 
-    private IsolatedEmbeddedCompiler() {
-    }
+    // the module compilers that the compiles of this runtime share
+    private final EmbeddedCompilers compilers;
 
     /**
-     * Returns the module compilers that the compiles of this runtime share, for {@link #executeCompile}.
+     * Makes a compiler with no module compiler yet.
      *
      * @param maxHeap the daemon's configured maximum heap, in bytes, which sizes the pools ({@link #poolSize})
-     * @return the compilers, none made yet
      * @throws IllegalStateException if the javatools classes are not this loader's own
      */
-    public static EmbeddedCompilers newCompilers(final long maxHeap) {
+    public IsolatedEmbeddedCompiler(final long maxHeap) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
         if (ModuleCompiler.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
             throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
                 ModuleCompiler.class.getClassLoader());
         }
-        return new EmbeddedCompilers(poolSize(maxHeap));
+        this.compilers = new EmbeddedCompilers(poolSize(maxHeap));
     }
 
     /**
@@ -93,11 +93,12 @@ public final class IsolatedEmbeddedCompiler {
     }
 
     /**
-     * Compiles a compile task's modules as one module set, and writes the modules' files once the call is done, named
-     * as the command line names them in an output directory ({@link ModuleSetBuild#write}). The set compiles on a
-     * member of the pool for its core ({@link ModulePathSplit}), over the core's private copy, which the compiles with
-     * that core share, and its other module path entries are the set's input, whose modules the member keeps by
-     * content for its later compiles.
+     * {@inheritDoc}
+     *
+     * <p>The files are named as the command line names them in an output directory ({@link ModuleSetBuild#write}). The
+     * set compiles on a member of the pool for its core ({@link ModulePathSplit}), over the core's private copy, which
+     * the compiles with that core share, and its other module path entries are the set's input, whose modules the member
+     * keeps by content for its later compiles.
      *
      * <p>The compile runs on a thread of its own, which nothing interrupts: an interrupt fails a read through
      * {@link java.nio.file.Files#newInputStream}, as the compiler reads module files, and so would fail a read into the
@@ -106,15 +107,10 @@ public final class IsolatedEmbeddedCompiler {
      * build is cancelled, while it waits for a member fails at once and starts no compile. If it is interrupted while
      * the compile runs, the compile is cancelled, writes no files, and is waited for, so that its lease is given back
      * before the task fails; a thread interrupted already fails at once, and starts no compile.
-     *
-     * @param request   the compile
-     * @param logger    the logger of the task, which gets each module's diagnostics
-     * @param compilers what {@link #newCompilers(long)} returned
-     * @param options   what the compile takes from its task besides the request
-     * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    public static List<String> executeCompile(final DirectCompileRequest request, final Logger logger,
-            final EmbeddedCompilers compilers, final EmbeddedCompileOptions options) {
+    @Override
+    public List<String> compile(final DirectCompileRequest request, final EmbeddedCompileOptions options,
+            final Logger logger) {
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }
@@ -131,7 +127,7 @@ public final class IsolatedEmbeddedCompiler {
             // counted down once, when the compile is cancelled
             final var cancelled = new CountDownLatch(1);
             final var compile = new FutureTask<List<String>>(
-                () -> compile(request, log, compilers, lease, copied.split(), waited, cancelled));
+                () -> compile(request, log, lease, copied.split(), waited, cancelled));
             final var thread = new Thread(compile, "xtc-embedded-compile");
             thread.start();
             try {
@@ -159,6 +155,11 @@ public final class IsolatedEmbeddedCompiler {
         }
     }
 
+    @Override
+    public void close() {
+        compilers.close();
+    }
+
     private static boolean isCancelled(final CountDownLatch cancelled) {
         return cancelled.getCount() == 0;
     }
@@ -178,9 +179,9 @@ public final class IsolatedEmbeddedCompiler {
         }
     }
 
-    private static List<String> compile(final DirectCompileRequest request, final DeferredLog log,
-            final EmbeddedCompilers compilers, final EmbeddedCompilers.Lease lease, final ModulePathSplit split,
-            final long waited, final CountDownLatch cancelled) {
+    private List<String> compile(final DirectCompileRequest request, final DeferredLog log,
+            final EmbeddedCompilers.Lease lease, final ModulePathSplit split, final long waited,
+            final CountDownLatch cancelled) {
         final Consumer<CountDownLatch> hook = beforeCompile;
         if (hook != null) {
             hook.accept(cancelled);
