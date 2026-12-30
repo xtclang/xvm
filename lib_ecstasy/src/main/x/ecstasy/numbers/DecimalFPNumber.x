@@ -31,13 +31,13 @@
 
     @Override
     Signum sign.get() {
-        // TODO this is correct for the default 0 encoding, but not for all members of the 0 cohort
-        eachBit: for (Bit bit : bits) {
-            if (bit == 1) {
-                if (!eachBit.first) {
-                    return negative ? Negative : Positive;
-                }
-            }
+        // The leading digit is zero only if G0:G1 is not 11 and G2:G4 is 000.
+        // Ignore the exponent and check the remaining digits in the trailing significand.
+        Bit[] encoding = bits;
+        if ((encoding[1] == 1 && encoding[2] == 1)
+                || encoding[3] == 1 || encoding[4] == 1 || encoding[5] == 1
+                || encoding.indexOf(1, encoding.size - significandBitLength)) {
+            return encoding[0] == 1 ? Negative : Positive;
         }
         return Zero;
     }

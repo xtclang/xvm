@@ -8,6 +8,25 @@ class IntNumberTests {
         testLeadingZeroCount();
         testTrailingZeroCount();
         testEstimateStringLength();
+        testDecimalConversions(Int64.MaxValue, UInt64.MaxValue, Int128.MinValue, UInt128.MaxValue);
+        testDecimalRounding(10_000_005, 10_000_015, UInt32.MaxValue);
+    }
+
+    void testDecimalConversions(Int64 i, UInt64 u, Int128 min, UInt128 max) {
+        assert i.toDec128() == 9_223_372_036_854_775_807.0;
+        assert u.toDec32() == 1.844674e19;
+        assert u.toDec64() == 18_446_744_073_709_550_000.0;
+        assert u.toDec128() == 18_446_744_073_709_551_615.0;
+        assert min.toDec64() == -1.701411834604692e38;
+        assert max.toDec32() == 3.402824e38;
+        assert max.toDec128() == 3.402823669209384634633746074317682e38;
+    }
+
+    void testDecimalRounding(Int32 even, Int32 odd, UInt32 max) {
+        assert even.toDec32() == 10_000_000.0;
+        assert odd.toDec32() == 10_000_020.0;
+        assert (-odd).toDec32() == -10_000_020.0;
+        assert max.toDec64() == 4_294_967_295.0;
     }
 
     void testLeftmostBit() {

@@ -373,7 +373,16 @@ public class FBind
                 Label skipOpt = code.newLabel();
                 code.aload(slotOpt)
                     .ifnull(skipOpt);
-                bindArgument(code, slotOpt, nOptPos, regArg, jmdBefore.optimizedParams[nOptIndex]);
+                JitParamDesc optParam = jmdBefore.optimizedParams[nOptIndex];
+                TypeConstant type     = regArg.type();
+                if (optParam.flavor.isOptimized && !regArg.flavor().isOptimized &&
+                        (type.isJavaPrimitive() || type.isXvmPrimitive())) {
+                    // a narrowed reference still occupies one slot, even for a two-word value
+                    Builder.unboxIfNeeded(code, regArg.load(code), type);
+                    regArg = bctx.storeTempRegister(code, m_anParamValue[i], type,
+                            type.getJitDesc(ts).flavor);
+                }
+                bindArgument(code, slotOpt, nOptPos, regArg, optParam);
                 code.labelBinding(skipOpt);
             } else if (jmdBefore.isOptimized) {
                 assert pdArg.type.isJitPrimitive(); // transition from opt -> !opt
@@ -479,10 +488,9 @@ public class FBind
                 .anewarray(CD_JavaObject)
                 .dup()
                 .iconst_0();
-            if (regArg.type().isJitPrimitive()) {
-                Builder.box(code, regArg.load(code));
-            } else {
-                regArg.load(code);
+            RegisterInfo loaded = regArg.load(code);
+            if (loaded.flavor().isOptimized) {
+                Builder.box(code, loaded);
             }
             code.aastore();
         }

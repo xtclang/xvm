@@ -32,8 +32,10 @@ package numbers {
                 passed &= runTest(() -> new Dec64ConvertTests().run());
                 passed &= runTest(() -> new Dec128ConvertTests().run());
 
-                // Float16, Float8e4, Float8e5 and BFloat16 run in the shared TestSmallFloats
-                // module via runSmallFloatsJit; the JIT linker does not yet load its imports.
+                passed &= runTest(() -> new Float8Tests().run());
+
+                // The shared Float16, Float8e4, Float8e5 and BFloat16 tests run separately
+                // in the TestSmallFloats module via runSmallFloatsJit.
                 passed &= runTest(() -> new Float32Tests().run());
                 passed &= runTest(() -> new Float64Tests().run());
                 passed &= runTest(() -> new Float32ConvertTests().run());

@@ -22,6 +22,8 @@ class FunctionTests {
         shouldBindNullablePrimitive();
         shouldBindNullableBoolean();
         shouldBindNullableFloat();
+        shouldBindNullableFloat8();
+        shouldBindNarrowedNumbers(-1.5, -2.5, -3.5);
         shouldBindNullableMultiSlotPrimitive();
         shouldBindErasedParameter();
         shouldBindErasedReference();
@@ -314,6 +316,39 @@ class FunctionTests {
         assert present.is(function Float64());
         assert present() == value;
     }
+
+    static Float8e4 defaultE4(Float8e4? value) = value ?: 1.5;
+    static Float8e5 defaultE5(Float8e5? value) = value ?: 2.5;
+
+    void shouldBindNullableFloat8() {
+        val absentE4 = bindFirst(defaultE4, Null);
+        val absentE5 = bindFirst(defaultE5, Null);
+        assert absentE4.is(function Float8e4());
+        assert absentE5.is(function Float8e5());
+        assert absentE4() == 1.5 && absentE5() == 2.5;
+
+        val presentE4 = bindFirst(defaultE4, Float8e4:-3.5);
+        val presentE5 = bindFirst(defaultE5, Float8e5:-3.5);
+        assert presentE4.is(function Float8e4());
+        assert presentE5.is(function Float8e5());
+        assert presentE4() == -3.5 && presentE5() == -3.5;
+    }
+
+    void shouldBindNarrowedNumbers(Float8e4 x, Float8e5 y, Dec128 z) {
+        Object a = x;
+        Object b = y;
+        Object c = z;
+        function Float8e4(Float8e4) add4 = addE4(a, _);
+        function Float8e5(Float8e5) add5 = addE5(b, _);
+        function Dec128(Dec128) add128 = addDec128(c, _);
+        assert add4(2.0) == 0.5;
+        assert add5(2.0) == -0.5;
+        assert add128(2.0) == -1.5;
+    }
+
+    static Float8e4 addE4(Float8e4 a, Float8e4 b) = a + b;
+    static Float8e5 addE5(Float8e5 a, Float8e5 b) = a + b;
+    static Dec128 addDec128(Dec128 a, Dec128 b) = a + b;
 
     static Int128 choose(Int128 fallback, Int128? value) = value ?: fallback;
 

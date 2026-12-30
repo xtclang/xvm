@@ -4,7 +4,7 @@ class Dec128Tests {
         // Comparison tests
         testDec128CompareEq();
         testDec128CompareGe();
-        testDec128CompareGt();
+        testDec128CompareGt(1234, 1234.0);
         testDec128CompareLe();
         testDec128CompareLt();
 
@@ -37,7 +37,12 @@ class Dec128Tests {
         testNullableDecConditionalReturn();
 
         // Number tests
-        testDec128Rounding();
+        testDec128Arithmetic(1, 3, -1234567890123456789012345678901234);
+        new DivRemTarget().test(13.50000000000000000000000000000001, 5);
+        testDec128Rounding(2.1, 2.5);
+        testDec128Functions(1, 2);
+        testDec128Split(-98.76543210987654321098765432109876);
+        testDec128SpecialValues(1, 0);
 
         // Stringable
         testAppendTo();
@@ -58,9 +63,13 @@ class Dec128Tests {
         assert n >= 1234;
     }
 
-    void testDec128CompareGt() {
-        Dec128 n = 1234;
+    void testDec128CompareGt(Dec128 n, Dec128 equal) {
         assert n > 1233;
+        Boolean greater = n > equal;
+        assert !greater && n >= equal;
+        if (n > equal) {
+            assert as "Equal decimals must not compare greater";
+        }
     }
 
     void testDec128CompareLe() {
@@ -308,9 +317,53 @@ class Dec128Tests {
 
     // ----- Number tests --------------------------------------------------------------------------
 
-    void testDec128Rounding() {
+    void testDec128Arithmetic(Dec128 one, Dec128 three, Dec128 dividend) {
+        assert one + 0.1 == 1.1;
+        assert one - 0.9 == 0.1;
+        assert one / three == 0.3333333333333333333333333333333333;
+        assert one / three * three == 0.9999999999999999999999999999999999;
+        assert dividend % three == 2;
+        assert one % (-three) == -2;
+        assert dividend.remainder(three) == -one;
+        (Dec128 quotient, Dec128 remainder) = dividend /% three;
+        assert quotient == -411522630041152263004115226300411;
+        assert remainder == -one;
+        assert quotient * three + remainder == dividend;
+
+        (quotient, _) = (-dividend) /% three;
+        assert quotient == 411522630041152263004115226300411;
+        (_, remainder) = (-dividend) /% three;
+        assert remainder == one;
+    }
+
+    class DivRemTarget {
+        Dec128 seen = 0;
+
+        Dec128 quotient {
+            @Override
+            void set(Dec128 value) {
+                // A second /% reuses the return slots that held the outer remainder.
+                (Dec128 q, Dec128 r) = value /% 2;
+                seen = q * 2 + r;
+            }
+        }
+
+        void test(Dec128 dividend, Dec128 divisor) {
+            Dec128 remainder;
+            (quotient, remainder) = dividend /% divisor;
+            assert seen == 2;
+            assert remainder == 3.50000000000000000000000000000001;
+        }
+    }
+
+    void testDec128Rounding(Dec128 belowHalf, Dec128 tie) {
         Dec128 three = 3;
         Dec128 four  = 4;
+
+        assert belowHalf.round() == 2;
+        assert tie.round() == three;
+        assert (-tie).round(TiesToAway) == -three;
+        assert tie.round(TiesToEven) == 2;
 
         Dec128 positive = 3.8;
         assert positive.round() == four;
@@ -323,6 +376,42 @@ class Dec128Tests {
         assert negative.floor() == -four;
         assert negative.ceil() == -three;
         assert negative.round(TowardZero) == -three;
+    }
+
+    void testDec128Functions(Dec128 one, Dec128 two) {
+        assert two.sqrt() == 1.414213562373095048801688724209698;
+        assert two.cbrt() == 1.259921049894873164767210607278228;
+        assert two.pow(two) == 4;
+        assert two.log2() == one;
+        assert one.log().exp() == one;
+        assert one.deg2rad() == 0.01745329251994329576923690768488613;
+        assert one.atan2(one) == 0.7853981633974483096156608458198757;
+        assert two.scaleByPow(-2) == 0.02;
+        assert one.nextUp() == 1.000000000000000000000000000000001;
+        assert one.nextDown() == 0.9999999999999999999999999999999999;
+    }
+
+    void testDec128Split(Dec128 value) {
+        (Boolean negative, Int128 coefficient, Int exponent) = value.split();
+        assert negative;
+        assert coefficient == 9_876_543_210_987_654_321_098_765_432_109_876;
+        assert exponent == -32;
+        assert value.significand.toInt128() == coefficient;
+        assert value.exponent.toInt() == exponent;
+    }
+
+    void testDec128SpecialValues(Dec128 one, Dec128 zero) {
+        Dec128 negativeZero = -zero;
+        assert negativeZero == zero;
+        assert negativeZero.negative;
+        assert negativeZero.toDec32().negative;
+        assert negativeZero.toDec64().negative;
+        assert negativeZero.toFloat32().negative;
+        assert negativeZero.toFloat64().negative;
+        assert one / zero == Dec128.PositiveInfinity;
+        assert one / negativeZero == Dec128.NegativeInfinity;
+        assert (zero / zero).NaN;
+        assert (zero * Dec128.PositiveInfinity).NaN;
     }
 
     // ----- Stringable tests ----------------------------------------------------------------------

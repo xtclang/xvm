@@ -240,8 +240,8 @@ public class nMethod
             case Float16  n -> n.$value;
             case Float32  n -> n.$value;
             case Float64  n -> n.$value;
-            case Float8e4 n -> n.$value & 0xFF;
-            case Float8e5 n -> n.$value & 0xFF;
+            case Float8e4 n -> n.$value;
+            case Float8e5 n -> n.$value;
             case Int16    n -> n.$value;
             case Int32    n -> n.$value;
             case Int64    n -> n.$value;

@@ -5,6 +5,7 @@ import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
 
 import java.lang.constant.ClassDesc;
+import java.lang.constant.MethodTypeDesc;
 
 import java.util.Collection;
 
@@ -42,7 +43,18 @@ public class FPNumberBuilder extends NumberBuilder {
 
     @Override
     protected BiConsumer<CodeBuilder, JitMethodDesc> getPropertyCodeGenerator(String jitName) {
+        if (thisType.isXvmPrimitive()) {
+            // Decimal values have a combination field and a densely packed significand.
+            switch (jitName) {
+            case "precision", "exponent", "significand", "significandBitLength":
+                return fpCall(jitName, Context.AfterReceiver);
+            }
+        }
         return switch (jitName) {
+            case "finite"   -> (code, jmd) -> loadPredicate(code, "$finite", "isFinite").ireturn();
+            case "infinity" -> (code, jmd) -> loadPredicate(code, "$infinity", "isInfinite").ireturn();
+            case "NaN"      -> (code, jmd) -> loadPredicate(code, "$NaN", "isNaN").ireturn();
+
             case "exponent"             -> this::generateExponentGet;
             case "exponentBitLength"    -> this::generateExponentBitLengthGet;
             case "precision"            -> this::generatePrecisionGet;
@@ -55,7 +67,72 @@ public class FPNumberBuilder extends NumberBuilder {
 
     @Override
     protected BiConsumer<CodeBuilder, JitMethodDesc> getMethodCodeGenerator(String jitName) {
+        if (jitName.equals("abs")) {
+            return this::generateMagnitudeGet;
+        }
+
+        boolean fp8     = art.CD().equals(CD_Float8e4) || art.CD().equals(CD_Float8e5);
+        boolean decimal = thisType.isXvmPrimitive();
+        if (fp8) {
+            switch (jitName) {
+            case "toNibble", "toInt8", "toInt16", "toInt32", "toInt64", "toInt128", "toIntN",
+                 "toUInt8", "toUInt16", "toUInt32", "toUInt64", "toUInt128", "toUIntN", "toDec128":
+                return fpCall(jitName, Context.AfterReceiver);
+
+            case "toDec32", "toDec64":
+                return fpCall(jitName, Context.None);
+
+            case "toFloat16", "toBFloat16":
+                // Every FP8 value is exactly representable in either 16-bit format.
+                return fpCall(jitName, Context.None);
+            }
+        } else if (decimal) {
+            switch (jitName) {
+            case "toFloat16", "toBFloat16":
+                return fpCall(jitName, Context.AfterReceiver);
+            case "toFloat32":
+                return fpCall("toFloat", Context.None);
+            case "toFloat64":
+                return fpCall("toDouble", Context.None);
+            }
+        }
+
+        if (fp8 || decimal) {
+            boolean wide = art.CD().equals(CD_Dec128);
+            // FP8 and decimal arithmetic operate directly on the encoded values. Dec128 needs
+            // Ctx to return its high word. The arithmetic opcodes take that argument first.
+            return switch (jitName) {
+                case "add", "sub", "mul", "div", "mod", "neg" ->
+                    fpCall(jitName, wide ? Context.First : Context.None);
+
+                case "remainder", "pow", "floor", "ceil", "scaleByPow", "nextUp", "nextDown",
+                     "sqrt", "cbrt", "exp", "log", "log2", "log10", "sin", "cos", "tan", "asin",
+                     "acos", "atan", "atan2", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh",
+                     "deg2rad", "rad2deg" ->
+                    fpCall(jitName, wide ? Context.AfterReceiver : Context.None);
+
+                case "round", "split", "divrem", "toInt", "toUInt", "toByte" ->
+                    fpCall(jitName, Context.AfterReceiver);
+
+                case "equals", "toFloat8e4", "toFloat8e5" -> fpCall(jitName, Context.None);
+
+                default -> super.getMethodCodeGenerator(jitName);
+            };
+        }
+
         return switch (jitName) {
+            case "toFloat8e4", "toFloat8e5" -> (code, jmd) -> {
+                ClassDesc target = jitName.equals("toFloat8e4") ? CD_Float8e4 : CD_Float8e5;
+                ClassDesc source = jmd.optimizedMD.parameterType(0);
+                load(code, source, code.parameterSlot(0));
+                if (source.equals(CD_short)) {
+                    NumberSupport.widenFloat16(code, thisType);
+                    source = CD_float;
+                }
+                code.invokestatic(target, source.equals(CD_double) ? "$fromDouble" : "$toBits",
+                        md(CD_int, source))
+                    .ireturn();
+            };
             case "round" -> this::generateRound;
             case "floor" -> this::generateFloor;
             case "ceil"  -> this::generateCeil;
@@ -63,39 +140,137 @@ public class FPNumberBuilder extends NumberBuilder {
         };
     }
 
+    /**
+     * Placement of Ctx in the static helper's parameter list.
+     */
+    private enum Context {
+        None, First, AfterReceiver
+    }
+
+    /**
+     * Call the primitive implementation by its Ecstasy name, independent of the generated
+     * overload suffix.
+     */
+    private BiConsumer<CodeBuilder, JitMethodDesc> fpCall(String name, Context context) {
+        return (code, jmd) -> {
+            MethodTypeDesc md  = jmd.optimizedMD;
+            int            ctx = jmd.optimizedCtx();
+            if (context == Context.First) {
+                code.aload(code.parameterSlot(ctx));
+            }
+            for (int i = 0; i < md.parameterCount(); ++i) {
+                if (context == Context.AfterReceiver || i != ctx) {
+                    load(code, md.parameterType(i), code.parameterSlot(i));
+                }
+            }
+            if (context != Context.AfterReceiver) {
+                md = md.dropParameterTypes(ctx, ctx + 1);
+                if (context == Context.First) {
+                    md = md.insertParameterTypes(0, CD_Ctx);
+                }
+            }
+            code.invokestatic(art.CD(), "$" + name, md);
+            addReturn(code, md.returnType());
+        };
+    }
+
+    @Override
+    protected void throwInvalidArraySize(CodeBuilder code, int ctxSlot) {
+        throwOutOfBounds(code, "", ctxSlot);
+    }
+
+    @Override
+    protected void convertConstructorBits(CodeBuilder code) {
+        String name = thisType.getSingleUnderlyingClass(false).getName();
+        switch (name) {
+        case "Float8e4", "Float8e5" -> code.l2i().loadConstant(0xFF).iand();
+        case "Float16", "BFloat16" -> code.l2i().i2s();
+        case "Float32" -> code.l2i()
+                .invokestatic(CD_JavaFloat, "intBitsToFloat", md(CD_float, CD_int));
+        case "Float64" -> code.invokestatic(CD_JavaDouble, "longBitsToDouble", md(CD_double, CD_long));
+        case "Dec32"   -> code.l2i();
+        case "Dec64"   -> {}
+        default -> throw new UnsupportedOperationException("Unsupported FP type " + name);
+        }
+    }
+
+    @Override
+    protected void loadRawBits(CodeBuilder code, JitMethodDesc jmd, int index) {
+        int slot = code.parameterSlot(index);
+        switch (thisType.getSingleUnderlyingClass(false).getName()) {
+        case "Float32" -> code.fload(slot)
+                .invokestatic(CD_JavaFloat, "floatToRawIntBits", MD_F2I).i2l();
+        case "Float64" -> code.dload(slot)
+                .invokestatic(CD_JavaDouble, "doubleToRawLongBits", MD_D2L);
+        default -> super.loadRawBits(code, jmd, index); // FP8 and decimals already hold the bits
+        }
+    }
+
     // ----- properties ----------------------------------------------------------------------------
 
     @Override
     protected void generateNegativeGet(CodeBuilder code, JitMethodDesc jmd) {
-        if (!thisType.isA(pool().typeBinFPNumber())) {
-            super.generateNegativeGet(code, jmd);
-            return;
-        }
-
-        // negative is the raw sign bit, even when sign is Zero
-        int slot     = code.parameterSlot(0);
-        int bitCount = getBitLength();
-        switch (bitCount) {
-        case 8, 16:
-            code.iload(slot).loadConstant(bitCount - 1).iushr().iconst_1().iand();
-            break;
-        case 32:
-            code.fload(slot)
-                .invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float))
-                .loadConstant(Integer.SIZE - 1).iushr();
-            break;
-        case 64:
-            code.dload(slot)
-                .invokestatic(CD_JavaDouble, "doubleToRawLongBits", md(CD_long, CD_double))
-                .loadConstant(Long.SIZE - 1).lushr().l2i();
-            break;
-        default:
-            throw new IllegalStateException("Unsupported binary float width: " + bitCount);
-        }
+        loadSignBit(code, jmd);
         code.ireturn();
     }
 
-    // TODO - this can probably be removed after constructor/primitive-conversion path is fixed
+    /**
+     * Load the sign bit even for negative zero and NaNs. The most significant word of the
+     * receiver is the last parameter before Ctx.
+     */
+    private void loadSignBit(CodeBuilder code, JitMethodDesc jmd) {
+        int index = jmd.optimizedCtx() - 1;
+        int slot  = code.parameterSlot(index);
+        switch (jmd.optimizedMD.parameterType(index).descriptorString()) {
+        case "I" -> code.iload(slot).bipush(getBitLength() - 1).iushr();
+        case "S" -> code.iload(slot).bipush(15).iushr().iconst_1().iand();
+        case "J" -> code.lload(slot).bipush(63).lushr().l2i();
+        case "F" -> code.fload(slot).invokestatic(CD_JavaFloat, "floatToRawIntBits", MD_F2I)
+                .bipush(31).iushr();
+        case "D" -> code.dload(slot).invokestatic(CD_JavaDouble, "doubleToRawLongBits", MD_D2L)
+                .bipush(63).lushr().l2i();
+        default -> throw new IllegalStateException("Unsupported FP type " + thisType);
+        }
+    }
+
+    /**
+     * Decimal predicates have native accessors. For binary values call the classifier for the
+     * encoded byte or the corresponding java.lang.Float or java.lang.Double method.
+     */
+    private CodeBuilder loadPredicate(CodeBuilder code, String fp8Name, String javaName) {
+        ClassDesc cd = JitTypeDesc.requireJavaPrimitive(thisType);
+        load(code, cd, code.parameterSlot(0));
+        if (cd.equals(CD_int)) {
+            return code.invokestatic(art.CD(), fp8Name, MD_FP8Predicate);
+        }
+        if (cd.equals(CD_short)) {
+            NumberSupport.widenFloat16(code, thisType);
+            cd = CD_float;
+        }
+        return code.invokestatic(cd.equals(CD_float) ? CD_JavaFloat : CD_JavaDouble,
+                javaName, md(CD_boolean, cd));
+    }
+
+    @Override
+    protected void generateMagnitudeGet(CodeBuilder code, JitMethodDesc jmd) {
+        int slot = code.parameterSlot(0);
+        switch (thisType.getSingleUnderlyingClass(false).getName()) {
+        case "Float8e4", "Float8e5" -> code.iload(slot).bipush(0x7F).iand();
+        case "BFloat16", "Float16" -> code.iload(slot).loadConstant(0x7FFF).iand();
+        case "Float32" ->
+            code.fload(slot).invokestatic(CD_JavaMath, "abs", md(CD_float, CD_float));
+        case "Float64" ->
+            code.dload(slot).invokestatic(CD_JavaMath, "abs", md(CD_double, CD_double));
+        case "Dec32" -> code.iload(slot).loadConstant(Integer.MAX_VALUE).iand();
+        case "Dec64" -> code.lload(slot).loadConstant(Long.MAX_VALUE).land();
+        case "Dec128" -> code.lload(slot)
+                .lload(code.parameterSlot(1))
+                .loadConstant(Long.MAX_VALUE)
+                .land();
+        default -> throw new UnsupportedOperationException("Unsupported FP type " + thisType);
+        }
+        generateMagnitudeReturn(code, jmd);
+    }
 
     /**
      * Assemble an optimized static implementation of "exponentBitLength$get$p()".
@@ -130,7 +305,12 @@ public class FPNumberBuilder extends NumberBuilder {
      * <p>{@code return Int64.valueOf((rawBits & exponentMask) >>> significandBitLength);}
      */
     protected void generateExponentGet(CodeBuilder code, JitMethodDesc jmd) {
-        generateGetExponent(code, jmd);
+        loadRawBits(code, jmd, 0);
+        code.loadConstant(getSignificandLength())
+            .lushr()
+            .loadConstant((1L << getExponentLength()) - 1)
+            .land();
+        box(code, pool().typeInt64());
         code.areturn();
     }
 
@@ -140,7 +320,10 @@ public class FPNumberBuilder extends NumberBuilder {
      * <p>{@code return Int64.valueOf(rawBits & significandMask);}
      */
     protected void generateSignificandGet(CodeBuilder code, JitMethodDesc jmd) {
-        generateGetSignificand(code, jmd);
+        loadRawBits(code, jmd, 0);
+        code.loadConstant((1L << getSignificandLength()) - 1)
+            .land();
+        box(code, pool().typeInt64());
         code.areturn();
     }
 
@@ -155,9 +338,8 @@ public class FPNumberBuilder extends NumberBuilder {
      * @return the IEEE 754-2008 exponent length for this type
      */
     protected int getExponentLength() {
-        String name      = thisType.getSingleUnderlyingClass(false).getName();
-        int    bitLength = getBitLength();
-
+        // IEEE 754 tables 3.5 and 3.6. Decimal properties count the exponent continuation bits.
+        String name = thisType.getSingleUnderlyingClass(false).getName();
         return switch (name) {
             case "Float8e4"                     -> 4;
             case "Float8e5", "Float16"          -> 5;
@@ -165,23 +347,7 @@ public class FPNumberBuilder extends NumberBuilder {
             case "BFloat16", "Float32", "Dec64" -> 8;
             case "Float64"                      -> 11;
             case "Dec128"                       -> 12;
-            default -> switch (bitLength) {
-                case 16  -> 5;
-                case 32  -> 8;
-                case 64  -> 11;
-                case 128 -> 15;
-                case 256 -> 19;
-                default  -> {
-                    if (thisType.isA(pool().typeBinFPNumber()) && bitLength >= 128) {
-                        // IEEE-754-2008 spec Table 3.5 — Binary interchange format parameters for bit lengths >= 128
-                        yield (int) Math.round((Math.log10(bitLength) / Math.log10(2)) * 4) - 13;
-                    } else if (thisType.isA(pool().typeDecFPNumber()) && bitLength >= 32) {
-                        // IEEE-754-2008 spec Table 3.6 — Decimal interchange format parameters for bit lengths >= 32
-                        yield (bitLength / 16) + 9;
-                    }
-                    throw new UnsupportedOperationException("Unsupported bitLength " + bitLength);
-                }
-            };
+            default -> throw new UnsupportedOperationException("Unsupported FP type " + name);
         };
     }
 
@@ -194,113 +360,18 @@ public class FPNumberBuilder extends NumberBuilder {
             .lreturn();
     }
 
-    /**
-     * Generate code to calculate the exponent and leave it on the stack
-     */
-    protected void generateGetExponent(CodeBuilder code, JitMethodDesc jmd) {
-        int sigLen = getSignificandLength();
-
-        if (thisType.isJavaPrimitive()) {
-            ClassDesc cd   = JitTypeDesc.requireJavaPrimitive(thisType);
-            int       slot = code.parameterSlot(0);
-
-            switch (cd.descriptorString()) {
-            case "I", "S", "B", "Z":
-                code.iload(slot)
-                    .loadConstant(cd.equals(CD_short) ? 0x7FFF : Integer.MAX_VALUE)
-                    .iand()
-                    .loadConstant(sigLen)
-                    .iushr()
-                    .i2l();
-                break;
-            case "J":
-                code.lload(slot)
-                    .loadConstant(Long.MAX_VALUE)
-                    .land()
-                    .loadConstant(sigLen)
-                    .lushr();
-                break;
-            case "F":
-                code.fload(slot)
-                    .invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float))
-                    .loadConstant(Integer.MAX_VALUE)
-                    .iand()
-                    .loadConstant(sigLen)
-                    .iushr()
-                    .i2l();
-                break;
-            case "D":
-                code.dload(slot)
-                    .invokestatic(CD_JavaDouble, "doubleToRawLongBits", md(CD_long, CD_double))
-                    .loadConstant(Long.MAX_VALUE)
-                    .land()
-                    .loadConstant(sigLen)
-                    .lushr();
-                break;
-            default:
-                throw new IllegalStateException();
-            }
-            box(code, pool().typeInt64());
-        } else {
-            throwIllegalState(code, "Not Implemented",
-                    code.parameterSlot(jmd.optimizedMD.parameterCount() - 1));
-        }
-    }
-
-    /**
-     * Generate code to calculate the significand and leave it on the stack
-     */
-    protected void generateGetSignificand(CodeBuilder code, JitMethodDesc jmd) {
-        long bitLen = getBitLength();
-        long sigLen = getSignificandLength();
-        int  shift  = (int) (bitLen - sigLen);
-
-        if (thisType.isJavaPrimitive()) {
-            ClassDesc cd   = JitTypeDesc.requireJavaPrimitive(thisType);
-            int       slot = code.parameterSlot(0);
-
-            switch (cd.descriptorString()) {
-            case "I", "S", "B", "Z":
-                code.iload(slot)
-                    .loadConstant((1 << sigLen) - 1)
-                    .iand()
-                    .i2l();
-                break;
-            case "J":
-                code.lload(slot)
-                    .loadConstant(shift)
-                    .lshl()
-                    .loadConstant(shift)
-                    .lushr();
-                break;
-            case "F":
-                code.fload(slot)
-                    .invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float))
-                    .loadConstant(shift)
-                    .ishl()
-                    .loadConstant(shift)
-                    .iushr()
-                    .i2l();
-                break;
-            case "D":
-                code.dload(slot)
-                    .invokestatic(CD_JavaDouble, "doubleToRawLongBits", md(CD_long, CD_double))
-                    .loadConstant(shift)
-                    .lshl()
-                    .loadConstant(shift)
-                    .lushr();
-                break;
-            default:
-                throw new IllegalStateException();
-            }
-            box(code, pool().typeInt64());
-        } else {
-            throwIllegalState(code, "Not Implemented",
-                    code.parameterSlot(jmd.optimizedMD.parameterCount() - 1));
-        }
-    }
-
     // ----- methods -------------------------------------------------------------------------------
+
+    @Override
+    protected void generatePrimitiveCompare(CodeBuilder code, MethodTypeDesc md) {
+        switch (md.parameterType(0).descriptorString()) {
+        case "S" -> NumberSupport.widenFloat16Pair(code, thisType)
+                .invokestatic(CD_JavaFloat, "compare", md(CD_int, CD_float, CD_float));
+        case "F" -> code.invokestatic(CD_JavaFloat, "compare", md);
+        case "D" -> code.invokestatic(CD_JavaDouble, "compare", md);
+        default  -> code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, md);
+        }
+    }
 
     /**
      * Assemble an optimized static implementation of "round$p()".
@@ -308,41 +379,21 @@ public class FPNumberBuilder extends NumberBuilder {
      * <p>{@code return finite ? bigDecimal.setScale(0, direction).toFPNumber() : this;}
      */
     protected void generateRound(CodeBuilder code, JitMethodDesc jmd) {
-        generateRounding(code, jmd, null);
+        generateBinaryRounding(code, jmd, null);
     }
 
     /**
      * Assemble an optimized static implementation of "floor$p()".
-     *
-     * <p>{@code return finite ? bigDecimal.setScale(0, FLOOR).toFPNumber() : this;}
      */
     protected void generateFloor(CodeBuilder code, JitMethodDesc jmd) {
-        generateRounding(code, jmd, "FLOOR");
+        generateBinaryRounding(code, jmd, "FLOOR");
     }
 
     /**
      * Assemble an optimized static implementation of "ceil$p()".
-     *
-     * <p>{@code return finite ? bigDecimal.setScale(0, CEILING).toFPNumber() : this;}
      */
     protected void generateCeil(CodeBuilder code, JitMethodDesc jmd) {
-        generateRounding(code, jmd, "CEILING");
-    }
-
-    /**
-     * Generate a rounding operation for a primitive FPNumber.
-     *
-     * @param mode  the fixed {@link java.math.RoundingMode} name, or null to load the method
-     *              argument
-     */
-    protected void generateRounding(CodeBuilder code, JitMethodDesc jmd, String mode) {
-        if (thisType.isJavaPrimitive()) {
-            generateBinaryRounding(code, jmd, mode);
-        } else if (thisType.isXvmPrimitive()) {
-            generateDecimalRounding(code, jmd, mode);
-        } else {
-            throw new IllegalStateException("Unsupported FPNumber type " + thisType);
-        }
+        generateBinaryRounding(code, jmd, "CEILING");
     }
 
     /**
@@ -361,8 +412,7 @@ public class FPNumberBuilder extends NumberBuilder {
         }
 
         Label finite = code.newLabel();
-        load(code, valueCD, code.parameterSlot(0));
-        loadIsFinite(code, valueCD).ifne(finite);
+        loadPredicate(code, "$finite", "isFinite").ifne(finite);
         load(code, valueCD, code.parameterSlot(0));
         addPrimitiveReturn(code, jmd);
 
@@ -371,7 +421,7 @@ public class FPNumberBuilder extends NumberBuilder {
             .dup();
         loadBinaryValueAsDouble(code, valueCD)
             .invokespecial(CD_BigDecimal, INIT_NAME, md(CD_void, CD_double));
-        generateSetScale(code, jmd, null);
+        generateSetScale(code, jmd);
         code.invokevirtual(CD_BigDecimal, "doubleValue", md(CD_double));
         narrowDoubleToCarrier(code, valueCD);
         addPrimitiveReturn(code, jmd);
@@ -381,10 +431,6 @@ public class FPNumberBuilder extends NumberBuilder {
      * Convert the double on the stack back to this type's primitive carrier.
      */
     protected CodeBuilder narrowDoubleToCarrier(CodeBuilder code, ClassDesc valueCD) {
-        if (fp8ClassDesc() instanceof ClassDesc fp8CD && valueCD.equals(CD_int)) {
-            // an FP8 value is carried as its 8-bit encoding, so re-encode the result
-            return code.d2f().invokestatic(fp8CD, "$toBits", md(CD_int, CD_float));
-        }
         if (valueCD.equals(CD_short)) {
             return NumberSupport.narrowFloat16(code.d2f(), thisType);
         }
@@ -393,49 +439,6 @@ public class FPNumberBuilder extends NumberBuilder {
         }
         assert valueCD.equals(CD_double) : "unsupported \"double\" conversion: " + valueCD;
         return code;
-    }
-
-    /**
-     * Consume this type's primitive carrier from the stack and leave an "is finite" boolean.
-     */
-    protected CodeBuilder loadIsFinite(CodeBuilder code, ClassDesc valueCD) {
-        if (fp8ClassDesc() instanceof ClassDesc fp8CD && valueCD.equals(CD_int)) {
-            return code.invokestatic(fp8CD, "$finite", MD_FP8Predicate);
-        }
-        if (valueCD.equals(CD_short)) {
-            return NumberSupport.widenFloat16(code, thisType)
-                    .invokestatic(CD_JavaFloat, "isFinite", md(CD_boolean, CD_float));
-        }
-        return code.invokestatic(valueCD.equals(CD_float) ? CD_JavaFloat : CD_JavaDouble,
-                "isFinite", md(CD_boolean, valueCD));
-    }
-
-    /**
-     * Generate a rounding operation for Dec32, Dec64, or Dec128.
-     */
-    protected void generateDecimalRounding(CodeBuilder code, JitMethodDesc jmd, String mode) {
-        ClassDesc   valueCD  = JitTypeDesc.getXvmPrimitiveClass(thisType);
-        ClassDesc[] valueCDs = JitTypeDesc.getXvmPrimitiveClasses(thisType);
-        assert valueCD != null;
-
-        Label finite = code.newLabel();
-        loadTarget(code, jmd)
-            .invokestatic(CD_DecimalFPNumber, "$leftmost7Bits", md(CD_int, valueCDs))
-            .invokestatic(CD_DecimalFPNumber, "$isFinite", md(CD_boolean, CD_int))
-            .ifne(finite);
-        loadTarget(code, jmd);
-        addPrimitiveReturn(code, jmd);
-
-        code.labelBinding(finite)
-            .aload(code.parameterSlot(jmd.optimizedCtx()));
-        loadTarget(code, jmd)
-            .invokestatic(valueCD, "$toBigDecimal", md(CD_BigDecimal, valueCDs));
-        generateSetScale(code, jmd, mode);
-
-        ClassDesc returnCD = jmd.optimizedMD.returnType();
-        code.invokestatic(valueCD, returnCD.equals(CD_int) ? "$toIntBits" : "$toLongBits",
-                    mdx(returnCD, CD_BigDecimal));
-        addReturn(code, returnCD);
     }
 
     /**
@@ -453,66 +456,33 @@ public class FPNumberBuilder extends NumberBuilder {
         if (valueCD.equals(CD_float)) {
             return code.f2d();
         }
-        if (fp8ClassDesc() instanceof ClassDesc fp8CD && valueCD.equals(CD_int)) {
-            // an FP8 value is carried as its 8-bit encoding, so decode it before widening
-            return code.invokestatic(fp8CD, "$toFloat", md(CD_float, CD_int)).f2d();
-        }
         throw new IllegalStateException("Unsupported binary FPNumber type " + thisType);
-    }
-
-    /**
-     * @return the ClassDesc for this type if it is one of the 8-bit FP formats, whose values are
-     *         carried as their encoding rather than as a Java float; null otherwise
-     */
-    protected ClassDesc fp8ClassDesc() {
-        return switch (thisType.getSingleUnderlyingClass(false).getName()) {
-            case "Float8e4" -> CD_Float8e4;
-            case "Float8e5" -> CD_Float8e5;
-            default         -> null;
-        };
-    }
-
-    /**
-     * Load all primitive slots that represent the target value.
-     */
-    protected CodeBuilder loadTarget(CodeBuilder code, JitMethodDesc jmd) {
-        for (int i = 0, count = jmd.optimizedParams.length;
-                i < count && jmd.optimizedParams[i].index < 0; i++) {
-            load(code, jmd.optimizedParams[i].cd, code.parameterSlot(i));
-        }
-        return code;
     }
 
     /**
      * Round the BigDecimal on the stack to an integer scale.
      */
-    protected void generateSetScale(CodeBuilder code, JitMethodDesc jmd, String mode) {
+    protected void generateSetScale(CodeBuilder code, JitMethodDesc jmd) {
         code.iconst_0();
-        if (mode == null) {
-            Label specified = code.newLabel();
-            Label loaded    = code.newLabel();
-            int   paramNo   = jmd.getImplicitParamCount() + jmd.getOptimizedParamIndex(0);
-            int   modeSlot  = code.parameterSlot(paramNo);
+        Label specified = code.newLabel();
+        Label loaded    = code.newLabel();
+        int   paramNo   = jmd.getImplicitParamCount() + jmd.getOptimizedParamIndex(0);
+        int   modeSlot  = code.parameterSlot(paramNo);
 
-            code.aload(modeSlot)
-                .dup()
-                .ifnonnull(specified)
-                .pop()
-                .getstatic(CD_RoundingMode, "UP", CD_RoundingMode)
-                .goto_(loaded)
-                .labelBinding(specified)
-                .invokevirtual(CD_Rounding, "$roundingMode", md(CD_RoundingMode))
-                .labelBinding(loaded);
-        } else {
-            code.getstatic(CD_RoundingMode, mode, CD_RoundingMode);
-        }
+        code.aload(modeSlot)
+            .dup()
+            .ifnonnull(specified)
+            .pop()
+            .getstatic(CD_RoundingMode, "UP", CD_RoundingMode)
+            .goto_(loaded)
+            .labelBinding(specified)
+            .invokevirtual(CD_Rounding, "$roundingMode", md(CD_RoundingMode))
+            .labelBinding(loaded);
         code.invokevirtual(CD_BigDecimal, "setScale", md(CD_BigDecimal, CD_int, CD_RoundingMode));
     }
 
     private static final ClassDesc CD_BigDecimal = ClassDesc.of("java.math.BigDecimal");
     private static final ClassDesc CD_RoundingMode = ClassDesc.of("java.math.RoundingMode");
-    private static final ClassDesc CD_DecimalFPNumber =
-            ClassDesc.of("org.xtclang.ecstasy.numbers.DecimalFPNumber");
     private static final ClassDesc CD_Rounding =
             ClassDesc.of("org.xtclang.ecstasy.numbers.FPNumber$Rounding");
 }

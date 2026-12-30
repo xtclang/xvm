@@ -3341,8 +3341,8 @@ public class BuildContext {
     /**
      * Store a property value from the Java stack in temporary slots.
      */
-    private RegisterInfo storeTempRegister(CodeBuilder code, int regId,
-                                           TypeConstant type, JitFlavor flavor) {
+    public RegisterInfo storeTempRegister(CodeBuilder code, int regId,
+                                          TypeConstant type, JitFlavor flavor) {
         JitTypeDesc jtd = type.getJitDesc(typeSystem);
         RegisterInfo reg = switch (flavor) {
             case Specific, Widened, Primitive, AlwaysNull ->

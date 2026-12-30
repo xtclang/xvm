@@ -68,6 +68,21 @@ public class BFloat16 extends BinaryFPNumber {
     }
 
     @Override
+    public boolean $isInfinite() {
+        return ($value & 0x7FFF) == 0x7F80;
+    }
+
+    @Override
+    public boolean $isNaN() {
+        return ($value & 0x7FFF) > 0x7F80;
+    }
+
+    @Override
+    public boolean $isSigned() {
+        return $value < 0;
+    }
+
+    @Override
     public BigDecimal $toBigDecimal() {
         return new BigDecimal($bf16ToFloat($value));
     }

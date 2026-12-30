@@ -6,9 +6,7 @@ import java.lang.classfile.Label;
 
 import java.lang.constant.ClassDesc;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.MathContext;
 
 import java.util.Collection;
 
@@ -27,8 +25,6 @@ import static java.lang.constant.ConstantDescs.CD_Integer;
 import static java.lang.constant.ConstantDescs.CD_Long;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
-import static java.lang.constant.ConstantDescs.CD_void;
-import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 /**
  * The builder for IntNumber types.
@@ -72,8 +68,8 @@ public class IntNumberBuilder extends NumberBuilder {
             case "toIntN", "toUIntN" ->
                     this::generateUnboundedConversion;
 
-            case "toDec128" ->
-                    this::generateToDec128;
+            case "toDec32", "toDec64", "toDec128" ->
+                    this::generateToDecimal;
 
             default ->
                     super.getMethodCodeGenerator(jitName);
@@ -404,34 +400,35 @@ public class IntNumberBuilder extends NumberBuilder {
     }
 
     /**
-     * Assemble an optimized static implementation of "toDec128$p()".
-     *
-     * <p>{@code return Dec128.$toLongBits(ctx, new BigDecimal(value, MathContext.DECIMAL128));}
+     * Assemble an optimized static conversion from a fixed-width integer to
+     * Dec32, Dec64, or Dec128. For Dec128, the generated method returns the
+     * low 64 bits and stores the high 64 bits in {@code ctx.i0}.
      */
-    protected void generateToDec128(CodeBuilder code, JitMethodDesc jmd) {
-        FixedInt source = FixedInt.of(thisType);
+    protected void generateToDecimal(CodeBuilder code, JitMethodDesc jmd) {
+        FixedInt  source = FixedInt.of(thisType);
+        ClassDesc target = getCCDesc(jmd.optimizedReturns[0].type);
+        ClassDesc result = jmd.optimizedMD.returnType();
+        boolean   wide   = target.equals(CD_Dec128);
 
-        code.aload(code.parameterSlot(jmd.optimizedCtx()))
-                .new_(CD_BigDecimal)
-                .dup();
-
-        if (source.bitLength == 128 || !source.signed && source.bitLength == 64) {
-            if (source.bitLength == 128) {
-                code.lload(code.parameterSlot(0))
-                    .lload(code.parameterSlot(1))
-                    .invokestatic(art.CD(), "$toBigInteger", md(CD_BigInteger, CD_long, CD_long));
-            } else {
-                generateUnsignedLongAsBigInteger(code);
-            }
-            code.getstatic(CD_MathContext, "DECIMAL128", CD_MathContext)
-                .invokespecial(CD_BigDecimal, INIT_NAME, md(CD_void, CD_BigInteger, CD_MathContext));
-        } else {
-            loadComparableLong(code, source);
-            code.invokespecial(CD_BigDecimal, INIT_NAME, md(CD_void, CD_long));
+        if (wide) {
+            code.aload(code.parameterSlot(jmd.optimizedCtx()));
         }
 
-        code.invokestatic(CD_Dec128, "$toLongBits", mdx(CD_long, CD_BigDecimal))
-            .lreturn();
+        String    method;
+        ClassDesc argument;
+        if (source.bitLength == 128) {
+            code.lload(code.parameterSlot(0))
+                .lload(code.parameterSlot(1))
+                .invokestatic(art.CD(), "$toBigInteger", md(CD_BigInteger, CD_long, CD_long));
+            method   = "$fromBigInteger";
+            argument = CD_BigInteger;
+        } else {
+            loadComparableLong(code, source);
+            method   = !source.signed && source.bitLength == 64 ? "$fromUnsignedLong" : "$fromLong";
+            argument = CD_long;
+        }
+        code.invokestatic(target, method, wide ? mdx(result, argument) : md(result, argument));
+        addReturn(code, result);
     }
 
     /**
@@ -797,7 +794,5 @@ public class IntNumberBuilder extends NumberBuilder {
         return new UnsupportedOperationException("Unsupported number type: " + thisType);
     }
 
-    private static final ClassDesc CD_BigDecimal  = ClassDesc.of(BigDecimal.class.getName());
-    private static final ClassDesc CD_BigInteger  = ClassDesc.of(BigInteger.class.getName());
-    private static final ClassDesc CD_MathContext = ClassDesc.of(MathContext.class.getName());
+    private static final ClassDesc CD_BigInteger = ClassDesc.of(BigInteger.class.getName());
 }

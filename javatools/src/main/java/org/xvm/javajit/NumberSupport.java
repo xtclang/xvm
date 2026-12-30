@@ -38,7 +38,7 @@ public interface NumberSupport
      *
      * @return the jitbridge ClassDesc for an FP8 type, or null if this is not one
      */
-    private static ClassDesc fp8Class(TypeConstant type) {
+    static ClassDesc fp8Class(TypeConstant type) {
         return switch (type.getSingleUnderlyingClass(false).getName()) {
             case "Float8e4" -> Builder.CD_Float8e4;
             case "Float8e5" -> Builder.CD_Float8e5;
@@ -132,9 +132,8 @@ public interface NumberSupport
         // regTarget can be Narrowed; use the underlying class name
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongAdd(bctx, code, regTarget, nArgId);
-            case "Dec32"             -> buildDec32Add(bctx,    code, regTarget, nArgId);
-            case "Dec", "Dec64"      -> buildDec64Add(bctx,    code, regTarget, nArgId);
-            case "Dec128"            -> buildDec128Add(bctx,   code, regTarget, nArgId);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalBinary(bctx, code, regTarget, nArgId, "$add");
             default  -> throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
     }
@@ -269,10 +268,6 @@ public interface NumberSupport
      */
     default void buildPrimitiveRemainder(BuildContext bctx, CodeBuilder code,
                                          RegisterInfo regTarget, int nArgId, int nQuotientId) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$rem", MD_FP8Binary);
-            return;
-        }
         regTarget.load(code);
         bctx.loadArgument(code, nArgId);
         bctx.loadArgument(code, nQuotientId);
@@ -304,9 +299,8 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongDiv(bctx, code, regTarget, nArgId);
-            case "Dec32"             -> buildDec32Div(bctx,    code, regTarget, nArgId);
-            case "Dec", "Dec64"      -> buildDec64Div(bctx,    code, regTarget, nArgId);
-            case "Dec128"            -> buildDec128Div(bctx,   code, regTarget, nArgId);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalBinary(bctx, code, regTarget, nArgId, "$div");
             default                  ->
                     throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
@@ -399,9 +393,8 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongMod(bctx, code, regTarget, nArgId);
-            case "Dec32"             -> buildDec32Mod(bctx,    code, regTarget, nArgId);
-            case "Dec", "Dec64"      -> buildDec64Mod(bctx,    code, regTarget, nArgId);
-            case "Dec128"            -> buildDec128Mod(bctx,   code, regTarget, nArgId);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalBinary(bctx, code, regTarget, nArgId, "$mod");
             default ->
                     throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
@@ -455,9 +448,8 @@ public interface NumberSupport
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128"       -> buildLongLongNeg(code, regTarget);
             case "UInt128"      -> bctx.throwUnsupported(code);
-            case "Dec32"        -> buildDec32Neg(bctx,  code, regTarget);
-            case "Dec", "Dec64" -> buildDec64Neg(bctx,  code, regTarget);
-            case "Dec128"       -> buildDec128Neg(bctx, code, regTarget);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalNeg(code, regTarget);
             default             -> throw new IllegalStateException("Unsupported type: "
                                     + regTarget.type().getValueString());
         }
@@ -503,9 +495,8 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongMul(bctx, code, regTarget, nArgId);
-            case "Dec32"             -> buildDec32Mul(bctx,    code, regTarget, nArgId);
-            case "Dec", "Dec64"      -> buildDec64Mul(bctx,    code, regTarget, nArgId);
-            case "Dec128"            -> buildDec128Mul(bctx,   code, regTarget, nArgId);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalBinary(bctx, code, regTarget, nArgId, "$mul");
             default                  -> throw new IllegalStateException("Unsupported type: "
                                         + regTarget.type().getValueString());
         }
@@ -791,9 +782,8 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongSub(bctx, code, regTarget, nArgId);
-            case "Dec32"             -> buildDec32Sub(bctx, code, regTarget, nArgId);
-            case "Dec", "Dec64"      -> buildDec64Sub(bctx, code, regTarget, nArgId);
-            case "Dec128"            -> buildDec128Sub(bctx, code, regTarget, nArgId);
+            case "Dec32", "Dec", "Dec64", "Dec128" ->
+                buildDecimalBinary(bctx, code, regTarget, nArgId, "$sub");
             default -> throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
     }

@@ -1643,6 +1643,16 @@ public abstract class Builder {
     }
 
     /**
+     * A narrowed operand can still occupy a reference slot. Use the representation after the
+     * load, since loading a Ref can itself unbox the value.
+     */
+    public static void unboxIfNeeded(CodeBuilder code, RegisterInfo loaded, TypeConstant type) {
+        if (!loaded.flavor().isOptimized) {
+            unbox(code, type);
+        }
+    }
+
+    /**
      * Generate unboxing opcodes for a wrapper reference on the Java stack.
      *
      * <p>In: a boxed Java reference<br>
@@ -2360,6 +2370,11 @@ public abstract class Builder {
         if (srcFlavor == AlwaysNull) {
             // a narrowed Null is loaded as the boxed singleton, just like a Null constant
             srcFlavor = Specific;
+        } else if (srcFlavor == Specific && dstFlavor.isOptimized &&
+                (srcType.isJavaPrimitive() || srcType.isXvmPrimitive())) {
+            // a narrowed reference has already been cast to its wrapper by the load
+            unbox(code, srcType);
+            srcFlavor = srcType.isJavaPrimitive() ? Primitive : XvmPrimitive;
         }
         if (srcFlavor == dstFlavor) {
             if (srcFlavor == Specific && !srcCD.equals(pd.cd) &&
