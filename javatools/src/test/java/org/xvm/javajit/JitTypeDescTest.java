@@ -26,12 +26,33 @@ import org.xvm.asm.constants.TypeConstant;
 
 import static java.lang.constant.ConstantDescs.CD_byte;
 import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
+import static java.lang.constant.ConstantDescs.CD_short;
 import static java.lang.constant.ConstantDescs.CD_void;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class JitTypeDescTest {
+    @Test
+    public void singleWordDecimalsAndDateUseJavaPrimitives() {
+        ConstantPool pool = XdkModules.repository().loadModule(Constants.ECSTASY_MODULE)
+                .getConstantPool();
+
+        TypeConstant[] types = {pool.typeDec32(), pool.typeDec64(), pool.typeDate()};
+        for (TypeConstant type : types) {
+            String    name = type.getValueString();
+            ClassDesc cd   = type.equals(pool.typeDec64()) ? CD_long : CD_int;
+            assertTrue(type.isJavaPrimitive(), name);
+            assertFalse(type.isXvmPrimitive(), name);
+            assertEquals(cd, JitTypeDesc.requireJavaPrimitive(type), name);
+            assertEquals(cd, JitTypeDesc.requirePrimitiveFieldClass(type), name);
+            assertEquals(cd, JitTypeDesc.getNullablePrimitiveClass(type.ensureNullable()), name);
+        }
+    }
+
     @Test
     public void fp8RegistersUseIntsAndFieldsUseBytes() {
         ConstantPool pool = XdkModules.repository().loadModule(Constants.ECSTASY_MODULE)
@@ -51,6 +72,22 @@ public class JitTypeDescTest {
     }
 
     @Test
+    public void fp16RegistersUseIntsAndFieldsUseShorts() {
+        ConstantPool pool = XdkModules.repository().loadModule(Constants.ECSTASY_MODULE)
+                .getConstantPool();
+
+        for (TypeConstant type : new TypeConstant[] {pool.typeFloat16(), pool.typeBFloat16()}) {
+            String name = type.getValueString();
+            assertEquals(CD_int, JitTypeDesc.requireJavaPrimitive(type), name);
+            assertEquals(CD_short, JitTypeDesc.requirePrimitiveFieldClass(type), name);
+            assertEquals(CD_int, JitTypeDesc.getNullablePrimitiveClass(type.ensureNullable()),
+                    name);
+        }
+        assertEquals(MethodTypeDesc.of(Builder.CD_Float16, CD_int), Builder.MD_Float16_box);
+        assertEquals(MethodTypeDesc.of(Builder.CD_BFloat16, CD_int), Builder.MD_BFloat16_box);
+    }
+
+    @Test
     public void fp8BridgeDescriptorsUseInts() {
         assertEquals("(II)I", Builder.MD_FP8Binary.descriptorString());
         assertEquals("(I)Z", Builder.MD_FP8Predicate.descriptorString());
@@ -59,12 +96,13 @@ public class JitTypeDescTest {
     }
 
     @Test
-    public void fp8FieldLoadsPreserveAllEncodings() throws ReflectiveOperationException {
+    public void smallFloatFieldLoadsPreserveAllEncodings() throws ReflectiveOperationException {
         ConstantPool pool = XdkModules.repository().loadModule(Constants.ECSTASY_MODULE)
                 .getConstantPool();
-        ClassDesc cd = ClassDesc.of("org.xvm.javajit.Fp8Field");
+        ClassDesc cd = ClassDesc.of("org.xvm.javajit.SmallFloatField");
         MethodTypeDesc md = MethodTypeDesc.of(CD_int, CD_int);
-        for (TypeConstant type : new TypeConstant[] {pool.typeFloat8e4(), pool.typeFloat8e5()}) {
+        for (TypeConstant type : new TypeConstant[] {pool.typeFloat8e4(), pool.typeFloat8e5(),
+                                                     pool.typeFloat16(), pool.typeBFloat16()}) {
             ClassDesc field = JitTypeDesc.requirePrimitiveFieldClass(type);
             byte[] bytes = ClassFile.of().build(cd, cb -> {
                 cb.withField("value", field, ClassFile.ACC_STATIC);
@@ -79,8 +117,11 @@ public class JitTypeDescTest {
 
             Class<?> holder = MethodHandles.lookup().defineHiddenClass(bytes, true).lookupClass();
             var roundTrip = holder.getMethod("roundTrip", int.class);
-            for (int i = 0; i < 256; ++i) {
-                assertEquals(i, roundTrip.invoke(null, i), type.getValueString());
+            String name = type.getValueString();
+            int count = field.equals(CD_byte) ? 256 : 65536;
+            for (int i = 0; i < count; ++i) {
+                int expected = field.equals(CD_byte) ? (byte) i : (short) i;
+                assertEquals(expected, roundTrip.invoke(null, i), name);
             }
         }
     }
@@ -116,7 +157,7 @@ public class JitTypeDescTest {
         int[] actual = new int[constants.length];
         loader.getMethod("load", int[].class).invoke(null, actual);
         for (int i = 0; i < actual.length; ++i) {
-            assertEquals(i & 0xFF, actual[i], constants[i].getFormat().name());
+            assertEquals((byte) i, actual[i], constants[i].getFormat().name());
         }
     }
 }

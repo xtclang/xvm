@@ -159,7 +159,7 @@ public class Float8e4 extends BinaryFPNumber {
      * Native implementation of:
      *     {@code Float16 toFloat16()}
      */
-    public static short $toFloat16(int x) {
+    public static int $toFloat16(int x) {
         return Float.floatToFloat16($toFloat(x));
     }
 
@@ -167,7 +167,7 @@ public class Float8e4 extends BinaryFPNumber {
      * Native implementation of:
      *     {@code BFloat16 toBFloat16()}
      */
-    public static short $toBFloat16(int x) {
+    public static int $toBFloat16(int x) {
         return BFloat16.$floatToBf16($toFloat(x));
     }
 
@@ -182,7 +182,7 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toBits(float value) {
         int bits = Float.floatToRawIntBits(value);
-        int sign = (bits >>> 24) & 0x80;
+        int sign = (bits >> 31) & Byte.MIN_VALUE;
         int mag  = bits & Integer.MAX_VALUE;
         if (mag >= 0x43E0_0000) {
             // E4M3FN saturates at 448, including for either infinity.
@@ -203,7 +203,7 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $fromDouble(double value) {
         long bits = Double.doubleToRawLongBits(value);
-        int  sign = (int) (bits >>> 56) & 0x80;
+        int  sign = (int) (bits >> 63) & Byte.MIN_VALUE;
         double abs = Math.abs(value);
         if (!(abs < 448)) {
             return sign | (Double.isNaN(value) ? 0x7F : 0x7E);
@@ -264,7 +264,7 @@ public class Float8e4 extends BinaryFPNumber {
     }
 
     public static int $signum(int x) {
-        return (x & 0x7F) == 0 ? 0 : (x & 0x80) != 0 ? -1 : 1;
+        return (x & 0x7F) == 0 ? 0 : x < 0 ? -1 : 1;
     }
 
     /**
@@ -274,7 +274,7 @@ public class Float8e4 extends BinaryFPNumber {
     public static boolean $split(int x, Ctx ctx) {
         ctx.i0 = x & 0x07;
         ctx.i1 = (x & 0x7F) >>> 3;
-        return (x & 0x80) != 0;
+        return x < 0;
     }
 
     // ----- arithmetic ----------------------------------------------------------------------------
@@ -292,7 +292,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 neg()}
      */
     public static int $neg(int x) {
-        return (x & 0xFF) ^ 0x80;
+        return x ^ Byte.MIN_VALUE;
     }
 
     /**
@@ -300,7 +300,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 add(Float8e4 n)}
      */
     public static int $add(int x, int y) {
-        return $SUM[((x & 0xFF) << 8) | (y & 0xFF)] & 0xFF;
+        return $SUM[((x & 0xFF) << 8) | (y & 0xFF)];
     }
 
     /**
@@ -320,7 +320,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 mul(Float8e4 n)}
      */
     public static int $mul(int x, int y) {
-        return $PRODUCT[$index(x, y)] | ((x ^ y) & 0x80);
+        return $PRODUCT[$index(x, y)] | ((x ^ y) & Byte.MIN_VALUE);
     }
 
     /**
@@ -328,7 +328,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 div(Float8e4 n)}
      */
     public static int $div(int x, int y) {
-        return $QUOTIENT[$index(x, y)] | ((x ^ y) & 0x80);
+        return $QUOTIENT[$index(x, y)] | ((x ^ y) & Byte.MIN_VALUE);
     }
 
     /**
@@ -336,7 +336,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Number remainder(Number n)}
      */
     public static int $remainder(int x, int y) {
-        return $REMAINDER[$index(x, y)] | (x & 0x80);
+        return $REMAINDER[$index(x, y)] | (x & Byte.MIN_VALUE);
     }
 
     /**
@@ -345,7 +345,7 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $mod(int x, int y) {
         int k = $index(x, y);
-        return (((x ^ y) & 0x80) != 0 ? $MODULO[k] : $REMAINDER[k]) | (y & 0x80);
+        return ((x ^ y) < 0 ? $MODULO[k] : $REMAINDER[k]) | (y & Byte.MIN_VALUE);
     }
 
     /**
@@ -381,7 +381,7 @@ public class Float8e4 extends BinaryFPNumber {
         if ($NaN(x) || x == 0x7E) {
             return x;
         }
-        return x == 0x80 ? 1 : (x & 0x80) != 0 ? x - 1 : x + 1;
+        return x == Byte.MIN_VALUE ? 1 : x < 0 ? x - 1 : x + 1;
     }
 
     /**
@@ -397,7 +397,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 floor()}
      */
     public static int $floor(int x) {
-        return $FLOOR[x & 0xFF] & 0xFF;
+        return $FLOOR[x & 0xFF];
     }
 
     /**
@@ -405,7 +405,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 ceil()}
      */
     public static int $ceil(int x) {
-        return $CEIL[x & 0xFF] & 0xFF;
+        return $CEIL[x & 0xFF];
     }
 
     /**
@@ -414,13 +414,13 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $round(int x, Ctx ctx, Rounding direction) {
         if (direction == null || direction instanceof Rounding.TiesToAway) {
-            return $AWAY[x & 0xFF] & 0xFF;
+            return $AWAY[x & 0xFF];
         }
         if (direction instanceof Rounding.TiesToEven) {
-            return $EVEN[x & 0xFF] & 0xFF;
+            return $EVEN[x & 0xFF];
         }
         if (direction instanceof Rounding.TowardZero) {
-            return (x & 0x80) != 0 ? $ceil(x) : $floor(x);
+            return x < 0 ? $ceil(x) : $floor(x);
         }
         return direction instanceof Rounding.TowardPositive ? $ceil(x) : $floor(x);
     }
@@ -451,7 +451,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 sqrt()}
      */
     public static int $sqrt(int x) {
-        return $SQRT[x & 0xFF] & 0xFF;
+        return $SQRT[x & 0xFF];
     }
 
     /**
@@ -459,7 +459,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 cbrt()}
      */
     public static int $cbrt(int x) {
-        return $CBRT[x & 0xFF] & 0xFF;
+        return $CBRT[x & 0xFF];
     }
 
     /**
@@ -467,7 +467,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 exp()}
      */
     public static int $exp(int x) {
-        return $EXP[x & 0xFF] & 0xFF;
+        return $EXP[x & 0xFF];
     }
 
     /**
@@ -475,7 +475,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 log()}
      */
     public static int $log(int x) {
-        return $LOG[x & 0xFF] & 0xFF;
+        return $LOG[x & 0xFF];
     }
 
     /**
@@ -483,7 +483,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 log2()}
      */
     public static int $log2(int x) {
-        return $LOG2[x & 0xFF] & 0xFF;
+        return $LOG2[x & 0xFF];
     }
 
     /**
@@ -491,7 +491,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 log10()}
      */
     public static int $log10(int x) {
-        return $LOG10[x & 0xFF] & 0xFF;
+        return $LOG10[x & 0xFF];
     }
 
     /**
@@ -499,7 +499,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 sin()}
      */
     public static int $sin(int x) {
-        return $SIN[x & 0xFF] & 0xFF;
+        return $SIN[x & 0xFF];
     }
 
     /**
@@ -507,7 +507,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 cos()}
      */
     public static int $cos(int x) {
-        return $COS[x & 0xFF] & 0xFF;
+        return $COS[x & 0xFF];
     }
 
     /**
@@ -515,7 +515,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 tan()}
      */
     public static int $tan(int x) {
-        return $TAN[x & 0xFF] & 0xFF;
+        return $TAN[x & 0xFF];
     }
 
     /**
@@ -523,7 +523,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 asin()}
      */
     public static int $asin(int x) {
-        return $ASIN[x & 0xFF] & 0xFF;
+        return $ASIN[x & 0xFF];
     }
 
     /**
@@ -531,7 +531,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 acos()}
      */
     public static int $acos(int x) {
-        return $ACOS[x & 0xFF] & 0xFF;
+        return $ACOS[x & 0xFF];
     }
 
     /**
@@ -539,7 +539,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 atan()}
      */
     public static int $atan(int x) {
-        return $ATAN[x & 0xFF] & 0xFF;
+        return $ATAN[x & 0xFF];
     }
 
     /**
@@ -547,7 +547,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 sinh()}
      */
     public static int $sinh(int x) {
-        return $SINH[x & 0xFF] & 0xFF;
+        return $SINH[x & 0xFF];
     }
 
     /**
@@ -555,7 +555,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 cosh()}
      */
     public static int $cosh(int x) {
-        return $COSH[x & 0xFF] & 0xFF;
+        return $COSH[x & 0xFF];
     }
 
     /**
@@ -563,7 +563,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 tanh()}
      */
     public static int $tanh(int x) {
-        return $TANH[x & 0xFF] & 0xFF;
+        return $TANH[x & 0xFF];
     }
 
     /**
@@ -571,7 +571,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 asinh()}
      */
     public static int $asinh(int x) {
-        return $ASINH[x & 0xFF] & 0xFF;
+        return $ASINH[x & 0xFF];
     }
 
     /**
@@ -579,7 +579,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 acosh()}
      */
     public static int $acosh(int x) {
-        return $ACOSH[x & 0xFF] & 0xFF;
+        return $ACOSH[x & 0xFF];
     }
 
     /**
@@ -587,7 +587,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 atanh()}
      */
     public static int $atanh(int x) {
-        return $ATANH[x & 0xFF] & 0xFF;
+        return $ATANH[x & 0xFF];
     }
 
     /**
@@ -595,7 +595,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 deg2rad()}
      */
     public static int $deg2rad(int x) {
-        return $DEG2RAD[x & 0xFF] & 0xFF;
+        return $DEG2RAD[x & 0xFF];
     }
 
     /**
@@ -603,7 +603,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 rad2deg()}
      */
     public static int $rad2deg(int x) {
-        return $RAD2DEG[x & 0xFF] & 0xFF;
+        return $RAD2DEG[x & 0xFF];
     }
 
     // ----- conversions ---------------------------------------------------------------------------
@@ -613,7 +613,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e4 toFloat8e4()}
      */
     public static int $toFloat8e4(int x) {
-        return x & 0xFF;
+        return x;
     }
 
     /**
@@ -653,7 +653,7 @@ public class Float8e4 extends BinaryFPNumber {
     private static int $integer(int x, Ctx ctx, int width, boolean signed, boolean checked,
                                 Rounding direction) {
         int value = (int) $toFloat(direction == null ? x : $round(x, ctx, direction));
-        if (!$finite(x) || !signed && (x & 0x80) != 0 ||
+        if (!$finite(x) || !signed && x < 0 ||
                 checked && width <= 16 && (signed
                         ? value < -(1 << (width - 1)) || value >= 1 << (width - 1)
                         : value >= 1 << width)) {

@@ -469,7 +469,7 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (int) ($storage[0] >> 56);
     }
 
     /**
@@ -484,14 +484,14 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (int) ($storage[0] >> 56);
     }
 
     /**
      * The primitive implementation of:
      *     BFloat16 toBFloat16()
      */
-    public short toBFloat16$p(Ctx ctx) {
+    public int toBFloat16$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toBFloat16$p(ctx);
         }
@@ -506,7 +506,7 @@ public class ArrayᐸBitᐳ
      * The primitive implementation of:
      *     Float16 toFloat16()
      */
-    public short toFloat16$p(Ctx ctx) {
+    public int toFloat16$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toFloat16$p(ctx);
         }

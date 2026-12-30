@@ -17,6 +17,8 @@ import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
 import static java.lang.constant.ConstantDescs.CD_short;
 
+import static org.xvm.javajit.Builder.CD_Dec32;
+import static org.xvm.javajit.Builder.CD_Dec64;
 import static org.xvm.javajit.Builder.CD_JavaMath;
 import static org.xvm.javajit.Builder.MD_FP8Binary;
 import static org.xvm.javajit.Builder.MD_FloorModI;
@@ -46,6 +48,11 @@ public interface NumberSupport
         };
     }
 
+    static boolean isBinFP16(TypeConstant type) {
+        String name = type.getSingleUnderlyingClass(false).getName();
+        return name.equals("Float16") || name.equals("BFloat16");
+    }
+
     /**
      * Decode a Float16 or BFloat16 operand for a JVM float operation.
      */
@@ -54,13 +61,13 @@ public interface NumberSupport
             case "Float16"  -> code.invokestatic(Builder.CD_JavaFloat, "float16ToFloat",
                     md(CD_float, CD_short));
             case "BFloat16" -> code.invokestatic(Builder.CD_BFloat16, "$bf16ToFloat",
-                    md(CD_float, CD_short));
+                    md(CD_float, CD_int));
             default -> throw new IllegalArgumentException(type.getValueString());
         };
     }
 
     /**
-     * Decode the two shorts on the stack, preserving operand order.
+     * Decode the two 16-bit floating-point encodings on the stack, preserving operand order.
      */
     static CodeBuilder widenFloat16Pair(CodeBuilder code, TypeConstant type) {
         widenFloat16(code.swap(), type).swap();
@@ -75,15 +82,26 @@ public interface NumberSupport
             case "Float16"  -> code.invokestatic(Builder.CD_JavaFloat, "floatToFloat16",
                     md(CD_short, CD_float));
             case "BFloat16" -> code.invokestatic(Builder.CD_BFloat16, "$floatToBf16",
-                    md(CD_short, CD_float));
+                    md(CD_int, CD_float));
             default -> throw new IllegalArgumentException(type.getValueString());
         };
     }
 
-    private static void binaryFloat16(CodeBuilder code, TypeConstant type,
-                                      UnaryOperator<CodeBuilder> op) {
-        widenFloat16Pair(code, type);
-        narrowFloat16(op.apply(code), type);
+    private static boolean buildFPBinary(CodeBuilder code, TypeConstant type,
+                                         String method, UnaryOperator<CodeBuilder> op16) {
+        switch (type.getSingleUnderlyingClass(false).getName()) {
+        case "Float8e4", "Float8e5" -> code.invokestatic(fp8Class(type), method, MD_FP8Binary);
+        case "Dec32"                -> code.invokestatic(CD_Dec32, method, MD_BinaryOp_Dec32);
+        case "Dec64"                -> code.invokestatic(CD_Dec64, method, MD_BinaryOp_Dec64);
+        case "Float16", "BFloat16" -> {
+            widenFloat16Pair(code, type);
+            narrowFloat16(op16.apply(code), type);
+        }
+        default -> {
+            return false;
+        }
+        }
+        return true;
     }
 
     /**
@@ -94,9 +112,8 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveAdd(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$add", MD_FP8Binary);
+    default void buildJavaPrimitiveAdd(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        if (buildFPBinary(code, regTarget.type(), "$add", CodeBuilder::fadd)) {
             return;
         }
         switch (regTarget.cd().descriptorString()) {
@@ -105,7 +122,6 @@ public interface NumberSupport
                 Builder.adjustIntValue(code, regTarget.type());
             }
             case "J" -> code.ladd();
-            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fadd);
             case "F" -> code.fadd();
             case "D" -> code.dadd();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -132,8 +148,7 @@ public interface NumberSupport
         // regTarget can be Narrowed; use the underlying class name
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongAdd(bctx, code, regTarget, nArgId);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalBinary(bctx, code, regTarget, nArgId, "$add");
+            case "Dec128"            -> buildDecimalBinary(bctx, code, regTarget, nArgId, "$add");
             default  -> throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
     }
@@ -146,7 +161,7 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveAnd(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+    default void buildJavaPrimitiveAnd(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
         switch (regTarget.cd().descriptorString()) {
             case "I" -> {
                 code.iand();
@@ -189,7 +204,7 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveCompl(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+    default void buildJavaPrimitiveCompl(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
         switch (regTarget.cd().descriptorString()) {
             case "I"  -> Builder.adjustIntValue(code.iconst_m1().ixor(), regTarget.type());
             case "Z" -> code.iconst_1().ixor();
@@ -222,9 +237,8 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveDiv(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$div", MD_FP8Binary);
+    default void buildJavaPrimitiveDiv(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        if (buildFPBinary(code, regTarget.type(), "$div", CodeBuilder::fdiv)) {
             return;
         }
         TypeConstant typeTarget = regTarget.type();
@@ -246,7 +260,6 @@ public interface NumberSupport
                     code.ldiv();
                 }
             }
-            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fdiv);
             case "F" -> code.fdiv();
             case "D" -> code.ddiv();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -266,17 +279,17 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveRemainder(BuildContext bctx, CodeBuilder code,
-                                         RegisterInfo regTarget, int nArgId, int nQuotientId) {
+    default void buildJavaPrimitiveRemainder(BuildContext bctx, CodeBuilder code,
+                                             RegisterInfo regTarget, int nArgId, int nQuotientId) {
         regTarget.load(code);
         bctx.loadArgument(code, nArgId);
         bctx.loadArgument(code, nQuotientId);
         // a, b and quotient will be on the stack in that order
         // perform (b * quotient)
-        buildPrimitiveMul(bctx, code, regTarget);
+        buildJavaPrimitiveMul(bctx, code, regTarget);
         // stack is now a followed by the result of (b * quotient)
         // perform the subtraction
-        buildPrimitiveSub(bctx, code, regTarget);
+        buildJavaPrimitiveSub(bctx, code, regTarget);
         // remainder is on the stack
     }
 
@@ -299,8 +312,7 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongDiv(bctx, code, regTarget, nArgId);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalBinary(bctx, code, regTarget, nArgId, "$div");
+            case "Dec128"            -> buildDecimalBinary(bctx, code, regTarget, nArgId, "$div");
             default                  ->
                     throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
@@ -343,9 +355,8 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveMod(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$mod", MD_FP8Binary);
+    default void buildJavaPrimitiveMod(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        if (buildFPBinary(code, regTarget.type(), "$mod", CodeBuilder::frem)) {
             return;
         }
         ClassDesc cd       = regTarget.cd();
@@ -366,7 +377,6 @@ public interface NumberSupport
                     code.invokestatic(CD_JavaMath, "floorMod", MD_FloorModJ);
                 }
             }
-            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::frem);
             case "F" -> code.frem();
             case "D" -> code.drem();
             default  -> throw new IllegalStateException(
@@ -393,8 +403,7 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongMod(bctx, code, regTarget, nArgId);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalBinary(bctx, code, regTarget, nArgId, "$mod");
+            case "Dec128"            -> buildDecimalBinary(bctx, code, regTarget, nArgId, "$mod");
             default ->
                     throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
@@ -407,11 +416,21 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveNeg(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) != null) {
+    default void buildJavaPrimitiveNeg(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        switch (regTarget.getSingleUnderlyingName()) {
+        case "Float8e4", "Float8e5":
             // an FP8 value is carried as its encoding, so negation just flips the sign bit
-            code.loadConstant(0x80)
-                .ixor();
+            code.loadConstant((int) Byte.MIN_VALUE).ixor();
+            return;
+        case "Float16", "BFloat16":
+            // flip the sign bit and its extension into the high 16 bits
+            code.loadConstant((int) Short.MIN_VALUE).ixor();
+            return;
+        case "Dec32":
+            code.loadConstant(Integer.MIN_VALUE).ixor();
+            return;
+        case "Dec64":
+            code.loadConstant(Long.MIN_VALUE).lxor();
             return;
         }
         switch (regTarget.cd().descriptorString()) {
@@ -429,7 +448,6 @@ public interface NumberSupport
                 }
             }
             case "J" -> code.lneg();
-            case "S" -> code.loadConstant((int) Short.MIN_VALUE).ixor();
             case "F" -> code.fneg();
             case "D" -> code.dneg();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -448,8 +466,7 @@ public interface NumberSupport
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128"       -> buildLongLongNeg(code, regTarget);
             case "UInt128"      -> bctx.throwUnsupported(code);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalNeg(code, regTarget);
+            case "Dec128"       -> buildDecimalNeg(code, regTarget);
             default             -> throw new IllegalStateException("Unsupported type: "
                                     + regTarget.type().getValueString());
         }
@@ -463,15 +480,13 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveMul(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$mul", MD_FP8Binary);
+    default void buildJavaPrimitiveMul(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        if (buildFPBinary(code, regTarget.type(), "$mul", CodeBuilder::fmul)) {
             return;
         }
         switch (regTarget.cd().descriptorString()) {
             case "I" -> Builder.adjustIntValue(code.imul(), regTarget.type());
             case "J" -> code.lmul();
-            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fmul);
             case "F" -> code.fmul();
             case "D" -> code.dmul();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -495,8 +510,7 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongMul(bctx, code, regTarget, nArgId);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalBinary(bctx, code, regTarget, nArgId, "$mul");
+            case "Dec128"            -> buildDecimalBinary(bctx, code, regTarget, nArgId, "$mul");
             default                  -> throw new IllegalStateException("Unsupported type: "
                                         + regTarget.type().getValueString());
         }
@@ -510,7 +524,7 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveOr(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+    default void buildJavaPrimitiveOr(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
         switch (regTarget.cd().descriptorString()) {
             case "I" -> {
                 code.ior();
@@ -559,10 +573,10 @@ public interface NumberSupport
      *
      * @return the result type
      */
-    default TypeConstant buildPrimitiveShl(BuildContext bctx,
-                                           CodeBuilder  code,
-                                           RegisterInfo regTarget,
-                                           int          nArgId) {
+    default TypeConstant buildJavaPrimitiveShl(BuildContext bctx,
+                                               CodeBuilder  code,
+                                               RegisterInfo regTarget,
+                                               int          nArgId) {
         RegisterInfo regLoaded = regTarget.load(code);
         RegisterInfo regArg    = bctx.loadArgument(code, nArgId);
         if (regArg.cd().equals(CD_long)) {
@@ -655,14 +669,14 @@ public interface NumberSupport
      *
      * @return the type of the result of the operation
      */
-    default TypeConstant buildPrimitiveShr(BuildContext bctx,
-                                           CodeBuilder  code,
-                                           RegisterInfo regTarget,
-                                           int          nArgId) {
+    default TypeConstant buildJavaPrimitiveShr(BuildContext bctx,
+                                               CodeBuilder  code,
+                                               RegisterInfo regTarget,
+                                               int          nArgId) {
         RegisterInfo regLoaded = regTarget.load(code);
         RegisterInfo regArg    = bctx.loadArgument(code, nArgId);
         boolean      fUnsigned = regLoaded.getSingleUnderlyingName().charAt(0) == 'U';
-        return buildPrimitiveShr(bctx, code, regLoaded, regArg, fUnsigned);
+        return buildJavaPrimitiveShr(bctx, code, regLoaded, regArg, fUnsigned);
     }
 
     /**
@@ -676,10 +690,10 @@ public interface NumberSupport
      *
      * @return the type of the result of the operation
      */
-    default TypeConstant buildPrimitiveUnsignedShr(BuildContext bctx,
-                                                   CodeBuilder  code,
-                                                   RegisterInfo regTarget,
-                                                   int          nArgId) {
+    default TypeConstant buildJavaPrimitiveUnsignedShr(BuildContext bctx,
+                                                       CodeBuilder  code,
+                                                       RegisterInfo regTarget,
+                                                       int          nArgId) {
         RegisterInfo regLoaded = regTarget.load(code);
 
         switch (regTarget.getSingleUnderlyingName()) {
@@ -688,7 +702,7 @@ public interface NumberSupport
         }
 
         RegisterInfo regArg = bctx.loadArgument(code, nArgId);
-        return buildPrimitiveShr(bctx, code, regLoaded, regArg, true);
+        return buildJavaPrimitiveShr(bctx, code, regLoaded, regArg, true);
     }
 
     /**
@@ -703,11 +717,11 @@ public interface NumberSupport
      *
      * @return the type of the result of the operation
      */
-    default TypeConstant buildPrimitiveShr(BuildContext bctx,
-                                           CodeBuilder  code,
-                                           RegisterInfo regTarget,
-                                           RegisterInfo regArg,
-                                           boolean      fUnsigned) {
+    default TypeConstant buildJavaPrimitiveShr(BuildContext bctx,
+                                               CodeBuilder  code,
+                                               RegisterInfo regTarget,
+                                               RegisterInfo regArg,
+                                               boolean      fUnsigned) {
         TypeConstant typeTarget = regTarget.type();
 
         switch (regArg.cd().descriptorString()) {
@@ -748,15 +762,13 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveSub(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
-        if (fp8Class(regTarget.type()) instanceof ClassDesc fp8CD) {
-            code.invokestatic(fp8CD, "$sub", MD_FP8Binary);
+    default void buildJavaPrimitiveSub(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+        if (buildFPBinary(code, regTarget.type(), "$sub", CodeBuilder::fsub)) {
             return;
         }
         switch (regTarget.cd().descriptorString()) {
             case "I" -> Builder.adjustIntValue(code.isub(), regTarget.type());
             case "J" -> code.lsub();
-            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fsub);
             case "F" -> code.fsub();
             case "D" -> code.dsub();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -782,8 +794,7 @@ public interface NumberSupport
                                       int          nArgId) {
         switch (regTarget.getSingleUnderlyingName()) {
             case "Int128", "UInt128" -> buildLongLongSub(bctx, code, regTarget, nArgId);
-            case "Dec32", "Dec", "Dec64", "Dec128" ->
-                buildDecimalBinary(bctx, code, regTarget, nArgId, "$sub");
+            case "Dec128"            -> buildDecimalBinary(bctx, code, regTarget, nArgId, "$sub");
             default -> throw new IllegalStateException("Unsupported type: " + regTarget.type().getValueString());
         }
     }
@@ -796,7 +807,7 @@ public interface NumberSupport
      * @param code       the code builder to add the op codes to
      * @param regTarget  the register containing the target of the operation
      */
-    default void buildPrimitiveXor(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
+    default void buildJavaPrimitiveXor(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget) {
         switch (regTarget.cd().descriptorString()) {
             case "I" -> Builder.adjustIntValue(code.ixor(), regTarget.type());
             case "Z" -> code.ixor();

@@ -23,6 +23,7 @@ class FPNumberTests {
         testFloat16ConstantLoading();
         testFloat16Rounding();
         testFloat16Storage();
+        testDecimalToFloat16(-2.5, -2.5, -2.5);
     }
 
     void test(Number n) {
@@ -186,9 +187,21 @@ class FPNumberTests {
 
         Float16  h = -2.5;
         BFloat16 b = -2.5;
+        halves[0] = h;
+        brains[0] = b;
+        assert halves[0] == h && brains[0] == b;
+        assert halves[1] == half && brains[1] == brain;
+        assert h.toBitArray().toFloat16() == h;
+        assert b.toBitArray().toBFloat16() == b;
         assert h < -1.0 && b < -1.0;
         assert h.abs() == 2.5 && b.abs() == 2.5;
         assert h - 1.0 == -3.5 && b - 1.0 == -3.5;
+    }
+
+    void testDecimalToFloat16(Dec32 d32, Dec64 d64, Dec128 d128) {
+        assert d32.toFloat16() == -2.5 && d32.toBFloat16() == -2.5;
+        assert d64.toFloat16() == -2.5 && d64.toBFloat16() == -2.5;
+        assert d128.toFloat16() == -2.5 && d128.toBFloat16() == -2.5;
     }
 
     void testExponentBitLength() {

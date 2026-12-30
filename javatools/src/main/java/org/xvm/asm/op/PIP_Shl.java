@@ -62,7 +62,7 @@ public class PIP_Shl
     @Override
     protected TypeConstant buildOptimizedBinary(BuildContext bctx, CodeBuilder code,
                                                 RegisterInfo regTarget, int argValue) {
-        return buildPrimitiveShl(bctx, code, regTarget, argValue);
+        return buildJavaPrimitiveShl(bctx, code, regTarget, argValue);
     }
 
     @Override

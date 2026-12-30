@@ -23,6 +23,7 @@ class FunctionTests {
         shouldBindNullableBoolean();
         shouldBindNullableFloat();
         shouldBindNullableFloat8();
+        shouldBindNullableFloat16();
         shouldBindNarrowedNumbers(-1.5, -2.5, -3.5);
         shouldBindNullableMultiSlotPrimitive();
         shouldBindErasedParameter();
@@ -332,6 +333,23 @@ class FunctionTests {
         assert presentE4.is(function Float8e4());
         assert presentE5.is(function Float8e5());
         assert presentE4() == -3.5 && presentE5() == -3.5;
+    }
+
+    static Float16  defaultHalf(Float16? value)   = value ?: 1.5;
+    static BFloat16 defaultBrain(BFloat16? value) = value ?: 2.5;
+
+    void shouldBindNullableFloat16() {
+        val absentHalf  = bindFirst(defaultHalf, Null);
+        val absentBrain = bindFirst(defaultBrain, Null);
+        assert absentHalf.is(function Float16());
+        assert absentBrain.is(function BFloat16());
+        assert absentHalf() == 1.5 && absentBrain() == 2.5;
+
+        val presentHalf  = bindFirst(defaultHalf, Float16:-3.5);
+        val presentBrain = bindFirst(defaultBrain, BFloat16:-3.5);
+        assert presentHalf.is(function Float16());
+        assert presentBrain.is(function BFloat16());
+        assert presentHalf() == -3.5 && presentBrain() == -3.5;
     }
 
     void shouldBindNarrowedNumbers(Float8e4 x, Float8e5 y, Dec128 z) {

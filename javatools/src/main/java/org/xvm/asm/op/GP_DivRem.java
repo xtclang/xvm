@@ -29,10 +29,6 @@ import org.xvm.runtime.ObjectHandle;
 import org.xvm.runtime.ObjectHandle.ExceptionHandle;
 import org.xvm.runtime.Utils;
 
-import static org.xvm.javajit.Builder.CD_Dec128;
-import static org.xvm.javajit.Builder.CD_Dec32;
-import static org.xvm.javajit.Builder.CD_Dec64;
-
 import static org.xvm.util.Handy.readPackedInt;
 import static org.xvm.util.Handy.writePackedLong;
 
@@ -179,10 +175,8 @@ public class GP_DivRem
         ClassDesc    cdTarget   = regTarget.cd();
         TypeConstant typeTarget = regTarget.type();
 
-        if (    NumberSupport.fp8Class(typeTarget) != null ||
-                cdTarget.equals(CD_Dec32) ||
-                cdTarget.equals(CD_Dec64) ||
-                cdTarget.equals(CD_Dec128)) {
+        if (NumberSupport.fp8Class(typeTarget) != null ||
+                typeTarget.isJitPrimitive() && typeTarget.isA(bctx.pool().typeDecFPNumber())) {
             buildFPDivRem(bctx, code, regTarget);
         } else if (cdTarget.isPrimitive()) {
             if (!regTarget.isSingle()) {
@@ -192,11 +186,11 @@ public class GP_DivRem
             // perform a div, resulting quotient will be on the stack
             regTarget.load(code);
             bctx.loadArgument(code, m_nArgValue);
-            buildPrimitiveDiv(bctx, code, regTarget);
+            buildJavaPrimitiveDiv(bctx, code, regTarget);
             // store quotient
             bctx.storeValue(code, m_anRetValue[0], typeTarget);
             // calculate the remainder (leaving the result on the stack)
-            buildPrimitiveRemainder(bctx, code, regTarget, m_nArgValue, m_anRetValue[0]);
+            buildJavaPrimitiveRemainder(bctx, code, regTarget, m_nArgValue, m_anRetValue[0]);
             // store the remainder
             bctx.storeValue(code, m_anRetValue[1], typeTarget);
         } else if (typeTarget.isXvmPrimitive()) {

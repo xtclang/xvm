@@ -113,7 +113,7 @@ public abstract class OpIndexInPlace
 
         RegisterInfo regElement = loadArrayElement(bctx, code, regArray);
 
-        if (typeEl.isJavaPrimitive()) {
+        if (usesPrimitiveBinaryOp(regElement)) {
             buildOptimizedBinary(bctx, code, regElement, m_nValue);
         } else if (typeEl.isXvmPrimitive() && typeEl.isA(bctx.pool().typeNumber())) {
             buildOptimizedNumber(bctx, code, regElement, m_nValue);

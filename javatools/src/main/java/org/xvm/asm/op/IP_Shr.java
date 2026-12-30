@@ -75,7 +75,7 @@ public class IP_Shr
                                                 CodeBuilder  code,
                                                 RegisterInfo regTarget,
                                                 int          nArgValue) {
-        return buildPrimitiveShr(bctx, code, regTarget, nArgValue);
+        return buildJavaPrimitiveShr(bctx, code, regTarget, nArgValue);
     }
 
     @Override

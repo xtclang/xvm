@@ -844,7 +844,7 @@ public class NumberBuilder extends AugmentingBuilder {
 
         case "Float32", "Float64", "Dec32", "Dec64", "Dec128":
             // pass only the primitive value to the helper; the getter's Ctx stays local
-            ClassDesc cd = thisType.isXvmPrimitive()
+            ClassDesc cd = thisType.isA(pool().typeDecFPNumber())
                     ? art.CD()
                     : JitTypeDesc.getJitClass(typeSystem, pool().typeFPNumber());
             ClassDesc[] params = new ClassDesc[jmd.optimizedCtx()];
@@ -930,7 +930,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void generateEquals(ClassBuilder classBuilder) {
         assembleComparison(classBuilder, pool().sigEquals(), (code, md) -> {
             // FP8 and multiword or decimal primitives implement value equality on the bridge.
-            if (thisType.isXvmPrimitive() ||
+            if (thisType.isXvmPrimitive() || thisType.isA(pool().typeDecFPNumber()) ||
                     art.CD().equals(CD_Float8e4) || art.CD().equals(CD_Float8e5)) {
                 code.invokestatic(art.CD(), XVM_PRIMITIVE_EQUALS, md)
                     .ireturn();

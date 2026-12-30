@@ -17,13 +17,13 @@ public class Float16 extends BinaryFPNumber {
      *
      * @param value  the raw Float16 bits
      */
-    private Float16(short value) {
-        $value = value;
+    private Float16(int value) {
+        $value = (short) value;
     }
 
     public final short $value;
 
-    public static Float16 $box(short value) {
+    public static Float16 $box(int value) {
         return new Float16(value);
     }
 
@@ -36,16 +36,16 @@ public class Float16 extends BinaryFPNumber {
      * Native implementation of:
      *     {@code String toString()}
      */
-    public static String toString$p(short thi$, Ctx ctx) {
-        return String.of(ctx, Float.toString(Float.float16ToFloat(thi$)));
+    public static String toString$p(int thi$, Ctx ctx) {
+        return String.of(ctx, Float.toString(Float.float16ToFloat((short) thi$)));
     }
 
     /**
      * Native implementation of:
      *     {@code Int estimateStringLength()}
      */
-    public static long estimateStringLength$p(short thi$, Ctx ctx) {
-        return Float.toString(Float.float16ToFloat(thi$)).length();
+    public static long estimateStringLength$p(int thi$, Ctx ctx) {
+        return Float.toString(Float.float16ToFloat((short) thi$)).length();
     }
 
     /**
@@ -60,8 +60,8 @@ public class Float16 extends BinaryFPNumber {
      * Native implementation of:
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
-    public static AppenderᐸCharᐳ appendTo$p(short thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : Float.toString(Float.float16ToFloat(thi$)).toCharArray()) {
+    public static AppenderᐸCharᐳ appendTo$p(int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
+        for (char c : Float.toString(Float.float16ToFloat((short) thi$)).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -93,15 +93,15 @@ public class Float16 extends BinaryFPNumber {
      * Native implementation of:
      *     {@code Float32 toFloat32()}
      */
-    public static float toFloat32$p(short thi$, Ctx ctx) {
-        return Float.float16ToFloat(thi$);
+    public static float toFloat32$p(int thi$, Ctx ctx) {
+        return Float.float16ToFloat((short) thi$);
     }
 
     /**
      * Native implementation of:
      *     {@code Float64 toFloat64()}
      */
-    public static double toFloat64$p(short thi$, Ctx ctx) {
-        return Float.float16ToFloat(thi$);
+    public static double toFloat64$p(int thi$, Ctx ctx) {
+        return Float.float16ToFloat((short) thi$);
     }
 }

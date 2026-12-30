@@ -131,7 +131,7 @@ class DecimalBinaryTest {
         int nan = Dec32.$fromFloat(Float.intBitsToFloat(0xFFC00000));
         assertTrue(Double.isNaN(Dec32.$toDouble(nan)));
         assertTrue(Double.doubleToRawLongBits(Dec32.$toDouble(nan)) < 0);
-        assertEquals(0xFE, Dec32.$toFloat8e4(Dec32.$fromDouble(
+        assertEquals((byte) 0xFE, Dec32.$toFloat8e4(Dec32.$fromDouble(
                 Double.NEGATIVE_INFINITY)));
         assertEquals(0x7E, Dec64.$toFloat8e4(Dec64.$parse("1E384")));
         assertEquals(448.0, Dec32.$toDouble(Dec32.$fromFloat8e4(0x7E)));
@@ -142,7 +142,7 @@ class DecimalBinaryTest {
     @Test
     void smallBinaryFormatsRoundTripExceptForNaNPayloads() {
         for (int i = 0; i <= 0xFF; ++i) {
-            int bits = i;
+            int bits = (byte) i;
             assertEquals(bits, Dec32.$toFloat8e4(Dec32.$fromFloat8e4(bits)));
             if ((bits & 0x7F) <= 0x7C) {
                 assertEquals(bits, Dec64.$toFloat8e5(Dec64.$fromFloat8e5(bits)));

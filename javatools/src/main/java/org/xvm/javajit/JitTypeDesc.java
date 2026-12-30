@@ -25,16 +25,11 @@ import static java.lang.constant.ConstantDescs.CD_short;
 
 import static java.util.Map.entry;
 
-import static org.xvm.javajit.Builder.CD_Date;
 import static org.xvm.javajit.Builder.CD_Dec128;
-import static org.xvm.javajit.Builder.CD_Dec32;
-import static org.xvm.javajit.Builder.CD_Dec64;
 import static org.xvm.javajit.Builder.CD_Duration;
 import static org.xvm.javajit.Builder.CD_Int128;
 import static org.xvm.javajit.Builder.CD_Object;
 import static org.xvm.javajit.Builder.CD_UInt128;
-import static org.xvm.javajit.Builder.CDs_Int;
-import static org.xvm.javajit.Builder.CDs_Long;
 import static org.xvm.javajit.Builder.CDs_LongLong;
 
 /**
@@ -215,11 +210,11 @@ public class JitTypeDesc {
      * <p>A Java primitive is the only flavor whose field carrier can differ from the carrier the
      * same value has in a register (on the Java stack, in a local slot or in a method signature).
      * The JVM has no sub-int computational type, so a register holds {@code Bit}, {@code Nibble},
-     * {@code Byte}, {@code Int8}, {@code UInt8}, {@code Int16}, {@code UInt16}, {@code Float8e4}
-     * and {@code Float8e5} as an {@code int}, while the field declares the narrow carrier
-     * ({@code boolean}, {@code byte} or {@code short}) that {@link #getPrimitiveFieldClass}
-     * returns, to reduce the memory footprint. Every other flavor uses the very same ClassDesc in
-     * both places.
+     * {@code Byte}, {@code Int8}, {@code UInt8}, {@code Int16}, {@code UInt16}, {@code Float8e4},
+     * {@code Float8e5}, {@code Float16} and {@code BFloat16} as an {@code int}, while the field
+     * declares the narrow carrier ({@code boolean}, {@code byte} or {@code short}) that
+     * {@link #getPrimitiveFieldClass} returns, to reduce the memory footprint. Every other
+     * flavor uses the very same ClassDesc in both places.
      *
      * <p>Note: {@link #getPrimitiveFieldClass} strips the Nullable part and returns the carrier
      * of the "base" field.
@@ -280,18 +275,18 @@ public class JitTypeDesc {
                     entry(pool.typeUInt64(),   new JavaPrimitive(CD_long,    CD_long)),
                     entry(pool.typeFloat8e4(), new JavaPrimitive(CD_int,     CD_byte)),
                     entry(pool.typeFloat8e5(), new JavaPrimitive(CD_int,     CD_byte)),
-                    entry(pool.typeBFloat16(), new JavaPrimitive(CD_short,   CD_short)),
-                    entry(pool.typeFloat16(),  new JavaPrimitive(CD_short,   CD_short)),
+                    entry(pool.typeBFloat16(), new JavaPrimitive(CD_int,     CD_short)),
+                    entry(pool.typeFloat16(),  new JavaPrimitive(CD_int,     CD_short)),
                     entry(pool.typeFloat32(),  new JavaPrimitive(CD_float,   CD_float)),
-                    entry(pool.typeFloat64(),  new JavaPrimitive(CD_double,  CD_double)));
+                    entry(pool.typeFloat64(),  new JavaPrimitive(CD_double,  CD_double)),
+                    entry(pool.typeDec32(),    new JavaPrimitive(CD_int,     CD_int)),
+                    entry(pool.typeDec64(),    new JavaPrimitive(CD_long,    CD_long)),
+                    entry(pool.typeDate(),     new JavaPrimitive(CD_int,     CD_int)));
 
             xvmTypes = Map.ofEntries(
                     entry(pool.typeInt128(),   new XvmPrimitive(CD_Int128,   CDs_LongLong)),
                     entry(pool.typeUInt128(),  new XvmPrimitive(CD_UInt128,  CDs_LongLong)),
-                    entry(pool.typeDec32(),    new XvmPrimitive(CD_Dec32,    CDs_Int)),
-                    entry(pool.typeDec64(),    new XvmPrimitive(CD_Dec64,    CDs_Long)),
                     entry(pool.typeDec128(),   new XvmPrimitive(CD_Dec128,   CDs_LongLong)),
-                    entry(pool.typeDate(),     new XvmPrimitive(CD_Date,     CDs_Int)),
                     entry(pool.typeDuration(), new XvmPrimitive(CD_Duration, CDs_LongLong)));
 
             nonNullable = Stream.concat(javaTypes.keySet().stream(), xvmTypes.keySet().stream())

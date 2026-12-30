@@ -220,7 +220,7 @@ public abstract class OpGeneral
 
         if (isBinaryOp()) {
             TypeConstant typeResult;
-            if (cdTarget.isPrimitive()) {
+            if (usesPrimitiveBinaryOp(regTarget)) {
                 assertNotMultislot(regTarget);
                 typeResult = buildOptimizedBinary(bctx, code, regTarget, m_nArgValue);
             } else if (typeTarget.isXvmPrimitive() && typeTarget.isA(bctx.pool().typeNumber())) {

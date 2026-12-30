@@ -92,7 +92,7 @@ public class IIP_Mod
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget,
                                         RegisterInfo regArg) {
-        buildPrimitiveMod(bctx, code, regTarget);
+        buildJavaPrimitiveMod(bctx, code, regTarget);
     }
 
     @Override

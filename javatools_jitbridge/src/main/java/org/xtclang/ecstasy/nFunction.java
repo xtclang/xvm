@@ -317,10 +317,12 @@ public class nFunction extends nSignature implements Function {
 
         var args = new java.lang.Object[slots];
         for (int i = 0; i < slots - 1; i++) {
-            // insertArguments widens an integer zero to the numeric carrier type
-            args[i] = handle.type().parameterType(position + i) == boolean.class ? false : (byte) 0;
+            // note: insertArguments will widen the integer zero to the required type if necessary
+            args[i] = handle.type().parameterType(position + i) == boolean.class
+                    ? java.lang.Boolean.FALSE
+                    : java.lang.Integer.valueOf(0);
         }
-        args[slots - 1] = true;
+        args[slots - 1] = java.lang.Boolean.TRUE;
         return MethodHandles.insertArguments(handle, position, args);
     }
 

@@ -152,7 +152,7 @@ public class ArrayᐸFloat8e4ᐳ
 
     @Override
     protected long $getElement(Ctx ctx, long index) {
-        return $get8bitUnsignedElement(index);
+        return (byte) $get8bitUnsignedElement(index);
     }
 
     @Override

@@ -23,7 +23,6 @@ import static java.lang.constant.ConstantDescs.CD_double;
 import static java.lang.constant.ConstantDescs.CD_float;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
-import static java.lang.constant.ConstantDescs.CD_short;
 import static java.lang.constant.ConstantDescs.CD_void;
 import static java.lang.constant.ConstantDescs.INIT_NAME;
 
@@ -43,7 +42,7 @@ public class FPNumberBuilder extends NumberBuilder {
 
     @Override
     protected BiConsumer<CodeBuilder, JitMethodDesc> getPropertyCodeGenerator(String jitName) {
-        if (thisType.isXvmPrimitive()) {
+        if (thisType.isA(pool().typeDecFPNumber())) {
             // Decimal values have a combination field and a densely packed significand.
             switch (jitName) {
             case "precision", "exponent", "significand", "significandBitLength":
@@ -72,7 +71,7 @@ public class FPNumberBuilder extends NumberBuilder {
         }
 
         boolean fp8     = art.CD().equals(CD_Float8e4) || art.CD().equals(CD_Float8e5);
-        boolean decimal = thisType.isXvmPrimitive();
+        boolean decimal = thisType.isA(pool().typeDecFPNumber());
         if (fp8) {
             switch (jitName) {
             case "toNibble", "toInt8", "toInt16", "toInt32", "toInt64", "toInt128", "toIntN",
@@ -125,7 +124,7 @@ public class FPNumberBuilder extends NumberBuilder {
                 ClassDesc target = jitName.equals("toFloat8e4") ? CD_Float8e4 : CD_Float8e5;
                 ClassDesc source = jmd.optimizedMD.parameterType(0);
                 load(code, source, code.parameterSlot(0));
-                if (source.equals(CD_short)) {
+                if (getBitLength() == 16) {
                     NumberSupport.widenFloat16(code, thisType);
                     source = CD_float;
                 }
@@ -183,7 +182,7 @@ public class FPNumberBuilder extends NumberBuilder {
     protected void convertConstructorBits(CodeBuilder code) {
         String name = thisType.getSingleUnderlyingClass(false).getName();
         switch (name) {
-        case "Float8e4", "Float8e5" -> code.l2i().loadConstant(0xFF).iand();
+        case "Float8e4", "Float8e5" -> code.l2i().i2b();
         case "Float16", "BFloat16" -> code.l2i().i2s();
         case "Float32" -> code.l2i()
                 .invokestatic(CD_JavaFloat, "intBitsToFloat", md(CD_float, CD_int));
@@ -222,8 +221,7 @@ public class FPNumberBuilder extends NumberBuilder {
         int index = jmd.optimizedCtx() - 1;
         int slot  = code.parameterSlot(index);
         switch (jmd.optimizedMD.parameterType(index).descriptorString()) {
-        case "I" -> code.iload(slot).bipush(getBitLength() - 1).iushr();
-        case "S" -> code.iload(slot).bipush(15).iushr().iconst_1().iand();
+        case "I" -> code.iload(slot).bipush(31).iushr();
         case "J" -> code.lload(slot).bipush(63).lushr().l2i();
         case "F" -> code.fload(slot).invokestatic(CD_JavaFloat, "floatToRawIntBits", MD_F2I)
                 .bipush(31).iushr();
@@ -240,10 +238,10 @@ public class FPNumberBuilder extends NumberBuilder {
     private CodeBuilder loadPredicate(CodeBuilder code, String fp8Name, String javaName) {
         ClassDesc cd = JitTypeDesc.requireJavaPrimitive(thisType);
         load(code, cd, code.parameterSlot(0));
-        if (cd.equals(CD_int)) {
+        if (getBitLength() == 8) {
             return code.invokestatic(art.CD(), fp8Name, MD_FP8Predicate);
         }
-        if (cd.equals(CD_short)) {
+        if (getBitLength() == 16) {
             NumberSupport.widenFloat16(code, thisType);
             cd = CD_float;
         }
@@ -364,11 +362,11 @@ public class FPNumberBuilder extends NumberBuilder {
 
     @Override
     protected void generatePrimitiveCompare(CodeBuilder code, MethodTypeDesc md) {
-        switch (md.parameterType(0).descriptorString()) {
-        case "S" -> NumberSupport.widenFloat16Pair(code, thisType)
+        switch (thisType.getSingleUnderlyingClass(false).getName()) {
+        case "Float16", "BFloat16" -> NumberSupport.widenFloat16Pair(code, thisType)
                 .invokestatic(CD_JavaFloat, "compare", md(CD_int, CD_float, CD_float));
-        case "F" -> code.invokestatic(CD_JavaFloat, "compare", md);
-        case "D" -> code.invokestatic(CD_JavaDouble, "compare", md);
+        case "Float32" -> code.invokestatic(CD_JavaFloat, "compare", md);
+        case "Float64" -> code.invokestatic(CD_JavaDouble, "compare", md);
         default  -> code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, md);
         }
     }
@@ -431,7 +429,7 @@ public class FPNumberBuilder extends NumberBuilder {
      * Convert the double on the stack back to this type's primitive carrier.
      */
     protected CodeBuilder narrowDoubleToCarrier(CodeBuilder code, ClassDesc valueCD) {
-        if (valueCD.equals(CD_short)) {
+        if (getBitLength() == 16) {
             return NumberSupport.narrowFloat16(code.d2f(), thisType);
         }
         if (valueCD.equals(CD_float)) {
@@ -450,7 +448,7 @@ public class FPNumberBuilder extends NumberBuilder {
         if (valueCD.equals(CD_double)) {
             return code;
         }
-        if (valueCD.equals(CD_short)) {
+        if (getBitLength() == 16) {
             return NumberSupport.widenFloat16(code, thisType).f2d();
         }
         if (valueCD.equals(CD_float)) {

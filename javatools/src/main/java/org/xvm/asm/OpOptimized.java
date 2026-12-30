@@ -19,6 +19,13 @@ import org.xvm.javajit.RegisterInfo;
 public abstract class OpOptimized
         extends Op {
     /**
+     * Date uses an int register, but its binary operators can take or return a Duration.
+     */
+    protected static boolean usesPrimitiveBinaryOp(RegisterInfo target) {
+        return target.cd().isPrimitive() && !target.getSingleUnderlyingName().equals("Date");
+    }
+
+    /**
      * Generate the code to load the binary Op's target and argument onto the stack and perform the
      * binary operation optimized for a Java primitive type.
      *
@@ -165,7 +172,7 @@ public abstract class OpOptimized
                                                        int... anArgValues) {
         TypeConstant  typeTarget = regTarget.type();
         JitMethodDesc jmd        = method.getJitDesc(bctx.typeSystem, typeTarget);
-        assert typeTarget.isXvmPrimitive() && jmd.isOptimizedStatic;
+        assert typeTarget.isJitPrimitive() && jmd.isOptimizedStatic;
 
         String sJitName = method.ensureJitMethodName(bctx.typeSystem) + Builder.OPT;
 

@@ -59,7 +59,7 @@ class Float8MathTest {
         int nearest(double value) {
             int index = Arrays.binarySearch(midpoints, Math.abs(value));
             int code = Double.isNaN(value) ? 0x7F : index < 0 ? ~index : index + (index & 1);
-            return (Double.doubleToRawLongBits(value) < 0 ? code | 0x80 : code);
+            return (byte) (Double.doubleToRawLongBits(value) < 0 ? code | 0x80 : code);
         }
 
         double neighbor(double x, boolean up) {
@@ -101,8 +101,9 @@ class Float8MathTest {
         }
 
         void check(String op, int x, long y, double expected, int actual) {
-            if (Double.isNaN(expected) ? !Double.isNaN(values[actual & 255])
-                                       : nearest(expected) != actual) {
+            if (actual != (byte) actual || (Double.isNaN(expected)
+                    ? !Double.isNaN(values[actual & 255])
+                    : nearest(expected) != actual)) {
                 fail("%s %s on 0x%02X (argument %d) expected %s, got 0x%02X (%s)"
                         .formatted(this, op, x, y, expected, actual, values[actual & 255]));
             }
@@ -114,18 +115,18 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; i++) {
-                int x = i;
+                int x = (byte) i;
                 double a = f.values[i];
-                String label = "%s 0x%02X".formatted(f, x);
+                String label = "%s 0x%02X".formatted(f, i);
 
                 if (e4) {
                     assertSame(Float8e4.$box(x), Float8e4.$box(x), label);
-                    assertEquals(x, Float8e4.$box(x).$value & 0xFF, label);
+                    assertEquals(x, Float8e4.$box(x).$value, label);
                     assertEquals(x, Float8e4.$toFloat8e4(x), label);
                     assertEquals(Format.E5.nearest(a), Float8e4.$toFloat8e5(x), label);
                 } else {
                     assertSame(Float8e5.$box(x), Float8e5.$box(x), label);
-                    assertEquals(x, Float8e5.$box(x).$value & 0xFF, label);
+                    assertEquals(x, Float8e5.$box(x).$value, label);
                     assertEquals(x, Float8e5.$toFloat8e5(x), label);
                     assertEquals(Format.E4.nearest(a), Float8e5.$toFloat8e4(x), label);
                 }
@@ -143,7 +144,7 @@ class Float8MathTest {
                 assertEquals(canonical, f.fromDouble(a), label);
 
                 // sign operations preserve all payload bits, including noncanonical NaNs
-                assertEquals((x ^ 0x80), e4 ? Float8e4.$neg(x) : Float8e5.$neg(x), label);
+                assertEquals((byte) (x ^ 0x80), e4 ? Float8e4.$neg(x) : Float8e5.$neg(x), label);
                 assertEquals((x & 0x7F), e4 ? Float8e4.$abs(x) : Float8e5.$abs(x), label);
                 f.check("nextUp", x, f.neighbor(a, true),
                         e4 ? Float8e4.$nextUp(x) : Float8e5.$nextUp(x));
@@ -156,7 +157,7 @@ class Float8MathTest {
     @Test
     void conversionMidpointsAndAdjacentValues() {
         for (Format f : Format.values()) {
-            for (int sign : new int[] {0, 0x80}) {
+            for (int sign : new int[] {0, Byte.MIN_VALUE}) {
                 int s = sign == 0 ? 1 : -1;
                 for (int i = 0; i < f.midpoints.length; i++) {
                     double d = f.midpoints[i];
@@ -197,7 +198,7 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; ++i) {
-                int x = i;
+                int x = (byte) i;
                 double value = f.values[i];
                 FPNumber box = e4 ? Float8e4.$box(x) : Float8e5.$box(x);
                 assertEquals((x & 0x80) != 0, box.$isSigned());
@@ -234,7 +235,7 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; i++) {
-                int x = i;
+                int x = (byte) i;
                 double a = f.values[i];
                 f.check("sqrt", x, Math.sqrt(a), e4 ? Float8e4.$sqrt(x) : Float8e5.$sqrt(x));
                 f.check("ceil", x, Math.ceil(a), e4 ? Float8e4.$ceil(x) : Float8e5.$ceil(x));
@@ -280,7 +281,7 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; i++) {
-                int x = i;
+                int x = (byte) i;
                 if (!Double.isFinite(f.values[i])) {
                     assertInstanceOf(OutOfBounds.class, assertThrows(nException.class, () -> {
                         if (e4) {
@@ -306,8 +307,8 @@ class Float8MathTest {
                 assertEquals(BigInteger.valueOf(n), wide.$value);
             }
         }
-        assertEquals(-128, Float8e4.$toInt8(0xF0, ctx, true, false, null));
-        assertEquals(-32768, Float8e5.$toInt16(0xF8, ctx, true, false, null));
+        assertEquals(-128, Float8e4.$toInt8((byte) 0xF0, ctx, true, false, null));
+        assertEquals(-32768, Float8e5.$toInt16((byte) 0xF8, ctx, true, false, null));
         assertThrows(nException.class,
                 () -> Float8e4.$toInt8(0x70, null, true, false, null));
         assertThrows(nException.class,
@@ -319,7 +320,7 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; i++) {
-                int x = i;
+                int x = (byte) i;
                 double a = f.values[i];
                 double log2 = StrictMath.log(a) / StrictMath.log(2);
                 // odd powers of two can give exact E5 rounding midpoints
@@ -362,10 +363,10 @@ class Float8MathTest {
         for (Format f : Format.values()) {
             boolean e4 = f == Format.E4;
             for (int i = 0; i < 256; i++) {
-                int x = i;
+                int x = (byte) i;
                 double a = f.values[i];
                 for (int j = 0; j < 256; j++) {
-                    int y = j;
+                    int y = (byte) j;
                     double b = f.values[j];
 
                     f.check("add", x, y, a + b, e4 ? Float8e4.$add(x, y) : Float8e5.$add(x, y));
@@ -381,7 +382,7 @@ class Float8MathTest {
                     double q = a / b;
                     f.check("divrem quotient", x, y,
                             q < 0 ? Math.ceil(q) : Math.floor(q), quotient);
-                    assertEquals(ctx.i0 & 0xFF, ctx.i0);
+                    assertEquals((byte) ctx.i0, ctx.i0);
                     f.check("divrem remainder", x, y, a % b, (int) ctx.i0);
 
                     boolean signaling = !e4 && ((x & 0x7F) == 0x7D || (y & 0x7F) == 0x7D);
@@ -393,7 +394,7 @@ class Float8MathTest {
 
                     // each pair of the three arguments occurs once; the exact finite product
                     // and sum span at most 48 bits, within binary64's precision
-                    int z = (x + y) & 0xFF;
+                    int z = (byte) (x + y);
                     f.check("fma", x, y, a * b + f.values[z & 255],
                             e4 ? Float8e4.$fma(x, y, z) : Float8e5.$fma(x, y, z));
 
@@ -409,14 +410,14 @@ class Float8MathTest {
     @Test
     void fusedMultiplyAddRoundsOnce() {
         // 1.125² - 1.25 is the smallest normal E4 value
-        assertEquals(0x08, Float8e4.$fma(0x39, 0x39, 0xBA));
+        assertEquals(0x08, Float8e4.$fma(0x39, 0x39, (byte) 0xBA));
 
         // each product is exactly halfway; a float intermediate loses the tiny addend
         assertEquals(0x79, Float8e5.$fma(0x5A, 0x5A, 0x01));
-        assertEquals(0x77, Float8e5.$fma(0x5A, 0x59, 0x81));
+        assertEquals(0x77, Float8e5.$fma(0x5A, 0x59, (byte) 0x81));
 
         // twice the largest finite value minus itself remains finite
-        assertEquals(0x7E, Float8e4.$fma(0x7E, 0x40, 0xFE));
-        assertEquals(0x7B, Float8e5.$fma(0x7B, 0x40, 0xFB));
+        assertEquals(0x7E, Float8e4.$fma(0x7E, 0x40, (byte) 0xFE));
+        assertEquals(0x7B, Float8e5.$fma(0x7B, 0x40, (byte) 0xFB));
     }
 }

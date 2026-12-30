@@ -2,13 +2,11 @@ package org.xvm.javajit;
 
 import java.lang.classfile.CodeBuilder;
 
-import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
 
-import static org.xvm.javajit.Builder.CD_Dec32;
 import static org.xvm.javajit.Builder.CD_Dec128;
 import static org.xvm.javajit.Builder.md;
 import static org.xvm.javajit.Builder.mdx;
@@ -27,19 +25,11 @@ public interface NumberSupportDec {
      */
     default void buildDecimalBinary(BuildContext bctx, CodeBuilder code, RegisterInfo target,
                                     int argId, String method) {
-        ClassDesc cd   = target.cd();
-        boolean   wide = cd.equals(CD_Dec128);
-        if (wide) {
-            bctx.loadCtx(code);
-        }
-
+        bctx.loadCtx(code);
         Builder.unboxIfNeeded(code, target.load(code), target.type());
         Builder.unboxIfNeeded(code, bctx.loadArgument(code, argId), target.type());
-        code.invokestatic(cd, method, wide ? MD_BinaryOp_Dec128
-                : cd.equals(CD_Dec32) ? MD_BinaryOp_Dec32 : MD_BinaryOp_Dec64);
-        if (wide) {
-            bctx.loadFromContext(code, CD_long, 0);
-        }
+        code.invokestatic(CD_Dec128, method, MD_BinaryOp_Dec128);
+        bctx.loadFromContext(code, CD_long, 0);
     }
 
     /**
@@ -48,10 +38,6 @@ public interface NumberSupportDec {
      */
     default void buildDecimalNeg(CodeBuilder code, RegisterInfo target) {
         Builder.unboxIfNeeded(code, target.load(code), target.type());
-        if (target.cd().equals(CD_Dec32)) {
-            code.loadConstant(Integer.MIN_VALUE).ixor();
-        } else {
-            code.loadConstant(Long.MIN_VALUE).lxor();
-        }
+        code.loadConstant(Long.MIN_VALUE).lxor();
     }
 }

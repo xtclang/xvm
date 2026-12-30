@@ -73,7 +73,7 @@ public class IP_Mul
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder code,
                                         RegisterInfo regTarget, RegisterInfo regArg) {
-        buildPrimitiveMul(bctx, code, regTarget);
+        buildJavaPrimitiveMul(bctx, code, regTarget);
     }
 
     @Override

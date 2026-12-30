@@ -103,7 +103,7 @@ public class IIP_Sub
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder  code,
                                         RegisterInfo regTarget, RegisterInfo regArg) {
-        buildPrimitiveSub(bctx, code, regTarget);
+        buildJavaPrimitiveSub(bctx, code, regTarget);
     }
 
     @Override

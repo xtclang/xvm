@@ -7988,8 +7988,9 @@ public abstract class TypeConstant
             lblTrue = code.newLabel();
         }
 
-        TypeSystem ts = bctx.typeSystem;
-        if (isJavaPrimitive()) {
+        TypeSystem ts            = bctx.typeSystem;
+        boolean    javaPrimitive = isJavaPrimitive();
+        if (javaPrimitive && !isA(ts.pool().typeDecFPNumber()) && !isA(ts.pool().typeDate())) {
             ClassDesc cdCommon = JitTypeDesc.requireJavaPrimitive(this);
             String    desc     = cdCommon.descriptorString();
 
@@ -8001,14 +8002,14 @@ public abstract class TypeConstant
             convertIfUnsignedPrimitive(code);
 
             // Float16 and BFloat16 compare equal by encoding, but order by numeric value
-            if (desc.equals("S") && nOp != Op.OP_IS_EQ && nOp != Op.OP_JMP_EQ
-                                 && nOp != Op.OP_IS_NEQ && nOp != Op.OP_JMP_NEQ) {
+            if (nOp != Op.OP_IS_EQ && nOp != Op.OP_JMP_EQ &&
+                nOp != Op.OP_IS_NEQ && nOp != Op.OP_JMP_NEQ && NumberSupport.isBinFP16(this)) {
                 NumberSupport.widenFloat16Pair(code, this);
                 desc = "F";
             }
 
             switch (desc) {
-            case "I", "S", "Z":
+            case "I", "Z":
                 if (NumberSupport.fp8Class(this) instanceof ClassDesc cdFP8) {
                     code.invokestatic(cdFP8, XVM_PRIMITIVE_COMPARE, Builder.MD_FP8Binary);
                     if (nOp == Op.OP_CMP) {
@@ -8051,7 +8052,7 @@ public abstract class TypeConstant
             default:
                 throw new IllegalStateException();
             }
-        } else if (isXvmPrimitive()) {
+        } else if (javaPrimitive || isXvmPrimitive()) {
             // type is a custom XVM primitive
             ClassDesc[] cds      = JitTypeDesc.getXvmPrimitiveClasses(this);
             ClassDesc[] cdParams = new ClassDesc[cds.length * 2];

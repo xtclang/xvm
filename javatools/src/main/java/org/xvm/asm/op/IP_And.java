@@ -73,7 +73,7 @@ public class IP_And
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder code,
                                         RegisterInfo regTarget, RegisterInfo regArg) {
-        buildPrimitiveAnd(bctx, code, regTarget);
+        buildJavaPrimitiveAnd(bctx, code, regTarget);
     }
 
     @Override

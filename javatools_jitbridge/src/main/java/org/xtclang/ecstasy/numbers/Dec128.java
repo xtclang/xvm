@@ -1731,7 +1731,7 @@ public class Dec128 extends DecimalFPNumber {
      * Native implementation of:
      *     {@code Float16 toFloat16()}
      */
-    public static short $toFloat16(long lo, long hi, Ctx ctx) {
+    public static int $toFloat16(long lo, long hi, Ctx ctx) {
         return (short) $toFloat16(lo, hi);
     }
 
@@ -1739,7 +1739,7 @@ public class Dec128 extends DecimalFPNumber {
      * Native implementation of:
      *     {@code BFloat16 toBFloat16()}
      */
-    public static short $toBFloat16(long lo, long hi, Ctx ctx) {
+    public static int $toBFloat16(long lo, long hi, Ctx ctx) {
         return (short) $toBFloat16(lo, hi);
     }
 
@@ -1782,7 +1782,7 @@ public class Dec128 extends DecimalFPNumber {
      *     {@code Float8e5 toFloat8e5()}
      */
     public static int $toFloat8e5(long lo, long hi) {
-        return (int) $toBits(5, 2, lo, hi);
+        return (byte) $toBits(5, 2, lo, hi);
     }
 
     /**
@@ -1790,7 +1790,7 @@ public class Dec128 extends DecimalFPNumber {
      *     {@code Float8e4 toFloat8e4()}
      */
     public static int $toFloat8e4(long lo, long hi) {
-        return (int) $toBits(4, 3, lo, hi);
+        return (byte) $toBits(4, 3, lo, hi);
     }
 
     public static long $fromDouble(Ctx ctx, double value) {

@@ -62,7 +62,7 @@ public class PIP_ShrAll
     @Override
     protected TypeConstant buildOptimizedBinary(BuildContext bctx, CodeBuilder code,
                                                 RegisterInfo regTarget, int argValue) {
-        return buildPrimitiveUnsignedShr(bctx, code, regTarget, argValue);
+        return buildJavaPrimitiveUnsignedShr(bctx, code, regTarget, argValue);
     }
 
     @Override

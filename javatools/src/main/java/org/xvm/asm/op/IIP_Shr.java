@@ -93,7 +93,7 @@ public class IIP_Shr
     @Override
     protected TypeConstant buildOptimizedBinary(BuildContext bctx, CodeBuilder code,
                                                 RegisterInfo regTarget, int nArgValue) {
-        return buildPrimitiveShr(bctx, code, regTarget, nArgValue);
+        return buildJavaPrimitiveShr(bctx, code, regTarget, nArgValue);
     }
 
     @Override

@@ -87,7 +87,7 @@ public class Int64 extends IntNumber {
     /**
      * Native implementation of: "Float16 toFloat16()"
      */
-    public static short toFloat16$p(long thi$, Ctx ctx) {
+    public static int toFloat16$p(long thi$, Ctx ctx) {
         return Float.floatToFloat16((float) thi$);
     }
 
