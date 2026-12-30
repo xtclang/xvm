@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import java.util.stream.Stream;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,6 +29,8 @@ import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 
 import org.xvm.testing.Await;
+
+import org.xvm.tool.ModuleInfo;
 
 import org.xvm.util.Severity;
 
@@ -83,7 +87,7 @@ class EmbeddingRepositoryFailureTest {
     }
 
     public static final class Probe {
-        public static void main(String[] args) {
+        public static void main(String[] args) throws IOException {
             var support = EmbeddingSupport.instance();
             var first   = new ErrorList();
             var second  = new ErrorList();
@@ -105,6 +109,32 @@ class EmbeddingRepositoryFailureTest {
             assertEquals(0, passive.footprint(null, listing).modules());
             assertTrue(listing.hasError(ModuleRepository.UNREADABLE_MODULE), listing.getErrors()::toString);
             assertFalse(first.hasError(ModuleRepository.UNREADABLE_MODULE), first.getErrors()::toString);
+
+            // A set's modules have their own listeners, and no one of them is the call's.
+            Path sources = Files.createDirectory(Path.of(System.getenv("XDK_HOME"), "sources"));
+            assertEquals(List.of(1L, 1L), warningsOfASet(sources, ModuleSet.Options.DEFAULT));
+            assertEquals(List.of(0L, 0L), warningsOfASet(sources,
+                    ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)));
+        }
+
+        /**
+         * @return how often each of two listeners of three modules hears of the unreadable file
+         */
+        private static List<Long> warningsOfASet(Path sources, ModuleSet.Options options) throws IOException {
+            var one     = new ErrorList();
+            var two     = new ErrorList();
+            var modules = List.of(module(sources, "A", one), module(sources, "B", two), module(sources, "C", two));
+            new EmbeddingSupport().compileModuleSet(new ModuleSet(modules, null, options));
+            return Stream.of(one, two)
+                    .map(errs -> errs.getErrors().stream()
+                            .filter(err -> err.getCode().equals(ModuleRepository.UNREADABLE_MODULE))
+                            .count())
+                    .toList();
+        }
+
+        private static ModuleSet.SourceModule module(Path sources, String name, ErrorList errs) throws IOException {
+            Path source = Files.writeString(sources.resolve(name + ".x"), "module " + name + " {}");
+            return new ModuleSet.SourceModule(() -> new ModuleInfo(source.toFile(), false), errs);
         }
     }
 
