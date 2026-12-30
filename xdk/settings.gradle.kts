@@ -54,8 +54,3 @@ listOf(
     project(":$p").projectDir = path
     project(":$p").name = projectName
 }
-
-// the whole XDK as one compile, which only -PxdkOneCall=true asks for
-if (providers.gradleProperty("xdkOneCall").map(String::toBoolean).getOrElse(false)) {
-    include(":one-call")
-}

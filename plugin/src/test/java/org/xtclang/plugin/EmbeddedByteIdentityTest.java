@@ -33,8 +33,7 @@ import org.junit.jupiter.api.io.TempDir;
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
  * task gives the compiler's JVM a stack size and a system property, which EMBEDDED does not take, two modules of one
  * task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
- * module that does not compile with its importer, which both modes refuse alike. The XDK-wide comparison is the task
- * :xdk:one-call:compareXdkModules, not this test.
+ * module that does not compile with its importer, which both modes refuse alike.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
     disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
