@@ -88,6 +88,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
     // Captured at configuration time to support xtcPluginOverrideVerboseLogging property
     private final boolean overrideVerboseLogging;
 
+    @SuppressWarnings("this-escape") // Safe: usesService() is Gradle's own, and doesn't depend on subclass state
     protected XtcLauncherTask(final ObjectFactory objects, final Project project, final E ext) {
         super(objects);
 
