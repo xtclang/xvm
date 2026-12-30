@@ -193,7 +193,7 @@ public class ParameterizedTypeConstant
 
     @Override
     public TypeConstant getCanonicalType() {
-        return new TypeCanonicalizer(this).canonicalize(this);
+        return TypeCanonicalizer.canonicalize(this);
     }
 
     @Override

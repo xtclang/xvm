@@ -142,7 +142,7 @@ public class AnnotatedTypeConstant
     @Override
     public TypeConstant getCanonicalType() {
         return isSingleUnderlyingClass(true)
-                ? new TypeCanonicalizer(this).canonicalize(this)
+                ? TypeCanonicalizer.canonicalize(this)
                 : super.getCanonicalType();
     }
 
