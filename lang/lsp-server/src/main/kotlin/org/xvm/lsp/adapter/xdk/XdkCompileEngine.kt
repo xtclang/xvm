@@ -31,7 +31,8 @@ import kotlin.time.TimeSource
 /**
  * Compiles the adapter's requests on the compiler's worker, one at a time: an editor's module with its dependency closure
  * ([compile]) and an embedded build's modules as one module set ([build]). It keeps what each project module last
- * compiled to, with the exact inputs that produced it, and answers from that a module whose inputs are the same.
+ * compiled to, with the exact inputs that produced it, and may answer a module whose inputs are the same from that: a
+ * dependency of an editor's module, or any module of a build that is not a rebuild.
  *
  * What is wanted is the adapter's to say ([Control]); the engine knows neither the open documents nor the queue.
  */

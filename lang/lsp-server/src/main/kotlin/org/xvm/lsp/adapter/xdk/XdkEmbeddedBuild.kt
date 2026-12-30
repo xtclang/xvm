@@ -12,8 +12,9 @@ import java.io.IOException
 import java.util.concurrent.CancellationException
 
 /**
- * An embedded build of [order], with all that it compiles from as it was when the build was asked for: later edits, graphs
- * and dependencies are not part of it.
+ * An embedded build of [order], with the open documents' text, the source graph and the dependencies as they were when the
+ * build was asked for: later edits, graphs and dependencies are not part of it. Files that are not open are read from
+ * disk as each attempt at the build starts.
  */
 internal class XdkEmbeddedBuild(
     private val engine: XdkCompileEngine,

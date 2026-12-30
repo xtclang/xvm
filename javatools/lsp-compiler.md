@@ -79,6 +79,7 @@ The production path is visible in these files:
 | --- | --- |
 | Capture module text, membership, URI aliases and resources; create fresh compilation inputs. | [XdkSources.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkSources.kt) |
 | Schedule and serialize work, cancel obsolete attempts, and gate publication against current inputs. | [XdkAdapter.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkAdapter.kt) |
+| Compile a module's dependency closure or a build's module set, and reuse the results whose inputs are unchanged. | [XdkCompileEngine.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/XdkCompileEngine.kt) |
 | Call and time the embedding APIs for ordinary, dependency and refactoring compilations. | [CompilerCalls.kt](../lang/lsp-server/src/main/kotlin/org/xvm/lsp/adapter/xdk/CompilerCalls.kt) |
 | Delegate compilation and analysis to the compiler for the configured core repository. | [EmbeddingSupport.java](src/main/java/org/xvm/api/EmbeddingSupport.java) |
 | Drive parsing, linking, resolution, validation and emission, or stop at the requested analysis goal. | [ModuleCompiler.java](src/main/java/org/xvm/api/ModuleCompiler.java), [tool/Compiler.java](src/main/java/org/xvm/tool/Compiler.java), [compiler/Compiler.java](src/main/java/org/xvm/compiler/Compiler.java) |
