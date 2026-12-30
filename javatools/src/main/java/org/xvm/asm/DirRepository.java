@@ -146,10 +146,15 @@ public class DirRepository
         ensureCache();
 
         String name = module.getIdentityConstant().getName();
-        ModuleInfo info = modulesByName.get(name);
-        File file = (info == null)
-                ? new File(m_dir, module.getIdentityConstant().getUnqualifiedName() + ".xtc")
-                : info.file;
+        File file = new File(m_dir, module.getIdentityConstant().getUnqualifiedName() + ".xtc");
+        ModuleInfo info = modulesByFile.get(file);
+        if (info == null || !name.equals(info.name)) {
+            // the file with the module's own name does not have it, but another one may
+            info = modulesByName.get(name);
+            if (info != null) {
+                file = info.file;
+            }
+        }
 
         if (info == null && file.exists()) {
             // the name may be another module's with the same unqualified name, or with one that

@@ -4,7 +4,9 @@ import java.io.IOException;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +41,23 @@ public class DirRepositoryStoreTest {
 
         assertEquals(Set.of("test.first.org"), repository().getModuleNames());
         assertEquals(Set.of(renamed.getFileName().toString()), Set.of(dir.toFile().list()));
+    }
+
+    @Test
+    void aModuleInTwoFilesReplacesTheOneNamedAfterIt() throws IOException {
+        // on both sides of the file in any order that a directory lists its files in by name
+        List<Path> copies = List.of(dir.resolve("a.xtc"), dir.resolve("z.xtc"));
+        FileTime   old    = FileTime.fromMillis(0);
+        for (Path copy : copies) {
+            Files.setLastModifiedTime(Files.copy(file, copy), old);
+        }
+        Files.setLastModifiedTime(file, old);
+        repository().storeModule(module("test.first.org"));
+
+        assertNotEquals(old, Files.getLastModifiedTime(file));
+        for (Path copy : copies) {
+            assertEquals(old, Files.getLastModifiedTime(copy));
+        }
     }
 
     @Test
