@@ -390,14 +390,17 @@ internal fun ParityScenarios.librarySymbolCases() {
         check(declared(symbols).single().string("containerName") == data.string("container")) { "$query's container: $symbols" }
         val qualified = protocol.query("workspace/symbol", mapOf("query" to data.string("qualifiedQuery"))).rows()
         check(declared(qualified).size == 1) { "${data.string("qualifiedQuery")}: $qualified" }
-        // TODO LSP4IJ: UP112 — LSP4IJ drops a workspace symbol's containerName (redhat-developer/lsp4ij#2842), so
-        // the popup shows no container. Once a release shows it, check that the popup's item shows it too.
-        // TODO LSP4IJ: UP113 — IntelliJ's popup matches a qualified query against the item's file path
-        // (redhat-developer/lsp4ij#2843). Once a release matches the container, open the qualified query's item too.
-        // as Go to Symbol's popup opens its item, in Search Everywhere's All Places, which lists the libraries'
-        val opened =
-            with(driver) { JsonParser.parseString(utility(NativeEditorUi::class).goToSymbol(singleProject(), query, true)).asJsonObject }
-        check(opened.string("path").endsWith("/$source")) { "Go to Symbol opened $opened" }
+        // Go to Symbol's popup, in Search Everywhere's All Places, which lists the libraries' items, shows the item with
+        // its container for either query, before its file's path if it has one, and opens it
+        val container = data.string("container")
+        listOf(query, data.string("qualifiedQuery")).forEach { typed ->
+            val opened =
+                with(driver) {
+                    JsonParser.parseString(utility(NativeEditorUi::class).goToSymbol(singleProject(), typed, container, true)).asJsonObject
+                }
+            check(opened.string("path").endsWith("/$source")) { "Go to Symbol of $typed opened $opened" }
+            check(opened.string("location").substringBefore(' ') == container) { "Go to Symbol of $typed shows no container: $opened" }
+        }
         val library = selected(source)
         check(!library.writable) { "Not the read-only library view: ${library.uri}" }
         check(data.string("declaration") in library.text) { "${data.string("declaration")} in ${library.uri}" }

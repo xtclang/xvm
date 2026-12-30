@@ -8,12 +8,14 @@ import com.intellij.codeInsight.completion.impl.CompletionServiceImpl
 import com.intellij.codeInsight.hints.declarative.impl.inlayRenderer.DeclarativeInlayRenderer
 import com.intellij.codeInsight.lookup.LookupManager
 import com.intellij.ide.DataManager
-import com.intellij.ide.util.gotoByName.ChooseByNamePopup
-import com.intellij.navigation.ChooseByNameContributor
-import com.intellij.navigation.NavigationItem
+import com.intellij.ide.util.gotoByName.ChooseByNameModel
+import com.intellij.ide.util.gotoByName.ChooseByNameViewModel
+import com.intellij.ide.util.gotoByName.DefaultChooseByNameItemProvider
+import com.intellij.ide.util.gotoByName.GotoSymbolModel2
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationActivationListener
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.ScrollType
@@ -21,6 +23,7 @@ import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.wm.IdeFocusManager
 import com.intellij.openapi.wm.IdeFrame
@@ -31,7 +34,6 @@ import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.ui.AppIcon
 import com.intellij.util.indexing.FindSymbolParameters
 import com.redhat.devtools.lsp4ij.LanguageServiceAccessor
-import com.redhat.devtools.lsp4ij.features.workspaceSymbol.LSPWorkspaceGotoSymbolContributor
 import com.redhat.devtools.lsp4ij.features.workspaceSymbol.WorkspaceSymbolData
 import org.xtclang.idea.lsp.XtcRenameHandler
 import java.awt.KeyboardFocusManager
@@ -199,40 +201,51 @@ object EditorUi {
     }
 
     /**
-     * Opens the workspace symbol [name] as Go to Symbol does once it is chosen: the item that LSP4IJ's contributor gives
-     * for it navigates, and resolves the symbol's range first when its location has none (#1788). Answers whether the
-     * item had a `range` before, and the selected editor's `path` and caret `offset` after it. With [nonProject], the
-     * scope is Search Everywhere's All Places, whose items include files outside the project, as the libraries' sources
-     * are. The contributor asks the server for the pattern that the popup keeps in the project, as its search does, and
-     * answers every later lookup of a name from that answer, so the pattern is set first and restored after.
+     * Types [query] into IntelliJ's own Go to Symbol search, and opens the item it lists that has the query's name, its
+     * last part, and is in [container], or in any when that is blank. The item navigates, and resolves the symbol's
+     * range first when its location has none (#1788). Answers whether the item had a `range` before, the `location` that
+     * the popup shows beside its name, and the selected editor's `path` and caret `offset` after it. With [nonProject],
+     * the scope is Search Everywhere's All Places, whose items include files outside the project, as the libraries'
+     * sources are.
      */
     @JvmStatic
     fun goToSymbol(
         project: Project,
-        name: String,
+        query: String,
+        container: String,
         nonProject: Boolean,
     ): String {
-        val contributor =
-            ChooseByNameContributor.SYMBOL_EP_NAME.extensionList
-                .filterIsInstance<LSPWorkspaceGotoSymbolContributor>()
-                .single()
-        val items = mutableListOf<NavigationItem>()
-        val pattern = project.getUserData(ChooseByNamePopup.CURRENT_SEARCH_PATTERN)
-        project.putUserData(ChooseByNamePopup.CURRENT_SEARCH_PATTERN, name)
-        try {
-            val scope = if (nonProject) GlobalSearchScope.everythingScope(project) else GlobalSearchScope.projectScope(project)
-            ProgressManager.getInstance().runProcess(
-                {
-                    contributor.processNames({ true }, scope, null)
-                    contributor.processElementsWithName(name, { items.add(it) }, FindSymbolParameters.wrap(name, scope))
+        val scope = if (nonProject) GlobalSearchScope.everythingScope(project) else GlobalSearchScope.projectScope(project)
+        val parameters = FindSymbolParameters.wrap(query, scope)
+        val search = Disposer.newDisposable("Go to Symbol")
+        val found =
+            try {
+                val popup = SymbolPopup(project, GotoSymbolModel2(project, search))
+                val indicator = EmptyProgressIndicator()
+                // in a read action, which the indexes ask for, that a write interrupts and restarts, as the popup's own search
+                ReadAction
+                    .nonBlocking<List<Any>> {
+                        buildList {
+                            val current = ProgressManager.getInstance().progressIndicator ?: indicator
+                            DefaultChooseByNameItemProvider(null).filterElements(popup, parameters, current) { add(it) }
+                        }
+                    }.wrapProgress(indicator)
+                    .executeSynchronously()
+            } finally {
+                Disposer.dispose(search)
+            }
+        val name = query.substringAfterLast('.')
+        val item =
+            checkNotNull(
+                found.filterIsInstance<WorkspaceSymbolData>().firstOrNull {
+                    it.name == name && (container.isBlank() || it.containerName == container)
                 },
-                EmptyProgressIndicator(),
-            )
-        } finally {
-            project.putUserData(ChooseByNamePopup.CURRENT_SEARCH_PATTERN, pattern)
-        }
-        val item = checkNotNull(items.filterIsInstance<WorkspaceSymbolData>().firstOrNull { it.name == name }) { "No symbol $name: $items" }
-        val state = JsonObject().apply { addProperty("range", item.textRange != null) }
+            ) { "No symbol $query in '$container': $found" }
+        val state =
+            JsonObject().apply {
+                addProperty("range", item.textRange != null)
+                addProperty("location", item.locationString)
+            }
         ApplicationManager.getApplication().invokeAndWait {
             item.navigate(true)
             val editor = FileEditorManager.getInstance(project).selectedTextEditor
@@ -240,6 +253,24 @@ object EditorUi {
             state.addProperty("offset", editor?.caretModel?.offset)
         }
         return state.toString()
+    }
+
+    /** What Go to Symbol's popup tells the search of its settings. */
+    private class SymbolPopup(
+        private val project: Project,
+        private val model: ChooseByNameModel,
+    ) : ChooseByNameViewModel {
+        override fun getProject(): Project = project
+
+        override fun getModel(): ChooseByNameModel = model
+
+        override fun isSearchInAnyPlace(): Boolean = false
+
+        override fun transformPattern(pattern: String): String = pattern
+
+        override fun canShowListForEmptyPattern(): Boolean = false
+
+        override fun getMaximumListSizeLimit(): Int = Int.MAX_VALUE
     }
 
     /**

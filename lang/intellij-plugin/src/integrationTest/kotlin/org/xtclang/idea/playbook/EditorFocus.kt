@@ -208,7 +208,8 @@ internal interface NativeEditorUi {
 
     fun goToSymbol(
         project: Project,
-        name: String,
+        query: String,
+        container: String,
         nonProject: Boolean,
     ): String
 
