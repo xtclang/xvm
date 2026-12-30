@@ -126,9 +126,11 @@ Non-`clean` combinations are fine: `./gradlew build installDist`, `./gradlew tes
   messages or pull request descriptions, and not in the code.
 - Do not write comments for speculative discussions of future implementations or any incidental
   details that are likely to become stale.
-- Ask for approval before changing existing code comments. When you notice that a comment is
-  outdated, inaccurate, or could be improved, describe the problem and provide a suggestion for the
-  content of the improved comment.
+- Ask for approval before changing existing code comments, unless existing comments are invalidated
+  by the changes you are making, in which case adjust the comment in the minimal fashion to make it
+  conform to the modification being made. Otherwise, when you notice that a comment is outdated,
+  inaccurate, or could be improved, describe the problem and provide a suggestion for the content of
+  the improved comment.
 
 
 ## General

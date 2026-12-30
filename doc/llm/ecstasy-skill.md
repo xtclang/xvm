@@ -129,6 +129,8 @@ cannot be chained the same way.
 - In x-doc, there should be one blank line before and after (1) the group of `@param` lines, (2) the
   group of `@return` lines, and (3) the group of `@throws` lines, but the last line of the x-doc
   must never be a blank line.
-- Ask for approval before changing existing code comments. When you notice that a comment is
-  outdated, inaccurate, or could be improved, describe the problem and provide a suggestion for the
-  content of the improved comment.
+- Ask for approval before changing existing code comments, unless existing comments are invalidated
+  by the changes you are making, in which case adjust the comment in the minimal fashion to make it
+  conform to the modification being made. Otherwise, when you notice that a comment is outdated,
+  inaccurate, or could be improved, describe the problem and provide a suggestion for the content of
+  the improved comment.
