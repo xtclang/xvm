@@ -299,8 +299,7 @@
         <fileNamePatternMapping patterns="*.x"
                                  serverId="xtcLanguageServer"/>
 
-        <!-- Debug of an Ecstasy Application configuration, through a debug session in the language server.
-             LSP4IJ's DAP API is experimental, which Plugin Verifier reports. -->
+        <!-- Debug of an Ecstasy Application configuration, through a debug session in the language server. -->
         <debugAdapterServer id="xtcDebugAdapter"
                             name="Ecstasy Debug Adapter"
                             factoryClass="org.xtclang.idea.dap.XtcDebugAdapterFactory"/>

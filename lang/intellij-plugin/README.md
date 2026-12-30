@@ -561,7 +561,7 @@ stale sandbox state, or missing artifacts:
 ```
 [runIde] ─── Version Matrix (gradle/libs.versions.toml) ───
 [runIde]   IntelliJ IDEA: <version> (sinceBuild=<build>)
-[runIde]   LSP4IJ:        0.31.1
+[runIde]   LSP4IJ:        0.31.2
 [runIde]   XTC plugin:    0.4.4-SNAPSHOT
 [runIde] ─── Sandbox ───
 [runIde]   Path:      .../lang/.intellijPlatform/sandbox/intellij-plugin/IU-<version>

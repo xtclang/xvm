@@ -759,8 +759,8 @@ val verifyPluginInternalApis =
     }
 
 // Experimental API, which the plugin uses, can't grow unnoticed: a use that verifier-experimental-apis.txt doesn't accept
-// fails, and so does an entry that no use needs any more, so the list shrinks with the uses, as when LSP4IJ 0.31.1 makes
-// its client features API stable.
+// fails, and so does an entry that no use needs any more, so the list shrinks with the uses, as when an LSP4IJ
+// release makes API stable.
 val verifyPluginExperimentalApis =
     tasks.register<VerifyPluginExperimentalApis>("verifyPluginExperimentalApis") {
         group = "verification"
