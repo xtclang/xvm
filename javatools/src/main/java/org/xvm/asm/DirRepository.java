@@ -257,20 +257,19 @@ public class DirRepository
      *
      * @return the file, which may not exist yet
      *
-     * @throws IOException if the file named after the module contains another module
+     * @throws IOException if the file contains another module
      */
     private File fileFor(ModuleConstant idModule)
             throws IOException {
         String     name = idModule.getName();
         ModuleInfo info = modulesByName.get(name);
-        if (info != null) {
-            return info.file;
-        }
-
-        File file = new File(m_dir, idModule.getUnqualifiedName() + ".xtc");
+        File       file = info == null
+                ? new File(m_dir, idModule.getUnqualifiedName() + ".xtc")
+                : info.file;
         if (file.exists()) {
             // the name may be another module's with the same unqualified name, or with one that
-            // differs only in case where the file system ignores that
+            // differs only in case where the file system ignores that; and another module may have
+            // been written to the file since the directory was scanned
             ModuleInfo other = createModuleInfo(file);
             if (!other.err && !other.name.equals(name)) {
                 throw new IOException("unable to store module " + name + ": " + file +

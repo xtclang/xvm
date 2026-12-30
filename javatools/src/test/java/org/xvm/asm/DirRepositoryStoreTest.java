@@ -86,6 +86,18 @@ public class DirRepositoryStoreTest {
     }
 
     @Test
+    void aModuleDoesNotReplaceAnotherThatTookItsFileSinceTheDirectoryWasRead() throws IOException {
+        DirRepository repository = repository();
+        assertEquals(Set.of("test.first.org"), repository.getModuleNames());
+        module("test.second.org").getFileStructure().writeTo(file.toFile());
+        byte[] before = Files.readAllBytes(file);
+
+        assertThrows(IOException.class, () -> repository.storeModule(module("test.first.org")));
+
+        assertArrayEquals(before, Files.readAllBytes(file));
+    }
+
+    @Test
     void aFileThatIsNoModuleIsReplaced() throws IOException {
         Files.writeString(file, "not a module");
         repository().storeModule(module("test.second.org"));
