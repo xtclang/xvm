@@ -11,14 +11,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
@@ -68,13 +69,13 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
      * @return the path, split into the core and the input
      */
     static ModulePathSplit of(final List<File> modulePath, final File outputDir) {
-        final List<File> core = new ArrayList<>();
-        final List<File> input = new ArrayList<>();
-        modulePath.forEach(entry -> (isCore(entry, outputDir) ? core : input).add(entry));
+        final Map<Boolean, List<File>> entries = modulePath.stream()
+            .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir)));
+        final List<File> core = entries.get(true);
         if (laterEntryHoldsACoreModule(modulePath, core)) {
             return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of()), modulePath);
         }
-        return new ModulePathSplit(core, CORE_KEY + digest(core), input);
+        return new ModulePathSplit(core, CORE_KEY + digest(core), entries.get(false));
     }
 
     // whether an entry after a core entry holds a module of the core entry's, which the command line takes from the core
@@ -149,13 +150,11 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
 
     // the copied entries, in order and of the kind of the entries they copy: a directory, or the one file in it
     private List<File> entriesIn(final Path dir) {
-        final List<File> entries = new ArrayList<>();
-        for (int i = 0; i < core.size(); i++) {
+        return IntStream.range(0, core.size()).mapToObj(i -> {
             final File entry = core.get(i);
             final Path copy = dir.resolve(String.valueOf(i));
-            entries.add((entry.isDirectory() ? copy : copy.resolve(entry.getName())).toFile());
-        }
-        return entries;
+            return (entry.isDirectory() ? copy : copy.resolve(entry.getName())).toFile();
+        }).toList();
     }
 
     private static boolean isCore(final File entry, final File outputDir) {

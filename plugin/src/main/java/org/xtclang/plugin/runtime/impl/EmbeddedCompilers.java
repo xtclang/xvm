@@ -130,7 +130,7 @@ final class EmbeddedCompilers implements AutoCloseable {
         // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done,
         // which holds the core's copy itself
         final CorePool core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
-            () -> newMember(split.core()), member -> {}), copy.retain()));
+            () -> newMember(split.core()), _ -> {}), copy.retain()));
         return new Lease(core.pool(), core.pool().acquire());
     }
 

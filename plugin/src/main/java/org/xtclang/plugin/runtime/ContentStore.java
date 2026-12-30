@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.gradle.api.logging.Logger;
@@ -344,18 +345,16 @@ public final class ContentStore {
             return;
         }
         copies.sort(Comparator.comparing(Copy::used).reversed());
-        for (int i = 0; i < copies.size(); i++) {
-            final Copy copy = copies.get(i);
-            final Path markers = held(kind, copy.dir().getFileName().toString());
-            if (i >= kind.mostRecent() || copy.used().isBefore(expired)) {
-                tryTo(() -> {
-                    if (!isHeld(markers)) {
-                        remove(copy.dir());
-                        deleteTree(markers);
-                    }
-                });
-            }
-        }
+        IntStream.range(0, copies.size())
+            .filter(i -> i >= kind.mostRecent() || copies.get(i).used().isBefore(expired))
+            .mapToObj(i -> copies.get(i).dir())
+            .forEach(dir -> tryTo(() -> {
+                final Path markers = held(kind, dir.getFileName().toString());
+                if (!isHeld(markers)) {
+                    remove(dir);
+                    deleteTree(markers);
+                }
+            }));
     }
 
     @FunctionalInterface
@@ -389,7 +388,7 @@ public final class ContentStore {
     private static void move(final Path from, final Path to) throws IOException {
         try {
             Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
-        } catch (final AtomicMoveNotSupportedException e) {
+        } catch (final AtomicMoveNotSupportedException _) {
             Files.move(from, to);
         }
     }
@@ -432,9 +431,9 @@ public final class ContentStore {
             }
             lock.release();
             return false;
-        } catch (final NoSuchFileException e) {
+        } catch (final NoSuchFileException _) {
             return false;
-        } catch (final IOException | OverlappingFileLockException | UnsupportedOperationException e) {
+        } catch (final IOException | OverlappingFileLockException | UnsupportedOperationException _) {
             return true;
         }
     }

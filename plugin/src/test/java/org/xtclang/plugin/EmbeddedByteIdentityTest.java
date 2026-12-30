@@ -10,7 +10,7 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -244,9 +244,10 @@ class EmbeddedByteIdentityTest {
 
     private void project(final String name, final Path javatools, final List<String> modules, final String extra)
             throws IOException {
-        final var dependencies = new ArrayList<String>();
-        dependencies.add("    xdkJavaTools(files(\"" + slashes(javatools) + "\"))");
-        modules.forEach(module -> dependencies.add("    xtcModule(project(\":" + module + "\"))"));
+        final String dependencies = Stream.concat(
+                Stream.of("    xdkJavaTools(files(\"" + slashes(javatools) + "\"))"),
+                modules.stream().map(module -> "    xtcModule(project(\":" + module + "\"))"))
+            .collect(Collectors.joining("\n"));
         write(name + "/build.gradle.kts", """
             plugins {
                 id("org.xtclang.xtc-plugin")
@@ -262,7 +263,7 @@ class EmbeddedByteIdentityTest {
             }
 
             %s
-            """.formatted(String.join("\n", dependencies), extra));
+            """.formatted(dependencies, extra));
     }
 
     private void write(final String path, final String content) throws IOException {
@@ -285,7 +286,7 @@ class EmbeddedByteIdentityTest {
     private static void deleteTree(final Path dir) throws IOException {
         if (Files.exists(dir)) {
             try (Stream<Path> paths = Files.walk(dir)) {
-                for (final Path path : paths.sorted((a, b) -> b.getNameCount() - a.getNameCount()).toList()) {
+                for (final Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.delete(path);
                 }
             }

@@ -18,6 +18,7 @@ import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -229,7 +230,7 @@ class ContentStoreTest {
             assertEquals(1, names(markers("a")).size());
             // the whole store deleted while the copy is held, as by hand
             try (Stream<Path> paths = Files.walk(dir)) {
-                for (final Path path : paths.sorted((x, y) -> y.compareTo(x)).toList()) {
+                for (final Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                     Files.delete(path);
                 }
             }
