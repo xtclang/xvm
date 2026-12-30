@@ -222,11 +222,12 @@ public abstract class OpVar
     @Override
     public void computeTypes(BuildContext bctx) {
         if (isTypeAware()) {
+            // Var_I and Var_IN override this to allow narrowing based on the initializer
             TypeConstant typeVar = switch (getOpCode()) {
                 case OP_VAR, OP_VAR_N ->
                     new UnassignedTypeConstant(bctx.getTypeConstant(m_nType));
 
-                case OP_VAR_I, OP_VAR_IN, OP_VAR_S, OP_VAR_SN, OP_VAR_T, OP_VAR_TN ->
+                case OP_VAR_S, OP_VAR_SN, OP_VAR_T, OP_VAR_TN ->
                     bctx.getTypeConstant(m_nType);
 
                 case OP_VAR_D, OP_VAR_DN ->
@@ -251,18 +252,19 @@ public abstract class OpVar
         ConstantPool  pool     = bctx.pool();
         TypeConstant  type     = bctx.getTypeConstant(m_nType);
         RegisterInfo  reg      = bctx.introduceRegister(code, m_nVar, type, sName);
-        ClassDesc     cdArray  = reg.cd();
         TypeConstant  callable = type.getJitType(bctx.typeSystem);
         TypeConstant  typeArg  = callable.isParamsSpecified() ? callable.getParamType(0) : pool.typeObject();
-        JitMethodDesc jmdAdd   = JitMethodDesc.of(bctx.builder, callable, JitMethodDesc.JMD_VIRTUAL,
-                                    new TypeConstant[] {typeArg}, new TypeConstant[] {callable}, 1);
+        JitMethodDesc jmdAdd   = JitMethodDesc.of(bctx.typeSystem, callable,
+                                    JitMethodDesc.JMD_VIRTUAL, new TypeConstant[] {typeArg},
+                                    new TypeConstant[] {callable}, 1);
         boolean       fOpt     = jmdAdd.isOptimized;
 
         // $new$p(ctx, type.removeImmutable(), capacity = anArgValue.length, _dfltCapacity = false)
         MethodConstant ctor = pool.clzArray().getClassStructure()
                 .findMethod("construct", 1, pool.typeInt64()).getIdentityConstant();
-        bctx.buildNew(code, type.removeImmutable(), ctor,
+        JitMethodDesc jmdNew = bctx.buildNew(code, type.removeImmutable(), ctor,
                 _ -> code.loadConstant((long) anArgValue.length).iconst_0());
+        ClassDesc cdArray = jmdNew.standardMD.returnType();
 
         for (int nArg : anArgValue) {
             code.dup();

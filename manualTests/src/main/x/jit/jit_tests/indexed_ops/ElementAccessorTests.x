@@ -111,20 +111,20 @@ class ElementAccessorTests {
     }
 
     void testNullablePrimitiveArrayTarget() {
-//        TODO: the conditional get tries to store a nullable-extension flag that is not on stack
-//        Int? getFirst(Int[]? array) = array?[0] : Null;
-//
-//        void setFirst(Int[]? array, Int value) {
-//            array?[0] = value;
-//        }
-//
-//        Int[] array = [10];
-//        assert getFirst(array) == 10;
-//        setFirst(array, 20);
-//        assert getFirst(array) == 20;
-//
-//        assert getFirst(Null) == Null;
-//        setFirst(Null, 30);
+        Int? getFirst(Int[]? array) = array?[0] : Null;
+
+        void setFirst(Int[]? array, Int value) {
+            array?[0] = value;
+        }
+
+        Int[] array = new Array();
+        array.add(10);
+        assert getFirst(array) == 10;
+        setFirst(array, 20);
+        assert getFirst(array) == 20;
+
+        assert getFirst(Null) == Null;
+        setFirst(Null, 30);
     }
 
     void testNarrowedArrayTarget() {

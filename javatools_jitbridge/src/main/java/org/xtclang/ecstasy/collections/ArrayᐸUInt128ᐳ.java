@@ -61,7 +61,7 @@ public class ArrayᐸUInt128ᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸUInt128ᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸUInt128ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 16); // REVIEW + HEADER_SIZE?
         ArrayᐸUInt128ᐳ array = new ArrayᐸUInt128ᐳ(ctx, type);
@@ -74,7 +74,7 @@ public class ArrayᐸUInt128ᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸUInt128ᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸUInt128ᐳ that) {
+    public static ArrayᐸUInt128ᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸUInt128ᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }

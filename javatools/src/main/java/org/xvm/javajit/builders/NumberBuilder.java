@@ -29,6 +29,7 @@ import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitTypeDesc;
+import org.xvm.javajit.NumberSupport;
 import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.TypeSystem.Artifact;
 
@@ -43,7 +44,6 @@ import static java.lang.constant.ConstantDescs.CD_double;
 import static java.lang.constant.ConstantDescs.CD_float;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
-import static java.lang.constant.ConstantDescs.CD_short;
 
 /**
  * The builder for Number types.
@@ -104,8 +104,9 @@ public class NumberBuilder extends AugmentingBuilder {
 
                 if (generator == null) {
                     TypeConstant  baseType = prop.getIdentity().getClassIdentity().getType();
-                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(this, thisType);
-                    if (!jmd.standardMD.equals(prop.getGetterJitDesc(this, baseType).standardMD)) {
+                    JitMethodDesc jmd      = actualProp.getGetterJitDesc(typeSystem, thisType);
+                    JitMethodDesc baseJmd  = prop.getGetterJitDesc(typeSystem, baseType);
+                    if (!jmd.standardMD.equals(baseJmd.standardMD)) {
                         // naturally compiled covariant getters still need the base signature;
                         // e.g. Dec32.emax returns Int, while FPNumber.emax returns IntNumber
                         generatePrimitiveGetterWrapper(classBuilder, prop,
@@ -255,7 +256,7 @@ public class NumberBuilder extends AugmentingBuilder {
 
         if (jmd.isPrimitivized()) {
             TypeConstant  typeDeclared = method.getJitIdentity().getClassIdentity().getType();
-            JitMethodDesc jmdDeclared  = method.getJitDesc(this, typeDeclared);
+            JitMethodDesc jmdDeclared  = method.getJitDesc(typeSystem, typeDeclared);
             if (jmdDeclared.isOptimized && !jmdDeclared.isOptimizedStatic &&
                     !isNativeMethod(jitName + OPT, jmdDeclared.optimizedMD)) {
                 assembleOptimizedCap(classBuilder, jitName + OPT, jitName + OPT, jmdDeclared, jmd,
@@ -348,7 +349,7 @@ public class NumberBuilder extends AugmentingBuilder {
                         .i2b();
                 break;
 
-            case "Int16":
+            case "Int16", "Float16", "BFloat16":
                 loadConstructorBits(code, ctxSlot, arraySlot, arrayCD, isBitArray, bitLength)
                         .l2i()
                         .i2s();
@@ -367,21 +368,6 @@ public class NumberBuilder extends AugmentingBuilder {
             case "Float8e4", "Float8e5":
                 // an FP8 value is carried as its 8-bit encoding; just extract the byte
                 loadConstructorBits(code, ctxSlot, arraySlot, arrayCD, isBitArray, bitLength).l2i();
-                break;
-
-            case "BFloat16":
-                loadConstructorLong(code, ctxSlot, arraySlot, arrayCD, isBitArray, 0, bitLength)
-                    .loadConstant(32)
-                    .lushr()
-                    .l2i()
-                    .invokestatic(CD_JavaFloat, "intBitsToFloat", md(CD_float, CD_int));
-                break;
-
-            case "Float16":
-                loadConstructorBits(code, ctxSlot, arraySlot, arrayCD, isBitArray, bitLength)
-                        .l2i()
-                        .i2s()
-                        .invokestatic(CD_JavaFloat, "float16ToFloat", md(CD_float, CD_short));
                 break;
 
             case "Float32":
@@ -444,7 +430,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void assemblePrimitivePropertyAccessor(ClassBuilder classBuilder, PropertyInfo prop,
             PropertyInfo declaredProp, BiConsumer<CodeBuilder, JitMethodDesc> generator) {
 
-        JitMethodDesc jmd   = prop.getGetterJitDesc(this, thisType);
+        JitMethodDesc jmd   = prop.getGetterJitDesc(typeSystem, thisType);
         String        name  = prop.ensureGetterJitMethodName(typeSystem);
         int           flags = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
 
@@ -472,7 +458,7 @@ public class NumberBuilder extends AugmentingBuilder {
     protected void generatePrimitiveGetterWrapper(ClassBuilder classBuilder,
             PropertyInfo declaredProp, String methodName, JitMethodDesc jmd) {
         TypeConstant   parentType = declaredProp.getIdentity().getParentConstant().getType();
-        JitMethodDesc  jmdWrapper = declaredProp.getGetterJitDesc(this, parentType);
+        JitMethodDesc  jmdWrapper = declaredProp.getGetterJitDesc(typeSystem, parentType);
         String         jitName    = jmdWrapper.isOptimized ? methodName + OPT : methodName;
         MethodTypeDesc md         = jmdWrapper.isOptimized
                                         ? jmdWrapper.optimizedMD
@@ -511,7 +497,7 @@ public class NumberBuilder extends AugmentingBuilder {
     /**
      * Assemble an optimized static implementation of "bits$get$p()".
      *
-     * <p>{@code return ArrayBit.fromLongs(bitLength, rawBits);}
+     * <p>{@code return ArrayᐸBitᐳ.$fromLongs(ctx, bitLength, rawBits);}
      */
     protected void generateBitsGet(CodeBuilder code, JitMethodDesc jmd) {
         long bitLength = getBitLength();
@@ -538,9 +524,8 @@ public class NumberBuilder extends AugmentingBuilder {
      * Load the primitive Number representation as a Java long array.
      */
     protected void loadLongValues(CodeBuilder code, JitMethodDesc jmd) {
-        int    bitLength = getBitLength();
-        int    size      = jmd.optimizedCtx();
-        String name      = thisType.getSingleUnderlyingClass(false).getName();
+        int bitLength = getBitLength();
+        int size      = jmd.optimizedCtx();
 
         code.loadConstant(size)
             .newarray(TypeKind.LONG);
@@ -565,18 +550,9 @@ public class NumberBuilder extends AugmentingBuilder {
                 code.lload(slot);
                 break;
             case "F":
-                code.fload(slot);
-                if (name.equals("Float16")) {
-                    code.invokestatic(CD_JavaFloat, "floatToFloat16", md(CD_short, CD_float))
-                        .i2l();
-                } else {
-                    code.invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float));
-                    if (name.equals("BFloat16")) {
-                        code.loadConstant(16)
-                            .iushr();
-                    }
-                    code.i2l();
-                }
+                code.fload(slot)
+                    .invokestatic(CD_JavaFloat, "floatToRawIntBits", md(CD_int, CD_float))
+                    .i2l();
                 break;
             case "D":
                 code.dload(slot)
@@ -635,9 +611,9 @@ public class NumberBuilder extends AugmentingBuilder {
         TypeConstant typePositive = pool.ensureVirtualChildTypeConstant(typeSignum, "Positive");
         TypeConstant typeNegative = pool.ensureVirtualChildTypeConstant(typeSignum, "Negative");
         TypeConstant typeZero     = pool.ensureVirtualChildTypeConstant(typeSignum, "Zero");
-        ClassDesc    cdPositive   = JitTypeDesc.getJitClass(this, typePositive);
-        ClassDesc    cdNegative   = JitTypeDesc.getJitClass(this, typeNegative);
-        ClassDesc    cdZero       = JitTypeDesc.getJitClass(this, typeZero);
+        ClassDesc    cdPositive   = JitTypeDesc.getJitClass(typeSystem, typePositive);
+        ClassDesc    cdNegative   = JitTypeDesc.getJitClass(typeSystem, typeNegative);
+        ClassDesc    cdZero       = JitTypeDesc.getJitClass(typeSystem, typeZero);
 
         boolean signed        = !thisType.isA(pool().typeUIntNumber());
         Label   labelZero     = code.newLabel();
@@ -722,7 +698,11 @@ public class NumberBuilder extends AugmentingBuilder {
             case "Float8e5" -> code.iload(paramSlot)
                     .invokestatic(CD_Float8e5, sFP8, MD_FP8Predicate)
                     .ireturn();
-            case "BFloat16", "Float16", "Float32" -> code.fload(paramSlot)
+            case "BFloat16", "Float16" -> NumberSupport
+                    .widenFloat16(code.iload(paramSlot), thisType)
+                    .invokestatic(CD_Float, sJava, md(CD_boolean, CD_float))
+                    .ireturn();
+            case "Float32" -> code.fload(paramSlot)
                     .invokestatic(CD_Float, sJava, md(CD_boolean, CD_float))
                     .ireturn();
             case "Float64" -> code.dload(paramSlot)
@@ -871,7 +851,14 @@ public class NumberBuilder extends AugmentingBuilder {
             generateMagnitudeReturn(code, jmd);
             break;
 
-        case "BFloat16", "Float16", "Float32":
+        case "BFloat16", "Float16":
+            code.iload(paramSlot)
+                .loadConstant(0x7FFF)
+                .iand();
+            generateMagnitudeReturn(code, jmd);
+            break;
+
+        case "Float32":
             code.fload(paramSlot)
                 .invokestatic(cdMath, "abs", md(CD_float, CD_float));
             generateMagnitudeReturn(code, jmd);
@@ -988,72 +975,75 @@ public class NumberBuilder extends AugmentingBuilder {
      * 0 if the value is zero, -1 if less than zero, and 1 if greater than zero.
      */
     protected void generateSignum(CodeBuilder code, JitMethodDesc jmd) {
-        ConstantPool pool = pool();
+        String name      = thisType.getSingleUnderlyingClass(false).getName();
+        int    paramSlot = code.parameterSlot(0);
 
-        if (thisType.isA(pool.typeFPNumber())) {
-            // for IEEE 754-2008 zero can be positive or negative, so all we need to do is check
-            // the sign bit
-            // we call a helper method on FPNumber to obtain the signum for this value
-            // the helper signature params are the same as the method we are generating code for
-            ClassDesc      cd       = JitTypeDesc.getJitClass(this, pool.typeFPNumber());
-            MethodTypeDesc mdSignum = md(CD_int, jmd.optimizedMD.parameterArray());
-            ClassDesc[]    params   = mdSignum.parameterArray();
+        switch (name) {
+        case "Bit", "Nibble", "Int8", "Int16", "Int32":
+            // compare the int in the first parameter slot to zero
+            // we use lcmp() as there is no int compare op
+            code.iload(paramSlot)
+                .i2l()
+                .lconst_0()
+                .lcmp();
+            break;
+
+        case "UInt8", "UInt16", "UInt32":
+            // compare unsigned int in first parameter slot to zero
+            // using Integer.compareUnsigned
+            code.iload(paramSlot)
+                .iconst_0()
+                .invokestatic(CD_Integer, "compareUnsigned", md(CD_int, CD_int, CD_int));
+            break;
+
+        case "Int64":
+            // compare the long in the first parameter slot to zero
+            code.lload(paramSlot)
+                .lconst_0()
+                .lcmp();
+            break;
+
+        case "UInt64":
+            // compare unsigned long in first parameter slot to zero
+            // using Long.compareUnsigned
+            code.lload(paramSlot)
+                .lconst_0()
+                .invokestatic(CD_Long, "compareUnsigned", md(CD_int, CD_long, CD_long));
+            break;
+
+        case "Int128", "UInt128":
+            // call the static compare helper method to compare to zero
+            code.lload(paramSlot)
+                .lload(code.parameterSlot(1))
+                .lconst_0()
+                .lconst_0()
+                .invokestatic(art.CD(), "$compare",
+                        md(CD_int, CD_long, CD_long, CD_long, CD_long));
+            break;
+
+        case "Float8e4", "Float8e5", "BFloat16", "Float16":
+            // align narrow binary encodings with the sign bit of an int
+            ClassDesc cdBinary = JitTypeDesc.getJitClass(typeSystem, pool().typeBinFPNumber());
+            code.iload(paramSlot)
+                .loadConstant(Integer.SIZE - getBitLength())
+                .ishl()
+                .invokestatic(cdBinary, "$signum", md(CD_int, CD_int));
+            break;
+
+        case "Float32", "Float64", "Dec32", "Dec64", "Dec128":
+            // pass only the primitive value to the helper; the getter's Ctx stays local
+            ClassDesc   cd     = JitTypeDesc.getJitClass(typeSystem, pool().typeFPNumber());
+            ClassDesc[] params = new ClassDesc[jmd.optimizedCtx()];
             for (int i = 0; i < params.length; i++) {
+                params[i] = jmd.optimizedMD.parameterType(i);
                 load(code, params[i], code.parameterSlot(i));
             }
-            code.invokestatic(cd, "$signum", mdSignum);
-        } else {
-            String name      = thisType.getSingleUnderlyingClass(false).getName();
-            int    paramSlot = code.parameterSlot(0);
+            code.invokestatic(cd, "$signum", md(CD_int, params));
+            break;
 
-            switch (name) {
-            case "Bit", "Nibble", "Int8", "Int16", "Int32":
-                // compare the int in the first parameter slot to zero
-                // we use lcmp() as there is no int compare op
-                code.iload(paramSlot)
-                    .i2l()
-                    .lconst_0()
-                    .lcmp();
-                break;
-
-            case "UInt8", "UInt16", "UInt32":
-                // compare unsigned int in first parameter slot to zero
-                // using Integer.compareUnsigned
-                code.iload(paramSlot)
-                    .iconst_0()
-                    .invokestatic(CD_Integer, "compareUnsigned", md(CD_int, CD_int, CD_int));
-                break;
-
-            case "Int64":
-                // compare the long in the first parameter slot to zero
-                code.lload(paramSlot)
-                    .lconst_0()
-                    .lcmp();
-                break;
-
-            case "UInt64":
-                // compare unsigned long in first parameter slot to zero
-                // using Long.compareUnsigned
-                code.lload(paramSlot)
-                    .lconst_0()
-                    .invokestatic(CD_Long, "compareUnsigned", md(CD_int, CD_long, CD_long));
-                break;
-
-            case "Int128", "UInt128":
-                // call the static compare helper method to compare to zero
-                code.lload(code.parameterSlot(0))
-                    .lload(code.parameterSlot(1))
-                    .lconst_0()
-                    .lconst_0()
-                    .invokestatic(art.CD(), "$compare",
-                            md(CD_int, CD_long, CD_long, CD_long, CD_long));
-                break;
-
-            default:
-                throw new UnsupportedOperationException("Unsupported number type " + name);
-            }
+        default:
+            throw new UnsupportedOperationException("Unsupported number type " + name);
         }
-
     }
 
     /**
@@ -1080,7 +1070,8 @@ public class NumberBuilder extends AugmentingBuilder {
      * Assemble optimized static implementations of "toBitArray$p()", "toNibbleArray$p()", and
      * "toByteArray$p()".
      *
-     * <p>{@code return Array.fromLongs(mutability, bitLength, rawBits);}
+     * <p>Call the specialized array's {@code $fromLongs} factory with the size in bits for
+     * bit and nibble arrays, or in bytes for byte arrays.
      */
     protected void generateToArray(CodeBuilder code, JitMethodDesc jmd, String jitName) {
         long      bitLength = getBitLength();
@@ -1134,7 +1125,7 @@ public class NumberBuilder extends AugmentingBuilder {
             switch (thisType.getSingleUnderlyingClass(false).getName()) {
             case "Float8e4", "Float8e5" ->
                 code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, MD_FP8Binary).ifne(notEqual);
-            case "BFloat16", "Float16", "Float32" -> code.fcmpl().ifne(notEqual);
+            case "Float32"                        -> code.fcmpl().ifne(notEqual);
             case "Float64"                        -> code.dcmpl().ifne(notEqual);
             case "Int64", "UInt64"                -> code.lcmp().ifne(notEqual);
             default                               -> code.if_icmpne(notEqual);
@@ -1164,8 +1155,9 @@ public class NumberBuilder extends AugmentingBuilder {
             case "Float64" -> code.invokestatic(CD_Double, "compare", mdCompare);
             case "Float8e4", "Float8e5", "Dec32", "Dec64", "Dec128", "Int128", "UInt128" ->
                     code.invokestatic(art.CD(), XVM_PRIMITIVE_COMPARE, mdCompare);
-            case "BFloat16", "Float16", "Float32" ->
-                    code.invokestatic(CD_Float, "compare", mdCompare);
+            case "BFloat16", "Float16" -> NumberSupport.widenFloat16Pair(code, thisType)
+                    .invokestatic(CD_Float, "compare", md(CD_int, CD_float, CD_float));
+            case "Float32" -> code.invokestatic(CD_Float, "compare", mdCompare);
             default -> throw new UnsupportedOperationException("Unsupported number type " + name);
             }
             returnIntToOrdered(code);

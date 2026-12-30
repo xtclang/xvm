@@ -1,6 +1,6 @@
 package org.xtclang.ecstasy.reflect;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xvm.javajit.Ctx;
 
@@ -19,5 +19,5 @@ public interface MethodTemplate
      */
     @JitName
     @JitGenerated
-    ArrayᐸObjectᐳ children(Ctx ctx);
+    Array children(Ctx ctx);
 }

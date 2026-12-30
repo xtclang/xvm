@@ -115,7 +115,7 @@ public interface ClassTemplate$Composition extends Object {
             ModuleLoader  loader = (ModuleLoader) Contribution.class.getClassLoader();
             Ctx           ctx    = loader.getCtx();
             ConstantPool  pool   = ctx.pool();
-            ClassConstant clz    = pool.ensureEcstasyClassConstant("reflect.ClassTemplate$Composition$Contribution");
+            ClassConstant clz    = pool.ensureEcstasyClassConstant("reflect.ClassTemplate.Composition.Contribution");
             $xvmType = pool.ensureTerminalTypeConstant(clz);
         }
 

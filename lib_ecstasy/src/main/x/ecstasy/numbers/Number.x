@@ -108,14 +108,15 @@
     @RO Boolean signed.get() = True;
 
     /**
-     * The Sign of the number. The case of [Zero] is special, in that some numeric formats have an
-     * explicitly signed zero value; in that case, using the
+     * The sign of the number, as a [Signum]. The case of [Zero] is special, in that some numeric
+     * formats have an explicitly signed zero value; in those cases, the [negative] property can be
+     * used to differentiate between a positive zero and a negative zero.
      */
     @RO Signum sign;
 
     /**
-     * The explicit negative sign of this number. This method only differs from the `sign==Negative`
-     * when the value is a negative zero.
+     * The explicit negative sign of this number. Generally, this is identical to `sign==Negative`,
+     * but in the case of a negative zero value, the [sign] is `Zero`, `negative` is `True`.
      */
     @RO Boolean negative.get() = (sign == Negative);
 

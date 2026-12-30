@@ -3,7 +3,7 @@ package org.xtclang.ecstasy.reflect;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.nUtil;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.PropertyStructure;
@@ -63,13 +63,13 @@ public class nPropertyTemplate
      * The primitive getter method for the property:
      * {@code @RO immutable AnnotationTemplate[] annotations}.
      */
-    public ArrayᐸObjectᐳ annotations$get(Ctx ctx) {
+    public Array annotations$get(Ctx ctx) {
         PropertyStructure        struct = (PropertyStructure) $component;
         List<AnnotationTemplate> list   = new ArrayList<>();
         for (org.xvm.asm.Annotation ann : struct.getPropertyAnnotations()) {
             list.add(AnnotationTemplate.$create(ctx, ann));
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, AnnotationTemplate.$xvmType, list);
+        return Array.$makeArray(ctx, AnnotationTemplate.$xvmType, list);
     }
 
     @Override

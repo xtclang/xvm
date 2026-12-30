@@ -26,6 +26,10 @@ public class Int16 extends IntNumber {
         return String.of(ctx, Integer.toString($value));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(int thi$, Ctx ctx) {
         return String.of(ctx, Integer.toString(thi$));
     }

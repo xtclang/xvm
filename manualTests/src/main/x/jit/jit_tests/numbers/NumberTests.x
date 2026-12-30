@@ -381,10 +381,10 @@ class NumberTests {
         // Floats
         assert Float16.one().sign == Positive;
         testSignBinaryFPNumber(Float16.one(), Positive);
-        assert (-Float16.zero()).sign == Negative;
-        testSignBinaryFPNumber(-Float16.zero(), Negative);
-        assert Float16.zero().sign == Positive;
-        testSignBinaryFPNumber(Float16.zero(), Positive);
+        assert (-Float16.zero()).sign == Zero;
+        testSignBinaryFPNumber(-Float16.zero(), Zero);
+        assert Float16.zero().sign == Zero;
+        testSignBinaryFPNumber(Float16.zero(), Zero);
         assert (-Float16.one()).sign == Negative;
         testSignBinaryFPNumber(-Float16.one(), Negative);
         assert Float16.PositiveInfinity.sign == Positive;
@@ -398,10 +398,10 @@ class NumberTests {
 
         assert Float32.one().sign == Positive;
         testSignBinaryFPNumber(Float32.one(), Positive);
-        assert (-Float32.zero()).sign == Negative;
-        testSignBinaryFPNumber(-Float32.zero(), Negative);
-        assert Float32.zero().sign == Positive;
-        testSignBinaryFPNumber(Float32.zero(), Positive);
+        assert (-Float32.zero()).sign == Zero;
+        testSignBinaryFPNumber(-Float32.zero(), Zero);
+        assert Float32.zero().sign == Zero;
+        testSignBinaryFPNumber(Float32.zero(), Zero);
         assert (-Float32.one()).sign == Negative;
         testSignBinaryFPNumber(-Float32.one(), Negative);
         assert Float32.PositiveInfinity.sign == Positive;
@@ -415,10 +415,10 @@ class NumberTests {
 
         assert Float64.one().sign == Positive;
         testSignBinaryFPNumber(Float64.one(), Positive);
-        assert (-Float64.zero()).sign == Negative;
-        testSignBinaryFPNumber(-Float64.zero(), Negative);
-        assert Float64.zero().sign == Positive;
-        testSignBinaryFPNumber(Float64.zero(), Positive);
+        assert (-Float64.zero()).sign == Zero;
+        testSignBinaryFPNumber(-Float64.zero(), Zero);
+        assert Float64.zero().sign == Zero;
+        testSignBinaryFPNumber(Float64.zero(), Zero);
         assert (-Float64.one()).sign == Negative;
         testSignBinaryFPNumber(-Float64.one(), Negative);
         assert Float64.PositiveInfinity.sign == Positive;
@@ -1266,22 +1266,22 @@ class NumberTests {
 //        testMagnitudeUIntNumber(Nibble.one(), Nibble.one());
 //
 //        // Integers
-//        assert Int8.one().magnitude == UInt8.one();
+        assert Int8.one().magnitude == UInt8.one();
 //        testMagnitudeIntNumber(Int8.one(), UInt8.one());
 //
-//        assert Int16.one().magnitude == UInt16.one();
+        assert Int16.one().magnitude == UInt16.one();
 //        testMagnitudeIntNumber(Int16.one(), UInt16.one());
 //
-//        assert Int32.one().magnitude == UInt32.one();
+        assert Int32.one().magnitude == UInt32.one();
 //        testMagnitudeIntNumber(Int32.one(), UInt32.one());
 //
-//        assert Int64.one().magnitude == UInt64.one();
+        assert Int64.one().magnitude == UInt64.one();
 //        testMagnitudeIntNumber(Int64.one(), UInt64.one());
 //
-//        assert Int128.one().magnitude == UInt128.one();
+        assert Int128.one().magnitude == UInt128.one();
 //        testMagnitudeIntNumber(Int128.one(), UInt128.one());
 //
-//        assert IntN.one().magnitude == UIntN.one();
+        assert IntN.one().magnitude == UIntN.one();
 //        testMagnitudeIntNumber(IntN.one(), UIntN.one());
 //
 //        // Unsigned Integers
@@ -1297,10 +1297,10 @@ class NumberTests {
 //        assert UInt64.one().magnitude == UInt64.one();
 //        testMagnitudeUIntNumber(UInt64.one(), UInt64.one());
 //
-//        assert UInt128.one().magnitude == UInt128.one();
+        assert UInt128.one().magnitude == UInt128.one();
 //        testMagnitudeUIntNumber(UInt128.one(), UInt128.one());
 //
-//        assert UIntN.one().magnitude == UIntN.one();
+        assert UIntN.one().magnitude == UIntN.one();
 //        testMagnitudeUIntNumber(UIntN.one(), UIntN.one());
 //    }
 //

@@ -13,7 +13,7 @@ import org.xvm.util.Hash;
  * Represent a 32-bit binary floating point constant.
  */
 public class Float32Constant
-        extends FloatConstant {
+        extends ValueConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -45,7 +45,7 @@ public class Float32Constant
     // ----- type-specific methods -----------------------------------------------------------------
 
     /**
-     * Add another FloatConstant to the value of this FloatConstant.
+     * Add another Float32Constant to the value of this Float32Constant.
      *
      * @param that  a Float32Constant
      *

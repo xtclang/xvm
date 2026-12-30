@@ -25,10 +25,18 @@ public class UInt64 extends UIntNumber {
         return String.of(ctx, Long.toUnsignedString($value));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(long thi$, Ctx ctx) {
         return String.of(ctx, Long.toUnsignedString(thi$));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public static long estimateStringLength$p(long thi$, Ctx ctx) {
         return $estimateUnsignedStringLength(thi$);
     }

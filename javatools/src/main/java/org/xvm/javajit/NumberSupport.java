@@ -4,6 +4,8 @@ import java.lang.classfile.CodeBuilder;
 
 import java.lang.constant.ClassDesc;
 
+import java.util.function.UnaryOperator;
+
 import org.xvm.asm.Op;
 
 import org.xvm.asm.constants.TypeConstant;
@@ -45,19 +47,43 @@ public interface NumberSupport
     }
 
     /**
-     * Float16 and BFloat16 share the "F" carrier with Float32, so their operations are performed
-     * at float precision and must be rounded back into the respective format afterwards.
-     * Float32 and Float64 fill their carriers exactly and need nothing.
+     * Decode a Float16 or BFloat16 operand for a JVM float operation.
      */
-    private static CodeBuilder narrowFloat(CodeBuilder code, TypeConstant type) {
+    static CodeBuilder widenFloat16(CodeBuilder code, TypeConstant type) {
         return switch (type.getSingleUnderlyingClass(false).getName()) {
-            case "Float16" -> code
-                    .invokestatic(Builder.CD_JavaFloat, "floatToFloat16", md(CD_short, CD_float))
-                    .invokestatic(Builder.CD_JavaFloat, "float16ToFloat", md(CD_float, CD_short));
-            case "BFloat16" -> code
-                    .invokestatic(Builder.CD_BFloat16, "$narrow", md(CD_float, CD_float));
-            default -> code;
+            case "Float16"  -> code.invokestatic(Builder.CD_JavaFloat, "float16ToFloat",
+                    md(CD_float, CD_short));
+            case "BFloat16" -> code.invokestatic(Builder.CD_BFloat16, "$bf16ToFloat",
+                    md(CD_float, CD_short));
+            default -> throw new IllegalArgumentException(type.getValueString());
         };
+    }
+
+    /**
+     * Decode the two shorts on the stack, preserving operand order.
+     */
+    static CodeBuilder widenFloat16Pair(CodeBuilder code, TypeConstant type) {
+        widenFloat16(code.swap(), type).swap();
+        return widenFloat16(code, type);
+    }
+
+    /**
+     * Round the result of a JVM float operation back to its 16-bit encoding.
+     */
+    static CodeBuilder narrowFloat16(CodeBuilder code, TypeConstant type) {
+        return switch (type.getSingleUnderlyingClass(false).getName()) {
+            case "Float16"  -> code.invokestatic(Builder.CD_JavaFloat, "floatToFloat16",
+                    md(CD_short, CD_float));
+            case "BFloat16" -> code.invokestatic(Builder.CD_BFloat16, "$floatToBf16",
+                    md(CD_short, CD_float));
+            default -> throw new IllegalArgumentException(type.getValueString());
+        };
+    }
+
+    private static void binaryFloat16(CodeBuilder code, TypeConstant type,
+                                      UnaryOperator<CodeBuilder> op) {
+        widenFloat16Pair(code, type);
+        narrowFloat16(op.apply(code), type);
     }
 
     /**
@@ -79,7 +105,8 @@ public interface NumberSupport
                 Builder.adjustIntValue(code, regTarget.type());
             }
             case "J" -> code.ladd();
-            case "F" -> narrowFloat(code.fadd(), regTarget.type());
+            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fadd);
+            case "F" -> code.fadd();
             case "D" -> code.dadd();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
         }
@@ -220,7 +247,8 @@ public interface NumberSupport
                     code.ldiv();
                 }
             }
-            case "F" -> narrowFloat(code.fdiv(), regTarget.type());
+            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fdiv);
+            case "F" -> code.fdiv();
             case "D" -> code.ddiv();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
         }
@@ -344,7 +372,8 @@ public interface NumberSupport
                     code.invokestatic(CD_JavaMath, "floorMod", MD_FloorModJ);
                 }
             }
-            case "F" -> narrowFloat(code.frem(), regTarget.type());
+            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::frem);
+            case "F" -> code.frem();
             case "D" -> code.drem();
             default  -> throw new IllegalStateException(
                     "Unsupported carrier: " + cd.descriptorString());
@@ -407,6 +436,7 @@ public interface NumberSupport
                 }
             }
             case "J" -> code.lneg();
+            case "S" -> code.loadConstant((int) Short.MIN_VALUE).ixor();
             case "F" -> code.fneg();
             case "D" -> code.dneg();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
@@ -449,7 +479,8 @@ public interface NumberSupport
         switch (regTarget.cd().descriptorString()) {
             case "I" -> Builder.adjustIntValue(code.imul(), regTarget.type());
             case "J" -> code.lmul();
-            case "F" -> narrowFloat(code.fmul(), regTarget.type());
+            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fmul);
+            case "F" -> code.fmul();
             case "D" -> code.dmul();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
         }
@@ -734,7 +765,8 @@ public interface NumberSupport
         switch (regTarget.cd().descriptorString()) {
             case "I" -> Builder.adjustIntValue(code.isub(), regTarget.type());
             case "J" -> code.lsub();
-            case "F" -> narrowFloat(code.fsub(), regTarget.type());
+            case "S" -> binaryFloat16(code, regTarget.type(), CodeBuilder::fsub);
+            case "F" -> code.fsub();
             case "D" -> code.dsub();
             default  -> throw new IllegalStateException("Unsupported carrier: " + regTarget.cd().descriptorString());
         }

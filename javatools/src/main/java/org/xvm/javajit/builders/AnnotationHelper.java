@@ -35,6 +35,7 @@ import org.xvm.javajit.JitCtorDesc;
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitParamDesc;
 import org.xvm.javajit.RegisterInfo;
+import org.xvm.javajit.TypeSystem;
 
 import static org.xvm.javajit.Builder.CD_CtorCtx;
 import static org.xvm.javajit.Builder.OPT;
@@ -179,7 +180,7 @@ public class AnnotationHelper {
             for (int j = 0; j < ids.length; j++) {
                 MethodInfo method = info.getMethodById(ids[j], false);
                 ctors[j] = new AnnotationConstructor(i, isConstructionSite, method,
-                        (JitCtorDesc) method.getJitDesc(builder, thisType));
+                        (JitCtorDesc) method.getJitDesc(builder));
             }
             candidates[i] = ctors;
         }
@@ -192,7 +193,8 @@ public class AnnotationHelper {
      * @return the synthetic constructor method name, also used as an instantiator suffix
      */
     private String annotationConstructorName(AnnotationConstructor constructor) {
-        return annotationConstructorName(builder, constructor.annotationIndex(), constructor.method());
+        return annotationConstructorName(builder.typeSystem, constructor.annotationIndex(),
+                constructor.method());
     }
 
     /**
@@ -201,9 +203,9 @@ public class AnnotationHelper {
      *
      * @return the synthetic constructor name, such as {@code @1$2}, using '@' for AT
      */
-    public static String annotationConstructorName(Builder builder, int index, MethodInfo method) {
+    public static String annotationConstructorName(TypeSystem ts, int index, MethodInfo method) {
         // every annotation segment includes an explicit constructor ordinal, including zero
-        String name    = method.ensureJitMethodName(builder.typeSystem);
+        String name    = method.ensureJitMethodName(ts);
         String ordinal = name.equals("construct") ? "0" : name.substring("construct$".length());
         return AT + Integer.toString(index) + '$' + ordinal;
     }
@@ -335,7 +337,7 @@ public class AnnotationHelper {
         for (Annotation anno : annos) {
             ctors.add(findAnnotationConstructor(bctx, anno, targetType));
         }
-        return getInstantiatorCall(bctx.builder, targetType, baseName, baseDesc, ctors);
+        return getInstantiatorCall(bctx.typeSystem, targetType, baseName, baseDesc, ctors);
     }
 
     /**
@@ -345,7 +347,7 @@ public class AnnotationHelper {
      *
      * @return the instantiator call with annotation suffixes and parameters appended
      */
-    public static JitCallDesc getInstantiatorCall(Builder builder, TypeConstant targetType,
+    public static JitCallDesc getInstantiatorCall(TypeSystem ts, TypeConstant targetType,
                                                   String baseName, JitCtorDesc baseDesc,
                                                   List<MethodInfo> constructors) {
         JitCtorDesc   instorDesc = baseDesc;
@@ -353,10 +355,11 @@ public class AnnotationHelper {
         for (int i = 0; i < constructors.size(); i++) {
             MethodInfo constructor = constructors.get(i);
 
-            instorDesc = instorDesc.appendParams(constructor.getJitDesc(builder, targetType));
-            instorName.append(annotationConstructorName(builder, i, constructor));
+            instorDesc = instorDesc.appendParams(constructor.getJitDesc(ts, targetType));
+            instorName.append(annotationConstructorName(ts, i, constructor));
         }
-        return JitCallDesc.static_(builder.getICDesc(targetType), instorName.toString(), instorDesc, false);
+        return JitCallDesc.static_(targetType.getJitICDesc(ts), instorName.toString(),
+                instorDesc, false);
     }
 
     /**
@@ -374,7 +377,7 @@ public class AnnotationHelper {
                                                      TypeConstant targetType) {
         for (Annotation annotation : targetType.getAnnotations()) {
             MethodInfo    ctor = findAnnotationConstructor(bctx, annotation, targetType);
-            JitMethodDesc jmd  = ctor.getJitDesc(bctx.builder, targetType);
+            JitMethodDesc jmd  = ctor.getJitDesc(bctx.typeSystem, targetType);
             Constant[]    args = annotation.getParams();
 
             bctx.loadCallArguments(code, jmd, i -> {

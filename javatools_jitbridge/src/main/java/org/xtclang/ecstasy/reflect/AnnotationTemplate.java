@@ -9,7 +9,7 @@ import org.xtclang.ecstasy.nConst;
 import org.xtclang.ecstasy.nObject;
 import org.xtclang.ecstasy.nUtil;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
@@ -62,7 +62,7 @@ public class AnnotationTemplate extends nConst {
      */
     @JitGenerated
     @JitName
-    public static AnnotationTemplate $new(Ctx ctx, ClassTemplate template, ArrayᐸObjectᐳ arguments) {
+    public static AnnotationTemplate $new(Ctx ctx, ClassTemplate template, Array arguments) {
         return null;
     }
 
@@ -72,7 +72,7 @@ public class AnnotationTemplate extends nConst {
      */
     @JitGenerated
     @JitName
-    public static void construct(Ctx ctx, AnnotationTemplate thi$, ClassTemplate template, ArrayᐸObjectᐳ arguments) {
+    public static void construct(Ctx ctx, AnnotationTemplate thi$, ClassTemplate template, Array arguments) {
     }
 
     /**
@@ -89,7 +89,7 @@ public class AnnotationTemplate extends nConst {
      * {@code Argument[] arguments}.
      */
     @JitGenerated
-    public ArrayᐸObjectᐳ arguments$get(Ctx ctx) {
+    public Array arguments$get(Ctx ctx) {
         return null;
     }
 
@@ -118,7 +118,7 @@ public class AnnotationTemplate extends nConst {
             argList.add(Argument.$newInstance(ctx, param.getType(), value, Nullable.Null.$INSTANCE));
         }
 
-        ArrayᐸObjectᐳ args = ArrayᐸObjectᐳ.$makeArray(ctx, Argument.$baseType, argList);
+        Array args = Array.$makeArray(ctx, Argument.$baseType, argList);
         return AnnotationTemplate.$new(ctx, clz, args);
     }
 }

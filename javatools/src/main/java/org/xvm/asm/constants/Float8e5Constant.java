@@ -14,7 +14,7 @@ import org.xvm.util.Hash;
  * Represent an 8-bit "FP8 E5M2" binary floating point constant.
  */
 public class Float8e5Constant
-        extends FloatConstant {
+        extends ValueConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -41,6 +41,15 @@ public class Float8e5Constant
     public Float8e5Constant(ConstantPool pool, float flVal) {
         super(pool);
         m_nBits = toBits(flVal);
+    }
+
+    // ----- type-specific methods -----------------------------------------------------------------
+
+    /**
+     * @return the raw Float8e5 bits
+     */
+    public int getBits() {
+        return m_nBits;
     }
 
     // ----- ValueConstant methods -----------------------------------------------------------------

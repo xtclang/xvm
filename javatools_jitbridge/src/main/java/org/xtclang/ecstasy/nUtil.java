@@ -45,10 +45,11 @@ import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.DecimalConstant;
 import org.xvm.asm.constants.DecoratedClassConstant;
 import org.xvm.asm.constants.EnumValueConstant;
+import org.xvm.asm.constants.Float16Constant;
+import org.xvm.asm.constants.Float32Constant;
 import org.xvm.asm.constants.Float64Constant;
 import org.xvm.asm.constants.Float8e4Constant;
 import org.xvm.asm.constants.Float8e5Constant;
-import org.xvm.asm.constants.FloatConstant;
 import org.xvm.asm.constants.IdentityConstant;
 import org.xvm.asm.constants.IntConstant;
 import org.xvm.asm.constants.JitInfo;
@@ -160,26 +161,23 @@ public final class nUtil {
                                     "Unsupported DecimalConstant type " + constant.getFormat());
                 };
 
-            case BFloat16Constant bfloatConstant:
-                return BFloat16.$box(bfloatConstant.getValue());
+            case Float8e4Constant floatConstant:
+                return Float8e4.$box(floatConstant.getBits());
 
-            case FloatConstant floatConstant:
-                return switch (floatConstant.getFormat()) {
-                    case Float16  -> Float16.$box(floatConstant.getValue());
-                    case Float32  -> Float32.$box(floatConstant.getValue());
-                    case Float8e4 -> Float8e4.$box(Float8e4Constant.toBits(floatConstant.getValue()));
-                    case Float8e5 -> Float8e5.$box(Float8e5Constant.toBits(floatConstant.getValue()));
-                    default     -> throw Exception.$illegalState(ctx,
-                                    "Unsupported FloatConstant type " + constant.getFormat());
-                };
+            case Float8e5Constant floatConstant:
+                return Float8e5.$box(floatConstant.getBits());
 
-            case Float64Constant float64Constant:
-                if (float64Constant.getFormat() == Constant.Format.Float64) {
-                    return Float64.$box(float64Constant.getValue());
-                } else {
-                    throw Exception.$illegalState(ctx,
-                        "Unsupported Float64Constant type " + constant.getFormat());
-                }
+            case BFloat16Constant floatConstant:
+                return BFloat16.$box(floatConstant.getBits());
+
+            case Float16Constant floatConstant:
+                return Float16.$box(floatConstant.getBits());
+
+            case Float32Constant floatConstant:
+                return Float32.$box(floatConstant.getValue());
+
+            case Float64Constant floatConstant:
+                return Float64.$box(floatConstant.getValue());
 
             case RegisterConstant registerConstant:
                 return Register.$box(ctx, registerConstant.getRegisterIndex());

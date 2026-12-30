@@ -1,7 +1,29 @@
 package assignTests {
 
     void run() {
+        testInitializerNarrowing();
+        testLoopReassignment();
         testNullablePrimitiveAssignment();
+    }
+
+    void testInitializerNarrowing() {
+        Object text = "a";
+        assert text.size == 1;
+
+        Object number = Float:1.2;
+        assert number == Double:1.2;
+    }
+
+    void testLoopReassignment() {
+        String|Int value = 0;
+        Int size = 0;
+        for (Int i : 0..1) {
+            if (value.is(String)) {
+                size = value.size;
+            }
+            value = "abc";
+        }
+        assert size == 3;
     }
 
     void testNullablePrimitiveAssignment() {

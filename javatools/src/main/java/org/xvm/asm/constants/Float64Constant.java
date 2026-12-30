@@ -45,7 +45,7 @@ public class Float64Constant
     // ----- type-specific methods -----------------------------------------------------------------
 
     /**
-     * Add another FloatConstant to the value of this FloatConstant.
+     * Add another Float64Constant to the value of this Float64Constant.
      *
      * @param that  a Float64Constant
      *

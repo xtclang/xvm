@@ -202,7 +202,7 @@ public class GP_DivRem
         } else {
             MethodInfo    method   = findOpMethod(bctx, typeTarget);
             String        sJitName = method.ensureJitMethodName(bctx.typeSystem);
-            JitMethodDesc jmd      = method.getJitDesc(bctx.builder, typeTarget);
+            JitMethodDesc jmd      = method.getJitDesc(bctx.typeSystem, typeTarget);
 
             MethodTypeDesc md;
             if (jmd.isOptimized) {
@@ -228,16 +228,19 @@ public class GP_DivRem
 
             TypeConstant typeReturn = method.getSignature().getRawReturns()[0]; // could differ from target
             TypeConstant typeResult = typeReturn.resolveAutoNarrowing(bctx.pool(), false, typeTarget, null);
+            ClassDesc    castTo     = typeReturn.isA(typeResult)
+                    ? null
+                    : bctx.builder.getCCDesc(typeResult);
 
             // the quotient is on the stack
-            if (!typeReturn.isA(typeResult)) {
-                code.checkcast(bctx.builder.getCCDesc(typeResult));
+            if (castTo != null) {
+                code.checkcast(castTo);
             }
             bctx.storeValue(code, m_anRetValue[0], typeTarget);
             // the remainder is in the context
             bctx.loadFromContext(code, cdTarget, 0);
-            if (!typeReturn.isA(typeResult)) {
-                code.checkcast(bctx.builder.getCCDesc(typeResult));
+            if (castTo != null) {
+                code.checkcast(castTo);
             }
             bctx.storeValue(code, m_anRetValue[1], typeTarget);
         }

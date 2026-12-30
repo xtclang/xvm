@@ -15,7 +15,7 @@ import org.xvm.javajit.TypeSystem.Artifact;
  * The builder for Enum value types.
  *
  * <p>It overrides the {@link CommonBuilder} to do the following:
- *   - create a synthetic "$name" field to hold the enum value name
+ *   - create a synthetic "$names" field to hold the enum value name
  *   - supply the "ordinal" and "name" properties
  */
 public class EnumValueBuilder
@@ -33,8 +33,8 @@ public class EnumValueBuilder
         assert enumStruct.getFormat() == Component.Format.ENUM;
         ClassStructure[] enumValues = EnumerationBuilderSupport.getEnumValues(enumStruct);
         ordinal = EnumValueBuilderSupport.calculateOrdinal(classStruct, enumValues);
-        nextCD  = EnumValueBuilderSupport.calculateNextCD(this, enumValues, ordinal);
-        prevCD  = EnumValueBuilderSupport.calculatePrevCD(this, enumValues, ordinal);
+        nextCD  = EnumValueBuilderSupport.calculateNextCD(typeSystem, enumValues, ordinal);
+        prevCD  = EnumValueBuilderSupport.calculatePrevCD(typeSystem, enumValues, ordinal);
     }
 
     /**

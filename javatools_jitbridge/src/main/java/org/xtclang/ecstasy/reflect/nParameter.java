@@ -91,6 +91,10 @@ public class nParameter
 
     @Override
     public boolean defaultValue$p(Ctx ctx) {
+        // TODO this is incorrect, it always returns the default in ctx.o0 instead of using the
+        //  primitive context fields. This then breaks code that calls this method for a
+        //  primitive, as it reads the result from the context primitive fields. What we really
+        //  need is a real generified Parameter implementation
         if (param != null && param.hasDefaultValue()) {
             ctx.o0 = nUtil.loadConstant(ctx, param.getDefaultValue());
             return true;

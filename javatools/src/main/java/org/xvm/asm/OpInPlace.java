@@ -255,8 +255,8 @@ public abstract class OpInPlace
     protected void buildPrimitiveProperty(BuildContext bctx, CodeBuilder code,
                                           PropertyConstant idProp) {
         PropertyInfo  infoProp = idProp.getPropertyInfo(bctx.thisType);
-        JitMethodDesc jmdGet   = infoProp.getGetterJitDesc(bctx.builder, bctx.thisType);
-        JitMethodDesc jmdSet   = infoProp.getSetterJitDesc(bctx.builder, bctx.thisType);
+        JitMethodDesc jmdGet   = infoProp.getGetterJitDesc(bctx.typeSystem, bctx.thisType);
+        JitMethodDesc jmdSet   = infoProp.getSetterJitDesc(bctx.typeSystem, bctx.thisType);
         JitParamDesc  pd       = jmdGet.optimizedReturns[0];
         ClassDesc     cd       = pd.cd;
 

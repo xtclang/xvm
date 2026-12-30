@@ -73,7 +73,7 @@ public class ArrayᐸDateᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸDateᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸDateᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 4); // REVIEW + HEADER_SIZE?
         ArrayᐸDateᐳ array = new ArrayᐸDateᐳ(ctx, type);
@@ -86,17 +86,13 @@ public class ArrayᐸDateᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸDateᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸDateᐳ that) {
+    public static ArrayᐸDateᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸDateᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
 
     public Date getElement(Ctx ctx, Int64 index) {
         return Date.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public int getElement$pi(Ctx ctx, long index) {

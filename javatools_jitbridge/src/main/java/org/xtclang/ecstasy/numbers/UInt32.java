@@ -26,10 +26,18 @@ public class UInt32 extends UIntNumber {
         return String.of(ctx, Integer.toUnsignedString($value));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(int thi$, Ctx ctx) {
         return String.of(ctx, Integer.toUnsignedString(thi$));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
         return $estimateUnsignedStringLength(Integer.toUnsignedLong(thi$));
     }

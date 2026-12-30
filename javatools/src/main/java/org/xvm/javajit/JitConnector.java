@@ -40,13 +40,12 @@ public class JitConnector
 
     @Override
     public void loadModule(String appName) {
-        module = f_repository.loadModule(appName);
-        if (module == null) {
-            throw new IllegalStateException("Unable to load module \"" + appName + "\"");
+        Linker linker = xvm.createLinker().withMain(appName);
+        ts = linker.link();
+        if (ts == null) {
+            throw new IllegalStateException(linker.errorList().getErrors().getFirst().getMessageText());
         }
-
-        ts = xvm.createLinker().addModule(module).link();
-        // TODO add error reporting
+        module = ts.mainModule();
     }
 
     @Override
@@ -84,7 +83,7 @@ public class JitConnector
     }
 
     private void invoke0Impl(MethodStructure methodStructure, String... args) {
-        String typeName = ts.owned[0].module.getIdentityConstant().getType().getJitCCName(ts);
+        String typeName = module.getIdentityConstant().getType().getJitCCName(ts);
 
         TypeSystemLoader loader    = ts.loader;
         ConstantPool     pool      = ts.pool();
@@ -107,14 +106,15 @@ public class JitConnector
                 assert methodStructure.getParamCount() == 1 &&
                     methodStructure.getParam(0).getType().equals(stringArrayType);
 
-                // ArrayᐸObjectᐳ stringArray = ArrayᐸObjectᐳ.new$p(ctx, arrayType, capacity, false);
-                Class       arrayClass  = loader.loadClass(Builder.N_ArrayObj);
+                // String[] stringArray = new String[](args.length);
+                // use the same specialization for construction and the run(String[]) parameter
+                Class       arrayClass  = loader.loadClass(stringArrayType.getJitICName(ts));
                 Method      newMethod   = arrayClass.getDeclaredMethod("$new$p", Ctx.class, TypeConstant.class, Long.TYPE, Boolean.TYPE);
                 Object      stringArray = newMethod.invoke(null, ctx, stringArrayType, (long) args.length, false);
                 Class       stringClass = loader.loadClass(Builder.N_String);
                 Class       objectClass = loader.loadClass(Builder.N_Object);
                 Constructor stringCtor  = stringClass.getDeclaredConstructor(Ctx.class, String.class);
-                Method      addMethod   = arrayClass.getDeclaredMethod("add", Ctx.class, objectClass);
+                Method      addMethod   = arrayClass.getMethod("add", Ctx.class, objectClass);
                 for (String arg : args) {
                     // stringArray.add(arg);
                     addMethod.invoke(stringArray, ctx, stringCtor.newInstance(ctx, arg));

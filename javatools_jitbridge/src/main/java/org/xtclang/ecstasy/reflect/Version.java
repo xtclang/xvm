@@ -21,7 +21,7 @@ public class Version extends nConst {
 
     @JitGenerated
     @JitName
-    public static Annotation $new(Ctx ctx, String versionString) {
+    public static Version $new(Ctx ctx, String versionString) {
         return null;
     }
 

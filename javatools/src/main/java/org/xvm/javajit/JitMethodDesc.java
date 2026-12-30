@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import org.xvm.asm.Component.Format;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.MethodStructure;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.TypeConstant;
 
 import static java.lang.constant.ConstantDescs.CD_boolean;
@@ -290,27 +291,6 @@ public class JitMethodDesc {
 
     /**
      *
-     * @param builder        the Builder that is creating a call to the specified target
-     * @param targetType     the target type on which the method if located (may be null in the case
-     *                       of a function that exists only at runtime)
-     * @param flags          JMD_VIRTUAL or a mask of JMD_STATIC, JMD_CONSTRUCTOR, and JMD_FINALIZER
-     *
-     * @return the JitMethodDesc for the method associated with this signature for the specified
-     *         container
-     */
-    public static JitMethodDesc of(
-            Builder        builder,
-            TypeConstant   targetType,
-            int            flags,
-            TypeConstant[] paramTypes,
-            TypeConstant[] returnTypes,
-            int            reqParamCount) {
-        return JitMethodDesc.of(builder, builder.typeSystem, targetType, flags, paramTypes,
-                returnTypes, reqParamCount);
-    }
-
-    /**
-     *
      * @param typeSystem  the TypeSystem that is creating a call to the specified target
      * @param targetType  the target type on which the method if located (may be null in the case
      *                    of a function that exists only at runtime)
@@ -326,21 +306,6 @@ public class JitMethodDesc {
             TypeConstant[] paramTypes,
             TypeConstant[] returnTypes,
             int            reqParamCount) {
-        return JitMethodDesc.of(null, typeSystem, targetType, flags, paramTypes, returnTypes,
-                reqParamCount);
-    }
-
-    // TODO we should be able to change this and not require a Builder parameter once the overrides
-    //   for methods like getCCDesc have been removed from ArrayBuilder
-    private static JitMethodDesc of(
-            Builder          builder,
-            TypeSystem       typeSystem,
-            TypeConstant     targetType,
-            int              flags,
-            TypeConstant[]   paramTypes,
-            TypeConstant[]   returnTypes,
-            int              reqParamCount) {
-
         boolean isConstructor = (flags & JMD_CONSTRUCTOR) == JMD_CONSTRUCTOR;
         boolean isStatic      = (flags & JMD_STATIC) != 0;
         boolean hasFinalizer  = (flags & JMD_FINALIZER) != 0;
@@ -368,7 +333,7 @@ public class JitMethodDesc {
             if ((cd = JitTypeDesc.getJavaPrimitive(type)) != null) {
                 if (iOrig >= 0) {
                     JitFlavor stdFlavor = fDflt ? SpecificWithDefault : Specific;
-                    ClassDesc cdStd     = builder != null ? builder.getCCDesc(type) : type.getJitCCDesc(typeSystem);
+                    ClassDesc cdStd     = type.getJitCCDesc(typeSystem);
                     stdParamList.add(new JitParamDesc(type, stdFlavor, cdStd, iOrig, iStd++, false));
                 }
 
@@ -451,7 +416,7 @@ public class JitMethodDesc {
                 assert type.isSingleUnderlyingClass(true);
 
                 type = resolveMixinAutoNarrowing(type, targetType, pool);
-                cd   = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                cd   = type.getJitCCDesc(typeSystem);
 
                 JitFlavor flavor = fDflt ? SpecificWithDefault : Specific;
 
@@ -484,7 +449,7 @@ public class JitMethodDesc {
             }
 
             if ((cd = JitTypeDesc.getJavaPrimitive(type)) != null) {
-                ClassDesc cdStd = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                ClassDesc cdStd = type.getJitCCDesc(typeSystem);
 
                 stdParamList.add(new JitParamDesc(type, Specific, cdStd, iOrig, ixStdObj++, false));
                 optParamList.add(new JitParamDesc(type, Primitive, cd,   iOrig, ixLong++, false));
@@ -521,7 +486,7 @@ public class JitMethodDesc {
                 assert type.isSingleUnderlyingClass(true);
 
                 type = resolveMixinAutoNarrowing(type, targetType, pool);
-                cd   = builder == null ? type.getJitCCDesc(typeSystem) : builder.getCCDesc(type);
+                cd   = type.getJitCCDesc(typeSystem);
 
                 stdParamList.add(new JitParamDesc(type, Specific, cd, iOrig, ixStdObj++, false));
                 optParamList.add(new JitParamDesc(type, Specific, cd, iOrig, ixOptObj++, false));
@@ -542,24 +507,17 @@ public class JitMethodDesc {
                 : null;
 
         if (isConstructor) {
+            JitInfo   target = targetType.ensureJitInfo(typeSystem);
             ClassDesc targetCd;
             // a derived virtual child uses its JCC as the constructor receiver type
             // e.g. D.C0's constructor accepts D.C1 because D.C1 implements D.iC0
-            if (!targetType.isAnnotated() && !targetType.isJitDerivedVirtualChild() &&
-                    targetType.jitUsesCenterColumn(typeSystem)) {
+            if (!targetType.isAnnotated() && !targetType.isJitDerivedVirtualChild()) {
                 // the constructor's implicit receiver is typed as the implementation it
                 // initializes; for example, Bag<String> uses the generalized Bag<Object>, but the
                 // "central" Bag class for ordinary calls
-                targetCd = targetType.getJitImplDesc(typeSystem);
-            } else if (builder == null) {
-                targetCd = targetType.isAnnotated()
-                        ? targetType.getJitICDesc(typeSystem)
-                        : targetType.getJitCCDesc(typeSystem);
+                targetCd = target.jImplDesc();
             } else {
-                // TODO: remove after ArrayBuilder removes the override
-                targetCd = targetType.isAnnotated()
-                        ? builder.getICDesc(targetType)
-                        : builder.getCCDesc(targetType);
+                targetCd = targetType.isAnnotated() ? target.jicDesc() : target.jccDesc();
             }
 
             return new JitCtorDesc(targetType, targetCd,

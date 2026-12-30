@@ -16,6 +16,7 @@ import org.xvm.asm.Constants.Access;
 import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.FormalConstant;
 import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.JitInfo;
 import org.xvm.asm.constants.MethodBody;
 import org.xvm.asm.constants.MethodBody.Implementation;
 import org.xvm.asm.constants.MethodConstant;
@@ -770,11 +771,12 @@ public abstract class OpCallable extends Op {
                         bodySuper.getPropertyConstant(), false, bctx.ctxSlot(code)).getType();
                 TypeInfo     infoTarget = bctx.getTypeInfo(typeTarget);
                 MethodInfo   infoMethod = infoTarget.getMethodBySignature(bodySuper.getSignature());
+                JitInfo      jitTarget  = typeTarget.ensureJitInfo(ts);
 
-                cdTarget   = bctx.builder.getCCDesc(typeTarget);
+                cdTarget   = jitTarget.jccDesc();
                 sJitName   = infoMethod.ensureJitMethodName(ts);
-                jmdCall    = infoMethod.getJitDesc(bctx.builder, typeTarget);
-                fInterface = typeTarget.isJitCCInterface(ts);
+                jmdCall    = infoMethod.getJitDesc(ts, typeTarget);
+                fInterface = jitTarget.isJccInterface();
                 fCond      = infoMethod.isConditionalReturn(infoTarget);
             } else {
                 callSuper  = bctx.resolveSuperCall();
@@ -840,8 +842,6 @@ public abstract class OpCallable extends Op {
                 bctx.buildMethod(sJitName, body);
             }
 
-            Builder builder = bctx.builder;
-
             fCond  = infoMethod.isConditionalReturn(infoTarget);
             fFunky = idFormal != null && infoMethod.containsAbstractFunction();
 
@@ -852,9 +852,9 @@ public abstract class OpCallable extends Op {
 
                 assert typeFunky.isInterfaceType();
 
-                cdTarget   = ClassDesc.of(TypeSystem.funkyInterface(builder.getCCName(typeFunky)));
+                cdTarget   = ClassDesc.of(TypeSystem.funkyInterface(typeFunky.getJitCCName(ts)));
                 sJitName   = idFunky.ensureJitMethodName(ts);
-                jmdCall    = bodyFunky.getJitDesc(builder, typeFunky);
+                jmdCall    = bodyFunky.getJitDesc(ts, typeFunky);
                 fInterface = true;
 
                 // abstract constraint functions are virtual methods on the runtime class-of-class
@@ -874,7 +874,7 @@ public abstract class OpCallable extends Op {
 
                 cdTarget   = typeImpl.getJitImplDesc(ts);
                 fInterface = typeImpl.isJitImplInterface(ts);
-                jmdCall    = infoMethod.getJitDesc(builder, typeImpl);
+                jmdCall    = infoMethod.getJitDesc(ts, typeImpl);
             }
         } else {
             RegisterInfo regFn = bctx.loadArgument(code, m_nFunctionId);
@@ -888,7 +888,7 @@ public abstract class OpCallable extends Op {
             TypeConstant[] atypeReturns = pool.extractFunctionReturns(typeFn);
 
             fCond   = pool.isConditionalReturn(typeFn);
-            jmdCall = JitMethodDesc.of(bctx.builder,
+            jmdCall = JitMethodDesc.of(ts,
                     null, JitMethodDesc.JMD_STATIC, atypeParams, atypeReturns, atypeParams.length);
 
             boolean fTuple = isTupleReturn();
@@ -1103,7 +1103,7 @@ public abstract class OpCallable extends Op {
         ClassDesc    cdInterface   = bctx.builder.getCCDesc(typeInterface);
 
         JitMethodDesc jmdNew = Builder.convertConstructToNew(infoInterface, cdInterface,
-                (JitCtorDesc) bodyCtor.getJitDesc(bctx.builder, typeInterface));
+                (JitCtorDesc) bodyCtor.getJitDesc(bctx.typeSystem, typeInterface));
         String jitName = bodyCtor.getIdentity().ensureJitMethodName(bctx.typeSystem).
                 replace("construct", Builder.NEW);
 

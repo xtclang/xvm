@@ -56,7 +56,7 @@ public class ArrayᐸDurationᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸDurationᐳ $new$2$p(
+    public static ArrayᐸDurationᐳ $new$2(
             Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size * 16);
@@ -70,7 +70,7 @@ public class ArrayᐸDurationᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸDurationᐳ $new$3$p(
+    public static ArrayᐸDurationᐳ $new$3(
             Ctx ctx, TypeConstant type, ArrayᐸDurationᐳ that) {
         throw new UnsupportedOperationException();
     }

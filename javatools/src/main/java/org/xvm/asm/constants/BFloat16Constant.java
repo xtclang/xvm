@@ -27,26 +27,28 @@ public class BFloat16Constant
      */
     public BFloat16Constant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
-        super(pool);
-        m_flVal = toFloat(in.readUnsignedShort());
+        this(pool, in.readShort());
     }
 
     /**
      * Construct a constant whose value is a 16-bit binary floating point.
      *
      * @param pool   the ConstantPool that will contain this Constant
-     * @param flVal  the floating point value
+     * @param nBits  the raw BFloat16 bits
      */
-    public BFloat16Constant(ConstantPool pool, float flVal) {
+    public BFloat16Constant(ConstantPool pool, short nBits) {
         super(pool);
-        float flVal16 = toFloat(toHalf(flVal));
-        if (Float.isFinite(flVal) && !Float.isFinite(flVal16)) {
-            throw new ArithmeticException("value out of range: " + flVal);
-        }
-        m_flVal = flVal16;
+        m_nBits = nBits;
     }
 
     // ----- type-specific methods -----------------------------------------------------------------
+
+    /**
+     * @return the raw BFloat16 bits
+     */
+    public short getBits() {
+        return m_nBits;
+    }
 
     /**
      * Add another BFloatConstant to the value of this BFloatConstant.
@@ -56,7 +58,8 @@ public class BFloat16Constant
      * @return the sum, as a BFloat16Constant
      */
     public BFloat16Constant add(BFloat16Constant that) {
-        return getConstantPool().ensureBFloat16Constant(this.m_flVal + that.m_flVal);
+        return getConstantPool().ensureBFloat16Constant(
+                toFloat(this.m_nBits) + toFloat(that.m_nBits));
     }
 
     // ----- ValueConstant methods -----------------------------------------------------------------
@@ -67,7 +70,7 @@ public class BFloat16Constant
      */
     @Override
     public Float getValue() {
-        return Float.valueOf(m_flVal);
+        return toFloat(m_nBits);
     }
 
     // ----- Constant methods ----------------------------------------------------------------------
@@ -79,20 +82,22 @@ public class BFloat16Constant
 
     @Override
     protected Object getLocator() {
-        return getValue();
+        return m_nBits;
     }
 
     @Override
     protected int compareDetails(Constant that) {
-        if (!(that instanceof BFloat16Constant)) {
-            return -1;
+        if (that instanceof BFloat16Constant thatFP) {
+            int result = Float.compare(toFloat(m_nBits), toFloat(thatFP.m_nBits));
+            // retain the sign and payload of distinct NaN encodings
+            return result == 0 ? Short.compareUnsigned(m_nBits, thatFP.m_nBits) : result;
         }
-        return Float.compare(this.m_flVal, ((BFloat16Constant) that).m_flVal);
+        return -1;
     }
 
     @Override
     public String getValueString() {
-        return Float.toString(m_flVal);
+        return Float.toString(toFloat(m_nBits));
     }
 
     // ----- XvmStructure methods ------------------------------------------------------------------
@@ -101,7 +106,7 @@ public class BFloat16Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.writeShort(toHalf(m_flVal));
+        out.writeShort(m_nBits);
     }
 
     @Override
@@ -113,37 +118,41 @@ public class BFloat16Constant
 
     @Override
     public int computeHashCode() {
-        return Hash.of(m_flVal);
+        return Hash.of(m_nBits);
     }
 
     // ----- helpers -------------------------------------------------------------------------------
 
     /**
-     * Convert a 16-bit "half precision" floating point to a "full precision" 32-bit float.
+     * Convert a 16-bit "brain float" value to a "full precision" 32-bit float.
      *
-     * @param nHalf  the 16-bit floating point value stored in a 16-bit Java int, whose bits are
-     *               encoded using the IEEE-754 binary-radix floating point format
+     * @param bf16  the 16-bit "brain float" floating point value stored in the least significant 16
+     *              bits of a Java int (i.e. the caller can pass either a short or an int)
      *
-     * @return a 32-bit float
+     * @return a 32-bit Java float
      */
-    public static float toFloat(int nHalf) {
-        return Float.intBitsToFloat(nHalf << 16);
+    public static float toFloat(int bf16) {
+        return Float.intBitsToFloat(bf16 << 16);
     }
 
     /**
-     * Convert a "full precision" 32-bit float to a 16-bit "half precision" floating point value.
+     * Convert a "full precision" 32-bit Java float to a 16-bit "brain float" floating point value
+     * stored in the least significant 16 bits of a Java int.
      *
-     * @param flVal  a 32-bit float
+     * @param fp32  a 32-bit float
      *
-     * @return a 16-bit floating point value stored in a 16-bit Java int, whose bits are encoded
-     *         using the IEEE-754 binary-radix floating point format
+     * @return a 16-bit "brain float" floating point value stored in the least significant 16 bits
+     *         of a Java int
      */
-    public static int toHalf(float flVal) {
+    public static int toBf16(float fp32) {
         // note: floatToRawIntBits() rather than floatToIntBits(), because the latter collapses
         // every NaN onto the canonical positive 0x7FC00000 and would thus lose the sign
-        int nBits = Float.floatToRawIntBits(flVal);
+        final int nBits = Float.floatToRawIntBits(fp32);
+        if ((nBits & 0xFFFF) == 0) {
+            return nBits >>> 16;
+        }
 
-        if (Float.isNaN(flVal)) {
+        if (Float.isNaN(fp32)) {
             // truncating a NaN could leave an all-1s exponent with an empty significand, which is
             // an infinity; keep the quiet bit so that it stays a NaN
             return nBits >>> 16 | 0x0040;
@@ -156,7 +165,7 @@ public class BFloat16Constant
         // NOTE: this used to multiply the value by 1.001957f, described as a "magic number [that]
         // rounds the result instead of truncating it". Scaling is not rounding: it happens to
         // leave exactly representable values alone, so round trips looked clean, but it moved
-        // 12.5% of the values that actually need rounding to the wrong neighbour.
+        // 12.5% of the values that actually need rounding to the wrong neighbor.
         int nLsb = nBits >>> 16 & 0x1;
         return nBits + 0x7FFF + nLsb >>> 16;
     }
@@ -164,7 +173,7 @@ public class BFloat16Constant
     // ----- fields --------------------------------------------------------------------------------
 
     /**
-     * The constant value, stored as a 32-bit float.
+     * The raw BFloat16 bits.
      */
-    private final float m_flVal;
+    private final short m_nBits;
 }

@@ -11,6 +11,8 @@ package propertyInitTests {
         testWatchedComplexProperty();
         testWatchedUnassignedProperty();
         testLazyProperty();
+        testGenericPropertyAssignment();
+        testPolymorphicPropertyAssignment();
         testConstructor();
         testMethodProperty();
         testMethodStaticProperties();
@@ -239,6 +241,49 @@ package propertyInitTests {
     static @Lazy Int lazyStatic {
         @Override Int calc() = compute();
         Int compute() = 42;
+    }
+
+    class GenericProperties<Element>(Element[] initial) {
+        @Lazy Element[] value.calc() = initial;
+        @Unassigned Element[] pending;
+    }
+
+    void testGenericPropertyAssignment() {
+        GenericProperties<String> text = new GenericProperties<String>(["ready"]);
+        assert !text.&value.assigned;
+        assert text.value[0] == "ready";
+        assert text.&value.assigned;
+
+        assert !text.&pending.assigned;
+        text.pending = ["set"];
+        assert text.&pending.assigned;
+        assert text.pending[0] == "set";
+    }
+
+    class PendingValue<Element> {
+        @Unassigned Element value;
+
+        void assign(Element next) {
+            value = next;
+        }
+    }
+
+    Boolean isValueAssigned(PendingValue<Object> holder) {
+        return holder.&value.assigned;
+    }
+
+    void testPolymorphicPropertyAssignment() {
+        PendingValue<String> text   = new PendingValue<String>();
+        PendingValue<Int>    number = new PendingValue<Int>();
+        assert !isValueAssigned(text);
+        assert !isValueAssigned(number);
+
+        text.assign("ready");
+        assert isValueAssigned(text);
+        assert !isValueAssigned(number);
+
+        number.assign(0);
+        assert isValueAssigned(number);
     }
 
     void testLazyProperty() {

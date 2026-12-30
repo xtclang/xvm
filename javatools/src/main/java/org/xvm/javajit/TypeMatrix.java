@@ -108,7 +108,8 @@ public class TypeMatrix {
     }
 
     /**
-     * Propagate all types from current op to the next op and declare the specified register's type.
+     * Declare a register of the specified type and propagate all types to the next op.
+     * A {@code currAddr} of {@code -1} declares the type at method entry.
      */
     public void declare(int currAddr, int regId, TypeConstant type) {
         assert type != null;
@@ -131,7 +132,26 @@ public class TypeMatrix {
     }
 
     /**
-     * Declare a generic property whose value can participate in type narrowing.
+     * Declare a register with an initializer and propagate all types to the next op.
+     * Narrow the register to the initializer's type when possible, retaining the declared type
+     * for later assignments.
+     */
+    public void declare(int currAddr, int regId, TypeConstant type, int valueId) {
+        // for "Type t = String", the initializer constant is Type<String>; calling
+        // getArgumentType() would yield Type<Type<String>>
+        TypeConstant valueType = valueId <= Op.CONSTANT_OFFSET &&
+                        bctx.getConstant(valueId) instanceof TypeConstant valType
+                ? valType
+                : bctx.getArgumentType(valueId);
+
+        declare(currAddr, regId, valueType.isA(type)
+                ? computeAssignmentType(type, valueType)
+                : type);
+    }
+
+    /**
+     * Declare a generic property at method entry, using its resolved constraint as the initial
+     * type for narrowing.
      */
     public void declareGenericProperty(int propertyId, PropertyConstant property) {
         assert property.isFormalType();
@@ -390,11 +410,12 @@ public class TypeMatrix {
                               TypeConstant currType, TypeConstant mergeType) {
         if (mergeType == null) {
             types.put(regId, currType);
+            return true;
         } else if (!mergeType.equals(currType)) {
-            if (mergeType.isA(currType)) {
+            if (currType.isA(mergeType)) {
+                return false;
+            } else if (mergeType.isA(currType)) {
                 types.put(regId, currType);
-            } else if (currType.isA(mergeType)) {
-                types.put(regId, mergeType);
             } else {
                 TypeConstant baseType = null;
                 if (currType instanceof CastTypeConstant inferredType) {

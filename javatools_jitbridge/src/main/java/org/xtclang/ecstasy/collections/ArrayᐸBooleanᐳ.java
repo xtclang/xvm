@@ -71,7 +71,7 @@ public class ArrayᐸBooleanᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸBooleanᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸBooleanᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size / 8); // REVIEW + HEADER_SIZE?
         ArrayᐸBooleanᐳ array = new ArrayᐸBooleanᐳ(ctx, type);
@@ -84,7 +84,7 @@ public class ArrayᐸBooleanᐳ
     /**
      * @see Array#$new$3
      */
-    public static ArrayᐸBooleanᐳ $new$3$p(Ctx ctx, TypeConstant type, ArrayᐸBooleanᐳ that) {
+    public static ArrayᐸBooleanᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸBooleanᐳ that) {
         // TODO
         throw new UnsupportedOperationException();
     }
@@ -105,10 +105,6 @@ public class ArrayᐸBooleanᐳ
 
     public Boolean getElement(Ctx ctx, Int64 index) {
         return Boolean.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public boolean getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public boolean getElement$pi(Ctx ctx, long index) {

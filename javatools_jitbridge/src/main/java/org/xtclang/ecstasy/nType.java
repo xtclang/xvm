@@ -8,7 +8,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ;
+import org.xtclang.ecstasy.collections.Array;
 import org.xtclang.ecstasy.collections.Hashable;
 
 import org.xtclang.ecstasy.numbers.*;
@@ -230,7 +230,7 @@ public class nType
      * The native implementation of the property
      * {@code @RO Type!<>[] underlyingTypes}.
      */
-    public ArrayᐸObjectᐳ underlyingTypes$get(Ctx ctx) {
+    public Array underlyingTypes$get(Ctx ctx) {
         // TODO what about foreign types?
         nType[] underlying;
         if ($dataType.isModifyingType()) {
@@ -246,14 +246,14 @@ public class nType
             underlying = NO_TYPES;
         }
 
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), underlying);
+        return Array.$makeArray(ctx, ctx.pool().typeType(), underlying);
     }
 
     /**
      * The native implementation of the property
      * {@code @RO Property<DataType>[] properties}.
      */
-    public ArrayᐸObjectᐳ properties$get(Ctx ctx) {
+    public Array properties$get(Ctx ctx) {
         // TODO what about foreign types?
         var             props = $dataType.ensureTypeInfo().sortedProperties();
         List<nProperty> list  = new ArrayList<>(props.length);
@@ -265,11 +265,11 @@ public class nType
                 list.add(new nProperty(ctx, $dataType, infoProp));
             }
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+        return Array.$makeArray(ctx, ctx.pool().typeProperty(), list);
     }
 
     @Override
-    public ArrayᐸObjectᐳ constants$get(Ctx ctx) {
+    public Array constants$get(Ctx ctx) {
         // TODO what about foreign types?
         var             props = $dataType.ensureTypeInfo().sortedProperties();
         List<nProperty> list  = new ArrayList<>(props.length);
@@ -280,17 +280,17 @@ public class nType
                 list.add(new nProperty(ctx, $dataType, infoProp));
             }
         }
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeProperty(), list);
+        return Array.$makeArray(ctx, ctx.pool().typeProperty(), list);
     }
 
-    public ArrayᐸObjectᐳ methods$get(Ctx ctx) {
+    public Array methods$get(Ctx ctx) {
         // TODO
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeMethod());
+        return Array.$makeArray(ctx, ctx.pool().typeMethod());
     }
 
-    public ArrayᐸObjectᐳ functions$get(Ctx ctx)  {
+    public Array functions$get(Ctx ctx)  {
         // TODO
-        return ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeFunction());
+        return Array.$makeArray(ctx, ctx.pool().typeFunction());
     }
 
     @Override
@@ -396,7 +396,7 @@ public class nType
             List<nType> params = Arrays.stream($dataType.getParamTypesArray())
                                        .map(type -> $ensureType(ctx, type))
                                        .toList();
-            ctx.o0 = ArrayᐸObjectᐳ.$makeArray(ctx, ctx.pool().typeType(), params);
+            ctx.o0 = Array.$makeArray(ctx, ctx.pool().typeType(), params);
             return true;
         }
         return false;
@@ -450,7 +450,7 @@ public class nType
     }
 
     @Override
-    public nType parameterize(Ctx ctx, ArrayᐸObjectᐳ paramTypes) {
+    public nType parameterize(Ctx ctx, Array paramTypes) {
         TypeConstant[] types;
 
         if (paramTypes != null) {
@@ -589,15 +589,16 @@ public class nType
                 case UInt128 n1 -> UInt128.$equals(n1.$lowValue, n1.$highValue,
                         ((UInt128) value2).$lowValue, ((UInt128) value2).$highValue);
 
-                case BFloat16 n1 -> Float.compare(n1.$value, ((BFloat16) value2).$value) == 0;
+                // TODO verify correctness of FP comparisons w.r.t. zeros, NaNs
+                case BFloat16 n1 -> n1.$value == ((BFloat16) value2).$value;
+                case Float16  n1 -> n1.$value == ((Float16) value2).$value;
                 case Float8e4 n1 -> Float8e4.$compare(n1.$value, ((Float8e4) value2).$value) == 0;
                 case Float8e5 n1 -> Float8e5.$compare(n1.$value, ((Float8e5) value2).$value) == 0;
-                case Float16 n1 -> Float.compare(n1.$value, ((Float16) value2).$value) == 0;
-                case Float32 n1 -> Float.compare(n1.$value, ((Float32) value2).$value) == 0;
-                case Float64 n1 -> Double.compare(n1.$value, ((Float64) value2).$value) == 0;
+                case Float32  n1 -> Float.compare(n1.$value, ((Float32) value2).$value) == 0;
+                case Float64  n1 -> Double.compare(n1.$value, ((Float64) value2).$value) == 0;
 
-                case Dec32 n1 -> Dec32.$equals(n1.$bits, ((Dec32) value2).$bits);
-                case Dec64 n1 -> Dec64.$equals(n1.$bits, ((Dec64) value2).$bits);
+                case Dec32  n1 -> Dec32.$equals(n1.$bits, ((Dec32) value2).$bits);
+                case Dec64  n1 -> Dec64.$equals(n1.$bits, ((Dec64) value2).$bits);
                 case Dec128 n1 -> Dec128.$equals(n1.$lowBits, n1.$highBits,
                         ((Dec128) value2).$lowBits, ((Dec128) value2).$highBits);
 
@@ -651,15 +652,18 @@ public class nType
                 case UInt128 n1 -> UInt128.$compare(n1.$lowValue, n1.$highValue,
                         ((UInt128) value2).$lowValue, ((UInt128) value2).$highValue);
 
-                case BFloat16 n1 -> Float.compare(n1.$value, ((BFloat16) value2).$value);
+                // TODO verify correctness of FP comparisons w.r.t. zeros, NaNs
+                case BFloat16 n1 -> Float.compare(BFloat16.toFloat32$p(n1.$value, ctx),
+                        BFloat16.toFloat32$p(((BFloat16) value2).$value, ctx));
                 case Float8e4 n1 -> Float8e4.$compare(n1.$value, ((Float8e4) value2).$value);
                 case Float8e5 n1 -> Float8e5.$compare(n1.$value, ((Float8e5) value2).$value);
-                case Float16 n1 -> Float.compare(n1.$value, ((Float16) value2).$value);
-                case Float32 n1 -> Float.compare(n1.$value, ((Float32) value2).$value);
-                case Float64 n1 -> Double.compare(n1.$value, ((Float64) value2).$value);
+                case Float16  n1 -> Float.compare(Float16.toFloat32$p(n1.$value, ctx),
+                        Float16.toFloat32$p(((Float16) value2).$value, ctx));
+                case Float32  n1 -> Float.compare(n1.$value, ((Float32) value2).$value);
+                case Float64  n1 -> Double.compare(n1.$value, ((Float64) value2).$value);
 
-                case Dec32 n1 -> Dec32.$compare(n1.$bits, ((Dec32)  value2).$bits);
-                case Dec64 n1 -> Dec64.$compare(n1.$bits, ((Dec64)  value2).$bits);
+                case Dec32  n1 -> Dec32.$compare(n1.$bits, ((Dec32)  value2).$bits);
+                case Dec64  n1 -> Dec64.$compare(n1.$bits, ((Dec64)  value2).$bits);
                 case Dec128 n1 -> Dec128.$compare(n1.$lowBits, n1.$highBits,
                         ((Dec128) value2).$lowBits, ((Dec128) value2).$highBits);
 
@@ -707,7 +711,8 @@ public class nType
                 case Int128  n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
                 case UInt128 n1 -> collector.addLong(n1.$lowValue).addLong(n1.$highValue);
 
-                case BFloat16 n1 -> collector.addInt16(Float.floatToIntBits(n1.$value) >>> 16);
+                case BFloat16 n1 -> collector.addInt16(n1.$value);
+                case Float16  n1 -> collector.addInt16(n1.$value);
                 case Float8e4 n1 -> collector.addInt8(Float8e4.$NaN(n1.$value) ? 0x7F : n1.$value);
                 case Float8e5 n1 -> collector.addInt8(Float8e5.$NaN(n1.$value) ? 0x7F : n1.$value);
                 case Float32  n1 -> collector.addInt32(Float.floatToRawIntBits(n1.$value));

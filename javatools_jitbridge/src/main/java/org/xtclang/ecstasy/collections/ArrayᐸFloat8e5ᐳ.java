@@ -67,7 +67,7 @@ public class ArrayᐸFloat8e5ᐳ
     /**
      * @see Array#$new$2
      */
-    public static ArrayᐸFloat8e5ᐳ $new$2$p(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
+    public static ArrayᐸFloat8e5ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability, Iterable elements) {
         long size = elements.size$get$p(ctx);
         ctx.alloc(size); // REVIEW + HEADER_SIZE?
         ArrayᐸFloat8e5ᐳ array = new ArrayᐸFloat8e5ᐳ(ctx, type);
@@ -79,22 +79,18 @@ public class ArrayᐸFloat8e5ᐳ
 
     public static ArrayᐸFloat8e5ᐳ $new$2(Ctx ctx, TypeConstant type, Mutability mutability,
                                             IterableᐸFloat8e5ᐳ elements) {
-        return $new$2$p(ctx, type, mutability, elements);
+        return $new$2(ctx, type, mutability, (Iterable) elements);
     }
 
     /**
      * @see Array#$new$3
      */
     public static ArrayᐸFloat8e5ᐳ $new$3(Ctx ctx, TypeConstant type, ArrayᐸFloat8e5ᐳ that) {
-        return $new$2$p(ctx, type, that.mutability$get(ctx), (Iterable) that);
+        return $new$2(ctx, type, that.mutability$get(ctx), (Iterable) that);
     }
 
     public Float8e5 getElement(Ctx ctx, Int64 index) {
         return Float8e5.$box(getElement$pi(ctx, index.$value));
-    }
-
-    public int getElement$p(Ctx ctx, long index) {
-        return getElement$pi(ctx, index);
     }
 
     public int getElement$pi(Ctx ctx, long index) {

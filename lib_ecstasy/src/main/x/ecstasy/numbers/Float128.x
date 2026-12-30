@@ -77,13 +77,6 @@ const Float128
         TODO return 1.0;
     }
 
-    // ----- Number properties ---------------------------------------------------------------------
-
-    @Override
-    Signum sign.get() {
-        TODO need to think this through carefully because there is a sign bit and both +/-0
-    }
-
     // ----- Number operations ---------------------------------------------------------------------
 
     @Override
