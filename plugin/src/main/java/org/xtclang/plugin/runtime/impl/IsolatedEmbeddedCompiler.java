@@ -106,13 +106,13 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * the compiles with that core share, and its other module path entries are the set's input, whose modules the member
      * keeps by content for its later compiles.
      *
-     * <p>The compile runs on a thread of its own, which nothing interrupts: an interrupt fails a read through
-     * {@link java.nio.file.Files#newInputStream}, as the compiler reads module files, and so would fail a read into the
-     * member's repositories, which the pool's later compiles share. Its diagnostics reach the task's logger when it is
-     * done. The task's thread makes the copy and leases the member, so that a task whose thread is interrupted, as when the
-     * build is cancelled, while it waits for a member fails at once and starts no compile. If it is interrupted while
-     * the compile runs, the compile is cancelled, writes no files, and is waited for, so that its lease is given back
-     * before the task fails; a thread interrupted already fails at once, and starts no compile.
+     * <p>The compile runs on a thread of its own, so that an interrupt of the task's thread never reaches the compiler:
+     * the task's thread turns it into a cancel, which the compiler sees through the call's planner. The compile's
+     * diagnostics reach the task's logger when it is done. The task's thread makes the copy and leases the member, so
+     * that a task whose thread is interrupted, as when the build is cancelled, while it waits for a member fails at
+     * once and starts no compile. If it is interrupted while the compile runs, the compile is cancelled, writes no
+     * files, and is waited for, so that its lease is given back before the task fails; a thread interrupted already
+     * fails at once, and starts no compile.
      */
     @Override
     public List<String> compile(final DirectCompileRequest request, final EmbeddedCompileOptions options,
@@ -126,7 +126,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
                 .copiedTo(new ContentStore(options.copies().toPath()));
              EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
             final long waited = System.nanoTime() - start;
-            // neither the copy nor a lease that need not wait looks at an interrupt
+            // a lease that need not wait does not look at an interrupt
             if (Thread.interrupted()) {
                 throw new InterruptedException();
             }
