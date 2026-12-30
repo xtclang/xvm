@@ -40,7 +40,7 @@ import java.util.function.BooleanSupplier;
 
 import java.util.stream.Stream;
 
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -144,17 +144,21 @@ class ModuleSetTest {
     @TempDir
     Path work;
 
-    private ModuleRepository core;
+    /**
+     * The compiled XDK modules, which every test's sets compile over, as a host's many calls do: a
+     * call leaves its core repository as it was.
+     */
+    private static ModuleRepository core;
 
-    private ModuleCompiler compiler;
+    private static ModuleCompiler compiler;
 
     /**
      * The number of the next module's source directory.
      */
     private int sources;
 
-    @BeforeEach
-    void configure() throws URISyntaxException {
+    @BeforeAll
+    static void configure() throws URISyntaxException {
         URL modules = ModuleSetTest.class.getResource("/xdk-modules");
         assertNotNull(modules, "the build puts the compiled XDK modules in the test resources");
         core     = new DirRepository(new File(modules.toURI()), true, XdkModules.FAIL_ON_UNREADABLE);
