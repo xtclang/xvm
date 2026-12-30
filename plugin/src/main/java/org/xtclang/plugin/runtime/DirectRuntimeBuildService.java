@@ -57,7 +57,6 @@ public abstract class DirectRuntimeBuildService
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
     // the name of each javatools jar's private copy
     private static final String COPIED_JAR = "javatools.jar";
-    private static final Logger LOG = Logging.getLogger(DirectRuntimeBuildService.class);
 
     private final Map<DirectRuntimeFingerprint, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
     // by content, so that projects that each extracted the same XDK share one
@@ -342,11 +341,13 @@ public abstract class DirectRuntimeBuildService
 
     @Override
     public void close() {
-        LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
+        // the build has ended, so no task gives this its logger
+        final Logger logger = Logging.getLogger(DirectRuntimeBuildService.class);
+        logger.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
             " compile-only runtime(s)", runtimes.size(), compileRuntimes.size());
-        if (LOG.isDebugEnabled()) {
+        if (logger.isDebugEnabled()) {
             runtimes.keySet().forEach(fingerprint ->
-                LOG.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
+                logger.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
         }
         try {
             closeEntries(Stream.concat(compileRuntimes.values().stream(), runtimes.values().stream()).toList());
@@ -354,7 +355,7 @@ public abstract class DirectRuntimeBuildService
             compileRuntimes.clear();
             runtimes.clear();
             // last: on Windows no jar that a loader holds open can be deleted
-            copies.close(LOG);
+            copies.close(logger);
         }
     }
 

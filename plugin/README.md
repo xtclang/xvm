@@ -139,8 +139,8 @@ dependencies {
   compiles `ATTACHED`.
 - The task's source files become one `ModuleSet`: a source module for each, with the task's resource directory, and
   the task's version, timestamp and warning options. The set's input is the module path without the shared libraries.
-- `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set, on a thread of its own, with a
-  `ModuleCompiler` that it leases from `EmbeddedCompilers`, a pool for each set of shared libraries. The call orders
+- `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set (`ModuleSetCompile`), on a thread of its
+  own, with a `ModuleCompiler` that it leases from `EmbeddedCompilers`, a pool for each set of shared libraries. The call orders
   the modules by their imports and compiles them group by group, each against what the groups before it compiled to.
 - When the call ends, the task logs each module's diagnostics, and `ModuleSetBuild.write` writes the modules' files,
   named as the command line names them, and deletes the earlier file of a module that did not compile. It writes
