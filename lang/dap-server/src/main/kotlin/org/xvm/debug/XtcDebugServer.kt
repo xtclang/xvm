@@ -1355,8 +1355,9 @@ class XtcDebugServer(
 
     /**
      * For a stop at a breakpoint whose condition cannot be evaluated, the console line that says so: the breakpoint's
-     * file and line, its condition, and why. The stop's description says why too, but not every client shows it;
-     * LSP4IJ 0.21.0 shows it nowhere, while every client shows console output. Null for any other stop.
+     * file and line, its condition, and why. The stop's description says why too, but not every client shows it:
+     * LSP4IJ shows a stop's description only for exceptions and data breakpoints, while every client shows console
+     * output. Null for any other stop.
      */
     private fun unevaluated(stop: StopState): String? {
         val why = stop.description?.takeIf { it.startsWith(UNEVALUATED_CONDITION) }?.removePrefix(UNEVALUATED_CONDITION) ?: return null

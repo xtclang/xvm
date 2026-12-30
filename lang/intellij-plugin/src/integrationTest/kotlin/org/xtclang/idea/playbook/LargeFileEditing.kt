@@ -15,7 +15,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.APPEND
 import java.nio.file.StandardOpenOption.CREATE
 
-// TODO LSP4IJ: UP17 — the underlying IntelliJ interval tree scales poorly when many ranges are
+// TODO INTELLIJ: UP17 — the underlying IntelliJ interval tree scales poorly when many ranges are
 // invalidated together. Keep this diagnostic and freeze gate until the platform repair is verified.
 
 /** The methods of the decorated module, 3 semantic tokens and so 3 highlighters each. */

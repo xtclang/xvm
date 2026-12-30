@@ -54,8 +54,8 @@ potential-bugs:
 
 style:
   ForbiddenComment:
-    # A TODO is how this code marks known follow-up work, LSP4IJ workarounds tagged with their UP row among them
-    # (`// TODO LSP4IJ: UPxx`), so only FIXME and STOPSHIP stay forbidden.
+    # A TODO is how this code marks known follow-up work, workarounds of upstream problems tagged with their UP row among them
+    # (`// TODO LSP4IJ: UPxx`, or INTELLIJ, LSP4J or VSCODE), so only FIXME and STOPSHIP stay forbidden.
     comments:
       - reason: 'Forbidden FIXME todo marker in comment, please fix the problem.'
         value: 'FIXME:'

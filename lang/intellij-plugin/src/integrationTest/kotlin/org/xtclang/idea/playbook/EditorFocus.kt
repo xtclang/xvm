@@ -106,7 +106,7 @@ fun Driver.focusEditor(
  * Restore application focus without replaying the action that opened a dialog or applied an edit.
  */
 internal fun Driver.restorePopupFocus(editor: Editor): Boolean {
-    // TODO LSP4IJ: UP20 (IntelliJ Driver) captures modality before posting its EDT call.
+    // TODO INTELLIJ: UP20 — Driver captures modality before posting its EDT call.
     // A dialog can open between those steps. Use the probe's bounded Swing dispatch until
     // Driver makes observation/focus calls safe across a modal transition.
     fun focused() = withContext(OnDispatcher.DEFAULT) { utility(NativeEditorUi::class).hasFocus(editor) }

@@ -237,7 +237,7 @@ class XdkStdioTest {
                         "textDocument" to mapOf("uri" to URI),
                         "position" to mapOf("line" to "not-a-number", "character" to 0),
                     ),
-                    // TODO LSP4IJ: UP15 — underlying LSP4J 1.0.0 labels valid JSON with bad parameter
+                    // TODO LSP4J: UP15 — LSP4J 1.0.0 labels valid JSON with bad parameter
                     // types ParseError. Switch to InvalidParams after its decoder is repaired;
                     // retain reader-recovery checks.
                     ResponseErrorCode.ParseError,

@@ -733,7 +733,7 @@ internal fun ParityScenarios.runEntryCases() {
             val (watch, watched) = data.strings("watch")
             val shown = evaluate(watch)
             check(shown["value"]?.asString == watched) { "$watch is not $watched after $call: $shown" }
-            // TODO LSP4IJ: UP41 — LSP4IJ sends DAP `cancel` for an evaluation whose result is abandoned
+            // TODO INTELLIJ: UP41 — LSP4IJ sends DAP `cancel` for an evaluation whose result is abandoned
             // (redhat-developer/lsp4ij#2122, #2386, #2441), but IntelliJ never tells an evaluator that the Evaluate
             // dialog has abandoned one (IJPL-260358), so a canceled run is checked in VS Code only
             val ended = run(data.string("loop"))["error"]?.asString.orEmpty()

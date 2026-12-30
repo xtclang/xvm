@@ -39,7 +39,7 @@ internal fun <T> awaitUi(
     getter: () -> T,
     checker: (T) -> Boolean,
 ): T {
-    // TODO LSP4IJ: UP29 — Driver waitFor checks a successful remote predicate again before
+    // TODO INTELLIJ: UP29 — Driver waitFor checks a successful remote predicate again before
     // returning. A connection restart between those reads produces an immediate false timeout.
     // Keep this until Driver accepts each observation once and uses a monotonic deadline.
     val started = TimeSource.Monotonic.markNow()

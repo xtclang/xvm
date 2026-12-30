@@ -127,7 +127,7 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
                             }
 
                             else -> {
-                                // TODO LSP4IJ: UP24 — IDEA's asynchronous formatting application is
+                                // TODO INTELLIJ: UP24 — IDEA's asynchronous formatting application is
                                 // undo-transparent: standalone Format undoes but cannot redo. Keep
                                 // synchronous Save's command; give asynchronous replies their own
                                 // short write command without waiting for the server on the EDT.
