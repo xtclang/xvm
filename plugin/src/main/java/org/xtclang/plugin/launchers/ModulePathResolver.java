@@ -38,7 +38,7 @@ public class ModulePathResolver {
     private final Provider<@NotNull Directory> xdkContentsDir;
     private final Map<String, Provider<@NotNull Directory>> sourceSetOutputDirs;
     private final ConfigurableFileCollection customModulePath;
-    private final Provider<@NotNull FileCollection> xtcModuleDependencies;
+    private final FileCollection xtcModuleDependencies;
 
     public ModulePathResolver(
             final Logger logger,
@@ -46,7 +46,7 @@ public class ModulePathResolver {
             final Provider<@NotNull Directory> xdkContentsDir,
             final Map<String, Provider<@NotNull Directory>> sourceSetOutputDirs,
             final ConfigurableFileCollection customModulePath,
-            final Provider<@NotNull FileCollection> xtcModuleDependencies) {
+            final FileCollection xtcModuleDependencies) {
         this.logger = logger;
         this.objects = objects;
         this.xdkContentsDir = xdkContentsDir;
@@ -65,7 +65,7 @@ public class ModulePathResolver {
         // This supports aggregator projects that collect modules in a custom location
         if (customModulePath.isEmpty()) {
             // Use xtcModule dependencies only when no custom module path is set
-            final var xtcModuleDeclarations = resolveFiles(xtcModuleDependencies.get());
+            final var xtcModuleDeclarations = resolveFiles(xtcModuleDependencies);
             map.put(XTC_CONFIG_NAME_MODULE_DEPENDENCY, xtcModuleDeclarations);
         } else {
             final var customModulePathSet = resolveAsDirectories(customModulePath);

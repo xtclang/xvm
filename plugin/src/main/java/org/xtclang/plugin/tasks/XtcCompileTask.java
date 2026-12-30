@@ -1,5 +1,7 @@
 package org.xtclang.plugin.tasks;
 
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -8,6 +10,7 @@ import java.io.File;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javax.inject.Inject;
@@ -149,6 +152,17 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     @Internal("What the compile reads from these is in getXtcModuleDependencyApis()")
     public FileCollection getXtcModuleDependencies() {
         return compileModuleDependencies;
+    }
+
+    /**
+     * A compile sees the output of its own source set and of the main one, not of any other: the main source set does
+     * not depend on the tests, whose modules may be left from an earlier build.
+     */
+    @Override
+    protected Map<String, Provider<@NotNull Directory>> getModulePathOutputDirs() {
+        return sourceSetOutputDirs.entrySet().stream()
+            .filter(entry -> entry.getKey().equals(SourceSet.MAIN_SOURCE_SET_NAME) || entry.getKey().equals(sourceSetName))
+            .collect(toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /**

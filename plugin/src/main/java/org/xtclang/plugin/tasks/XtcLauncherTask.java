@@ -387,10 +387,18 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
                 logger,
                 objects,
                 xdkContentsDir,
-                sourceSetOutputDirs,
+                getModulePathOutputDirs(),
                 modulePath,
-                xtcModuleDependencies
+                getXtcModuleDependencies()
         ).resolveFullModulePath();
+    }
+
+    /**
+     * @return the output directories on the task's module path, by the name of their source set
+     */
+    @Internal
+    protected Map<String, Provider<@NotNull Directory>> getModulePathOutputDirs() {
+        return sourceSetOutputDirs;
     }
 
     @InputFiles
