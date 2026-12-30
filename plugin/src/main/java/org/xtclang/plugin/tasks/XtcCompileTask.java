@@ -107,7 +107,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         // Build source-set-specific module dependencies for compilation
         // Main compile: only xtcModule (external deps)
         // Other source sets: xtcModule + their own incoming module configuration.
-        // The test configuration also includes main output.
+        // Their configurations also include main output.
         // This avoids the circular dependency where a task's output is also its input
         this.compileModuleDependencies = objects.fileCollection();
         this.compileModuleDependencyApis = objects.fileCollection();

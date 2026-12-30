@@ -74,6 +74,8 @@ class SourceSetWiringTest {
         assertTrue(run.getTaskDependencies().getDependencies(run).contains(compile));
         assertTrue(compile.getTaskDependencies().getDependencies(compile)
             .contains(tasks.named("processIntegrationXtcResources").get()));
+        assertTrue(compile.getXtcModuleDependencies().contains(project.file("build/xtc/main/lib")));
+        assertTrue(compile.getTaskDependencies().getDependencies(compile).contains(tasks.named("compileXtc").get()));
 
         // a compile's module path has what its own source set and main have, a run's has what every source set has
         final var main = project.file("build/xtc/main/lib");
