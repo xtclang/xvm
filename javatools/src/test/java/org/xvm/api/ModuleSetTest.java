@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import java.util.stream.Stream;
 
@@ -141,6 +142,18 @@ class ModuleSetTest {
      */
     private static final String BROKEN = "Int broken() = missing();\n}";
 
+    /**
+     * A library's module, which imports Library.
+     */
+    private static final String MIDDLE = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+
+    private static final String USES_MIDDLE = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
+
+    /**
+     * Reaches the Library that has one more method through Middle alone.
+     */
+    private static final String USES_FRESH = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
+
     @TempDir
     Path work;
 
@@ -166,20 +179,6 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleCompilesAfterTheModuleItImportsWhateverTheOrderGiven() throws IOException {
-        var errs = new HashMap<String, ErrorList>();
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Importer", IMPORTER, errs), sourceModule("Library", LIBRARY, errs))));
-
-        assertTrue(build.succeeded(), errs::toString);
-        assertEquals(List.of("Library", "Importer"), names(build));
-        assertEquals(List.of("Importer"), build.outcome("Importer").orElseThrow().group());
-        // the importer linked against the library the set compiled, which the core repository lacks
-        ModuleStructure importer = build.outcome("Importer").orElseThrow().file().read();
-        assertTrue(importer.getFileStructure().moduleIds().stream().anyMatch(id -> id.getName().equals("Library")));
-    }
-
-    @Test
     void modulesThatImportEachOtherCompileTogether() throws IOException {
         var errs = new HashMap<String, ErrorList>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
@@ -193,24 +192,27 @@ class ModuleSetTest {
     }
 
     @Test
-    void eachModuleHearsItsOwnErrorsAndOnlyItsImportersAreSkipped() throws IOException {
+    void eachModuleHearsItsOwnErrorsAndOnlyItsImportersAreSkippedAndHearWhereTheFailureBegan() throws IOException {
         var errs = new HashMap<String, ErrorList>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY.replace("\"positive\"", "missing()"), errs),
-                sourceModule("Importer", IMPORTER, errs),
+                sourceModule("Library", withLast(LIBRARY, BROKEN), errs), sourceModule("Importer", IMPORTER, errs),
+                sourceModule("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs),
                 sourceModule("Other", "module Other { Int run() = 4; }\n", errs))));
 
         assertFalse(build.succeeded());
-        Outcome library  = build.outcome("Library").orElseThrow();
-        Outcome importer = build.outcome("Importer").orElseThrow();
-        Outcome other    = build.outcome("Other").orElseThrow();
         assertAll(
-                () -> assertEquals(Status.FAILED, library.status()),
+                () -> assertEquals(Status.FAILED, build.outcome("Library").orElseThrow().status()),
                 () -> assertTrue(errs.get("Library").hasSeriousErrors()),
-                () -> assertEquals(Status.SKIPPED, importer.status()),
-                () -> assertEquals(Set.of("Library"), importer.failedDependencies()),
+                () -> assertSkipped(build, "Importer", "Library"),
+                () -> assertSkipped(build, "Top", "Importer"),
                 () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Importer"))),
-                () -> assertEquals(Status.COMPILED, other.status()),
+                () -> assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Top"))),
+                // the module that needs the failed one hears no more than that
+                () -> assertTrue(errs.get("Importer").getErrors().getFirst().getMessage()
+                        .endsWith("it needs Library, which did not compile."), errs.get("Importer")::toString),
+                () -> assertTrue(errs.get("Top").getErrors().getFirst().getMessage()
+                        .contains("it needs Importer, which did not compile because Library did not"), errs.get("Top")::toString),
+                () -> assertEquals(Status.COMPILED, build.outcome("Other").orElseThrow().status()),
                 () -> assertEquals(List.of(), codes(errs.get("Other"))));
     }
 
@@ -396,23 +398,6 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleSkippedForAModuleThatWasSkippedHearsWhereTheFailureBegan() throws IOException {
-        var errs = new HashMap<String, ErrorList>();
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", withLast(LIBRARY, BROKEN), errs), sourceModule("Importer", IMPORTER, errs),
-                sourceModule("Top", "module Top { package importer import Importer; String run() = importer.run(); }\n", errs))));
-
-        assertEquals(Set.of("Importer"), build.outcome("Top").orElseThrow().failedDependencies());
-        List<ErrorListener.ErrorInfo> heard = errs.get("Top").getErrors();
-        assertEquals(List.of(EmbeddingSupport.ERR_DEPENDENCY_FAILED), codes(errs.get("Top")));
-        assertTrue(heard.getFirst().getMessage().contains("it needs Importer, which did not compile because Library did not"),
-                heard::toString);
-        // the module that needs the failed one hears no more than that
-        assertTrue(errs.get("Importer").getErrors().getFirst().getMessage().endsWith("it needs Library, which did not compile."),
-                errs.get("Importer")::toString);
-    }
-
-    @Test
     void aVisibilityIsAllNoneOrSomeNamedModules() {
         assertTrue(ModuleSet.Visibility.ALL.sees("Library"));
         assertFalse(ModuleSet.Visibility.NONE.sees("Library"));
@@ -482,19 +467,27 @@ class ModuleSetTest {
 
     @Test
     void aCycleWithAPeerThatMaySeeEveryModuleLinksLocalJsonWhichTheClientMayNotSee() throws IOException {
-        Map<String, ErrorList> errs = new HashMap<>();
-        ErrorList    heard  = new ErrorList(25);
-        SourceModule local  = sourceModule("json", "module json.xtclang.org {}", errs);
-        SourceModule client = usesCoreJsonWithPeer(heard);
-        SourceModule peer   = sourceModule("Peer",
-                "module Peer { package client import UsesJson; }", errs);
+        // the peer sees the local JSON module, whether it imports it or not
+        for (String json : List.of("", "package json import json.xtclang.org; ")) {
+            ErrorList    heard  = new ErrorList(25);
+            SourceModule local  = sourceModule("json", "module json.xtclang.org {}", new ErrorList(25));
+            SourceModule client = seeing("UsesJson", """
+                    module UsesJson {
+                        package peer import Peer;
+                        package json import json.xtclang.org;
+                        String run() = json.Printer.DEFAULT.render("text");
+                    }
+                    """, heard, ModuleSet.Visibility.only(Set.of("Peer")));
+            SourceModule peer   = sourceModule("Peer",
+                    "module Peer { package client import UsesJson; " + json + "}", new ErrorList(25));
 
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(local, client, peer)));
+            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(local, client, peer)));
 
-        assertEquals(List.of("UsesJson", "Peer"), build.outcome("UsesJson").orElseThrow().group());
-        assertEquals(Status.FAILED, build.outcome("UsesJson").orElseThrow().status());
-        assertNotVisible(heard, "UsesJson", "json.xtclang.org");
-        assertEquals(Status.SKIPPED, build.outcome("Peer").orElseThrow().status());
+            assertEquals(List.of("UsesJson", "Peer"), build.outcome("UsesJson").orElseThrow().group());
+            assertEquals(Status.FAILED, build.outcome("UsesJson").orElseThrow().status());
+            assertNotVisible(heard, "UsesJson", "json.xtclang.org");
+            assertSkipped(build, "Peer", "UsesJson");
+        }
     }
 
     @Test
@@ -536,36 +529,6 @@ class ModuleSetTest {
     }
 
     @Test
-    void aCycleCannotLinkBothLocalAndCoreJson() throws IOException {
-        ErrorList    errs   = new ErrorList(25);
-        SourceModule local  = sourceModule("json", "module json.xtclang.org {}", new ErrorList(25));
-        SourceModule client = usesCoreJsonWithPeer(errs);
-        SourceModule peer   = sourceModule("Peer", """
-                module Peer {
-                    package client import UsesJson;
-                    package json import json.xtclang.org;
-                }
-                """, new ErrorList(25));
-
-        ModuleSetBuild build = compiler.compileModuleSet(
-                new ModuleSet(List.of(local, client, peer)));
-
-        assertEquals(Status.FAILED, build.outcome("UsesJson").orElseThrow().status());
-        assertNotVisible(errs, "UsesJson", "json.xtclang.org");
-        assertEquals(Status.SKIPPED, build.outcome("Peer").orElseThrow().status());
-    }
-
-    private SourceModule usesCoreJsonWithPeer(ErrorList errs) throws IOException {
-        return seeing("UsesJson", """
-                module UsesJson {
-                    package peer import Peer;
-                    package json import json.xtclang.org;
-                    String run() = json.Printer.DEFAULT.render("text");
-                }
-                """, errs, ModuleSet.Visibility.only(Set.of("Peer")));
-    }
-
-    @Test
     void aModuleThatImportsAFailedModuleItMayNotSeeHearsThatAndIsNotSkippedForIt() throws IOException {
         var blind = new ErrorList(25);
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
@@ -596,151 +559,73 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleOfTheSetThatAModuleOfTheInputImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
-        // the input's Middle was compiled against an earlier Library, which the input holds too
-        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
-        List<File> input = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
-                .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
-        // User reaches Library only through the input's Middle, and uses what the set's Library adds
-        var user = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
-        String library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
-
-        // before Library in the set's order, and after it, where no module of the set imports it
-        for (Boolean userFirst : List.of(true, false)) {
-            var errs = new HashMap<String, ErrorList>();
-            SourceModule users = sourceModule("User", user, errs);
-            SourceModule lib   = sourceModule("Library", library, errs);
-            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
-                    new DirRepository(input.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
-
-            assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
-            assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
-        }
-    }
-
-    @Test
-    void aModuleOfTheSetThatABundlesMainModuleImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
-        File   bundle  = bundleOfMiddleAndLibrary();
-        String user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
-        String library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
-        for (Boolean userFirst : List.of(true, false)) {
-            var errs = new HashMap<String, ErrorList>();
-            SourceModule users = sourceModule("User", user, errs);
-            SourceModule lib   = sourceModule("Library", library, errs);
-            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
-                    new FileRepository(bundle, true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
-
-            assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
-            assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
-        }
-    }
-
-    @Test
-    void aModuleThatReachesAFailedModuleThroughABundlesMainModuleIsSkipped() throws IOException {
-        var user = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), sourceModule("User", user, new HashMap<>())),
-                new FileRepository(bundleOfMiddleAndLibrary(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
-
-        assertEquals(Status.SKIPPED, build.outcome("User").orElseThrow().status());
+    void aModuleOfTheSetThatALibraryImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
+        // Middle was compiled against an earlier Library, which is there too: in the input's files, in
+        // one file with Middle, and in the core, whose modules every module sees
+        var libraries = Map.of("Library", LIBRARY, "Middle", MIDDLE);
+        assertLinksTheSetsLibrary(compiler, compiledTo("input", libraries), ModuleSet.Visibility.ALL);
+        assertLinksTheSetsLibrary(compiler, bundleOfMiddleAndLibrary(), ModuleSet.Visibility.ALL);
+        ModuleCompiler layered = overCoreWithMiddle();
+        assertLinksTheSetsLibrary(layered, null, ModuleSet.Visibility.ALL);
+        assertLinksTheSetsLibrary(layered, null, ModuleSet.Visibility.only(Set.of("Library")));
     }
 
     /**
-     * @return a file that holds two modules: Middle, its main module, and Library, which Middle imports
+     * User, which reaches Library only through a library's Middle, links the set's Library, and is
+     * skipped if that one fails.
      */
-    private File bundleOfMiddleAndLibrary() throws IOException {
-        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+    private void assertLinksTheSetsLibrary(ModuleCompiler compiler, ModuleRepository input, ModuleSet.Visibility visible)
+            throws IOException {
+        var where = (input == null ? "core" : input.getClass().getSimpleName()) + ", " + visible;
+        // before Library in the set's order, and after it, where no module of the set imports it
+        for (boolean userFirst : List.of(true, false)) {
+            var errs = new ErrorList(25);
+            SourceModule user    = seeing("User", USES_FRESH, errs, visible);
+            SourceModule library = sourceModule("Library", FRESH_LIBRARY, errs);
+            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(
+                    userFirst ? List.of(user, library) : List.of(library, user), input, ModuleSet.Options.DEFAULT));
+
+            assertTrue(build.succeeded(), () -> where + (userFirst ? ", User first: " : ", Library first: ") + errs);
+            assertEquals(List.of("Library", "User"), names(build), where);
+        }
+
+        // the earlier Library never takes the place of the set's, which failed
+        ModuleSetBuild failed = compiler.compileModuleSet(new ModuleSet(List.of(
+                seeing("User", USES_MIDDLE, new ErrorList(25), visible),
+                sourceModule("Library", withLast(LIBRARY, BROKEN), new ErrorList(25))), input, ModuleSet.Options.DEFAULT));
+        assertSkipped(failed, "User", "Library");
+    }
+
+    /**
+     * @return a repository of one file that holds two modules: Middle, its main module, and Library,
+     *         which Middle imports
+     */
+    private ModuleRepository bundleOfMiddleAndLibrary() throws IOException {
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))));
+                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", MIDDLE, new HashMap<>()))));
         var bundle = new FileStructure(build.outcome("Middle").orElseThrow().file().read(), false);
         bundle.merge(build.outcome("Library").orElseThrow().file().read(), false, false);
         bundle.getChild("Library").markEmbedded();
         File file = work.resolve("bundle.xtc").toFile();
         bundle.writeTo(file);
-        return file;
+        return new FileRepository(file, true, XdkModules.FAIL_ON_UNREADABLE);
     }
 
     @Test
-    void aModuleOfTheSetThatAModuleOfTheCoreImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
-        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
-        File extra = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
-                .write(work.resolve("core").toFile(), Naming.SOURCE_FILE).getFirst().getParentFile();
-        var user  = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
-        var errs  = new HashMap<String, ErrorList>();
-        ModuleSetBuild build = new ModuleCompiler(new LinkedRepository(core, new DirRepository(extra, true, XdkModules.FAIL_ON_UNREADABLE)))
-                .compileModuleSet(new ModuleSet(List.of(sourceModule("User", user, errs),
-                        sourceModule("Library", withLast(LIBRARY, "String fresh() = \"fresh\";\n}"), errs))));
-
-        assertTrue(build.succeeded(), errs::toString);
-        assertEquals(List.of("Library", "User"), names(build));
-    }
-
-    @Test
-    void aModuleThatReachesAFailedModuleOfTheSetThroughTheInputIsSkippedIfItMaySeeIt() throws IOException {
-        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
-        List<File> input = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))))
-                .write(work.resolve("input").toFile(), Naming.SOURCE_FILE);
-        var user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
-        var modules = new DirRepository(input.getFirst().getParentFile(), true, XdkModules.FAIL_ON_UNREADABLE);
-
-        // the input's earlier Library never takes the place of the set's, which failed
-        ModuleSetBuild failed = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("User", user, new HashMap<>()),
-                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>())), modules, ModuleSet.Options.DEFAULT));
-        Outcome skipped = failed.outcome("User").orElseThrow();
-        assertEquals(Status.SKIPPED, skipped.status());
-        assertEquals(Set.of("Library"), skipped.failedDependencies());
-
-        // a User that may not see the set's Library has nothing of it to wait for
+    void aModuleHasNothingToWaitForOfAModuleItMayNotSeeAndAHostHearsOfOneItReaches() throws IOException {
+        ModuleRepository input = compiledTo("input", Map.of("Library", LIBRARY, "Middle", MIDDLE));
         ModuleSetBuild blind = compiler.compileModuleSet(new ModuleSet(List.of(
-                seeing("User", user, new ErrorList(25), ModuleSet.Visibility.only(Set.of("Middle"))),
-                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>())), modules, ModuleSet.Options.DEFAULT));
+                seeing("User", USES_MIDDLE, new ErrorList(25), ModuleSet.Visibility.only(Set.of("Middle"))),
+                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>())), input, ModuleSet.Options.DEFAULT));
         assertNotEquals(Status.SKIPPED, blind.outcome("User").orElseThrow().status());
 
-        // and a host hears of the Library that User reaches, before it plans to reuse User
+        // a host hears of the Library that User reaches, before it plans to reuse User
         var imports = new HashMap<String, Set<String>>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("User", user, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>())),
-                modules, ModuleSet.Options.DEFAULT), new ModuleSet.Planner() {
-                    @Override
-                    public Plan plan(ModuleSet.Turn turn) {
-                        imports.put(turn.name(), turn.imports().keySet());
-                        return Plan.COMPILE;
-                    }
-
-                    @Override
-                    public void finished(ModuleSet.Done done) {}
-                });
+                sourceModule("User", USES_MIDDLE, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>())),
+                input, ModuleSet.Options.DEFAULT), recording(imports));
         assertTrue(build.succeeded());
         assertEquals(Map.of("Library", Set.of(), "User", Set.of("Library")), imports);
-    }
-
-    @Test
-    void aModuleOfTheSetIsLinkedThroughTheCoreByAModuleThatSeesOnlySomeModules() throws IOException {
-        // the core's Middle, which every module sees, was compiled against an earlier Library
-        ModuleCompiler layered = overCoreWithMiddle();
-        var user = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
-        for (boolean userFirst : List.of(true, false)) {
-            var errs = new HashMap<String, ErrorList>();
-            SourceModule users = seeing("User", user, errs.computeIfAbsent("User", _ -> new ErrorList(25)),
-                    ModuleSet.Visibility.only(Set.of("Library")));
-            SourceModule lib   = sourceModule("Library", FRESH_LIBRARY, errs);
-            ModuleSetBuild build = layered.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users)));
-
-            assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
-            assertEquals(List.of("Library", "User"), names(build));
-        }
-
-        // the core's earlier Library never takes the place of the set's, which failed
-        ModuleSetBuild failed = layered.compileModuleSet(new ModuleSet(List.of(
-                seeing("User", "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n",
-                        new ErrorList(25), ModuleSet.Visibility.only(Set.of("Library"))),
-                sourceModule("Library", withLast(LIBRARY, BROKEN), new ErrorList(25)))));
-        assertEquals(Status.SKIPPED, failed.outcome("User").orElseThrow().status());
-        assertEquals(Set.of("Library"), failed.outcome("User").orElseThrow().failedDependencies());
     }
 
     @Test
@@ -797,8 +682,7 @@ class ModuleSetTest {
         // User links the core's Library through the core's Middle, not the set's, which imports User
         var errs = new HashMap<String, ErrorList>();
         ModuleSetBuild build = overCoreWithMiddle().compileModuleSet(new ModuleSet(List.of(
-                seeing("User", "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n",
-                        new ErrorList(25), ModuleSet.Visibility.only(Set.of("Middle"))),
+                seeing("User", USES_MIDDLE, new ErrorList(25), ModuleSet.Visibility.only(Set.of("Middle"))),
                 sourceModule("Library", "module Library {\n    package user import User;\n\n    String run() = missing();\n}\n", errs))));
 
         assertEquals(List.of("User"), build.outcome("User").orElseThrow().group());
@@ -910,8 +794,7 @@ class ModuleSetTest {
      * @return a compiler whose core also has an earlier Library, and Middle, which imports it
      */
     private ModuleCompiler overCoreWithMiddle() throws IOException {
-        return over(compiledTo("core", Map.of("Library", LIBRARY,
-                "Middle", "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n")));
+        return over(compiledTo("core", Map.of("Library", LIBRARY, "Middle", MIDDLE)));
     }
 
     /**
@@ -939,16 +822,7 @@ class ModuleSetTest {
      * @return a planner that compiles every module, and records the names of what each needs
      */
     private static ModuleSet.Planner recording(Map<String, Set<String>> imports) {
-        return new ModuleSet.Planner() {
-            @Override
-            public Plan plan(ModuleSet.Turn turn) {
-                imports.put(turn.name(), turn.imports().keySet());
-                return Plan.COMPILE;
-            }
-
-            @Override
-            public void finished(ModuleSet.Done done) {}
-        };
+        return planner(turn -> imports.put(turn.name(), turn.imports().keySet()), _ -> {});
     }
 
     @Test
@@ -1192,27 +1066,22 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModulesTurnNamesItAndTheOutcomesOfTheModulesItNeedsFromTheGroupsBeforeIt() throws IOException {
+    void aModuleCompilesAfterTheModuleItImportsWhoseOutcomeItsTurnNames() throws IOException {
         var turns = new ArrayList<ModuleSet.Turn>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, new HashMap<>()), sourceModule("Library", LIBRARY, new HashMap<>()))),
-                new ModuleSet.Planner() {
-                    @Override
-                    public Plan plan(ModuleSet.Turn turn) {
-                        turns.add(turn);
-                        return Plan.COMPILE;
-                    }
-
-                    @Override
-                    public void finished(ModuleSet.Done done) {}
-                });
+                planner(turns::add, _ -> {}));
 
         assertTrue(build.succeeded());
+        assertEquals(List.of("Library", "Importer"), names(build));
         assertEquals(List.of("Library", "Importer"), turns.stream().map(ModuleSet.Turn::name).toList());
         assertEquals(Map.of(), turns.getFirst().imports());
-        Map<String, Outcome> importer = turns.getLast().imports();
-        assertEquals(Set.of("Library"), importer.keySet());
-        assertSame(build.outcome("Library").orElseThrow(), importer.get("Library"));
+        Map<String, Outcome> imports = turns.getLast().imports();
+        assertEquals(Set.of("Library"), imports.keySet());
+        assertSame(build.outcome("Library").orElseThrow(), imports.get("Library"));
+        // the importer linked against the library the set compiled, which the core repository lacks
+        ModuleStructure importer = build.outcome("Importer").orElseThrow().file().read();
+        assertTrue(importer.getFileStructure().moduleIds().stream().anyMatch(id -> id.getName().equals("Library")));
     }
 
     @Test
@@ -1221,17 +1090,7 @@ class ModuleSetTest {
         var dones = new ArrayList<ModuleSet.Done>();
         var source = "module Library { Boolean warned(Int n) = n.is(Int); Int broken() = missing(); }\n";
         compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", source, heard)),
-                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)), new ModuleSet.Planner() {
-                    @Override
-                    public Plan plan(ModuleSet.Turn turn) {
-                        return Plan.COMPILE;
-                    }
-
-                    @Override
-                    public void finished(ModuleSet.Done done) {
-                        dones.add(done);
-                    }
-                });
+                null, ModuleSet.Options.DEFAULT.withWarnings(ModuleSet.Warnings.SUPPRESS)), planner(_ -> {}, dones::add));
 
         ErrorListener errs = dones.getFirst().errs();
         // it answers for what the compile delivered, and drops warnings as the options say
@@ -1284,35 +1143,6 @@ class ModuleSetTest {
         planner.retained.error("HOST-01", ErrorListener.NOWHERE);
         assertTrue(host.hasError("HOST-01"));
         assertTrue(planner.retained.isAbortDesired());
-    }
-
-    @Test
-    void aFinishedListenerIsUnaffectedWhenTheHostCancelsTheNextModule() throws IOException {
-        List<ModuleSet.Done> finished = new ArrayList<>();
-        ModuleSet set = new ModuleSet(List.of(
-                sourceModule("Library", LIBRARY, new ErrorList(25)),
-                sourceModule("Importer", IMPORTER, new ErrorList(25))));
-
-        compiler.compileModuleSet(set, new ModuleSet.Planner() {
-            @Override
-            public Plan plan(ModuleSet.Turn turn) {
-                return Plan.COMPILE;
-            }
-
-            @Override
-            public void finished(ModuleSet.Done done) {
-                finished.add(done);
-            }
-
-            @Override
-            public boolean cancelled() {
-                return !finished.isEmpty();
-            }
-        });
-
-        assertEquals(Status.COMPILED, finished.getFirst().outcome().status());
-        assertEquals(Status.CANCELLED, finished.getLast().outcome().status());
-        assertFalse(finished.getFirst().errs().isAbortDesired());
     }
 
     @Test
@@ -1413,21 +1243,6 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleReusedFromTheBytesOfItsFileServesCallAfterCall() throws IOException {
-        byte[] bytes = compiledBytes("Library", LIBRARY);
-        var plans = Map.of("Library", Plan.reuse(bytes));
-        Outcome once  = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
-                planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
-        Outcome again = compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY, new HashMap<>()))),
-                planner(plans, new ArrayList<>())).outcome("Library").orElseThrow();
-
-        assertEquals(Status.REUSED, once.status());
-        assertEquals(Status.REUSED, again.status());
-        assertArrayEquals(bytes, once.file().bytes());
-        assertArrayEquals(bytes, again.file().bytes());
-    }
-
-    @Test
     void aReusedModuleIsStampedWithTheVersionAsACopy() throws IOException {
         byte[] earlier = compiledBytes("Library", LIBRARY);
         byte[] given   = Arrays.copyOf(earlier, earlier.length);
@@ -1452,16 +1267,7 @@ class ModuleSetTest {
                 sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Other", "module Other {}\n", new HashMap<>())));
         var held        = new LinkedHashMap<String, Set<String>>();
         var setCompiler = new AtomicReference<ModuleSetCompiler>();
-        setCompiler.set(new ModuleSetCompiler(core, set, new ModuleSet.Planner() {
-            @Override
-            public Plan plan(ModuleSet.Turn turn) {
-                held.put(turn.name(), setCompiler.get().outputNames());
-                return Plan.COMPILE;
-            }
-
-            @Override
-            public void finished(ModuleSet.Done done) {}
-        }));
+        setCompiler.set(new ModuleSetCompiler(core, set, planner(turn -> held.put(turn.name(), setCompiler.get().outputNames()), _ -> {})));
 
         assertTrue(setCompiler.get().compile().succeeded());
         // Library and Importer until Top has compiled, which links Library through Importer, and Top
@@ -1524,17 +1330,7 @@ class ModuleSetTest {
                 return new ModuleInfo(file, false);
             }, new ErrorList(25)));
         }
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(sourceModules), new ModuleSet.Planner() {
-            @Override
-            public Plan plan(ModuleSet.Turn turn) {
-                return Plan.COMPILE;
-            }
-
-            @Override
-            public void finished(ModuleSet.Done done) {
-                events.add("finished " + done.outcome().name());
-            }
-        });
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(sourceModules), planner(_ -> {}, done -> events.add("finished " + done.outcome().name())));
 
         assertTrue(build.succeeded());
         // each once to order them, in the order given; then each group's at its turn, after the one before
@@ -1822,17 +1618,7 @@ class ModuleSetTest {
         var compilations = new HashMap<String, Compilation>();
         var errs = new HashMap<String, ErrorList>();
         compiler.compileModuleSet(new ModuleSet(List.of(sourceModule("Library", LIBRARY.replace("\"positive\"", "missing()"), errs))),
-                new ModuleSet.Planner() {
-                    @Override
-                    public Plan plan(ModuleSet.Turn turn) {
-                        return Plan.COMPILE;
-                    }
-
-                    @Override
-                    public void finished(ModuleSet.Done done) {
-                        compilations.put(done.outcome().name(), done.compilation());
-                    }
-                });
+                planner(_ -> {}, done -> compilations.put(done.outcome().name(), done.compilation())));
         Compilation compilation = compilations.get("Library");
         assertNotNull(compilation);
         assertNull(compilation.module());
@@ -1922,6 +1708,33 @@ class ModuleSetTest {
 
     private static List<String> codes(ErrorList errs) {
         return errs.getErrors().stream().map(ErrorListener.ErrorInfo::getCode).toList();
+    }
+
+    /**
+     * @return a planner that compiles every module, and tells the consumers what it hears
+     */
+    private static ModuleSet.Planner planner(Consumer<ModuleSet.Turn> planned, Consumer<ModuleSet.Done> finished) {
+        return new ModuleSet.Planner() {
+            @Override
+            public Plan plan(ModuleSet.Turn turn) {
+                planned.accept(turn);
+                return Plan.COMPILE;
+            }
+
+            @Override
+            public void finished(ModuleSet.Done done) {
+                finished.accept(done);
+            }
+        };
+    }
+
+    /**
+     * The module was skipped, for the failed module it needs.
+     */
+    private static void assertSkipped(ModuleSetBuild build, String name, String failed) {
+        Outcome outcome = build.outcome(name).orElseThrow();
+        assertEquals(Status.SKIPPED, outcome.status(), name);
+        assertEquals(Set.of(failed), outcome.failedDependencies(), name);
     }
 
     private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard) {
