@@ -1417,7 +1417,7 @@ public final class DebugConsole
     private String renderDebugger() {
         String   sFHeader  = "Call stack frames:";
         String[] asFrames  = renderFrames();
-        int      cchFrames = Math.clamp(longestOf(asFrames), sFHeader.length(), m_cWidth / 2);
+        int      cchFrames = Math.min(Math.max(longestOf(asFrames), sFHeader.length()), m_cWidth / 2);
 
         String   sVHeader  = "Variables and watches:";
         String[] asVars    = renderVars();
