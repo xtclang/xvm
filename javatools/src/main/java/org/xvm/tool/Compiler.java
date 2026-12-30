@@ -5,11 +5,15 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
+import java.text.Normalizer;
+
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -256,6 +260,12 @@ public class Compiler extends Launcher<CompilerOptions> {
         }
 
         var infoByName = new LinkedHashMap<String, ModuleInfo>();
+        // the target that each output file is for: two source files of one name in two
+        // directories get one file, unless the files are named after the modules; and two names
+        // that differ only in case, or in how Unicode composes a letter, are one file where the
+        // file system ignores that, as macOS's and Windows' ignore case by default and macOS's
+        // composition too, so they are refused on every file system
+        var infoByBinary = new HashMap<String, ModuleInfo>();
         for (int i = 0; i < cTargets; ++i) {
             ModuleInfo info    = targets.get(i);
             String     sModule = info.getQualifiedModuleName();
@@ -285,6 +295,20 @@ public class Compiler extends Launcher<CompilerOptions> {
                         + "project may be missing a \"build\" or \"target\" directory",
                         info.getFileSpec());
             } else {
+                ModuleInfo other   = infoByBinary.putIfAbsent(fileKey(binFile), info);
+                File       srcPrev = other == null ? null : other.getSourceFile();
+                File       binPrev = other == null ? null : other.getBinaryFile();
+                if (srcPrev != null && srcFile != null &&
+                        !srcPrev.getAbsoluteFile().equals(srcFile.getAbsoluteFile())) {
+                    String target = binPrev.getName().equals(binFile.getName())
+                            ? binFile.getPath()
+                            : binPrev + " and " + binFile + ", which a file system may take for one file";
+                    log(ERROR, "The modules of {} and {} would both be written to {}; {}compile " +
+                            "them to different directories", srcPrev, srcFile, target,
+                            options().isOutputFilenameQualified()
+                                    ? ""
+                                    : "use --qualify to name each file after its module, or ");
+                }
                 parentOf(binFile)
                         .filter(dir -> !dir.isDirectory() && dir.exists())
                         .ifPresent(_ -> log(ERROR,
@@ -780,6 +804,26 @@ public class Compiler extends Launcher<CompilerOptions> {
         // no sentinel comparison: a silent listener answers false to isAbortDesired anyway, so
         // the guard could never change the answer - and there is now more than one silent listener
         return isBadEnoughToAbort(m_sevWorst) || errs.isAbortDesired();
+    }
+
+    /**
+     * @return a key that two output files share if a file system may take them for one: the
+     *         directory as the file system names it, where two that exist are never confused, and
+     *         the file's name without its case, through upper case, as "\u00DF" is "SS" there, and
+     *         from lower case, as "\u1E9E" is "\u00DF" only there; and without how its letters are
+     *         composed
+     */
+    private static String fileKey(File file) {
+        File   dir = file.getAbsoluteFile().getParentFile();
+        String path;
+        try {
+            path = dir.getCanonicalPath();
+        } catch (IOException _) {
+            path = dir.getPath();
+        }
+        String name = Normalizer.normalize(file.getName(), Normalizer.Form.NFC);
+        return path + File.separator + Normalizer.normalize(
+                name.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     // ----- accessors -----------------------------------------------------------------------------
