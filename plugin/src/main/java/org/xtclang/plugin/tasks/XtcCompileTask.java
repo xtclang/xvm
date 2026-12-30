@@ -317,7 +317,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     private boolean shouldTrackLauncherRuntimeInputs() {
-        return getRebuild().get();
+        // EMBEDDED compiles every module whatever rebuild says, so another compiler makes other modules
+        return getRebuild().get() || getExecutionMode().get() == ExecutionMode.EMBEDDED;
     }
 
     @Input

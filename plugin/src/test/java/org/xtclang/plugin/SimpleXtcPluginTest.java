@@ -1,6 +1,7 @@
 package org.xtclang.plugin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -231,6 +232,12 @@ public class SimpleXtcPluginTest {
             compileXtc.getInputLauncherRuntimeCandidates().isEmpty(),
             "compileXtc should ignore launcher runtime candidates while rebuild is disabled"
         );
+
+        // which EMBEDDED ignores: it compiles every module, so another compiler makes another module
+        compileXtc.getExecutionMode().set(ExecutionMode.EMBEDDED);
+        assertFalse(compileXtc.getInputXtcJavaToolsConfig().isEmpty());
+        assertFalse(compileXtc.getInputLauncherRuntimeCandidates().isEmpty());
+        compileXtc.getExecutionMode().set(ExecutionMode.ATTACHED);
 
         final List<String> compileDependencies = compileXtc.getTaskDependencies().getDependencies(compileXtc).stream()
             .map(Task::getName)
