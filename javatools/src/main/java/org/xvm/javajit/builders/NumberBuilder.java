@@ -524,8 +524,8 @@ public class NumberBuilder extends AugmentingBuilder {
      * Load the primitive Number representation as a Java long array.
      */
     protected void loadLongValues(CodeBuilder code, JitMethodDesc jmd) {
-        int    bitLength = getBitLength();
-        int    size      = jmd.optimizedCtx();
+        int bitLength = getBitLength();
+        int size      = jmd.optimizedCtx();
 
         code.loadConstant(size)
             .newarray(TypeKind.LONG);
