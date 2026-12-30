@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkWorkspaceDiscovery
 import org.xvm.lsp.adapter.xdk.uncompiledRename
@@ -99,17 +100,16 @@ class XdkTeachingWorkspaceTest {
         assertThat(roots).hasSize(25)
         val watched = Watched()
         XdkAdapter(
-            { source, repository, errors ->
-                EmbeddingSupport.instance().compileModule(source, repository, errors)
-            },
-            { sources, repository, errors ->
-                EmbeddingSupport.instance().compileModule(sources, repository, errors).also { compilation ->
-                    watched.add(compilation)
-                    watched.add(compilation.pool())
-                    compilation.sourceTrees().forEach(watched::add)
-                }
-            },
-            { _, _, _, _, _ -> error("A complete rename proof must not use cursor recovery") },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors).also { compilation ->
+                        watched.add(compilation)
+                        watched.add(compilation.pool())
+                        compilation.sourceTrees().forEach(watched::add)
+                    }
+                },
+                analyzeCursor = { _, _, _, _, _ -> error("A complete rename proof must not use cursor recovery") },
+            ),
         ).use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             val target = "X102/PropertyRename.x"

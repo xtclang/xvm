@@ -48,6 +48,7 @@ import org.mockito.Mockito.mock
 import org.xvm.api.EmbeddingSupport
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.hookedAdapter
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
@@ -349,11 +350,15 @@ class XdkPullDiagnosticsTest {
         val support = EmbeddingSupport.instance()
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> support.compileModule(source, repository, errors) },
-                { sources, repository, errors -> support.compileModule(sources, repository, errors) },
-                { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-                { work ->
-                    FutureTask(work, Unit).also { task -> synchronized(held) { if (holding) held += task else debounces.execute(task) } }
+                CompilerHooks(
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
+                debounce = { work ->
+                    FutureTask(work, Unit).also { task ->
+                        synchronized(held) { if (holding) held += task else debounces.execute(task) }
+                    }
                 },
             )
         try {
@@ -433,12 +438,15 @@ class XdkPullDiagnosticsTest {
         // the compile of one module throws, as one did that read the files of a folder as it went
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> support.compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    check(sources.sourceFile.name != "Failing.x") { "the compile failed" }
-                    support.compileModule(sources, repository, errors)
-                },
-                { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        check(sources.sourceFile.name != "Failing.x") { "the compile failed" }
+                        support.compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
             )
         val failing = directory.resolve("Failing.x").toFile().apply { writeText(FAILING) }
         val failingUri = failing.canonicalFile.toURI().toString()
@@ -708,15 +716,16 @@ class XdkPullDiagnosticsTest {
         val release = CountDownLatch(1)
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    if (hold.compareAndSet(true, false)) {
-                        held.countDown()
-                        check(release.awaited())
-                    }
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        if (hold.compareAndSet(true, false)) {
+                            held.countDown()
+                            check(release.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
         try {
             Session(adapter = adapter).use { session ->
@@ -759,15 +768,16 @@ class XdkPullDiagnosticsTest {
         val release = CountDownLatch(1)
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    if (hold.compareAndSet(true, false)) {
-                        held.countDown()
-                        check(release.awaited())
-                    }
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        if (hold.compareAndSet(true, false)) {
+                            held.countDown()
+                            check(release.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
         try {
             Session(adapter = adapter).use { session ->
@@ -815,15 +825,16 @@ class XdkPullDiagnosticsTest {
         val release = CountDownLatch(1)
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    if (hold.compareAndSet(true, false)) {
-                        held.countDown()
-                        check(release.awaited())
-                    }
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        if (hold.compareAndSet(true, false)) {
+                            held.countDown()
+                            check(release.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
 
         fun Session.codeActions(trigger: CodeActionTriggerKind) =
@@ -1503,11 +1514,15 @@ class XdkPullDiagnosticsTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val adapter =
-            XdkAdapter { source, errors ->
-                started.countDown()
-                check(release.awaited())
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            }
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors ->
+                        started.countDown()
+                        check(release.awaited())
+                        EmbeddingSupport.instance().compileModule(source, null, errors)
+                    },
+                ),
+            )
         try {
             Session(adapter = adapter).use { session ->
                 session.open(URI, VALID, 1)
@@ -1540,11 +1555,15 @@ class XdkPullDiagnosticsTest {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
         val adapter =
-            XdkAdapter { source, errors ->
-                started.countDown()
-                check(release.awaited())
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            }
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors ->
+                        started.countDown()
+                        check(release.awaited())
+                        EmbeddingSupport.instance().compileModule(source, null, errors)
+                    },
+                ),
+            )
         try {
             Session(adapter = adapter).use { session ->
                 session.open(URI, BROKEN, 1)
@@ -1693,13 +1712,17 @@ class XdkPullDiagnosticsTest {
         private val entered = Semaphore(0)
         private val released = Semaphore(0)
         val adapter =
-            XdkAdapter { source, errors ->
-                if (armed.compareAndSet(true, false)) {
-                    entered.release()
-                    check(released.awaited())
-                }
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            }
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors ->
+                        if (armed.compareAndSet(true, false)) {
+                            entered.release()
+                            check(released.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(source, null, errors)
+                    },
+                ),
+            )
 
         fun hold() = armed.set(true)
 
@@ -1741,10 +1764,14 @@ class XdkPullDiagnosticsTest {
         val slow = AtomicBoolean(true)
         // the document's analysis, which both requests wait for, takes longer than a slow request does
         val adapter =
-            XdkAdapter { source, errors ->
-                if (slow.compareAndSet(true, false)) Thread.sleep(RequestLog.SLOW.inWholeMilliseconds + 200)
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            }
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors ->
+                        if (slow.compareAndSet(true, false)) Thread.sleep(RequestLog.SLOW.inWholeMilliseconds + 200)
+                        EmbeddingSupport.instance().compileModule(source, null, errors)
+                    },
+                ),
+            )
         val lines = CopyOnWriteArrayList<Pair<Level, String>>()
 
         fun ended(method: String) = lines.filter { it.second.startsWith("$method: completed in ") }

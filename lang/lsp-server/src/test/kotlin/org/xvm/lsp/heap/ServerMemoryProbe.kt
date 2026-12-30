@@ -12,6 +12,7 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.protocol.BuildParams
@@ -172,22 +173,24 @@ class ServerMemoryProbe {
         private val support = EmbeddingSupport.instance()
         private val adapter =
             XdkAdapter(
-                { source, repository, errors ->
-                    XdkLibraries.configure()
-                    support.compileModule(source, repository, errors)
-                },
-                { sources, repository, errors ->
-                    XdkLibraries.configure()
-                    support.compileModule(sources, repository, errors).also {
-                        if (sources.fileSpec.nameWithoutExtension == big && armed.compareAndSet(big, null)) {
-                            dumps.dump(roots(), boundaries(), file("D-mid-build"))
+                CompilerHooks(
+                    compileSource = { source, repository, errors ->
+                        XdkLibraries.configure()
+                        support.compileModule(source, repository, errors)
+                    },
+                    compileTree = { sources, repository, errors ->
+                        XdkLibraries.configure()
+                        support.compileModule(sources, repository, errors).also {
+                            if (sources.fileSpec.nameWithoutExtension == big && armed.compareAndSet(big, null)) {
+                                dumps.dump(roots(), boundaries(), file("D-mid-build"))
+                            }
                         }
-                    }
-                },
-                { source, _, cursor, repository, errors ->
-                    XdkLibraries.configure()
-                    support.analyzeIncomplete(source, cursor, repository, errors)
-                },
+                    },
+                    analyzeCursor = { source, _, cursor, repository, errors ->
+                        XdkLibraries.configure()
+                        support.analyzeIncomplete(source, cursor, repository, errors)
+                    },
+                ),
             )
         val server = XtcLanguageServer(adapter)
 

@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.testing.awaited
@@ -69,17 +70,16 @@ class XdkDiagnosticIndexTest {
             }
         val graph = leaves + XdkSourceModule("App", app.toURI().toString(), setOf("Node0"))
         XdkAdapter(
-            { source, repository, errors ->
-                EmbeddingSupport.instance().compileModule(source, repository, errors)
-            },
-            { sources, repository, errors ->
-                compiled
-                    .computeIfAbsent(sources.sourceFile.nameWithoutExtension) {
-                        AtomicInteger()
-                    }.incrementAndGet()
-                EmbeddingSupport.instance().compileModule(sources, repository, errors)
-            },
-            { _, _, _, _, _ -> error("Diagnostics must not invoke cursor analysis") },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    compiled
+                        .computeIfAbsent(sources.sourceFile.nameWithoutExtension) {
+                            AtomicInteger()
+                        }.incrementAndGet()
+                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                },
+                analyzeCursor = { _, _, _, _, _ -> error("Diagnostics must not invoke cursor analysis") },
+            ),
         ).use { adapter ->
             adapter.replaceSourceModules(graph)
             val cold = TimeSource.Monotonic.markNow()
@@ -123,15 +123,14 @@ class XdkDiagnosticIndexTest {
             directory.resolve("Concurrent.x").toFile().apply { writeText("module Concurrent {}") }
         val adapter =
             XdkAdapter(
-                { source, repository, errors ->
-                    EmbeddingSupport.instance().compileModule(source, repository, errors)
-                },
-                { sources, repository, errors ->
-                    started.countDown()
-                    check(release.awaited())
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        started.countDown()
+                        check(release.awaited())
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
         try {
             adapter.replaceSourceModules(

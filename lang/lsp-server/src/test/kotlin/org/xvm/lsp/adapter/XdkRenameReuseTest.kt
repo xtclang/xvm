@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.uncompiledRename
@@ -171,15 +172,16 @@ class XdkRenameReuseTest {
         CompilerTestSupport.configure()
         val support = EmbeddingSupport.instance()
         return XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                if (hold.compareAndSet(true, false)) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                support.compileModule(sources, repository, errors).also { compiled += sources.qualifiedModuleName }
-            },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    if (hold.compareAndSet(true, false)) {
+                        entered.countDown()
+                        check(release.awaited())
+                    }
+                    support.compileModule(sources, repository, errors).also { compiled += sources.qualifiedModuleName }
+                },
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+            ),
         ).use { adapter ->
             adapter.replaceSourceModules(
                 listOf(

@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.nio.file.Path
@@ -199,13 +200,17 @@ class XdkRenameTest {
             val release = CountDownLatch(1)
             val attempts = AtomicInteger()
             val adapter =
-                XdkAdapter { source, errors ->
-                    if (attempts.incrementAndGet() == 2) {
-                        entered.countDown()
-                        check(release.awaited())
-                    }
-                    EmbeddingSupport.instance().compileModule(source, null, errors)
-                }
+                XdkAdapter(
+                    CompilerHooks(
+                        compileSource = { source, _, errors ->
+                            if (attempts.incrementAndGet() == 2) {
+                                entered.countDown()
+                                check(release.awaited())
+                            }
+                            EmbeddingSupport.instance().compileModule(source, null, errors)
+                        },
+                    ),
+                )
             val text = "module Rename { Int run() { Int local = 1; return local; } }"
             try {
                 CompilerTestSupport.configure()
@@ -227,14 +232,18 @@ class XdkRenameTest {
         val release = CountDownLatch(1)
         val attempts = AtomicInteger()
         val adapter =
-            XdkAdapter { source, errors ->
-                // the first compile analyzes the module, the second is the proof's of its sources before the edit
-                if (attempts.incrementAndGet() == 2) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                EmbeddingSupport.instance().compileModule(source, null, errors)
-            }
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors ->
+                        // the first compile analyzes the module, the second is the proof's of its sources before the edit
+                        if (attempts.incrementAndGet() == 2) {
+                            entered.countDown()
+                            check(release.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(source, null, errors)
+                    },
+                ),
+            )
         val text = "module Rename { Int run() { Int local = 1; return local; } }"
         try {
             CompilerTestSupport.configure()

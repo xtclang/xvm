@@ -7,6 +7,7 @@ import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
 import org.xvm.compiler.Source
 import org.xvm.lsp.Heavy
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.adapter.xdk.toDependency
@@ -82,28 +83,30 @@ class XdkRetentionTest {
         val other = directory.resolve("Other.x").toUri().toString()
         val adapter =
             XdkAdapter(
-                { source, repository, errors ->
-                    if (source.fileName.endsWith("Other.x")) CountDownLatch(1).also(gates::add).awaited()
-                    support.compileModule(source, repository, errors).observe()
-                },
-                { sources, repository, errors ->
-                    support.compileModule(sources, repository, errors).observe()
-                },
-                { source, sources, cursor, repository, errors ->
-                    support
-                        .analyzeIncomplete(
-                            sources,
-                            File(URI(source.fileName)),
-                            cursor,
-                            repository,
-                            errors,
-                        ).also {
-                            watched.add(it)
-                            watched.add(it.pool())
-                            it.sourceTrees().forEach(watched::add)
-                        }
-                },
-                { work ->
+                CompilerHooks(
+                    compileSource = { source, repository, errors ->
+                        if (source.fileName.endsWith("Other.x")) CountDownLatch(1).also(gates::add).awaited()
+                        support.compileModule(source, repository, errors).observe()
+                    },
+                    compileTree = { sources, repository, errors ->
+                        support.compileModule(sources, repository, errors).observe()
+                    },
+                    analyzeCursor = { source, sources, cursor, repository, errors ->
+                        support
+                            .analyzeIncomplete(
+                                sources,
+                                File(URI(source.fileName)),
+                                cursor,
+                                repository,
+                                errors,
+                            ).also {
+                                watched.add(it)
+                                watched.add(it.pool())
+                                it.sourceTrees().forEach(watched::add)
+                            }
+                    },
+                ),
+                debounce = { work ->
                     FutureTask(work, Unit).also { task -> synchronized(held) { if (storming) held += task else debounces.execute(task) } }
                 },
             )

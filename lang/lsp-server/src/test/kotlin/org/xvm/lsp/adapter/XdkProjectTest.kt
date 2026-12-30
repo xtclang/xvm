@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
 import org.xvm.asm.ErrorList
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.testing.awaited
@@ -54,18 +55,20 @@ class XdkProjectTest {
         val release = CountDownLatch(1)
         val support = EmbeddingSupport.instance()
         XdkAdapter(
-            { source, repository, errors ->
-                entered.countDown()
-                check(release.awaited())
-                support.compileModule(source, repository, errors)
-            },
-            { sources, repository, errors ->
-                calls.incrementAndGet()
-                support.compileModule(sources, repository, errors)
-            },
-            { source, _, cursor, repository, errors ->
-                support.analyzeIncomplete(source, cursor, repository, errors)
-            },
+            CompilerHooks(
+                compileSource = { source, repository, errors ->
+                    entered.countDown()
+                    check(release.awaited())
+                    support.compileModule(source, repository, errors)
+                },
+                compileTree = { sources, repository, errors ->
+                    calls.incrementAndGet()
+                    support.compileModule(sources, repository, errors)
+                },
+                analyzeCursor = { source, _, cursor, repository, errors ->
+                    support.analyzeIncomplete(source, cursor, repository, errors)
+                },
+            ),
         ).use { adapter ->
             configure(adapter, library, consumer)
             val blocker = adapter.compileAsync("untitled:Hold.x", "module Hold {}")
@@ -124,19 +127,20 @@ class XdkProjectTest {
         val held = AtomicBoolean()
         val support = EmbeddingSupport.instance()
         XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                if (!held.getAndSet(true)) {
-                    entered.countDown()
-                    check(release.awaited())
-                    support.compileModule(sources, repository, ErrorList())
-                } else {
-                    support.compileModule(sources, repository, errors)
-                }
-            },
-            { source, _, cursor, repository, errors ->
-                support.analyzeIncomplete(source, cursor, repository, errors)
-            },
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    if (!held.getAndSet(true)) {
+                        entered.countDown()
+                        check(release.awaited())
+                        support.compileModule(sources, repository, ErrorList())
+                    } else {
+                        support.compileModule(sources, repository, errors)
+                    }
+                },
+                analyzeCursor = { source, _, cursor, repository, errors ->
+                    support.analyzeIncomplete(source, cursor, repository, errors)
+                },
+            ),
         ).use { adapter ->
             configure(adapter, library, consumer)
             val old = adapter.compileAsync(consumer.toURI().toString(), CONSUMER)
@@ -167,23 +171,21 @@ class XdkProjectTest {
         val held = AtomicBoolean()
         val support = EmbeddingSupport.instance()
         XdkAdapter(
-            { text, repository, errors -> support.compileModule(text, repository, errors) },
-            { sources, repository, errors ->
-                support.compileModule(sources, repository, errors)
-            },
-            { text, sources, cursor, repository, errors ->
-                if (!held.getAndSet(true)) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                support.analyzeIncomplete(
-                    sources,
-                    File(URI(text.fileName)),
-                    cursor,
-                    repository,
-                    errors,
-                )
-            },
+            CompilerHooks(
+                analyzeCursor = { text, sources, cursor, repository, errors ->
+                    if (!held.getAndSet(true)) {
+                        entered.countDown()
+                        check(release.awaited())
+                    }
+                    support.analyzeIncomplete(
+                        sources,
+                        File(URI(text.fileName)),
+                        cursor,
+                        repository,
+                        errors,
+                    )
+                },
+            ),
         ).use { adapter ->
             configure(adapter, library, consumer)
             adapter.compile(consumer.toURI().toString(), source)

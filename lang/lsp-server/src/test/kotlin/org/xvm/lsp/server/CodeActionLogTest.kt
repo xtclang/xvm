@@ -35,6 +35,7 @@ import org.xvm.lsp.adapter.Adapter
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.mock.MockAdapter
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkLibrarySources
 import org.xvm.lsp.logged
@@ -118,15 +119,16 @@ class CodeActionLogTest {
         val release = CountDownLatch(1)
         val adapter =
             XdkAdapter(
-                { source, repository, errors -> EmbeddingSupport.instance().compileModule(source, repository, errors) },
-                { sources, repository, errors ->
-                    if (hold.compareAndSet(true, false)) {
-                        held.countDown()
-                        check(release.awaited())
-                    }
-                    EmbeddingSupport.instance().compileModule(sources, repository, errors)
-                },
-                { _, _, _, _, _ -> error("No cursor analysis") },
+                CompilerHooks(
+                    compileTree = { sources, repository, errors ->
+                        if (hold.compareAndSet(true, false)) {
+                            held.countDown()
+                            check(release.awaited())
+                        }
+                        EmbeddingSupport.instance().compileModule(sources, repository, errors)
+                    },
+                    analyzeCursor = { _, _, _, _, _ -> error("No cursor analysis") },
+                ),
             )
         val lines =
             logged {

@@ -6,6 +6,7 @@ import org.xvm.api.EmbeddingSupport.Compilation
 import org.xvm.asm.ErrorListener
 import org.xvm.asm.FileStructure
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.testing.awaited
 import java.util.concurrent.CopyOnWriteArrayList
@@ -47,7 +48,11 @@ class XdkAdapterLifecycleTest {
     @Test
     fun `a running analysis cannot overwrite a newer edit`() {
         val compiler = PausedCompiler()
-        XdkAdapter(compiler::compile).use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { source, _, errors -> compiler.compile(source, errors) },
+            ),
+        ).use { adapter ->
             val old = adapter.compileAsync(URI, "old")
             try {
                 compiler.awaitStart()
@@ -67,7 +72,11 @@ class XdkAdapterLifecycleTest {
     @Test
     fun `queued edits are coalesced before they reach the compiler`() {
         val compiler = PausedCompiler()
-        XdkAdapter(compiler::compile).use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { source, _, errors -> compiler.compile(source, errors) },
+            ),
+        ).use { adapter ->
             val blocker = adapter.compileAsync("file:///Other.x", "blocker")
             try {
                 compiler.awaitStart()
@@ -87,7 +96,11 @@ class XdkAdapterLifecycleTest {
     @Test
     fun `closing and reopening does not revive the old analysis`() {
         val compiler = PausedCompiler()
-        XdkAdapter(compiler::compile).use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { source, _, errors -> compiler.compile(source, errors) },
+            ),
+        ).use { adapter ->
             val old = adapter.compileAsync(URI, "old")
             try {
                 compiler.awaitStart()
@@ -115,7 +128,11 @@ class XdkAdapterLifecycleTest {
     @Test
     fun `a caller can cancel an active analysis without leaving a cache entry`() {
         val compiler = PausedCompiler()
-        XdkAdapter(compiler::compile).use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { source, _, errors -> compiler.compile(source, errors) },
+            ),
+        ).use { adapter ->
             val cancelled = adapter.compileAsync(URI, "cancelled")
             try {
                 compiler.awaitStart()
@@ -143,7 +160,12 @@ class XdkAdapterLifecycleTest {
     @Test
     fun `shutdown cancels active and queued work and releases cached analyses`() {
         val compiler = PausedCompiler()
-        val adapter = XdkAdapter(compiler::compile)
+        val adapter =
+            XdkAdapter(
+                CompilerHooks(
+                    compileSource = { source, _, errors -> compiler.compile(source, errors) },
+                ),
+            )
         try {
             val running = adapter.compileAsync(URI, "running")
             compiler.awaitStart()

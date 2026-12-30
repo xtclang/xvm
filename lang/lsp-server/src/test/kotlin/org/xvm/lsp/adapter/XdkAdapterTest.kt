@@ -3,6 +3,7 @@ package org.xvm.lsp.adapter
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.xvm.api.EmbeddingSupport
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.lsp.model.SymbolInfo
@@ -370,13 +371,17 @@ class XdkAdapterTest {
     @Test
     fun `a search of symbols waits for the newest compiles, and for one that fails`() {
         lateinit var xdk: XdkAdapter
-        XdkAdapter { source, errors ->
-            when (source.toRawString()) {
-                "fails" -> error("the compiler failed")
-                "replaced" -> xdk.compileAsync("file:///Outline.x", OUTLINE)
-            }
-            EmbeddingSupport.instance().compileModule(source, null, errors)
-        }.use { adapter ->
+        XdkAdapter(
+            CompilerHooks(
+                compileSource = { source, _, errors ->
+                    when (source.toRawString()) {
+                        "fails" -> error("the compiler failed")
+                        "replaced" -> xdk.compileAsync("file:///Outline.x", OUTLINE)
+                    }
+                    EmbeddingSupport.instance().compileModule(source, null, errors)
+                },
+            ),
+        ).use { adapter ->
             xdk = adapter
             val failed = xdk.compileAsync("file:///Fails.x", "fails")
             val replaced = xdk.compileAsync("file:///Outline.x", "replaced")

@@ -9,6 +9,7 @@ import org.xvm.asm.ErrorList
 import org.xvm.asm.ErrorListener
 import org.xvm.compiler.Parser
 import org.xvm.compiler.Source
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkDependencies
 import org.xvm.lsp.adapter.xdk.XdkDependency
@@ -219,19 +220,18 @@ class XdkDependencyTest {
         val support = EmbeddingSupport.instance()
         val source = "module Consumer { package lib import Library; Int run() = lib.pick(1); }"
         XdkAdapter(
-            { text, repository, errors ->
-                if (!held.getAndSet(true)) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                support.compileModule(text, repository, errors)
-            },
-            { sources, repository, errors ->
-                support.compileModule(sources, repository, errors)
-            },
-            { text, _, cursor, repository, errors ->
-                support.analyzeIncomplete(text, cursor, repository, errors)
-            },
+            CompilerHooks(
+                compileSource = { text, repository, errors ->
+                    if (!held.getAndSet(true)) {
+                        entered.countDown()
+                        check(release.awaited())
+                    }
+                    support.compileModule(text, repository, errors)
+                },
+                analyzeCursor = { text, _, cursor, repository, errors ->
+                    support.analyzeIncomplete(text, cursor, repository, errors)
+                },
+            ),
         ).use { adapter ->
             adapter.replaceDependencies(listOf(first))
             val old = adapter.compileAsync(CONSUMER, source)
@@ -264,30 +264,28 @@ class XdkDependencyTest {
             "module Consumer { package lib import Library; void run(lib.Box box) { box. } }"
         val cursor = source.indexOf("box.") + 4
         XdkAdapter(
-            { text, repository, errors -> support.compileModule(text, repository, errors) },
-            { sources, repository, errors ->
-                support.compileModule(sources, repository, errors)
-            },
-            { text, _, cursor, repository, errors ->
-                if (!held.getAndSet(true)) {
-                    entered.countDown()
-                    check(release.awaited())
-                }
-                val heard = ErrorList()
-                support
-                    .analyzeIncomplete(
-                        text,
-                        cursor,
-                        repository,
-                        ErrorListener.tee(errors, heard),
-                    ).also {
-                        if (!errors.isAbortDesired) {
-                            assertThat(heard.errors.map { it.code })
-                                .describedAs(heard.errors.toString())
-                                .containsExactly(Parser.INCOMPLETE_EXPRESSION)
-                        }
+            CompilerHooks(
+                analyzeCursor = { text, _, cursor, repository, errors ->
+                    if (!held.getAndSet(true)) {
+                        entered.countDown()
+                        check(release.awaited())
                     }
-            },
+                    val heard = ErrorList()
+                    support
+                        .analyzeIncomplete(
+                            text,
+                            cursor,
+                            repository,
+                            ErrorListener.tee(errors, heard),
+                        ).also {
+                            if (!errors.isAbortDesired) {
+                                assertThat(heard.errors.map { it.code })
+                                    .describedAs(heard.errors.toString())
+                                    .containsExactly(Parser.INCOMPLETE_EXPRESSION)
+                            }
+                        }
+                },
+            ),
         ).use { adapter ->
             adapter.replaceDependencies(listOf(first))
             adapter.compile(CONSUMER, source)

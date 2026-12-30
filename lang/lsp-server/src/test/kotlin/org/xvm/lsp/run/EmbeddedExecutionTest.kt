@@ -28,6 +28,8 @@ import org.xvm.debug.ProgramEvents
 import org.xvm.lsp.Heavy
 import org.xvm.lsp.Slow
 import org.xvm.lsp.adapter.CompilerTestSupport
+import org.xvm.lsp.adapter.hookedSet
+import org.xvm.lsp.adapter.xdk.CompilerHooks
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuild
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
@@ -48,6 +50,7 @@ import org.xvm.lsp.server.XtcLanguageServer
 import org.xvm.lsp.server.launchStdio
 import org.xvm.testing.awaitUntil
 import org.xvm.testing.awaited
+import org.xvm.tool.ModuleInfo
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -832,17 +835,23 @@ class EmbeddedExecutionTest {
         debounce: ((Runnable) -> Future<*>)? = null,
     ): XdkAdapter {
         val support = EmbeddingSupport.instance()
+        // the editor's compile hears a cancel through its listener, and a build's module set through its planner
+        val hold = { sources: ModuleInfo, cancelled: () -> Boolean ->
+            if (sources.simpleModuleName == module && compiling.complete(Unit)) {
+                awaitUntil("the stop's cancellation reaches the compile") { cancelled() }
+                aborted.complete(Unit)
+            }
+        }
         return XdkAdapter(
-            { source, repository, errors -> support.compileModule(source, repository, errors) },
-            { sources, repository, errors ->
-                if (sources.simpleModuleName == module && compiling.complete(Unit)) {
-                    awaitUntil("the stop's cancellation reaches the compile") { errors.isAbortDesired }
-                    aborted.complete(Unit)
-                }
-                support.compileModule(sources, repository, errors)
-            },
-            { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-            debounce,
+            CompilerHooks(
+                compileTree = { sources, repository, errors ->
+                    hold(sources, errors::isAbortDesired)
+                    support.compileModule(sources, repository, errors)
+                },
+                analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
+                compileSet = hookedSet(support) { module, cancelled -> hold(module.sources.get(), cancelled) },
+            ),
+            debounce = debounce,
         )
     }
 
