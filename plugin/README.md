@@ -96,9 +96,10 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
    - Never runs a program, so the interpreter's JVM-wide state is never set in the daemon. A run or test set to
      `EMBEDDED`, by `xtcRun`, `xtcTest`, its task or `--mode`, fails the build. As the build's default,
      `EMBEDDED` applies to compiles, and runs and tests are `ATTACHED`
-   - Faster than `ATTACHED` and `DIRECT` once the daemon is warm: no JVM starts, and the libraries that every compile
-     links (ecstasy, mack and `_native`) are loaded once for each of the build's compilers, two at most, which its
-     compile tasks share
+   - Faster than `ATTACHED` for a build with several compile tasks: no JVM starts for each, and the libraries that every
+     compile links (ecstasy, mack and `_native`) are loaded once for each of the build's compilers, two at most, which
+     its compile tasks share. Each build loads the compiler and those libraries again, so one that compiles a single
+     small module can take a little longer than `ATTACHED`
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM and change nothing that the
      compiler writes, nor `rebuild = false`: it compiles every module of a task that runs, as Gradle runs only a task
@@ -441,7 +442,7 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 | Scenario | Configuration | Description |
 |----------|---------------|-------------|
 | Default, memory isolation | `ATTACHED` (default) | A forked JVM for each task, apart from the Gradle daemon |
-| Fast compiles | `EMBEDDED` | In the Gradle daemon, no JVM startup |
+| Builds with several compile tasks | `EMBEDDED` | In the Gradle daemon, no JVM startup for each |
 | Debugging the plugin and javatools | `EMBEDDED` for compiles, `DIRECT` for runs | Attach to the Gradle daemon |
 | Debugging javatools alone | `ATTACHED` + JDWP `jvmArgs` | Attach to the task's JVM |
 | Debugging an Ecstasy program | `xtcDebug` | An IDE's Ecstasy debugger, see [Debugging](#debugging) |
