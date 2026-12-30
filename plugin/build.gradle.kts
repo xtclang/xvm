@@ -184,18 +184,22 @@ tasks.withType<Javadoc>().configureEach {
 abstract class EmbeddedIdentityTestInputs : CommandLineArgumentProvider {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val coreSources: ConfigurableFileCollection
+    abstract val sources: ConfigurableFileCollection
 
-    @get:Internal
-    abstract val repository: DirectoryProperty
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val resources: ConfigurableFileCollection
 
-    // not an xtc. property, which the test's Gradle daemon would get
-    override fun asArguments(): List<String> = listOf("-DembeddedIdentity.repository=" + repository.get().asFile.absolutePath)
+    // not xtc. properties, which the test's Gradle daemon would get
+    override fun asArguments(): List<String> = listOf(
+        "-DembeddedIdentity.sources=" + sources.asPath,
+        "-DembeddedIdentity.resources=" + resources.asPath)
 }
 
 val embeddedIdentityTestInputs = objects.newInstance<EmbeddedIdentityTestInputs>().apply {
-    coreSources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main"), layout.projectDirectory.dir("../javatools_turtle/src/main/resources"))
-    repository.set(layout.projectDirectory.dir(".."))
+    // named by path: the build of these projects applies this plugin, so the plugin's build cannot depend on them
+    sources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main/x"), layout.projectDirectory.dir("../javatools_turtle/src/main/resources"))
+    resources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main/resources"))
 }
 
 tasks.withType<Test>().configureEach {

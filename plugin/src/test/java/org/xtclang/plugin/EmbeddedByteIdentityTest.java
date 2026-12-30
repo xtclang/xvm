@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.gradle.testkit.runner.BuildResult;
@@ -31,8 +33,8 @@ import org.junit.jupiter.api.io.TempDir;
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
  * task gives the compiler's JVM a stack size and a system property, which EMBEDDED does not take, two modules of one
  * task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
- * module that does not compile with its importer, which both modes refuse alike. The XDK-wide comparison is
- * bin/compare-embedded-xdk.sh, not this test.
+ * module that does not compile with its importer, which both modes refuse alike. The XDK-wide comparison is the task
+ * :xdk:one-call:compareXdkModules, not this test.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
     disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
@@ -109,7 +111,6 @@ class EmbeddedByteIdentityTest {
         } catch (final URISyntaxException e) {
             throw new IllegalStateException(e);
         }
-        final Path repository = Path.of(System.getProperty("embeddedIdentity.repository")).toAbsolutePath();
         write("settings.gradle.kts", "rootProject.name = \"identity\"\ninclude(" + String.join(", ",
             PROJECTS.stream().map(name -> '"' + name + '"').toList()) + ")\n");
         // more than Gradle's default heap, as large builds want for EMBEDDED compiles; every mode gets the same daemon
@@ -120,17 +121,14 @@ class EmbeddedByteIdentityTest {
             sourceSets {
                 main {
                     xtc {
-                        srcDir("%s")
-                        srcDir("%s")
+                        srcDirs(%s)
                     }
                     resources {
-                        srcDir("%s")
+                        srcDirs(%s)
                     }
                 }
             }
-            """.formatted(slashes(repository.resolve("lib_ecstasy/src/main/x")),
-            slashes(repository.resolve("javatools_turtle/src/main/resources")),
-            slashes(repository.resolve("lib_ecstasy/src/main/resources"))));
+            """.formatted(directories("embeddedIdentity.sources"), directories("embeddedIdentity.resources")));
 
         project("alpha", javatools, List.of("ecstasy"), """
             xtcCompile {
@@ -271,6 +269,13 @@ class EmbeddedByteIdentityTest {
         final Path file = project.resolve(path);
         Files.createDirectories(file.getParent());
         Files.writeString(file, content);
+    }
+
+    // the directories of a path that the build gives in a system property, as a build script's arguments
+    private static String directories(final String property) {
+        return Stream.of(System.getProperty(property).split(Pattern.quote(File.pathSeparator)))
+            .map(dir -> '"' + slashes(Path.of(dir)) + '"')
+            .collect(Collectors.joining(", "));
     }
 
     private static String slashes(final Path path) {
