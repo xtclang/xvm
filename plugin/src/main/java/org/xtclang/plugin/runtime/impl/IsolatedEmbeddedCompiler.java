@@ -46,10 +46,9 @@ import org.xvm.asm.Version;
 import org.xvm.compiler.Compiler;
 import org.xvm.util.Severity;
 
-import org.xtclang.plugin.runtime.ContentStore;
 import org.xtclang.plugin.runtime.DirectCompileRequest;
-import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 import org.xtclang.plugin.runtime.EmbeddedCompiler;
+import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
  * The compiler of the compile-only runtime of EMBEDDED compiles, loaded inside a
@@ -75,20 +74,23 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     // the module compilers that the compiles of this runtime share
     private final EmbeddedCompilers compilers;
+    private final PrivateCopies copies;
 
     /**
      * Makes a compiler with no module compiler yet.
      *
      * @param maxHeap the daemon's configured maximum heap, in bytes, which sizes the pools ({@link #poolSize})
+     * @param copies  the build's private copies, which the core modules are read from
      * @throws IllegalStateException if the javatools classes are not this loader's own
      */
-    public IsolatedEmbeddedCompiler(final long maxHeap) {
+    public IsolatedEmbeddedCompiler(final long maxHeap, final PrivateCopies copies) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
         if (ModuleCompiler.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
             throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
                 ModuleCompiler.class.getClassLoader());
         }
         this.compilers = new EmbeddedCompilers(poolSize(maxHeap));
+        this.copies = copies;
     }
 
     /**
@@ -119,19 +121,18 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * fails at once, and starts no compile.
      */
     @Override
-    public List<String> compile(final DirectCompileRequest request, final EmbeddedCompileOptions options,
-            final Logger logger) {
+    public List<String> compile(final DirectCompileRequest request, final Logger logger) {
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }
         final var log = new DeferredLog();
         final long start = System.nanoTime();
-        try (ModulePathSplit.Copied copied = ModulePathSplit.of(request.modulePath(), request.outputDir(), logger)
-                .copiedTo(new ContentStore(options.copies().toPath(), logger), logger);
-             EmbeddedCompilers.Lease lease = compilers.lease(copied.split(), copied.hold())) {
+        final ModulePathSplit split = ModulePathSplit.of(request.modulePath(), request.outputDir(), logger)
+            .copiedTo(copies, logger);
+        try (EmbeddedCompilers.Lease lease = compilers.lease(split)) {
             final long waited = System.nanoTime() - start;
             // before the compile starts, so that one that never ends has said what it compiles, and with what
-            logStart(request, copied.split(), lease, logger);
+            logStart(request, split, lease, logger);
             // a lease that need not wait does not look at an interrupt
             if (Thread.interrupted()) {
                 throw new InterruptedException();
@@ -139,7 +140,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             // counted down once, when the compile is cancelled
             final var cancelled = new CountDownLatch(1);
             final var compile = new FutureTask<List<String>>(
-                () -> compile(request, log, lease, copied.split(), waited, cancelled));
+                () -> compile(request, log, lease, split, waited, cancelled));
             final var thread = new Thread(compile, "xtc-embedded-compile");
             thread.start();
             try {

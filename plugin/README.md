@@ -107,9 +107,9 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
      that runs, and a task runs if its inputs changed, the compiler among them. Nor does it print the compiler's version
      and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
      `stderrPath`. The build says each once
-   - Reads private copies of javatools and the shared libraries, under the Gradle user home in `caches/xtc-embedded`,
-     so a clean, or a project that extracts another XDK, never changes what the daemon reads. Old copies are removed,
-     never one that a daemon is reading
+   - Reads private copies of javatools and the shared libraries, about 20 MB in the system's temporary directory, so a
+     clean, or a project that extracts another XDK, never changes what the daemon reads. They are deleted when the build
+     is done
    - Needs at least 512 MiB of maximum daemon heap, Gradle's default; large builds, such as the XDK's own, want 1 GiB
      or more
    - Falls back to `ATTACHED`, with one line saying why, only where the daemon cannot run the compile: its Java is
@@ -148,8 +148,8 @@ dependencies {
   differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
   the files are written cancels the call and writes nothing, and the task waits for the call to end.
 - The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
-  `DirectRuntimeBuildService` keeps for the build. `ContentStore` makes the private copies that the class loader and
-  the pools read.
+  `DirectRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
+  the pools read, and deletes them when the build is done.
 
 **Configuration:**
 ```kotlin

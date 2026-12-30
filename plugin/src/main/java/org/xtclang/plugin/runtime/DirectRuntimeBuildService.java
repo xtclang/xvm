@@ -9,7 +9,7 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
-import java.util.ArrayList;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +62,8 @@ public abstract class DirectRuntimeBuildService
     private final Map<DirectRuntimeFingerprint, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
     // by content, so that projects that each extracted the same XDK share one
     private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
+    // what the compile-only runtimes read, deleted once they are closed
+    private final PrivateCopies copies = new PrivateCopies();
     private final Set<String> embeddedNotes = ConcurrentHashMap.newKeySet();
 
     /**
@@ -119,15 +121,15 @@ public abstract class DirectRuntimeBuildService
      * its core, with its other module path entries as the set's input, and writes the modules' files when the call is
      * done.
      *
-     * @param options what the compile takes from its task besides the request
+     * @param enableAssertions whether the compiler runs with assertions enabled
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
     public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
-            final EmbeddedCompileOptions options, final Logger logger) {
-        final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, options, logger);
+            final boolean enableAssertions, final Logger logger) {
+        final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, enableAssertions, logger);
         final List<String> failures;
         try {
-            failures = entry.compiler().compile(request, options, logger);
+            failures = entry.compiler().compile(request, logger);
         } catch (final RuntimeException | Error e) {
             // with the reason, which the build otherwise prints only with --stacktrace
             throw failure(e, "The EMBEDDED compile failed: {}", e);
@@ -164,15 +166,16 @@ public abstract class DirectRuntimeBuildService
     }
 
     private CompileRuntimeEntry getOrCreateCompileRuntime(final XtcLauncherRuntime runtime,
-            final EmbeddedCompileOptions options, final Logger logger) {
-        final String key = compileRuntimeKey(runtime, options.enableAssertions());
+            final boolean enableAssertions, final Logger logger) {
+        final String key = compileRuntimeKey(runtime, enableAssertions);
         final CompileRuntimeEntry existing = compileRuntimes.get(key);
         if (existing != null) {
             logger.info("[plugin] [EMBEDDED] Reusing compile-only runtime '{}' after {} compile(s)",
                 runtime.source(), existing.compiles().get());
             return existing;
         }
-        return compileRuntimes.computeIfAbsent(key, ignored -> createCompileRuntimeEntry(runtime, options, logger));
+        return compileRuntimes.computeIfAbsent(key,
+            ignored -> createCompileRuntimeEntry(runtime, enableAssertions, logger));
     }
 
     // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
@@ -193,35 +196,33 @@ public abstract class DirectRuntimeBuildService
     }
 
     private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
-            final EmbeddedCompileOptions options, final Logger logger) {
-        final List<ContentStore.Hold> copies = copyJavatools(runtime, new ContentStore(options.copies().toPath(), logger));
+            final boolean enableAssertions, final Logger logger) {
         try {
-            final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
-                copies.stream().map(copy -> toUrl(copy.dir().resolve(COPIED_JAR).toFile()))).toArray(URL[]::new);
+            final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()), copyJavatools(runtime, logger))
+                .toArray(URL[]::new);
             logger.info("[plugin] [EMBEDDED] Creating build-scoped compile-only runtime '{}' with {} entries," +
-                " assertions {}", runtime.source(), runtimeUrls.length, options.enableAssertions() ? "enabled" : "disabled");
+                " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
             final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
             // before any class of it loads: a forked compile runs with -ea as enableAssertions says, so that a compiler
             // assertion that fails a forked compile fails this one too; the daemon's own -ea: and -da: options for
             // packages and classes would otherwise take precedence in this loader, and a forked compile does not get
             // them
             loader.clearAssertionStatus();
-            loader.setDefaultAssertionStatus(options.enableAssertions());
-            return loadCompileRuntimeEntry(loader, copies);
+            loader.setDefaultAssertionStatus(enableAssertions);
+            return loadCompileRuntimeEntry(loader);
         } catch (final Exception | Error e) {
-            copies.forEach(ContentStore.Hold::close);
             throw failure(e, "Failed to create compile-only runtime for '{}'", runtime.source());
         }
     }
 
-    static CompileRuntimeEntry loadCompileRuntimeEntry(final PluginRuntimeClassLoader loader,
-            final List<ContentStore.Hold> copies) throws ReflectiveOperationException {
+    private CompileRuntimeEntry loadCompileRuntimeEntry(final PluginRuntimeClassLoader loader)
+            throws ReflectiveOperationException {
         try {
             final EmbeddedCompiler compiler = loader.loadClass(EMBEDDED_COMPILER_CLASS)
                 .asSubclass(EmbeddedCompiler.class)
-                .getConstructor(long.class)
-                .newInstance(DaemonHeap.maximum());
-            return new CompileRuntimeEntry(loader, compiler, copies, new AtomicInteger());
+                .getConstructor(long.class, PrivateCopies.class)
+                .newInstance(DaemonHeap.maximum(), copies);
+            return new CompileRuntimeEntry(loader, compiler, new AtomicInteger());
         } catch (final ReflectiveOperationException | RuntimeException | Error e) {
             try {
                 loader.close();
@@ -237,6 +238,13 @@ public abstract class DirectRuntimeBuildService
      */
     Optional<CompileRuntimeEntry> findCompileRuntime(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         return Optional.ofNullable(compileRuntimes.get(compileRuntimeKey(runtime, enableAssertions)));
+    }
+
+    /**
+     * @return the directory of the compile-only runtimes' private copies; null if none was made
+     */
+    Path copiesRoot() {
+        return copies.root();
     }
 
     /**
@@ -302,24 +310,18 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * Holds a private copy of each javatools jar of the compile-only runtime's classpath ({@link ContentStore}), so that
-     * the loader holds no project's file open, which on Windows a clean could then not delete, and reads nothing that a
-     * later task, such as another XDK's extraction, writes. The runtime releases the holds when it is closed.
+     * Returns the private copy of each javatools jar of the compile-only runtime's classpath ({@link PrivateCopies}),
+     * so that the loader holds no project's file open, which on Windows a clean could then not delete, and reads
+     * nothing that a later task, such as another XDK's extraction, writes.
      */
-    private static List<ContentStore.Hold> copyJavatools(final XtcLauncherRuntime runtime, final ContentStore store) {
-        final List<ContentStore.Hold> copies = new ArrayList<>();
-        try {
-            for (final File jar : runtime.classpath()) {
-                // named for the copy's place, not the jar's name: jars of one content under other names share it
-                copies.add(store.hold(ContentStore.JAVATOOLS, DirectRuntimeFingerprint.sha256(jar),
-                    target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
-                    target -> DirectRuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile())));
-            }
-            return copies;
-        } catch (final RuntimeException | Error e) {
-            copies.forEach(ContentStore.Hold::close);
-            throw e;
-        }
+    private Stream<URL> copyJavatools(final XtcLauncherRuntime runtime, final Logger logger) {
+        return runtime.classpath().stream().map(jar -> {
+            // named for the copy's place, not the jar's name: jars of one content under other names share it
+            final Path copy = copies.copy(DirectRuntimeFingerprint.sha256(jar),
+                target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
+                target -> DirectRuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), logger);
+            return toUrl(copy.resolve(COPIED_JAR).toFile());
+        });
     }
 
     private static URL codeSourceUrl() {
@@ -351,6 +353,8 @@ public abstract class DirectRuntimeBuildService
         } finally {
             compileRuntimes.clear();
             runtimes.clear();
+            // last: on Windows no jar that a loader holds open can be deleted
+            copies.close(LOG);
         }
     }
 
@@ -403,14 +407,12 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
-     * A compile-only runtime: its classloader, which never runs a program, its compiler, and the holds on the
-     * javatools copies that its classloader reads. Closing it closes the compiler and the loader, and then releases the
-     * copies.
+     * A compile-only runtime: its classloader, which never runs a program, and its compiler. Closing it
+     * closes both.
      */
     record CompileRuntimeEntry(
             PluginRuntimeClassLoader classLoader,
             EmbeddedCompiler compiler,
-            List<ContentStore.Hold> copies,
             AtomicInteger compiles) implements IsolatedRuntime {
 
         @Override
@@ -419,8 +421,6 @@ public abstract class DirectRuntimeBuildService
                 compiler.close();
             } catch (final Exception e) {
                 throw failure(e, "Failed to close compile-only runtime");
-            } finally {
-                copies.forEach(ContentStore.Hold::close);
             }
         }
     }

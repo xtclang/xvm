@@ -50,7 +50,6 @@ import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
 import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
-import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
@@ -78,9 +77,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     // The APIs of the module dependencies, which is what the compile reads from them
     private final ConfigurableFileCollection compileModuleDependencyApis;
-
-    // Where EMBEDDED compiles keep their private copies of javatools and of the core modules, in the Gradle user home
-    private final File embeddedCopies;
 
     /**
      * Create an XTC Compile task. This goes through the Gradle build script, and task creation through
@@ -132,8 +128,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(sourceConfig));
             }
         }
-
-        this.embeddedCopies = new File(project.getGradle().getGradleUserHomeDir(), "caches/xtc-embedded");
 
         // Conventions inherited from extension; can be reset on a per-task basis, of course.
         this.disableWarnings = objects.property(Boolean.class).convention(ext.getDisableWarnings());
@@ -415,8 +409,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, new EmbeddedCompileOptions(
-            getEnableAssertions().get(), embeddedCopies));
+        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {

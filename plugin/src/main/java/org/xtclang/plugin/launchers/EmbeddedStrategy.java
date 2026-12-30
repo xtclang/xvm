@@ -10,7 +10,6 @@ import org.gradle.api.provider.Provider;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
-import org.xtclang.plugin.runtime.EmbeddedCompileOptions;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
@@ -24,17 +23,20 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     private final Logger logger;
     private final Provider<DirectRuntimeBuildService> directRuntimeService;
     private final XtcLauncherRuntime runtime;
-    private final EmbeddedCompileOptions options;
+    private final boolean enableAssertions;
 
     /**
-     * @param runtime the task's javatools runtime, which the task has resolved, as resolving it reads its jars
+     * @param runtime          the task's javatools runtime, which the task has resolved, as resolving it reads its jars
+     * @param enableAssertions whether the compiler runs with assertions enabled, as the task's {@code enableAssertions}
+     *                         gives a forked compile {@code -ea}; they check the compiler's work and do not change its
+     *                         output (#825)
      */
     public EmbeddedStrategy(final Logger logger, final Provider<DirectRuntimeBuildService> directRuntimeService,
-            final XtcLauncherRuntime runtime, final EmbeddedCompileOptions options) {
+            final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         this.logger = logger;
         this.directRuntimeService = directRuntimeService;
         this.runtime = runtime;
-        this.options = options;
+        this.enableAssertions = enableAssertions;
     }
 
     @Override
@@ -49,7 +51,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
         final List<String> failures = directRuntimeService.get().executeEmbeddedCompile(runtime,
-            DirectStrategy.createCompileRequest(task), options, logger);
+            DirectStrategy.createCompileRequest(task), enableAssertions, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
         }

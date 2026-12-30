@@ -15,7 +15,6 @@ import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.BuildRepository;
 
-import org.xtclang.plugin.runtime.ContentStore;
 import org.xtclang.plugin.runtime.LeasePool;
 
 /**
@@ -23,11 +22,11 @@ import org.xtclang.plugin.runtime.LeasePool;
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
  * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
- * dropped, not reused. Each pool holds its core's private copy, which its members read, until it is closed. A compiler
+ * dropped, not reused. A compiler
  * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
-    private final Map<String, CorePool> pools = new ConcurrentHashMap<>();
+    private final Map<String, LeasePool<Member>> pools = new ConcurrentHashMap<>();
     private final int poolSize;
     private volatile boolean closed;
 
@@ -45,19 +44,6 @@ final class EmbeddedCompilers implements AutoCloseable {
      *             for whichever compile needs it first, but every compile with the member has the problem
      */
     record Member(ModuleCompiler compiler, LibraryModules inputs, ErrorList errs) {
-    }
-
-    /**
-     * A core's pool, and the hold on the core's private copy, which its members read, released when the pool is closed.
-     */
-    private record CorePool(LeasePool<Member> pool, ContentStore.Hold copy) {
-        int closeAll() {
-            try {
-                return pool.closeAll();
-            } finally {
-                copy.close();
-            }
-        }
     }
 
     /**
@@ -122,19 +108,17 @@ final class EmbeddedCompilers implements AutoCloseable {
      * Leases a member of the pool for a compile's core, waiting while every member is leased and the pool is full.
      *
      * @param split the compile's module path, split, its core in its private copy
-     * @param copy  the compile's hold on the copy, which a new pool retains for as long as it lives
      * @return the lease, which the compile closes when it is done
      * @throws InterruptedException if interrupted while waiting
      */
-    Lease lease(final ModulePathSplit split, final ContentStore.Hold copy) throws InterruptedException {
+    Lease lease(final ModulePathSplit split) throws InterruptedException {
         if (closed) {
             throw new IllegalStateException("The embedded compilers are closed");
         }
-        // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done,
-        // which holds the core's copy itself
-        final CorePool core = pools.computeIfAbsent(split.key(), key -> new CorePool(new LeasePool<>(poolSize,
-            () -> newMember(split.core()), _ -> {}), copy.retain()));
-        return new Lease(core.pool(), core.pool().acquire());
+        // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done
+        final LeasePool<Member> pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize,
+            () -> newMember(split.core()), _ -> {}));
+        return new Lease(pool, pool.acquire());
     }
 
     private static Member newMember(final List<File> core) {
@@ -160,7 +144,7 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     private List<Member> members() {
-        return pools.values().stream().flatMap(core -> core.pool().members().stream()).toList();
+        return pools.values().stream().flatMap(pool -> pool.members().stream()).toList();
     }
 
     /**
@@ -171,6 +155,6 @@ final class EmbeddedCompilers implements AutoCloseable {
         closed = true;
         final var dropped = List.copyOf(pools.values());
         pools.values().removeAll(dropped);
-        dropped.forEach(CorePool::closeAll);
+        dropped.forEach(LeasePool::closeAll);
     }
 }

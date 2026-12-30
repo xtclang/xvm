@@ -26,7 +26,7 @@ import org.gradle.api.logging.Logger;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.FileStructure;
 
-import org.xtclang.plugin.runtime.ContentStore;
+import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
  * A compile's module path, split into its core, which the compiles of a build share a pool of module compilers over
@@ -118,34 +118,20 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     }
 
     /**
-     * A split over its core's private copy, and the hold on the copy, which keeps it while the compile reads it.
-     *
-     * @param split the split over the copy
-     * @param hold  the hold on the copy; one on nothing if there is no copy
-     */
-    record Copied(ModulePathSplit split, ContentStore.Hold hold) implements AutoCloseable {
-        @Override
-        public void close() {
-            hold.close();
-        }
-    }
-
-    /**
-     * Returns this split with its core entries replaced by their private copy ({@link ContentStore}), made once for
+     * Returns this split with its core entries replaced by their private copy ({@link PrivateCopies}), made once for
      * their content, which no build writes, so that compilers over the core read only what this compile's core held.
      *
-     * @param store  where the copies go
+     * @param copies the build's private copies
      * @param logger the compile task's logger
-     * @return the split over the copy, held; this, holding nothing, if there is no core, or its files could not be read
+     * @return the split over the copy; this, if there is no core, or its files could not be read
      */
-    Copied copiedTo(final ContentStore store, final Logger logger) {
+    ModulePathSplit copiedTo(final PrivateCopies copies, final Logger logger) {
         if (core.isEmpty() || key.startsWith(CORE_KEY + UNREADABLE)) {
-            return new Copied(this, ContentStore.Hold.none());
+            return this;
         }
-        final ContentStore.Hold hold = store.hold(ContentStore.CORES, key.substring(CORE_KEY.length()), this::writeCore,
-            copy -> digest(entriesIn(copy), logger));
-        logger.debug("[plugin] [EMBEDDED] Core entries {} are read from {}", core, hold.dir());
-        return new Copied(new ModulePathSplit(entriesIn(hold.dir()), key, input), hold);
+        final Path copy = copies.copy(key, this::writeCore, dir -> CORE_KEY + digest(entriesIn(dir), logger), logger);
+        logger.debug("[plugin] [EMBEDDED] Core entries {} are read from {}", core, copy);
+        return new ModulePathSplit(entriesIn(copy), key, input);
     }
 
     // each core entry into a directory of its own, numbered in module path order
