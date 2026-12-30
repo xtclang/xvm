@@ -9,6 +9,7 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -38,6 +39,7 @@ import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
+import org.xvm.compiler.Compiler;
 import org.xvm.util.Severity;
 
 import org.xtclang.plugin.runtime.ContentStore;
@@ -62,6 +64,9 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     static volatile Consumer<CountDownLatch> beforeCompile;
 
     private static final long POOL_HEAP = 1L << 30;
+
+    // what the compiler reports for an exception that it caught: the module-set call, and code generation
+    private static final Set<String> INTERNAL_ERRORS = Set.of(EmbeddingSupport.ERR_INTERNAL, Compiler.FATAL_ERROR);
 
     // the module compilers that the compiles of this runtime share
     private final EmbeddedCompilers compilers;
@@ -227,9 +232,9 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             logDiagnostics(modules, log);
             throw e;
         }
-        // a module's compile that failed with an internal error, an exception that the call caught
+        // a module's compile that failed with an internal error, an exception that the compiler caught
         if (build.outcomes().stream().flatMap(outcome -> errors(outcome).stream())
-                .anyMatch(error -> EmbeddingSupport.ERR_INTERNAL.equals(error.getCode()))) {
+                .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
             lease.failed();
         }
         log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
