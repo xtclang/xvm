@@ -144,10 +144,9 @@ package arrayTests {
         assert !result.fromService();
         assert result.distinct().inPlace;
 
-//        TODO: Array.contains() reaches an uninitialized ArrayDelegate
-//        assert result.contains(1);
-//        assert result.contains(3);
-//        assert !result.contains(4);
+        assert result.contains(1);
+        assert result.contains(3);
+        assert !result.contains(4);
 
 //        TODO: requires conditional mixin support in MapSet and ListMap
 //        Int[] array = result.toArray();
@@ -166,10 +165,9 @@ package arrayTests {
         assert !result.fromService();
         assert result.distinct().inPlace;
 
-//        TODO: Array.contains() reaches an uninitialized ArrayDelegate
-//        assert result.contains("one");
-//        assert result.contains("three");
-//        assert !result.contains("four");
+        assert result.contains("one");
+        assert result.contains("three");
+        assert !result.contains("four");
 
 //        TODO: conditional parent specializations produce unrelated Keys instantiator interfaces
 //        String[] array = result.toArray();
