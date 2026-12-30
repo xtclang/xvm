@@ -101,7 +101,7 @@ internal object DebugTasks {
                 addParameters(
                     "-q",
                     XtcBuildSettings.gradleTask(projects, params.module, "testXtc"),
-                    "--mode=ATTACHED",
+                    "--mode=attached",
                     "--module=${params.module}",
                 )
                 addParameters(XtcRunConfiguration.gradleTestOptions(tests))
@@ -122,7 +122,7 @@ internal object DebugTasks {
                 addParameters(
                     "-q",
                     XtcBuildSettings.gradleTask(projects, params.module, "runXtc"),
-                    "--mode=ATTACHED",
+                    "--mode=attached",
                     "--module=${params.module}",
                 )
                 params.method?.let { addParameter("--method=$it") }

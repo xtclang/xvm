@@ -113,7 +113,7 @@ export function gradleDebugCommand(params: DebugTaskParams, platform = process.p
         args: [
             '-q',
             gradleTask(params.module, 'runXtc', projects),
-            '--mode=ATTACHED',
+            '--mode=attached',
             `--module=${params.module}`,
             ...(params.method ? [`--method=${params.method}`] : []),
             ...(params.args.length > 0 ? [`--args=${params.args.join(',')}`] : []),
@@ -171,7 +171,7 @@ async function runDebugTask(params: DebugTaskParams, token: vscode.CancellationT
  */
 function runDebugTestTask(params: DebugTaskParams, tests: readonly TestSelection[], adapter: LanguageServerDebugAdapter,
                           folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number | undefined> {
-    const args = [...gradleTestArgs(params.module, tests), '--mode=ATTACHED', `-PxtcDebug=${params.debug}`];
+    const args = [...gradleTestArgs(params.module, tests), '--mode=attached', `-PxtcDebug=${params.debug}`];
     return runTestProcess(gradleWrapper(), args, gradleRoot(folder), (line, error) => {
         const event = error ? undefined : parseTestEvent(line);
         if (event) {

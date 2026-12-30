@@ -308,7 +308,7 @@ public class XdkPluginBuildInfoTest {
 
         final var result = GradleRunner.create()
             .withProjectDir(testProjectDir.toFile())
-            .withArguments("printExecutionModes", "-P" + PROPERTY_DEFAULT_EXECUTION_MODE + "=DIRECT", "--configuration-cache")
+            .withArguments("printExecutionModes", "-P" + PROPERTY_DEFAULT_EXECUTION_MODE + "=direct", "--configuration-cache")
             .withPluginClasspath()
             .build();
 

@@ -70,7 +70,8 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
 `org.xtclang.plugin.launchers`, one for each execution mode: `AttachedStrategy`, `DirectStrategy`,
 `DetachedStrategy` and `EmbeddedStrategy`.
 
-**Execution Modes** (`executionMode` on a task or extension, or the Gradle property `xtcDefaultExecutionMode`):
+**Execution Modes** (`executionMode` on a task or extension, or the Gradle property `xtcDefaultExecutionMode`).
+The property and `--mode` take a mode in lower or upper case:
 
 1. **`ATTACHED`**, the default: a forked JVM for each task, whose output goes to the build's
    - Isolated from the Gradle daemon: a compiler crash or a large heap stays in that JVM
@@ -90,7 +91,7 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
    - Returns immediately without waiting
 
 4. **`EMBEDDED`**, for compile tasks only: compiles in the Gradle daemon, through the embedding API's module-set
-   call. Set it on a task, or for the build with `-PxtcDefaultExecutionMode=EMBEDDED`
+   call. Set it on a task, or for the build with `-PxtcDefaultExecutionMode=embedded`
    - Writes the same module files as `ATTACHED`, byte for byte, on the same Java and with assertions on or off. A
      task that fails names each module that did not compile, and why
    - Never runs a program, so the interpreter's JVM-wide state is never set in the daemon. A run or test set to
@@ -175,7 +176,7 @@ and the compiler or runtime it calls:
 
 1. Start Gradle with debug enabled:
    ```bash
-   ./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=EMBEDDED -Dorg.gradle.debug=true
+   ./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -Dorg.gradle.debug=true
    ```
 
 2. Gradle waits for a debugger connection on port 5005
@@ -213,7 +214,7 @@ port 5005. The IDEs set `xtcDebug` themselves when they debug a module in Gradle
 their own port. The XDK's javatools has the debugger's agent; `xtcDebugAgent` names a jar with another
 one, which the launcher then loads instead.
 A `DIRECT` run cannot be debugged so, since the agent would run in the Gradle daemon; run it with
-`--mode=ATTACHED`. A debugged `testXtc` always runs, and its results are not cached.
+`--mode=attached`. A debugged `testXtc` always runs, and its results are not cached.
 
 #### Which to use
 
@@ -702,7 +703,7 @@ xtcCompile {
 }
 ```
 
-Or for every task of a build, `-PxtcDefaultExecutionMode=EMBEDDED`. A compiler crash or an out-of-memory error then
+Or for every task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler crash or an out-of-memory error then
 takes the daemon down, see [Launcher System](#launcher-system).
 
 **Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the

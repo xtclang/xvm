@@ -61,7 +61,7 @@ class XtcRunConfigurationTest {
 
         run.getExecutionMode().set(ExecutionMode.DIRECT);
         final var refusal = assertThrows(GradleException.class, run::createStrategy);
-        assertTrue(refusal.getMessage().contains("--mode=ATTACHED"), refusal.getMessage());
+        assertTrue(refusal.getMessage().contains("--mode=attached"), refusal.getMessage());
     }
 
     @Test
@@ -80,7 +80,7 @@ class XtcRunConfigurationTest {
 
     @Test
     void embeddedAsTheBuildsDefaultAppliesToCompilesOnly(@TempDir final Path dir) throws IOException {
-        Files.writeString(dir.resolve("gradle.properties"), "xtcDefaultExecutionMode=EMBEDDED\n");
+        Files.writeString(dir.resolve("gradle.properties"), "xtcDefaultExecutionMode=embedded\n");
         final var project = ProjectBuilder.builder().withProjectDir(dir.toFile()).build();
         project.getPluginManager().apply(XtcPlugin.class);
         final var tasks = project.getTasks();

@@ -48,7 +48,7 @@ class EmbeddedByteIdentityTest {
     void embeddedCompilesAreByteIdenticalToForkedOnes() throws IOException {
         writeProject();
 
-        final BuildResult attached = build("ATTACHED");
+        final BuildResult attached = build("attached");
         final Map<String, byte[]> forked = modules();
         assertFalse(forked.isEmpty());
         assertTrue(forked.keySet().containsAll(List.of("ecstasy/ecstasy.xtc", "ecstasy/mack.xtc", "alpha/Alpha.xtc",
@@ -60,7 +60,7 @@ class EmbeddedByteIdentityTest {
         for (final String dir : PROJECTS) {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
-        final BuildResult embedded = build("EMBEDDED");
+        final BuildResult embedded = build("embedded");
         // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, which the build
         // says once, without the arguments, which may hold secrets
         assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());

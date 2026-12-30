@@ -28,7 +28,7 @@ class DebugTasksTest {
         assertThat(command.parametersList.list).containsExactly(
             "-q",
             "runXtc",
-            "--mode=ATTACHED",
+            "--mode=attached",
             "--module=App",
             "--method=check",
             "--args=one,two",
@@ -37,7 +37,7 @@ class DebugTasksTest {
 
         val plain = DebugTasks.commandLine(params.copy(method = null, args = emptyList()))
         assertThat(plain.parametersList.list)
-            .containsExactly("-q", "runXtc", "--mode=ATTACHED", "--module=App", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
+            .containsExactly("-q", "runXtc", "--mode=attached", "--module=App", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
         assertThat(DebugTasks.commandLine(params.copy(buildMode = "gradle")).parametersList.list).contains("runXtc")
     }
 
@@ -56,12 +56,12 @@ class DebugTasksTest {
             .containsExactly(
                 "-q",
                 ":xdk:lib-json:runXtc",
-                "--mode=ATTACHED",
+                "--mode=attached",
                 "--module=json.xtclang.org",
                 "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
             )
         assertThat(DebugTasks.commandLine(params.copy(tests = emptyList()), projects).parametersList.list)
-            .startsWith("-q", ":xdk:lib-json:testXtc", "--mode=ATTACHED", "--module=json.xtclang.org")
+            .startsWith("-q", ":xdk:lib-json:testXtc", "--mode=attached", "--module=json.xtclang.org")
         // a root project's task, and the bare name for a module that no model names
         assertThat(DebugTasks.commandLine(params.copy(module = "App"), projects).parametersList.list).contains(":runXtc")
         assertThat(DebugTasks.commandLine(params.copy(module = "Other"), projects).parametersList.list).contains("runXtc")
@@ -118,7 +118,7 @@ class DebugTasksTest {
         assertThat(DebugTasks.commandLine(params).parametersList.list).containsExactly(
             "-q",
             "testXtc",
-            "--mode=ATTACHED",
+            "--mode=attached",
             "--module=MathyTest",
             "--test-class=Inner",
             "--test-method=Inner.works",

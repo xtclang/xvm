@@ -312,9 +312,9 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
 
     /**
      * Set execution mode from command line.
-     * Example: ./gradlew runXtc --mode=DETACHED
+     * Example: ./gradlew runXtc --mode=detached
      */
-    @Option(option = "mode", description = "Execution mode: DIRECT, ATTACHED, DETACHED, or EMBEDDED (compiles only)")
+    @Option(option = "mode", description = "Execution mode: direct, attached, detached, or embedded (compiles only)")
     public void setExecutionModeOption(final ExecutionMode mode) {
         this.executionMode.set(mode);
     }
