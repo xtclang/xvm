@@ -127,7 +127,7 @@
  *   next, stepIn, stepOut                           steps Step over, Step into, Step out
  *   stepIn into the XDK, library frames             check Force Step Into goes into the XDK's code, whose source opens read-only
  *   stepInTargets                                   step Smart step into
- *   Run to Cursor (a temporary breakpoint)          step Run to cursor, however long the program takes (UP44's workaround)
+ *   Run to Cursor (a temporary breakpoint)          step Run to cursor, however long the program takes
  *   evaluate: repl                                  step Evaluate expression; checks with Let the program run, Evaluate Expression
  *                                                   calls the Scoreboard service, a line typed in the debug console while paused
  *   evaluate: watch                                 step Watches; check a watch of a call says that it is not evaluated

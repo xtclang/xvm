@@ -189,9 +189,9 @@ class XtcLanguageClient(
     private val semanticUpdates =
         SequentialTaskExecutor.createSequentialApplicationPoolExecutor("Ecstasy semantic updates")
 
-    // UP13, by design upstream: LSP4IJ keeps server configuration in its global store and
-    // leaves other sources to clients through createSettings. The Ecstasy project settings
-    // page writes project configuration, so the store that owns the compiler graph wins here.
+    // LSP4IJ merges a project's configuration over the one of all projects, and leaves other
+    // sources to clients through createSettings. The store that owns the compiler graph wins
+    // here as a whole: a graph is one description, not a merge of two.
     // The project's excluded folders and ignored names join the compiler's section.
     override fun createSettings(): Any =
         CompilerBuildModel

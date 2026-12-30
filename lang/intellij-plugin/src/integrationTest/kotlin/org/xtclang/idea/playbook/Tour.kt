@@ -1320,21 +1320,12 @@ internal fun TourProbe.intentions(
     row: String,
     timeout: Duration = HANG,
 ): Boolean {
-    repeat(INTENTION_OPENINGS) { opening ->
+    repeat(INTENTION_OPENINGS) {
         // no input while IntelliJ searches for context actions: a key pressed then waits in the queue and reaches the
         //  list once it opens, where it chooses the first row, which may be the very fix a check looks for
         within(timeout) { !searching() }
         // the list can open before the server's code actions are in it, as when the server answers slowly, so it is
-        //  opened again, as the playbook's quickFix does. LSP4IJ answers the list again from its cache for the same
-        //  text and caret, so the caret goes off the spot and back first, as a user's would, once the IDE has looked
-        //  at the other spot
-        if (opening > 0) {
-            val path = editor()["path"].asString
-            moveCaret(1)
-            within(timeout) { analyzed(path) && "code actions" !in activity() }
-            moveCaret(-1)
-            within(timeout) { analyzed(path) && "code actions" !in activity() }
-        }
+        //  opened again, as the playbook's quickFix does: LSP4IJ asks the server again each time a user opens it
         // Alt+Enter in the focused editor, as a user presses it there: one run searched for the list three times and
         //  showed it none of them, with the tour's unrecorded input, which gives the editor no focus of its own
         focusedEditor()
