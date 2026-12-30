@@ -123,6 +123,33 @@ class EmbeddedBuildOutcomeTest {
     }
 
     @Test
+    fun `a module that shared its name with another builds again once the other has its own name`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", LIBRARY)
+        val other = directory.source("Other", LIBRARY)
+        val user = directory.source("User", user("User"))
+        val folder = directory.toUri().toString()
+        XdkAdapter().use { adapter ->
+            adapter.replaceSourceModules(
+                listOf(
+                    XdkSourceModule("Library", library),
+                    XdkSourceModule("Other", other),
+                    XdkSourceModule("User", user, setOf("Library")),
+                ),
+            )
+            val first = adapter.buildAsync(null, rebuild = false, folder = folder).awaited()
+            assertThat(first.module("Other").succeeded).isFalse()
+
+            // only Other changes, and Library, whose sources are the same, was never at fault
+            File(URI(other)).writeText("module Other {}\n")
+            adapter.didChangeWatchedFile(other, 2)
+            val second = adapter.buildAsync(null, rebuild = false, folder = folder).awaited()
+            assertThat(second.diagnostics).isEmpty()
+            assertThat(second.modules.map { it.succeeded }).containsOnly(true)
+        }
+    }
+
+    @Test
     fun `a module that imports a project module its configuration does not declare hears that a dependency on it is missing`() {
         CompilerTestSupport.configure()
         val library = directory.source("Library", LIBRARY)

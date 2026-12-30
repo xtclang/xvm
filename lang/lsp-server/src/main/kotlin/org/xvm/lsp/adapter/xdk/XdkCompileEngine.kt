@@ -498,9 +498,11 @@ internal class XdkCompileEngine(
             sources?.let {
                 BuildKey(it.inputs, inputs.modules.mapValues { (_, artifact) -> artifact.revision })
             }
+        // a module that shared its name with another one failed for the other's source, which its key does not have
         val cached =
             builds[module.name]?.takeIf {
-                key != null && it.key == key && reusable(module)
+                key != null && it.key == key && reusable(module) &&
+                    it.diagnostics.none { diagnostic -> diagnostic.code == EmbeddingSupport.ERR_DUPLICATE_MODULE }
             }
         return ClosureStep(module, uri, captured, inputs, missing, key, cached)
     }
