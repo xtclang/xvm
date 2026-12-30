@@ -527,9 +527,9 @@ public class XtcProjectDelegate {
             task.getOutputs().doNotCacheIf("Compiler inputs are not tracked when rebuild is disabled",
                 candidate -> !((XtcCompileTask) candidate).getRebuild().get());
 
-            // Test source set should depend on main source set compilation
+            // Every other source set should depend on main source set compilation, as it sees main's output
             // This mirrors Java's behavior where testCompileJava depends on compileJava
-            if (SourceSet.TEST_SOURCE_SET_NAME.equals(sourceSet.getName())) {
+            if (!MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
                 final var mainCompileTaskName = getCompileTaskName(getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME));
                 task.dependsOn(mainCompileTaskName);
                 logger.info("[plugin] Added dependency: {} -> {}", compileTaskName, mainCompileTaskName);
@@ -714,9 +714,9 @@ public class XtcProjectDelegate {
         });
         logger.info("[plugin] Created config '{}'", xtcModule.getName());
 
-        // Test source set should automatically depend on main source set output
+        // Every other source set should automatically depend on main source set output
         // This mirrors Java's behavior where test compilation can see main classes
-        if (SourceSet.TEST_SOURCE_SET_NAME.equals(sourceSet.getName())) {
+        if (!MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
             final var mainSourceSet = getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME);
             final var mainOutputDir = getXtcSourceSetOutputDirectory(project, mainSourceSet);
             project.getDependencies().add(xtcModuleConsumerConfig, project.files(mainOutputDir));

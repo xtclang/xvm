@@ -447,12 +447,14 @@ The plugin automatically builds the module path from:
 
 1. **XDK Contents**: the XDK's core modules, such as `ecstasy.xtc`, from `build/xtc/xdk/lib`
 
-2. **Ecstasy Module Dependencies**: the files of the dependencies declared with `xtcModule(...)` (one
-   configuration per source set), from other projects of the build, composite builds included, or from a
-   repository
+2. **Ecstasy Module Dependencies**: the files of the dependencies declared with `xtcModule(...)`, and for another
+   source set with its own configuration, such as `xtcModuleTest(...)`, from other projects of the build, composite
+   builds included, or from a repository
 
-3. **Project Build Outputs**: the `build/xtc/<source set>/lib` directory of each of the project's source sets
-   that has one
+3. **Project Build Outputs**: the `build/xtc/<source set>/lib` directories that exist
+
+A compile gets the dependencies and outputs of its own source set and of `main`, so main code does not see what only
+the tests declare. `runXtc` and `testXtc` get those of every source set.
 
 **This means**:
 - For **single projects**: Just declare dependencies, the plugin handles the rest
@@ -463,7 +465,7 @@ The plugin automatically builds the module path from:
 
 Only specify a custom module path if you need non-standard module locations:
 
-A custom `modulePath` replaces the `xtcModule` dependencies; the XDK's modules and the source sets' outputs stay
+A custom `modulePath` replaces the `xtcModule` dependencies; the XDK's modules and the outputs above stay
 on the module path. Use it only for special aggregator projects or custom layouts.
 
 ### Example Resolution
@@ -472,7 +474,7 @@ For a project with dependencies:
 ```kotlin
 dependencies {
     xtcModule("org.xtclang:lib-json:1.0.0")
-    testXtcModule("org.xtclang:lib-test:1.0.0")
+    xtcModuleTest("org.xtclang:lib-test:1.0.0")
 }
 ```
 

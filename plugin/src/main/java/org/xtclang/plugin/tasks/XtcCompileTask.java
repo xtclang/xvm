@@ -1,5 +1,7 @@
 package org.xtclang.plugin.tasks;
 
+import static java.util.stream.Collectors.toUnmodifiableMap;
+
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -8,6 +10,7 @@ import java.io.File;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javax.inject.Inject;
@@ -104,7 +107,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         // Build source-set-specific module dependencies for compilation
         // Main compile: only xtcModule (external deps)
         // Other source sets: xtcModule + their own incoming module configuration.
-        // The test configuration also includes main output.
+        // Their configurations also include main output.
         // This avoids the circular dependency where a task's output is also its input
         this.compileModuleDependencies = objects.fileCollection();
         this.compileModuleDependencyApis = objects.fileCollection();
@@ -149,6 +152,17 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     @Internal("What the compile reads from these is in getXtcModuleDependencyApis()")
     public FileCollection getXtcModuleDependencies() {
         return compileModuleDependencies;
+    }
+
+    /**
+     * A compile sees the output of its own source set and of the main one, not of any other: the main source set does
+     * not depend on the tests, whose modules may be left from an earlier build.
+     */
+    @Override
+    protected Map<String, Provider<@NotNull Directory>> getModulePathOutputDirs() {
+        return sourceSetOutputDirs.entrySet().stream()
+            .filter(entry -> entry.getKey().equals(SourceSet.MAIN_SOURCE_SET_NAME) || entry.getKey().equals(sourceSetName))
+            .collect(toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     /**
@@ -203,12 +217,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     public FileCollection getModuleSources() {
         return getSource().filter(this::isTopLevelXtcSourceFile);
     }
-
-    // There is one source set to compile, but there other may be needed for the module path.
-    // The compileXXXXtc task should only use XXX as sources, but the module path for compilation
-    // should point out the other source sets as well, for example for a test task, but not for the
-    // main task. I suppose the most generic way to do this is to be able to add a source set to the
-    // module path in the task, but let's try to work incrementally.
 
     @Internal
     @Override
