@@ -5,15 +5,12 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
-import java.text.Normalizer;
-
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -47,6 +44,7 @@ import static org.xvm.asm.ErrorListener.NOWHERE;
 
 import static org.xvm.compiler.Compiler.MODULE_MISSING;
 import static org.xvm.tool.ModuleInfo.isExplicitCompiledFile;
+import static org.xvm.util.Files.foldFileName;
 import static org.xvm.util.Handy.parentOf;
 import static org.xvm.util.Handy.quoted;
 import static org.xvm.util.Handy.resolveFile;
@@ -809,9 +807,7 @@ public class Compiler extends Launcher<CompilerOptions> {
     /**
      * @return a key that two output files share if a file system may take them for one: the
      *         directory as the file system names it, where two that exist are never confused, and
-     *         the file's name without its case, through upper case, as "\u00DF" is "SS" there, and
-     *         from lower case, as "\u1E9E" is "\u00DF" only there; and without how its letters are
-     *         composed
+     *         the file's name as {@link org.xvm.util.Files#foldFileName} folds it
      */
     private static String fileKey(File file) {
         File   dir = file.getAbsoluteFile().getParentFile();
@@ -821,9 +817,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         } catch (IOException _) {
             path = dir.getPath();
         }
-        String name = Normalizer.normalize(file.getName(), Normalizer.Form.NFC);
-        return path + File.separator + Normalizer.normalize(
-                name.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+        return path + File.separator + foldFileName(file.getName());
     }
 
     // ----- accessors -----------------------------------------------------------------------------

@@ -28,6 +28,9 @@ import java.nio.file.StandardOpenOption;
 
 import java.nio.file.attribute.BasicFileAttributes;
 
+import java.text.Normalizer;
+
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -47,6 +50,23 @@ import static java.nio.file.Files.walkFileTree;
  */
 public final class Files {
     private Files() {}
+
+    // ----- file names ----------------------------------------------------------------------------
+
+    /**
+     * Obtain a form of a file name that two names share if a file system may take them for one.
+     *
+     * @param name  a file name, without its directory
+     *
+     * @return the name without its case, through upper case, as "\u00DF" is "SS" there, and from
+     *         lower case, as "\u1E9E" is "\u00DF" only there; and without how its letters are
+     *         composed
+     */
+    public static String foldFileName(String name) {
+        String composed = Normalizer.normalize(name, Normalizer.Form.NFC);
+        return Normalizer.normalize(
+                composed.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+    }
 
     // ----- path conversion -----------------------------------------------------------------------
 
