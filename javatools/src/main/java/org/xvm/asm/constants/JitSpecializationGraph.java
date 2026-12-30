@@ -39,10 +39,9 @@ public class JitSpecializationGraph {
 
         compositions.add(List.copyOf(root.getParamTypes()));
         if (root.isParamsSpecified()) {
-            TypeCanonicalizer canonicalizer = new TypeCanonicalizer(root);
-            for (List<TypeConstant> limits : canonicalizer.specializationConditions(root)) {
+            for (List<TypeConstant> constraints : TypeCanonicalizer.collectConstraints(root)) {
                 for (List<TypeConstant> previous : List.copyOf(compositions)) {
-                    List<TypeConstant> combined = intersect(pool, previous, limits);
+                    List<TypeConstant> combined = intersect(pool, previous, constraints);
                     if (combined != null) {
                         compositions.add(combined);
                     }

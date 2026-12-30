@@ -482,7 +482,7 @@ public class TerminalTypeConstant
 
         case Class:
             ClassStructure clz = ((IdentityConstant) constant).getClassStructure();
-            return clz.isParameterized() ? new TypeCanonicalizer(this).canonicalize(this) : this;
+            return clz.isParameterized() ? TypeCanonicalizer.canonicalize(this) : this;
 
         case Typedef:
             return ((TypedefConstant) constant).getReferredToType().getCanonicalType();
