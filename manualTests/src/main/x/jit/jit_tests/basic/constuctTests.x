@@ -2,6 +2,7 @@ package constuctTests {
 
     void run() {
         testReplicable();
+        testVirtualConstructorDefault();
         testDuplicable();
         testOptimizedVirtualConstructor();
         testConstructorNestedLambda();
@@ -20,6 +21,22 @@ package constuctTests {
 
         class Derived
                 extends Base {}
+    }
+
+    void testVirtualConstructorDefault() {
+        Replicable original = new Counter(42);
+        Counter    replica  = original.new().as(Counter);
+        assert replica.value == 1;
+
+        class Counter
+                implements Replicable {
+            @Override
+            construct(Int value = 1) {
+                this.value = value;
+            }
+
+            Int value;
+        }
     }
 
     void testDuplicable() {
