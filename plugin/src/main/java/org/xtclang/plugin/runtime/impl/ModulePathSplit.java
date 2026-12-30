@@ -18,6 +18,10 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.gradle.api.logging.Logger;
+import org.gradle.api.logging.Logging;
 
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.FileStructure;
@@ -48,6 +52,7 @@ import org.xtclang.plugin.runtime.ContentStore;
  * @param input the other entries, in module path order
  */
 record ModulePathSplit(List<File> core, String key, List<File> input) {
+    private static final Logger LOG = Logging.getLogger(ModulePathSplit.class);
     private static final Set<String> CORE_MODULES = Set.of(ECSTASY_MODULE, TURTLE_MODULE, NATIVE_MODULE);
     private static final String CORE_KEY = "core:";
     private static final String UNREADABLE = "unreadable:";
@@ -88,15 +93,19 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     }
 
     private static Set<String> moduleNames(final File entry) {
-        final Set<String> names = new HashSet<>();
-        for (final File file : moduleFiles(entry)) {
-            try {
-                names.addAll(FileStructure.readFileInfo(file).modules().keySet());
-            } catch (final IOException | RuntimeException e) {
-                // not a module file that can be read: input, whose repository reports it as the command line would
-            }
+        return moduleFiles(entry).stream()
+            .flatMap(file -> moduleNamesIn(file).stream())
+            .collect(Collectors.toSet());
+    }
+
+    // none if it is not a module file that can be read: input, whose repository reports it as the command line would
+    private static Set<String> moduleNamesIn(final File file) {
+        try {
+            return FileStructure.readFileInfo(file).modules().keySet();
+        } catch (final IOException | RuntimeException e) {
+            LOG.debug("[plugin] [EMBEDDED] Cannot read the modules of {}", file, e);
+            return Set.of();
         }
-        return names;
     }
 
     /**
@@ -157,12 +166,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
     }
 
     private static boolean holdsCoreModule(final File file) {
-        try {
-            return FileStructure.readFileInfo(file).modules().keySet().stream().anyMatch(CORE_MODULES::contains);
-        } catch (final IOException | RuntimeException e) {
-            // not a module file that can be read: input, whose repository reports it as the command line would
-            return false;
-        }
+        return moduleNamesIn(file).stream().anyMatch(CORE_MODULES::contains);
     }
 
     private static List<File> moduleFiles(final File entry) {
@@ -186,6 +190,7 @@ record ModulePathSplit(List<File> core, String key, List<File> input) {
             return HexFormat.of().formatHex(digest.digest());
         } catch (final IOException e) {
             // unreadable: a core of its own, which reports the entry as the command line would
+            LOG.debug("[plugin] [EMBEDDED] Cannot read the core entries {}", core, e);
             return UNREADABLE + core;
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException("Every Java runtime has SHA-256", e);

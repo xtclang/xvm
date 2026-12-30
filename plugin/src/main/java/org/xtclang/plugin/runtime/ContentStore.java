@@ -130,6 +130,7 @@ public final class ContentStore {
                 }
             } catch (final IOException e) {
                 // the channel is closed regardless, which releases the lock
+                LOG.debug("[plugin] [EMBEDDED] Cannot release the lock of a private copy by itself", e);
             }
         }
     }
