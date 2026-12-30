@@ -77,15 +77,6 @@ const Float64
         return 1.0;
     }
 
-    // ----- Number properties ---------------------------------------------------------------------
-
-    @Override
-    Signum sign.get() {
-//        TODO need to think this through carefully because there is a sign bit and both +/-0
-        UInt64 n = bits.toUInt64();
-        return n & 0x8000000000000000 == 0 ? Positive : Negative;
-    }
-
     // ----- Number operations ---------------------------------------------------------------------
 
     @Override

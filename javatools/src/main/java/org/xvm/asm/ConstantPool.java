@@ -619,9 +619,14 @@ public class ConstantPool
      * @return a BFloat16Constant for the passed floating point value
      */
     public BFloat16Constant ensureBFloat16Constant(float flVal) {
-        BFloat16Constant constant = (BFloat16Constant) ensureLocatorLookup(Format.BFloat16).get(flVal);
+        short nBits = (short) BFloat16Constant.toBf16(flVal);
+        if ((nBits & 0x7FFF) == 0x7F80 && Float.isFinite(flVal)) {
+            throw new ArithmeticException("value out of range: " + flVal);
+        }
+        BFloat16Constant constant = (BFloat16Constant) ensureLocatorLookup(Format.BFloat16)
+                .get(nBits);
         if (constant == null) {
-            constant = register(new BFloat16Constant(this, flVal));
+            constant = register(new BFloat16Constant(this, nBits));
         }
         return constant;
     }
@@ -634,9 +639,14 @@ public class ConstantPool
      * @return a Float16Constant for the passed floating point value
      */
     public Float16Constant ensureFloat16Constant(float flVal) {
-        Float16Constant constant = (Float16Constant) ensureLocatorLookup(Format.Float16).get(flVal);
+        short nBits = Float.floatToFloat16(flVal);
+        if ((nBits & 0x7FFF) == 0x7C00 && Float.isFinite(flVal)) {
+            throw new ArithmeticException("value out of range: " + flVal);
+        }
+        Float16Constant constant = (Float16Constant) ensureLocatorLookup(Format.Float16)
+                .get(nBits);
         if (constant == null) {
-            constant = register(new Float16Constant(this, flVal));
+            constant = register(new Float16Constant(this, nBits));
         }
         return constant;
     }

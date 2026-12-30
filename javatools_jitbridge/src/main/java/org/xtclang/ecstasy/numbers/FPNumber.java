@@ -47,21 +47,17 @@ public abstract class FPNumber extends Number {
     }
 
     /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an float value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
+     * @return zero for either zero, otherwise the sign of the float, including NaNs
      */
-    public static int $signum(float value, Ctx ctx) {
-        return $signum(Float.floatToRawIntBits(value), ctx);
+    public static int $signum(float value) {
+        return value == 0 ? 0 : (Float.floatToRawIntBits(value) >> 30) | 1;
     }
 
     /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an float value.
-     * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
-     * zero, it can only be -1 for negative or +1 for positive values.
+     * @return zero for either zero, otherwise the sign of the double, including NaNs
      */
-    public static int $signum(double value, Ctx ctx) {
-        return $signum(Double.doubleToRawLongBits(value), ctx);
+    public static int $signum(double value) {
+        return value == 0 ? 0 : ((int) (Double.doubleToRawLongBits(value) >> 62)) | 1;
     }
 
     /**
@@ -69,8 +65,8 @@ public abstract class FPNumber extends Number {
      * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
      * zero, it can only be -1 for negative or +1 for positive values.
      */
-    public static int $signum(int value, Ctx ctx) {
-        return value < 0 ? -1 : 1;
+    public static int $signum(int value) {
+        return value < 0 ? -1 : 1; // TODO zero
     }
 
     /**
@@ -78,17 +74,17 @@ public abstract class FPNumber extends Number {
      * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
      * zero, it can only be -1 for negative or +1 for positive values.
      */
-    public static int $signum(long value, Ctx ctx) {
-        return value < 0 ? -1 : 1;
+    public static int $signum(long value) {
+        return value < 0 ? -1 : 1; // TODO zero
     }
 
     /**
-     * Return the signum of the given IEEE 754-2008 floating point number held in an long value.
+     * Return the signum of the given IEEE 754-2008 floating point number held in a long value.
      * In IEEE 754-2008, zero, infinity, and NaN can all be signed, so the signum will never be
      * zero, it can only be -1 for negative or +1 for positive values.
      */
-    public static int $signum(long lowBits, long highBits, Ctx ctx) {
-        return highBits < 0 ? -1 : 1;
+    public static int $signum(long lowBits, long highBits) {
+        return highBits < 0 ? -1 : 1; // TODO zero
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -438,12 +434,20 @@ public abstract class FPNumber extends Number {
         return UInt128.$fromBigInteger(ctx, bi);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code IntN toIntN(Rounding direction = TowardZero)}
+     */
     @JitName("toIntN")
     public IntN toIntN$FP(Ctx ctx, Rounding direction) {
         BigInteger bi = $toBigInteger(direction);
         return IntN.$box(bi);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code UIntN toUIntN(Rounding direction = TowardZero)}
+     */
     @JitName("toUIntN")
     public UIntN toUIntN$FP(Ctx ctx, Rounding direction) {
         if ($isSigned()) {

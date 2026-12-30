@@ -82,14 +82,6 @@ const Float16
         return 1.0;
     }
 
-    // ----- Number properties ---------------------------------------------------------------------
-
-    @Override
-    Signum sign.get() {
-        UInt16 n = bits.toUInt16();
-        return n & 0x8000 == 0 ? Positive : Negative;
-    }
-
     // ----- Number operations ---------------------------------------------------------------------
 
     @Override

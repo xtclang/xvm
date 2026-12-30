@@ -2,6 +2,7 @@ package org.xvm.asm;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 
@@ -12,6 +13,10 @@ import java.util.function.BiFunction;
 
 import org.junit.jupiter.api.Test;
 
+import org.xvm.asm.constants.BFloat16Constant;
+import org.xvm.asm.constants.Float16Constant;
+import org.xvm.asm.constants.Float8e4Constant;
+import org.xvm.asm.constants.Float8e5Constant;
 import org.xvm.asm.constants.ValueConstant;
 
 import org.xvm.type.Decimal128;
@@ -82,6 +87,39 @@ public class FloatingConstantPoolTest {
             assertSame(negative, factory.apply(pool, Float.intBitsToFloat(0xFFC00000)));
             assertStablePool(file);
         }
+    }
+
+    @Test
+    public void fp8ConstantsPreserveEveryEncoding() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool  pool = file.getConstantPool();
+
+        for (int bits = 0; bits < 256; ++bits) {
+            byte[] bytes = {(byte) bits, (byte) bits};
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
+            assertEquals(bits, pool.register(
+                    new Float8e4Constant(pool, Constant.Format.Float8e4, in)).getBits());
+            assertEquals(bits, pool.register(
+                    new Float8e5Constant(pool, Constant.Format.Float8e5, in)).getBits());
+        }
+        assertStablePool(file);
+    }
+
+    @Test
+    public void fp16NaNsKeepTheirEncodedIdentity() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool  pool = file.getConstantPool();
+
+        // widening a signaling NaN to a Java float can set the quiet bit
+        for (int bits : new int[] {0x7C01, 0x7E01, 0x7E02, 0xFC01}) {
+            Float16Constant half = pool.register(new Float16Constant(pool, (short) bits));
+            assertEquals((short) bits, half.getBits());
+        }
+        for (int bits : new int[] {0x7F81, 0x7FC1, 0x7FC2, 0xFF81}) {
+            BFloat16Constant brain = pool.register(new BFloat16Constant(pool, (short) bits));
+            assertEquals((short) bits, brain.getBits());
+        }
+        assertStablePool(file);
     }
 
     @Test

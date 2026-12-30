@@ -826,6 +826,11 @@ public class IntN extends IntNumber {
 
     // ----- Orderable interface -------------------------------------------------------------------
 
+    /**
+     * Native implementation of:
+     *     {@code static <CompileType extends IntNumber>
+     *             Ordered compare(CompileType value1, CompileType value2)}
+     */
     public static Ordered compare(Ctx ctx, nType type, IntN value1, IntN value2) {
         int r = value1.$value.compareTo(value2.$value);
         return r < 0 ? Ordered.Lesser.$INSTANCE
@@ -833,6 +838,11 @@ public class IntN extends IntNumber {
                   : Ordered.Greater.$INSTANCE;
     }
 
+    /**
+     * Native implementation of:
+     *     {@code static <CompileType extends IntNumber>
+     *             Boolean equals(CompileType value1, CompileType value2)}
+     */
     public static boolean equals$p(Ctx ctx, nType type, IntN value1, IntN value2) {
         return value1.$value.equals(value2.$value);
     }
@@ -844,10 +854,18 @@ public class IntN extends IntNumber {
         return String.of(ctx, $value.toString());
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public long estimateStringLength$p(Ctx ctx) {
         return $value.toString().length();
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
         for (char c : $value.toString().toCharArray()) {
             appender = appender.add$p(ctx, c);

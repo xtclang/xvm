@@ -29,14 +29,26 @@ public class Bit extends nConst {
 
     public final int $value;
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public String toString(Ctx ctx) {
         return String.of(ctx, Integer.toString($value));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(int thi$, Ctx ctx) {
         return String.of(ctx, Integer.toString(thi$));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
         return 1;
     }

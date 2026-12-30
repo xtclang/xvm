@@ -13,6 +13,7 @@ module TestNumbers {
         testFloat16();
         testBFloat16();
         testFloat8();
+        testBinaryZeros();
         smallFloats.run();
         testDec64();
         testInfinity();
@@ -205,6 +206,23 @@ module TestNumbers {
             n2++;
             assert;
         } catch (Exception e) {}
+    }
+
+    void testBinaryZeros() {
+        void check(FPNumber plus, FPNumber minus) {
+            assert plus.sign == Zero && !plus.negative;
+            assert minus.sign == Zero && minus.negative;
+        }
+
+        check(Float8e4.zero(), -Float8e4.zero());
+        check(Float8e5.zero(), -Float8e5.zero());
+        check(BFloat16.zero(), -BFloat16.zero());
+        check(Float16.zero(), -Float16.zero());
+        check(Float32.zero(), -Float32.zero());
+        check(Float64.zero(), -Float64.zero());
+        check(new Float128(#00000000000000000000000000000000),
+              new Float128(#80000000000000000000000000000000));
+        check(new FloatN(#0000), new FloatN(#8000));
     }
 
     void testFloat64() {

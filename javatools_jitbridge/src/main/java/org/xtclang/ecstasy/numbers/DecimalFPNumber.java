@@ -33,10 +33,18 @@ public abstract class DecimalFPNumber
         return String.of(ctx, toString());
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Int estimateStringLength()}
+     */
     public long estimateStringLength$p(Ctx ctx) {
         return toString().length();
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Appender<Char> appendTo(Appender<Char> buf)}
+     */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
         for (char c : toString().toCharArray()) {
             appender = appender.add$p(ctx, c);

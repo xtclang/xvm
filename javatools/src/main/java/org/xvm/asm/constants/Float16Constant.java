@@ -14,7 +14,7 @@ import org.xvm.util.Hash;
  * Represent a 16-bit binary floating point constant.
  */
 public class Float16Constant
-        extends FloatConstant {
+        extends ValueConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -28,38 +28,39 @@ public class Float16Constant
      */
     public Float16Constant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
-        super(pool);
-        m_flVal = Float.float16ToFloat(in.readShort());
+        this(pool, in.readShort());
     }
 
     /**
      * Construct a constant whose value is a 16-bit binary floating point.
      *
      * @param pool   the ConstantPool that will contain this Constant
-     * @param flVal  the floating point value
+     * @param nBits  the raw Float16 bits
      */
-    public Float16Constant(ConstantPool pool, float flVal) {
+    public Float16Constant(ConstantPool pool, short nBits) {
         super(pool);
-
-        float flVal16 = Float.float16ToFloat(Float.floatToFloat16(flVal));
-
-        if (Float.isFinite(flVal) && !Float.isFinite(flVal16)) {
-            throw new ArithmeticException("value out of range: " + flVal);
-        }
-        m_flVal = flVal16;
+        m_nBits = nBits;
     }
 
     // ----- type-specific methods -----------------------------------------------------------------
 
     /**
-     * Add another FloatConstant to the value of this FloatConstant.
+     * @return the raw Float16 bits
+     */
+    public short getBits() {
+        return m_nBits;
+    }
+
+    /**
+     * Add another Float16Constant to the value of this Float16Constant.
      *
      * @param that  a Float16Constant
      *
      * @return the sum, as a Float16Constant
      */
     public Float16Constant add(Float16Constant that) {
-        return getConstantPool().ensureFloat16Constant(this.m_flVal + that.m_flVal);
+        return getConstantPool().ensureFloat16Constant(
+                Float.float16ToFloat(this.m_nBits) + Float.float16ToFloat(that.m_nBits));
     }
 
     // ----- ValueConstant methods -----------------------------------------------------------------
@@ -70,7 +71,7 @@ public class Float16Constant
      */
     @Override
     public Float getValue() {
-        return Float.valueOf(m_flVal);
+        return Float.float16ToFloat(m_nBits);
     }
 
     // ----- Constant methods ----------------------------------------------------------------------
@@ -82,20 +83,23 @@ public class Float16Constant
 
     @Override
     protected Object getLocator() {
-        return getValue();
+        return m_nBits;
     }
 
     @Override
     protected int compareDetails(Constant that) {
-        if (!(that instanceof Float16Constant)) {
-            return -1;
+        if (that instanceof Float16Constant thatFP) {
+            int result = Float.compare(Float.float16ToFloat(m_nBits),
+                                       Float.float16ToFloat(thatFP.m_nBits));
+            // retain the sign and payload of distinct NaN encodings
+            return result == 0 ? Short.compareUnsigned(m_nBits, thatFP.m_nBits) : result;
         }
-        return Float.compare(this.m_flVal, ((Float16Constant) that).m_flVal);
+        return -1;
     }
 
     @Override
     public String getValueString() {
-        return Float.toString(m_flVal);
+        return Float.toString(Float.float16ToFloat(m_nBits));
     }
 
     // ----- XvmStructure methods ------------------------------------------------------------------
@@ -104,7 +108,7 @@ public class Float16Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.writeShort(Float.floatToFloat16(m_flVal));
+        out.writeShort(m_nBits);
     }
 
     @Override
@@ -116,13 +120,13 @@ public class Float16Constant
 
     @Override
     public int computeHashCode() {
-        return Hash.of(m_flVal);
+        return Hash.of(m_nBits);
     }
 
     // ----- fields --------------------------------------------------------------------------------
 
     /**
-     * The constant value, stored as a 32-bit float.
+     * The raw Float16 bits.
      */
-    private final float m_flVal;
+    private final short m_nBits;
 }

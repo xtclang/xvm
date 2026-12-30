@@ -104,10 +104,7 @@ public abstract class Array
     public static class FreezableArray {
         /**
          * Native implementation of:
-         *
-         * <pre>{@code
-         *     immutable Array freeze(Boolean inPlace = False)
-         * }</pre>
+         *     {@code immutable Array freeze(Boolean inPlace = False)}
          */
         @JitName
         @JitGenerated

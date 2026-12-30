@@ -11,17 +11,60 @@ class FPNumberTests {
         testEMax();
         testEMin();
         testBias();
+        testSigns();
+        testSignedZeros();
         testPiConversions();
         testGenericDecimalEquality(Dec32:1.0, Dec32:1.00);
         testDecimalHashCode();
         testFloat16toArray();
         testFloat16ConstantLoading();
         testFloat16Rounding();
+        testFloat16Storage();
     }
 
     void test(Number n) {
         Int32 i2 = n.toInt32();
         assert i2 == 100;
+    }
+
+    void testSigns() {
+        checkSigns(Float8e4:1.5, Float8e4:-1.5);
+        checkSigns(Float8e5:1.5, Float8e5:-1.5);
+        checkSigns(BFloat16:1.5, BFloat16:-1.5);
+        checkSigns(Float16:1.5, Float16:-1.5);
+        checkSigns(Float32:1.5, Float32:-1.5);
+        checkSigns(Float64:1.5, Float64:-1.5);
+
+        checkSigns(Dec32:1.5, Dec32:-1.5);
+        checkSigns(Dec64:1.5, Dec64:-1.5);
+        checkSigns(Dec128:1.5, Dec128:-1.5);
+
+        checkSigns(Float8e4.PositiveNaN, Float8e4.NegativeNaN);
+        checkSigns(Float8e5.PositiveNaN, Float8e5.NegativeNaN);
+        checkSigns(BFloat16.PositiveNaN, BFloat16.NegativeNaN);
+        checkSigns(Float8e5.PositiveInfinity, Float8e5.NegativeInfinity);
+        checkSigns(BFloat16.PositiveInfinity, BFloat16.NegativeInfinity);
+    }
+
+    void checkSigns(FPNumber positive, FPNumber negative) {
+        assert positive.sign == Positive;
+        assert !positive.negative;
+        assert negative.sign == Negative;
+        assert negative.negative;
+    }
+
+    void testSignedZeros() {
+        checkZeros(Float8e4.zero(), -Float8e4.zero());
+        checkZeros(Float8e5.zero(), -Float8e5.zero());
+        checkZeros(BFloat16.zero(), -BFloat16.zero());
+        checkZeros(Float16.zero(), -Float16.zero());
+        checkZeros(Float32.zero(), -Float32.zero());
+        checkZeros(Float64.zero(), -Float64.zero());
+    }
+
+    void checkZeros(FPNumber plus, FPNumber minus) {
+        assert plus.sign == Zero && !plus.negative;
+        assert minus.sign == Zero && minus.negative;
     }
 
     void testPiConversions() {
@@ -84,6 +127,27 @@ class FPNumberTests {
         assert negative.floor() == -four;
         assert negative.ceil() == -three;
         assert negative.round(TowardZero) == -three;
+    }
+
+    void testFloat16Storage() {
+        // a load and store must not quiet a signaling NaN or change its payload
+        Byte[] halfBits  = [0xFC, 0x01];
+        Byte[] brainBits = [0xFF, 0x81];
+        Float16  half  = new Float16(halfBits);
+        BFloat16 brain = new BFloat16(brainBits);
+        assert half.NaN && brain.NaN;
+        Float16[]  halves = new Float16[5](half);
+        BFloat16[] brains = new BFloat16[5](brain);
+        Byte[] halfBytes  = halves[4].toByteArray();
+        Byte[] brainBytes = brains[4].toByteArray();
+        assert halfBytes[0] == 0xFC && halfBytes[1] == 0x01;
+        assert brainBytes[0] == 0xFF && brainBytes[1] == 0x81;
+
+        Float16  h = -2.5;
+        BFloat16 b = -2.5;
+        assert h < -1.0 && b < -1.0;
+        assert h.abs() == 2.5 && b.abs() == 2.5;
+        assert h - 1.0 == -3.5 && b - 1.0 == -3.5;
     }
 
     void testExponentBitLength() {

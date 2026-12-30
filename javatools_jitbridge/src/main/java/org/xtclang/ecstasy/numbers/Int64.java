@@ -28,6 +28,10 @@ public class Int64 extends IntNumber {
         return String.of(ctx, Long.toString($value));
     }
 
+    /**
+     * Native implementation of:
+     *     {@code String toString()}
+     */
     public static String toString$p(long thi$, Ctx ctx) {
         return String.of(ctx, Long.toString(thi$));
     }
@@ -83,8 +87,8 @@ public class Int64 extends IntNumber {
     /**
      * Native implementation of: "Float16 toFloat16()"
      */
-    public static float toFloat16$p(long thi$, Ctx ctx) {
-        return Float.float16ToFloat(Float.floatToFloat16((float) thi$));
+    public static short toFloat16$p(long thi$, Ctx ctx) {
+        return Float.floatToFloat16((float) thi$);
     }
 
     /**

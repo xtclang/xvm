@@ -280,8 +280,8 @@ public class JitTypeDesc {
                     entry(pool.typeUInt64(),   new JavaPrimitive(CD_long,    CD_long)),
                     entry(pool.typeFloat8e4(), new JavaPrimitive(CD_int,     CD_byte)),
                     entry(pool.typeFloat8e5(), new JavaPrimitive(CD_int,     CD_byte)),
-                    entry(pool.typeBFloat16(), new JavaPrimitive(CD_float,   CD_float)),
-                    entry(pool.typeFloat16(),  new JavaPrimitive(CD_float,   CD_float)),
+                    entry(pool.typeBFloat16(), new JavaPrimitive(CD_short,   CD_short)),
+                    entry(pool.typeFloat16(),  new JavaPrimitive(CD_short,   CD_short)),
                     entry(pool.typeFloat32(),  new JavaPrimitive(CD_float,   CD_float)),
                     entry(pool.typeFloat64(),  new JavaPrimitive(CD_double,  CD_double)));
 

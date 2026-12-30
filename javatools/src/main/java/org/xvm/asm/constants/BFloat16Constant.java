@@ -27,26 +27,28 @@ public class BFloat16Constant
      */
     public BFloat16Constant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
-        super(pool);
-        m_flVal = toFloat(in.readUnsignedShort());
+        this(pool, in.readShort());
     }
 
     /**
      * Construct a constant whose value is a 16-bit binary floating point.
      *
      * @param pool   the ConstantPool that will contain this Constant
-     * @param flVal  the floating point value
+     * @param nBits  the raw BFloat16 bits
      */
-    public BFloat16Constant(ConstantPool pool, float flVal) {
+    public BFloat16Constant(ConstantPool pool, short nBits) {
         super(pool);
-        float flVal16 = toFloat(toBf16(flVal));
-        if (Float.isFinite(flVal) && !Float.isFinite(flVal16)) {
-            throw new ArithmeticException("value out of range: " + flVal);
-        }
-        m_flVal = flVal16;
+        m_nBits = nBits;
     }
 
     // ----- type-specific methods -----------------------------------------------------------------
+
+    /**
+     * @return the raw BFloat16 bits
+     */
+    public short getBits() {
+        return m_nBits;
+    }
 
     /**
      * Add another BFloatConstant to the value of this BFloatConstant.
@@ -56,7 +58,8 @@ public class BFloat16Constant
      * @return the sum, as a BFloat16Constant
      */
     public BFloat16Constant add(BFloat16Constant that) {
-        return getConstantPool().ensureBFloat16Constant(this.m_flVal + that.m_flVal);
+        return getConstantPool().ensureBFloat16Constant(
+                toFloat(this.m_nBits) + toFloat(that.m_nBits));
     }
 
     // ----- ValueConstant methods -----------------------------------------------------------------
@@ -67,7 +70,7 @@ public class BFloat16Constant
      */
     @Override
     public Float getValue() {
-        return Float.valueOf(m_flVal);
+        return toFloat(m_nBits);
     }
 
     // ----- Constant methods ----------------------------------------------------------------------
@@ -79,20 +82,22 @@ public class BFloat16Constant
 
     @Override
     protected Object getLocator() {
-        return getValue();
+        return m_nBits;
     }
 
     @Override
     protected int compareDetails(Constant that) {
-        if (!(that instanceof BFloat16Constant)) {
-            return -1;
+        if (that instanceof BFloat16Constant thatFP) {
+            int result = Float.compare(toFloat(m_nBits), toFloat(thatFP.m_nBits));
+            // retain the sign and payload of distinct NaN encodings
+            return result == 0 ? Short.compareUnsigned(m_nBits, thatFP.m_nBits) : result;
         }
-        return Float.compare(this.m_flVal, ((BFloat16Constant) that).m_flVal);
+        return -1;
     }
 
     @Override
     public String getValueString() {
-        return Float.toString(m_flVal);
+        return Float.toString(toFloat(m_nBits));
     }
 
     // ----- XvmStructure methods ------------------------------------------------------------------
@@ -101,7 +106,7 @@ public class BFloat16Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.writeShort(toBf16(m_flVal));
+        out.writeShort(m_nBits);
     }
 
     @Override
@@ -113,7 +118,7 @@ public class BFloat16Constant
 
     @Override
     public int computeHashCode() {
-        return Hash.of(m_flVal);
+        return Hash.of(m_nBits);
     }
 
     // ----- helpers -------------------------------------------------------------------------------
@@ -168,7 +173,7 @@ public class BFloat16Constant
     // ----- fields --------------------------------------------------------------------------------
 
     /**
-     * The constant value, stored as a 32-bit float.
+     * The raw BFloat16 bits.
      */
-    private final float m_flVal;
+    private final short m_nBits;
 }
