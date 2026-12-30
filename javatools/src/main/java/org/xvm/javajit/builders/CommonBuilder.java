@@ -528,7 +528,7 @@ public class CommonBuilder
         boolean hasType   = hasRuntimeType();
         boolean hasOuter  = classStruct.isInstanceChild();
 
-        assert ctorParams.length == targetParams.length;
+        assert ctorParams.length <= targetParams.length;
         assert targetMD.parameterCount() - targetParams.length ==
                 1 + (hasType ? 1 : 0) + (hasOuter ? 1 : 0);
 
@@ -560,6 +560,18 @@ public class CommonBuilder
                 if (!ctorParam.cd.equals(targetParam.cd)) {
                     assert !targetParam.cd.isPrimitive();
                     generateCheckCast(code, targetParam.type, ctxSlot);
+                }
+            }
+
+            // a virtual constructor can be implemented with trailing default parameters;
+            // e.g. Replicable.construct() routes to ListSet.construct(Int initCapacity = 0)
+            for (int i = ctorParams.length; i < targetParams.length; i++) {
+                JitParamDesc param = targetParams[i];
+                assert param.flavor.baseFlavor != null;
+                if (param.extension) {
+                    code.loadConstant(param.flavor.isNullablePrimitive() ? -1 : 1);
+                } else {
+                    defaultLoad(code, param.cd);
                 }
             }
 
