@@ -54,6 +54,7 @@ import org.xvm.api.ModuleSetBuild.Status;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener;
+import org.xvm.asm.FileRepository;
 import org.xvm.asm.FileStructure;
 import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.ModuleRepository;
@@ -612,6 +613,48 @@ class ModuleSetTest {
             assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
             assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
         }
+    }
+
+    @Test
+    void aModuleOfTheSetThatABundlesMainModuleImportsCompilesFirstAndIsLinkedFromTheSet() throws IOException {
+        File   bundle  = bundleOfMiddleAndLibrary();
+        String user    = "module User {\n    package middle import Middle;\n\n    String run() = middle.library.fresh();\n}\n";
+        String library = withLast(LIBRARY, "String fresh() = \"fresh\";\n}");
+        for (Boolean userFirst : List.of(true, false)) {
+            var errs = new HashMap<String, ErrorList>();
+            SourceModule users = sourceModule("User", user, errs);
+            SourceModule lib   = sourceModule("Library", library, errs);
+            ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(userFirst ? List.of(users, lib) : List.of(lib, users),
+                    new FileRepository(bundle, true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
+
+            assertTrue(build.succeeded(), () -> (userFirst ? "User first: " : "Library first: ") + errs);
+            assertEquals(List.of("Library", "User"), build.outcomes().stream().map(Outcome::name).toList());
+        }
+    }
+
+    @Test
+    void aModuleThatReachesAFailedModuleThroughABundlesMainModuleIsSkipped() throws IOException {
+        var user = "module User {\n    package middle import Middle;\n\n    String run() = middle.say();\n}\n";
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", withLast(LIBRARY, BROKEN), new HashMap<>()), sourceModule("User", user, new HashMap<>())),
+                new FileRepository(bundleOfMiddleAndLibrary(), true, XdkModules.FAIL_ON_UNREADABLE), ModuleSet.Options.DEFAULT));
+
+        assertEquals(Status.SKIPPED, build.outcome("User").orElseThrow().status());
+    }
+
+    /**
+     * @return a file that holds two modules: Middle, its main module, and Library, which Middle imports
+     */
+    private File bundleOfMiddleAndLibrary() throws IOException {
+        var middle = "module Middle {\n    package library import Library;\n\n    String say() = library.describe(1);\n}\n";
+        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
+                sourceModule("Library", LIBRARY, new HashMap<>()), sourceModule("Middle", middle, new HashMap<>()))));
+        var bundle = new FileStructure(build.outcome("Middle").orElseThrow().file().read(), false);
+        bundle.merge(build.outcome("Library").orElseThrow().file().read(), false, false);
+        bundle.getChild("Library").markEmbedded();
+        File file = work.resolve("bundle.xtc").toFile();
+        bundle.writeTo(file);
+        return file;
     }
 
     @Test

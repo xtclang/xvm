@@ -836,9 +836,20 @@ final class ModuleSetCompiler {
         }
         return (input ? inputImports : coreImports).computeIfAbsent(name, _ -> {
             ModuleStructure module = (input ? set.input() : core).loadModule(name);
-            return module == null ? List.of() : module.getFileStructure().children().stream()
+            if (module == null) {
+                return List.of();
+            }
+            FileStructure  file  = module.getFileStructure();
+            Stream<String> names = file.children().stream()
                     .filter(ModuleStructure::isFingerprint)
-                    .map(ModuleStructure::getName)
+                    .map(ModuleStructure::getName);
+            // a file of several modules may hold a module that this one imports itself, not as a fingerprint
+            Stream<String> held = file.isBundle()
+                    ? module.collectDependencies().keySet().stream().map(ModuleConstant::getName)
+                    : Stream.empty();
+            return Stream.concat(names, held)
+                    .filter(imported -> !imported.equals(name))
+                    .distinct()
                     .sorted()
                     .toList();
         });
