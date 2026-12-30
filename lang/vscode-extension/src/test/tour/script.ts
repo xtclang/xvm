@@ -3250,8 +3250,7 @@ async function settings(tour: Tour): Promise<void> {
         const java = process.env.JAVA_HOME;
         const before = getClient();
         const roots = await fs.mkdtemp(path.join(os.tmpdir(), 'xtc-roots-'));
-        // the tour's own retention, which keeps the run's sessions for the protocol section: the server that starts
-        // with these settings deletes the sessions they do not keep
+        // the tour's own retention, put back after the check
         const logs = vscode.workspace.getConfiguration('xtc').inspect('server.logs')?.globalValue;
         try {
             await setting('xtc.java.vmOptions', ['-Xmx1500m']);

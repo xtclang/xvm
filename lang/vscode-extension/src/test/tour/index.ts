@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { runHarness } from '../harness';
+import { keepServerLogs } from '../playbook/keptLogs';
 import { script, type Coverage } from './script';
 import { describe, Tour } from './tour';
 import { RECORDING, TourUi } from './ui';
@@ -25,6 +26,8 @@ export async function run(): Promise<void> {
         await fs.writeFile(path.join(directory, 'results.json'), JSON.stringify({ mode: 'TOUR', status: 'failed', error }, null, 2) + '\n');
         throw failure;
     });
+    // the protocol section reads every server's trace, the first one's too, which most requests went to
+    const keptLogs = keepServerLogs(process.env.XTC_LSP_LOG_DIR!, line => console.log(`[tour] ${line}`));
     const ui = await TourUi.connect();
     const tour = new Tour(ui, project, fixture, directory, sections);
     const coverage: Coverage = {};
@@ -60,6 +63,7 @@ export async function run(): Promise<void> {
             checksRun: tour.checks,
             coverage,
         }, null, 2) + '\n');
+        keptLogs.end();
         tour.dispose();
         await ui.close();
         console.log(`[tour] ${tour.steps.length} steps, ${tour.checks.length} checks, ${tour.failures.length} failed, ${tour.skipped.length} skipped: ${path.join(directory, 'tour.json')}`);
