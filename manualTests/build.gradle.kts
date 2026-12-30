@@ -326,7 +326,7 @@ xtcRun {
      *   - DETACHED: Forked JVM running in background with file redirects
      *   - DIRECT: In the Gradle daemon; to be deprecated in a later release, when runs fork as ATTACHED
      *     (see the plugin's README)
-     *   - EMBEDDED: A compile mode; a run task set to it runs ATTACHED
+     *   - EMBEDDED: A compile mode; a run task set to it fails, and as the build's default it leaves runs ATTACHED
      *
      * ATTACHED MODE (default):
      *   Default: stdout/stderr inherit from console

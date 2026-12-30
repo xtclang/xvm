@@ -65,7 +65,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     private static final long POOL_HEAP = 1L << 30;
 
-    // what the compiler reports for an exception that it caught: the module-set call, and code generation
+    // what the compiler reports for an exception that it caught: the module-set call, and code generation; it reports the
+    // second for a few errors of a source too, which then cost the next compile a warm compiler
     private static final Set<String> INTERNAL_ERRORS = Set.of(EmbeddingSupport.ERR_INTERNAL, Compiler.FATAL_ERROR);
 
     // the module compilers that the compiles of this runtime share
