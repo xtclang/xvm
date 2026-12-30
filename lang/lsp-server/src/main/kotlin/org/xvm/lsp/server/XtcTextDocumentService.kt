@@ -3114,7 +3114,8 @@ class XtcTextDocumentService(
         }
 
     internal fun resolveWorkspaceSymbol(symbol: WorkspaceSymbol): CompletableFuture<WorkspaceSymbol> =
-        supplyAsync("workspaceSymbol/resolve", symbol.name) {
+        // the search found the range already, so opening its item does not wait for the open documents' compiles
+        supplyAsync("workspaceSymbol/resolve", symbol.name, sourceOnly = true) {
             requireResolve(server.resolvesWorkspaceSymbolRange, "Workspace symbol")
             if (symbol.data != null) {
                 symbol.location =
