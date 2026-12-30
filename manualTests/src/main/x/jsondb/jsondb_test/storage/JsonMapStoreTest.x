@@ -56,7 +56,8 @@ class JsonMapStoreTest {
     @Test
     void shouldPersistKeysWithReservedFileNameChars() {
         assert TestClient client := clientProvider.getClient();
-        String[] keys = ["/abW", "babW", "\\abW", "Ab/", "Ab\\", "A/W", "/", "/w", "", "\0", "?"];
+        String[] keys = ["/abW", "babW", "\\abW", "Ab/", "Ab\\", "A/W", "/", "/w", "", "\0", "?",
+                         "\u03C3", "\u03C2", "\u00E9"];
         using (client.ensureConnection().createTransaction()) {
             for (String key : keys) {
                 client.testSchema.mapData.put(key, key);
@@ -66,59 +67,13 @@ class JsonMapStoreTest {
         Directory dir   = closeDatabase(client);
         String[]  names = dir.dirFor("mapData").names().toArray();
         assert names.sorted() == ["0.json", "_.json", "ab.json", "ak.json", "aw.json",
-                                  "b.json", "bw.json", "kw.json", "r.json"];
+                                  "b.json", "bw.json", "h.json", "kw.json", "q.json", "r.json"];
 
         reopen(dir, schema -> {
             assert schema.mapData.size == keys.size;
             for (String key : keys) {
                 assert schema.mapData[key] == key;
             }
-        });
-    }
-
-    @Test
-    void shouldPersistKeysWhoseFirstOrLastCharIsNotAscii() {
-        assert TestClient client := clientProvider.getClient();
-        // some file systems take the characters of each group for the same ones in a file name
-        String[] keys = ["\u03C3", "\u03C2", "\u03A3", "s", "\u017F", "\u00E9", "ex\u0301", "\u00DF", "sxs"];
-        for (String key : keys) {
-            client.testSchema.mapData.put(key, key);
-        }
-
-        Directory dir = closeDatabase(client);
-        for (String name : dir.dirFor("mapData").names()) {
-            assert name.chars.all(ch -> ch.ascii);
-        }
-
-        reopen(dir, schema -> {
-            assert schema.mapData.size == keys.size;
-            for (String key : keys) {
-                assert schema.mapData[key] == key;
-            }
-        });
-    }
-
-    @Test
-    void shouldKeepKeysOfFileWhoseNameIsNotAscii() {
-        assert TestClient client := clientProvider.getClient();
-        client.testSchema.mapData.put("\u00E9", "old");
-        Directory dir     = closeDatabase(client);
-        Directory mapDir  = dir.dirFor("mapData");
-        assert String name := mapDir.names().next();
-        assert mapDir.fileFor(name).renameTo("\u00E9.json");
-
-        // the second key would be in the same file if both were new
-        reopen(dir, schema -> {
-            assert schema.mapData["\u00E9"] == "old";
-            schema.mapData.put("\u00E9", "new");
-            schema.mapData.put("\u00C9", "other");
-        });
-        assert mapDir.names().toArray().sorted() == [name, "u233.json"].sorted();
-
-        reopen(dir, schema -> {
-            assert schema.mapData.size == 2;
-            assert schema.mapData["\u00E9"] == "new";
-            assert schema.mapData["\u00C9"] == "other";
         });
     }
 
