@@ -129,7 +129,8 @@ public abstract class DirectRuntimeBuildService
         try {
             failures = entry.compiler().compile(request, options, logger);
         } catch (final RuntimeException | Error e) {
-            throw failure(e, "The EMBEDDED compile failed");
+            // with the reason, which the build otherwise prints only with --stacktrace
+            throw failure(e, "The EMBEDDED compile failed: {}", e);
         }
         entry.compiles().incrementAndGet();
         return failures;
