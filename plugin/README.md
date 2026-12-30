@@ -101,10 +101,12 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
      its compile tasks share. Each build loads the compiler and those libraries again, so one that compiles a single
      small module can take a little longer than `ATTACHED`
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
-     it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM and change nothing that the
-     compiler writes, nor `rebuild = false`: it compiles every module of a task that runs, as Gradle runs only a task
-     whose inputs changed. Nor does it print the compiler's version and progress, which `showVersion` and `verbose`
-     make a forked compile print, or write to `stdoutPath` and `stderrPath`. The build says each once
+     it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM. They change nothing in the
+     modules that the compiler writes, but a warning that they cause, as an unusable `-Dxtc.cache.directory` does, is
+     missing, and `strict` does not fail for it. Nor does it take `rebuild = false`: it compiles every module of a task
+     that runs, and a task runs if its inputs changed, the compiler among them. Nor does it print the compiler's version
+     and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
+     `stderrPath`. The build says each once
    - Reads private copies of javatools and the shared libraries, under the Gradle user home in `caches/xtc-embedded`,
      so a clean, or a project that extracts another XDK, never changes what the daemon reads. Old copies are removed,
      never one that a daemon is reading
@@ -115,11 +117,8 @@ The plugin runs every Ecstasy tool (the compiler, the runner and the test runner
      module-set call; or its maximum heap is below 512 MiB
 
 **`DIRECT`'s future.** `EMBEDDED` replaces `DIRECT`'s compiles, and `DIRECT`'s in-daemon runs and tests are retired:
-user code in the daemon has no isolation, and the interpreter allows one runtime per class loader. The plan is:
-1. Now, `DIRECT` stays as it is.
-2. In a later release, `DIRECT` is deprecated: a compile task set to `DIRECT` compiles as `EMBEDDED`, and a run or
-   test task set to it forks as `ATTACHED`, each with a one-time deprecation warning.
-3. After that, `DIRECT` is removed.
+user code in the daemon has no isolation, and the interpreter allows one runtime per class loader. `DIRECT` will be
+removed, so use `EMBEDDED` for compiles, and `ATTACHED` for runs and tests.
 
 **Implementation Details:**
 `ATTACHED` and `DETACHED` start `java -cp javatools.jar` with the tool's main class, such as `org.xvm.tool.Compiler`.

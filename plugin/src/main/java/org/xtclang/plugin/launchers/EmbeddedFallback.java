@@ -19,7 +19,8 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
  *
  * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
- * does not have, and none of them changes what the compiler writes: no system property that it reads does, and assertions,
+ * does not have, and none of them changes what the compiler writes: no system property that it reads does, though one that
+ * names an unusable module index directory, {@code xtc.cache.directory}, makes a forked compile warn; and assertions,
  * enabled or not, do not change its output (#825). Its {@code rebuild = false} keeps, in a forked compile, a module
  * whose file is newer than its sources; EMBEDDED compiles every module of a task that runs, as Gradle runs only a task
  * whose inputs changed.
