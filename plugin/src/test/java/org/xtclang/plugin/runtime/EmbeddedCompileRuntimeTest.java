@@ -124,14 +124,20 @@ class EmbeddedCompileRuntimeTest {
     void theSelectedXdkOwnsItsClassesAndDiagnosticsWhenTheBuildAlsoHasJavatools() throws Exception {
         final URL jar = runtime().launcherJar().toURI().toURL();
         final URL plugin = PluginRuntimeClassLoader.class.getProtectionDomain().getCodeSource().getLocation();
-        Files.writeString(dir.resolve("errors.properties"), "parent=other version");
+        final var resources = List.of("errors.properties", "implicit.x", "build-info.properties");
+        for (final String resource : resources) {
+            Files.writeString(dir.resolve(resource), "parent=other version");
+        }
         try (var parent = new URLClassLoader(new URL[] {dir.toUri().toURL(), jar}, getClass().getClassLoader());
              var loader = new PluginRuntimeClassLoader(new URL[] {plugin, jar}, parent)) {
             final String compiler = "org.xvm.api.ModuleCompiler";
             assertSame(parent, parent.loadClass(compiler).getClassLoader());
             assertSame(loader, loader.loadClass(compiler).getClassLoader());
             assertSame(loader, loader.loadClass("org.xvm.asm.ErrorListener").getClassLoader());
-            assertEquals(loader.findResource("errors.properties"), loader.getResource("errors.properties"));
+            for (final String resource : resources) {
+                assertNotNull(loader.findResource(resource), resource);
+                assertEquals(loader.findResource(resource), loader.getResource(resource));
+            }
             assertSame(EmbeddedCompileOptions.class, loader.loadClass(EmbeddedCompileOptions.class.getName()));
             try (EmbeddedCompiler made = loader.loadClass("org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler")
                     .asSubclass(EmbeddedCompiler.class)

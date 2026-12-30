@@ -24,14 +24,9 @@ public final class PluginRuntimeClassLoader extends URLClassLoader {
 
     @Override
     public URL getResource(final String name) {
-        // ErrorListener loads its diagnostic messages from the root of the javatools jar.
-        if (name.equals("errors.properties") || name.startsWith("org/xvm/")) {
-            final URL resource = findResource(name);
-            if (resource != null) {
-                return resource;
-            }
-        }
-        return super.getResource(name);
+        // javatools reads its diagnostic messages, the implicit imports and its version from the root of its jar
+        final URL resource = findResource(name);
+        return resource == null ? super.getResource(name) : resource;
     }
 
     @Override
