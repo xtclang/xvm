@@ -47,6 +47,7 @@ class EmbeddedCompileInputsTest {
             }
             xtcCompile {
                 strict = true
+                if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
             }
@@ -64,6 +65,19 @@ class EmbeddedCompileInputsTest {
     private static void rejected(final GradleRunner runner, final String diagnostic) {
         final String output = runner.buildAndFail().getOutput();
         assertTrue(output.contains(diagnostic), output);
+    }
+
+    @Test
+    void retentionPolicyAppliesOnCacheHitsWithoutRecompiling() {
+        runner("-PxtcEmbeddedMaxKeptProcesses=2").build();
+        final var env = new HashMap<>(System.getenv());
+        env.put("ORG_GRADLE_PROJECT_xtcEmbeddedMaxKeptProcesses", "0");
+        final var lowered = runner("-PxtcEmbeddedMaxHeap=512m").withEnvironment(env).build();
+        assertEquals(TaskOutcome.UP_TO_DATE, lowered.task(":compileXtc").getOutcome());
+        assertTrue(lowered.getOutput().contains("Retained 0 compiler process(es), limit 0"), lowered.getOutput());
+        final var configured = runner("-Plimit=2", "-PxtcEmbeddedMaxKeptProcesses=1").build();
+        assertEquals(TaskOutcome.UP_TO_DATE, configured.task(":compileXtc").getOutcome());
+        assertTrue(configured.getOutput().contains("limit 2"), configured.getOutput());
     }
 
     @Test
@@ -111,6 +125,8 @@ class EmbeddedCompileInputsTest {
         rejected(runner("--mode=detached"), "DETACHED mode not supported");
         rejected(runner("-PxtcDefaultExecutionMode=bogus"), "Invalid value for Gradle property");
         rejected(runner("-PxtcEmbeddedKeepBetweenBuilds=maybe"), "Expected true or false");
+        rejected(runner("-PxtcEmbeddedMaxKeptProcesses=-1"), "must be between 0 and");
+        rejected(runner("-PxtcEmbeddedMaxHeap=much"), "Invalid embeddedMaxHeap");
         final var env = new HashMap<>(System.getenv());
         env.put("XTC_CACHE_DIR", "bad");
         rejected(runner().withEnvironment(env), "REPOSITORY-03");

@@ -27,6 +27,7 @@ import org.xtclang.plugin.XtcLauncherTaskExtension
 import org.xtclang.plugin.XtcPlugin
 import org.xtclang.plugin.XtcTestExtension
 import org.xtclang.plugin.launchers.ExecutionMode
+import org.xtclang.plugin.runtime.EmbeddedCompilerSettings
 import org.xtclang.plugin.tasks.XtcCompileTask
 import java.io.File
 import javax.inject.Inject
@@ -84,7 +85,11 @@ val xtcExecutionMode = xdkProperties.string("xtcDefaultExecutionMode", "attached
 // as the plugin does: EMBEDDED as the default is for compiles, and a run or a test set to it fails
 val xtcRuntimeExecutionMode = xtcExecutionMode.map { if (it == ExecutionMode.EMBEDDED) ExecutionMode.ATTACHED else it }
 val xtcEmbeddedKeepBetweenBuilds =
-    xdkProperties.string("xtcEmbeddedKeepBetweenBuilds", "true").map(XtcCompilerExtension::parseKeepBetweenBuilds)
+    xdkProperties.string("xtcEmbeddedKeepBetweenBuilds", EmbeddedCompilerSettings.DEFAULT_KEEP_BETWEEN_BUILDS.toString())
+        .map(EmbeddedCompilerSettings::parseKeepBetweenBuilds)
+val xtcEmbeddedMaxKeptProcesses =
+    xdkProperties.string("xtcEmbeddedMaxKeptProcesses", EmbeddedCompilerSettings.DEFAULT_KEPT.toString())
+        .map(EmbeddedCompilerSettings::parseMaxKeptProcesses)
 val xtcEmbeddedMaxHeap = xdkProperties.string("xtcEmbeddedMaxHeap", "").filter(String::isNotBlank)
 
 subprojects {
@@ -99,6 +104,7 @@ subprojects {
         extensions.configure<XtcCompilerExtension> {
             embeddedKeepBetweenBuilds.convention(xtcEmbeddedKeepBetweenBuilds)
             embeddedMaxHeap.convention(xtcEmbeddedMaxHeap)
+            embeddedMaxKeptProcesses.convention(xtcEmbeddedMaxKeptProcesses)
         }
         extensions.configure<XtcTestExtension> {
             // TODO:

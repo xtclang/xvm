@@ -5,18 +5,6 @@ import org.gradle.api.provider.Property;
 import org.jetbrains.annotations.NotNull;
 
 public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
-    /**
-     * @return the configured retention policy, rejecting typos that would move the compiler into the daemon
-     */
-    static boolean parseKeepBetweenBuilds(final String value) {
-        final String setting = value.trim();
-        if ("true".equalsIgnoreCase(setting) || "false".equalsIgnoreCase(setting)) {
-            return Boolean.parseBoolean(setting);
-        }
-        throw new IllegalArgumentException("Expected true or false for " +
-            XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS + ", got '" + value + "'");
-    }
-
     Property<@NotNull Boolean> getDisableWarnings();
 
     Property<@NotNull Boolean> getStrict();
@@ -49,4 +37,10 @@ public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
      * task's {@code jvmArgs} that size the heap take precedence, and compiles in the daemon ignore it.
      */
     Property<@NotNull String> getEmbeddedMaxHeap();
+
+    /**
+     * The maximum number of idle compiler processes to retain after the build, from zero to three.
+     * All tasks sharing the build's compiler pool must agree. Defaults to one.
+     */
+    Property<@NotNull Integer> getEmbeddedMaxKeptProcesses();
 }

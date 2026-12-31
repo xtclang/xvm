@@ -35,7 +35,7 @@ class KeptCompilersTest {
             assertEquals(0, active.compiler().closes);
             assertSame(recent, compile("recent"));
             assertEquals(2, cancelled);
-            assertEquals(KeptCompilers.MAX_DURING_BUILD, kept.compilers().size());
+            assertEquals(EmbeddedCompilerSettings.MAX_PROCESSES, kept.compilers().size());
         }
     }
 
@@ -50,7 +50,7 @@ class KeptCompilersTest {
             c.close();
             assertSame(next.get(5, TimeUnit.SECONDS), compile("d"));
             assertEquals(1, c.compiler().closes);
-            assertEquals(KeptCompilers.MAX_DURING_BUILD, kept.compilers().size());
+            assertEquals(EmbeddedCompilerSettings.MAX_PROCESSES, kept.compilers().size());
         }
     }
 
@@ -58,11 +58,11 @@ class KeptCompilersTest {
     void twoWarmConfigurationsSurviveAnInterveningBuildWhenRequested() {
         final var first = compile("first");
         final var second = compile("second");
-        kept.endBuild(2);
+        kept.endBuild(2, true);
         assertSame(first, compile("first"));
-        kept.endBuild(2);
+        kept.endBuild(2, true);
         assertSame(second, compile("second"));
-        kept.endBuild(0);
+        kept.endBuild(0, false);
         assertTrue(kept.compilers().isEmpty());
         assertEquals(1, first.closes);
         assertEquals(1, second.closes);
@@ -71,7 +71,7 @@ class KeptCompilersTest {
     @Test
     void aKeyKeepsOneCompilerFromBuildToBuild() {
         final FakeCompiler first = compile("a");
-        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
+        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
         assertSame(first, compile("a"));
         assertEquals(List.of(KeptCompilers.MAX_CORES, 1, 0), List.of(first.maxCores, first.trims, first.closes));
     }
@@ -83,7 +83,7 @@ class KeptCompilersTest {
         assertSame(a, compile("a"));
         assertEquals(List.of(0, 0), List.of(a.closes, b.closes));
 
-        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
+        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
         assertEquals(List.of(0, 1), List.of(a.closes, b.closes));
         assertEquals(List.of(1, 0), List.of(a.trims, b.trims));
         assertEquals(Set.of("a"), kept.compilers().keySet());
@@ -94,7 +94,7 @@ class KeptCompilersTest {
         final var used = lease("a");
         final FakeCompiler nested = compile("b");
         // the nested build used its own last, so the enclosing build's is kept no more
-        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
+        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
         assertEquals(0, used.compiler().closes);
         assertEquals(1, nested.trims);
         used.close();
@@ -102,7 +102,7 @@ class KeptCompilersTest {
 
         final var shared = lease("b");
         assertSame(nested, shared.compiler());
-        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
+        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
         assertEquals(1, nested.trims);
         shared.close();
         assertEquals(0, nested.closes);

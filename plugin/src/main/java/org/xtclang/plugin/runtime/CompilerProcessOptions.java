@@ -30,21 +30,32 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
 
     public CompilerProcessOptions {
         jvmArgs = List.copyOf(jvmArgs);
+        maxHeap = effectiveMaxHeap(jvmArgs, maxHeap);
+    }
+
+    static @Nullable String effectiveMaxHeap(final List<String> jvmArgs, final @Nullable String requested) {
         if (jvmArgs.stream().anyMatch(CompilerProcessOptions::setsMaximum)) {
-            maxHeap = null;
-        } else {
-            if (maxHeap == null) {
-                maxHeap = defaultMaxHeap(
-                    ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class).getTotalMemorySize());
-            }
-            for (final String arg : jvmArgs) {
-                final var initial = INITIAL.matcher(arg);
-                if (initial.matches() && maxHeap.matches(SIZE) && bytes(initial.group(1)) > bytes(maxHeap)) {
-                    throw new IllegalArgumentException(arg + " exceeds the compiler process maximum heap " + maxHeap +
-                        ". Set embeddedMaxHeap or -Xmx to a compatible size.");
-                }
+            return null;
+        }
+        final String maximum = requested == null ? defaultMaxHeap(
+            ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class).getTotalMemorySize()) : requested.trim();
+        final long limit;
+        try {
+            limit = maximum.matches(SIZE) ? bytes(maximum) : 0;
+        } catch (final ArithmeticException | NumberFormatException e) {
+            throw new IllegalArgumentException("Invalid embeddedMaxHeap: " + maximum, e);
+        }
+        if (limit <= 0) {
+            throw new IllegalArgumentException("Invalid embeddedMaxHeap: " + maximum + ". Use a size such as 512m or 1g.");
+        }
+        for (final String arg : jvmArgs) {
+            final var initial = INITIAL.matcher(arg);
+            if (initial.matches() && bytes(initial.group(1)) > limit) {
+                throw new IllegalArgumentException(arg + " exceeds the compiler process maximum heap " + maximum +
+                    ". Set embeddedMaxHeap or -Xmx to a compatible size.");
             }
         }
+        return maximum;
     }
 
     private static long bytes(final String size) {

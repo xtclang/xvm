@@ -309,17 +309,31 @@ xtcCompile {
     showVersion.set(true)
 
     // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (a process kept for later builds)
-    executionMode = ExecutionMode.ATTACHED
+    executionMode = ExecutionMode.EMBEDDED
 
-    // Keep the process of EMBEDDED compiles for later builds (default: xtcEmbeddedKeepBetweenBuilds, or true), rather
-    // than compile in the Gradle daemon, and its maximum heap (default: xtcEmbeddedMaxHeap, or a quarter of the memory, at most 4g)
+    // Optional settings inherited by all compile tasks in this project
     embeddedKeepBetweenBuilds = true
     embeddedMaxHeap = "1g"
-
-    // JVM arguments of the compiler's JVM
-    jvmArgs("-Xmx2g", "-Xms512m")
+    embeddedMaxKeptProcesses = 1
+    jvmArgs("-Xms64m")
 }
 ```
+
+For a multi-project build, a single `xtcDefaultExecutionMode=embedded` in `gradle.properties` enables the
+defaults for all projects. The same settings can be supplied with `-P` or Gradle's project property environment
+variables, for example `ORG_GRADLE_PROJECT_xtcEmbeddedMaxKeptProcesses=2`.
+
+| `xtcCompile` setting | Gradle property | Default |
+| --- | --- | --- |
+| `executionMode` | `xtcDefaultExecutionMode` | `attached` |
+| `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
+| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of available memory, capped at 4 GiB |
+| `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` |
+
+The retention limit applies to the whole build. Set it consistently across projects that share a compiler pool.
+A change to the limit takes effect even on an up-to-date build. A change to the heap selects a compatible process
+when compilation is next needed. Neither setting changes the output cache key. Use `--info` to see the process ID,
+reuse count and end-of-build retention. Run and test tasks use their own JVMs.
 
 `jvmArgs(...)` and `jvmArg(...)` add JVM arguments, and `setJvmArgs(...)` (or `jvmArgs.set(...)`) replaces them, on an
 extension and on a task alike, as on Gradle's own `JavaExec` and `Test` tasks. A task starts from its extension's. The

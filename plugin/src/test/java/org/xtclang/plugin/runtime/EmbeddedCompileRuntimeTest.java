@@ -39,6 +39,7 @@ import java.util.stream.Stream;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
+import org.gradle.api.services.BuildServiceParameters;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -892,12 +893,7 @@ class EmbeddedCompileRuntimeTest {
     static EmbeddedRuntimeBuildService newService() {
         return new EmbeddedRuntimeBuildService() {
             @Override
-            int maxKeptProcesses() {
-                return KeptCompilers.DEFAULT_KEPT;
-            }
-
-            @Override
-            public Parameters getParameters() {
+            public BuildServiceParameters.None getParameters() {
                 return null;
             }
         };

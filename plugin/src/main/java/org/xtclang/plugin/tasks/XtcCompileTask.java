@@ -2,7 +2,6 @@ package org.xtclang.plugin.tasks;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
-import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -51,6 +50,7 @@ import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
 import org.xtclang.plugin.runtime.CompilerProcessOptions;
+import org.xtclang.plugin.runtime.EmbeddedCompilerSettings;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
@@ -67,6 +67,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     protected final Property<@NotNull Boolean> rebuild;
     protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
     protected final Property<@NotNull String> embeddedMaxHeap;
+    private final Property<@NotNull Integer> embeddedMaxKeptProcesses;
 
     // Per-task configuration properties only.
     private final ListProperty<@NotNull String> outputFilenames;
@@ -139,11 +140,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             }
         }
 
-        final var retained = project.getProviders().gradleProperty(PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES)
-            .map(EmbeddedRuntimeBuildService::parseMaxKeptProcesses);
         this.embeddedRuntimeService = project.getGradle().getSharedServices()
-            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class,
-                spec -> spec.getParameters().getMaxKeptProcesses().set(retained));
+            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class, _ -> {});
         // so that Gradle closes it only once no task needs it
         usesService(embeddedRuntimeService);
 
@@ -158,7 +156,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(ext.getEmbeddedKeepBetweenBuilds());
         this.embeddedMaxHeap = objects.property(String.class).convention(ext.getEmbeddedMaxHeap());
 
-        getOutputs().upToDateWhen(task -> !((XtcCompileTask) task).hasOpaqueJvmOptions());
+        this.embeddedMaxKeptProcesses = objects.property(Integer.class).convention(ext.getEmbeddedMaxKeptProcesses());
+        getOutputs().upToDateWhen(task -> ((XtcCompileTask) task).mayReuseOutputs());
         getOutputs().doNotCacheIf("The Java launcher reads settings outside the task's inputs",
             task -> ((XtcCompileTask) task).hasOpaqueJvmOptions());
     }
@@ -316,6 +315,14 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return rebuild;
     }
 
+    private boolean mayReuseOutputs() {
+        // A lower retention limit must also take effect when the compile action will be skipped.
+        if (getExecutionMode().get() == ExecutionMode.EMBEDDED && getEmbeddedKeepBetweenBuilds().get()) {
+            embeddedRuntimeService.get().configureRetention(EmbeddedCompilerSettings.from(this));
+        }
+        return !hasOpaqueJvmOptions();
+    }
+
     private boolean hasOpaqueJvmOptions() {
         return CompilerProcessOptions.freshJvmReason(getAllJvmArgs().get()).isPresent();
     }
@@ -353,6 +360,12 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     @Override
     public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
         return embeddedKeepBetweenBuilds;
+    }
+
+    @Internal
+    @Override
+    public Property<@NotNull Integer> getEmbeddedMaxKeptProcesses() {
+        return embeddedMaxKeptProcesses;
     }
 
     @Internal
@@ -453,7 +466,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
-        final boolean keep = getEmbeddedKeepBetweenBuilds().get();
+        final var settings = EmbeddedCompilerSettings.from(this);
+        final boolean keep = settings.keepBetweenBuilds();
+        if (keep) {
+            service.configureRetention(settings);
+        }
         final var reason = keep
             ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
@@ -481,8 +498,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(),
-            keep ? new CompilerProcessOptions(java, getJvmArgs().get(), getEmbeddedMaxHeap().getOrNull()) : null, forked);
+        return new EmbeddedStrategy(logger, service, runtime, settings.enableAssertions(), settings.process(java), forked);
     }
 
     private String resolveJavaExecutable() {

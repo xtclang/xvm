@@ -85,8 +85,8 @@ class KeptCompileTest {
 
     @Test
     void aCompileWhoseProcessCannotStartSaysWhyAndCompilesNothing() {
-        final var failure = assertThrows(CompilerProcessStartException.class, () -> compileKept("out", "much", LOG));
-        assertTrue(failure.getMessage().contains("-Xmxmuch"), failure.getMessage());
+        final var failure = assertThrows(CompilerProcessStartException.class, () -> compileKept("out", "1k", LOG));
+        assertTrue(failure.getMessage().contains("heap"), failure.getMessage());
         assertFalse(Files.exists(dir.resolve("out/Hello.xtc")));
         assertEquals(Map.of(), KeptCompilers.processes().compilers());
     }

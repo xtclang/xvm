@@ -31,8 +31,6 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * How long an unused process stays, holding its heap.
      */
     static final Duration IDLE = Duration.ofMinutes(15);
-    static final int DEFAULT_KEPT = 1;
-    static final int MAX_DURING_BUILD = 3;
     static final int MAX_CORES = 4;
 
     private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(KeptCompilers::expire);
@@ -165,7 +163,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     }
 
     private boolean reserveSlot() {
-        if (entries.size() + starting.size() + draining < MAX_DURING_BUILD) {
+        if (entries.size() + starting.size() + draining < EmbeddedCompilerSettings.MAX_PROCESSES) {
             return true;
         }
         final var idle = entries.values().stream().filter(entry -> entry.uses == 0).findFirst();
@@ -219,13 +217,16 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * Ends a build: drops the compilers used least recently, beyond the retention limit, and trims the others. One
      * that a compile of an enclosing build uses is trimmed at that build's end.
      */
-    synchronized void endBuild(final int limit) {
+    synchronized int endBuild(final int limit, final boolean trim) {
         while (entries.size() > limit) {
             drop(entries.firstEntry().getValue());
         }
-        entries.values().stream()
-            .filter(entry -> entry.uses == 0)
-            .forEach(entry -> entry.compiler.trim(MAX_CORES));
+        if (trim) {
+            entries.values().stream()
+                .filter(entry -> entry.uses == 0)
+                .forEach(entry -> entry.compiler.trim(MAX_CORES));
+        }
+        return entries.size();
     }
 
     /**

@@ -12,6 +12,7 @@ import org.jetbrains.annotations.NotNull;
 import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcPluginConstants;
 import org.xtclang.plugin.XtcProjectDelegate;
+import org.xtclang.plugin.runtime.EmbeddedCompilerSettings;
 
 public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTaskExtension implements XtcCompilerExtension {
     protected final Property<@NotNull Boolean> disableWarnings;
@@ -23,6 +24,7 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     protected final Property<@NotNull Boolean> rebuild;
     protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
     protected final Property<@NotNull String> embeddedMaxHeap;
+    private final Property<@NotNull Integer> embeddedMaxKeptProcesses;
 
     @Inject
     @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
@@ -39,8 +41,12 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
         this.timestamp = objects.property(String.class);
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(
             providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
-                .map(XtcCompilerExtension::parseKeepBetweenBuilds)
-                .orElse(true));
+                .map(EmbeddedCompilerSettings::parseKeepBetweenBuilds)
+                .orElse(EmbeddedCompilerSettings.DEFAULT_KEEP_BETWEEN_BUILDS));
+        this.embeddedMaxKeptProcesses = objects.property(Integer.class).convention(
+            providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES)
+                .map(EmbeddedCompilerSettings::parseMaxKeptProcesses)
+                .orElse(EmbeddedCompilerSettings.DEFAULT_KEPT));
         this.embeddedMaxHeap = objects.property(String.class).convention(
             providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP));
     }
@@ -83,6 +89,11 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     @Override
     public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
         return embeddedKeepBetweenBuilds;
+    }
+
+    @Override
+    public Property<@NotNull Integer> getEmbeddedMaxKeptProcesses() {
+        return embeddedMaxKeptProcesses;
     }
 
     @Override
