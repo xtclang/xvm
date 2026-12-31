@@ -52,12 +52,14 @@ public final class CompilerProcessMain {
         int exit = 1;
         try {
             final var out = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out)));
-            out.flush();
             // what the compiler prints must not come between the answers
             System.setOut(System.err);
             final Path directory = Path.of(args[0]);
+            final var compiler = new CompilerProcessMain(new PrivateCopies(directory), out);
+            // the start of the answers, which tells the daemon that this can take a compile
+            out.flush();
             try (var in = new ObjectInputStream(new BufferedInputStream(System.in))) {
-                new CompilerProcessMain(new PrivateCopies(directory), out).serve(in);
+                compiler.serve(in);
             } catch (final EOFException _) {
                 // the end of the input: the daemon, which deletes the copies otherwise, may be gone
                 exit = 0;

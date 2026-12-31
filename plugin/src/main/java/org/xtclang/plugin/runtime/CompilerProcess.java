@@ -71,7 +71,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     // the answers to each compile in progress, by its id
     private final Map<Long, BlockingQueue<Answer>> answers = new ConcurrentHashMap<>();
     private volatile boolean failed;
-    // whether the process has started to answer, and so has taken what it was asked
+    // whether the process has said that it can take a compile; from then on a compile that it was sent may have run
     private volatile boolean started;
     // why this ended the process, if it did not end by itself
     private volatile String reason;
@@ -108,6 +108,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         } catch (final IOException | RuntimeException | Error e) {
             // such as no thread to be had: nobody would use the process, or end it
             process.destroyForcibly();
+            // Windows deletes no file that it has open
+            process.onExit().completeOnTimeout(process, cancel.toMillis(), TimeUnit.MILLISECONDS).join();
             throw new CompilerProcessStartException("Cannot talk to the compiler process: " + e, e);
         }
     }
