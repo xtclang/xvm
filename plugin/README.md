@@ -667,8 +667,11 @@ therefore leaves no older modules. With `rebuild = false`, an attached task keep
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned
 staging directory remains, the next compile discards suspect generated modules before resolving
-imports, even if the build switches to `ATTACHED`. A reader outside Gradle could still see a
-partially updated set during publication. Gradle consumers should depend on the compile task.
+imports, even if the build switches to `ATTACHED`.
+
+A reader outside Gradle, such as a detached run of an earlier build, finds no modules while a task
+compiles all of them or after an attached compile that failed, and could see a partially updated set
+during publication. Gradle consumers should depend on the compile task.
 
 ## Configuration Cache Compatibility
 
