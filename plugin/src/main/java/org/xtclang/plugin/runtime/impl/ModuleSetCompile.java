@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -47,6 +48,16 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
  */
 final class ModuleSetCompile {
     private static final int DEFAULT_ERROR_LIMIT = 100;
+    private static final boolean CANCELLABLE_WRITE = supportsCancellableWrite();
+
+    private static boolean supportsCancellableWrite() {
+        try {
+            ModuleSetBuild.class.getMethod("write", File.class, Naming.class, BooleanSupplier.class);
+            return true;
+        } catch (final NoSuchMethodException _) {
+            return false;
+        }
+    }
 
     // what the compiler reports for an exception that it caught: the module-set call, and code generation; it reports the
     // second for a few errors of a source too, which then cost the next compile a warm compiler
@@ -212,7 +223,13 @@ final class ModuleSetCompile {
         final File outputDir = request.outputDir();
         final List<String> failures = new ArrayList<>(failures(build).toList());
         try {
-            build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+            if (isCancelled()) {
+                return List.of("cancelled");
+            }
+            final var written = CANCELLABLE_WRITE
+                ? build.write(outputDir, naming, this::isCancelled)
+                : build.write(outputDir, naming);
+            written.forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);
@@ -308,19 +325,32 @@ final class ModuleSetCompile {
         private record Line(Level level, String message, @Nullable Throwable thrown) {
         }
 
+        private static final int MAX_DETAIL_CHARS = 1 << 20;
         private final List<Line> lines = new ArrayList<>();
+        private long detailChars;
+        private int omitted;
 
         void add(final Level level, final String message) {
             add(level, message, null);
         }
 
         synchronized void add(final Level level, final String message, final @Nullable Throwable thrown) {
+            if (level == Level.DEBUG || level == Level.INFO) {
+                detailChars += message.length() + 1;
+                if (detailChars > MAX_DETAIL_CHARS) {
+                    omitted++;
+                    return;
+                }
+            }
             lines.add(new Line(level, message, thrown));
         }
 
         synchronized void replay(final CompileLog logger) {
             lines.forEach(line -> logger.log(line.level(), line.message(), line.thrown()));
             lines.clear();
+            if (omitted != 0) {
+                logger.info("[plugin] [EMBEDDED] Omitted {} additional debug and info lines", omitted);
+            }
         }
     }
 }

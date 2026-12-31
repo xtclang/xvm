@@ -22,6 +22,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 
+import java.util.function.BooleanSupplier;
+
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -284,6 +286,18 @@ public final class ModuleSetBuild {
      *                     gives one name would both write or delete it
      */
     public List<File> write(File dir, Naming naming) throws IOException {
+        return write(dir, naming, null);
+    }
+
+    /**
+     * As {@link #write(File, Naming)}, with a cancellation check after staging and before changing
+     * any output. When cancelled, discard the staged files and return an empty list. Once publication
+     * starts it runs to completion, with atomic replacement per file where supported.
+     *
+     * @param cancelled  the cancellation check, or null to remove stale files before staging
+     */
+    public List<File> write(File dir, Naming naming, @Nullable BooleanSupplier cancelled)
+            throws IOException {
         var named = new HashMap<String, Outcome>();
         for (Outcome outcome : outcomes) {
             String name = outcome.fileName(naming);
@@ -300,10 +314,8 @@ public final class ModuleSetBuild {
         }
         Path directory = Files.createDirectories(dir.toPath());
         var written = new ArrayList<File>();
-        for (Outcome outcome : outcomes) {
-            if (outcome.file() == null) {
-                Files.deleteIfExists(directory.resolve(outcome.fileName(naming)));
-            }
+        if (cancelled == null) {
+            deleteStale(directory, naming);
         }
         try (var staging = new Staging(directory)) {
             for (Outcome outcome : outcomes) {
@@ -313,9 +325,23 @@ public final class ModuleSetBuild {
                     written.add(file);
                 }
             }
+            if (cancelled != null) {
+                if (cancelled.getAsBoolean()) {
+                    return List.of();
+                }
+                deleteStale(directory, naming);
+            }
             staging.publish();
         }
         return List.copyOf(written);
+    }
+
+    private void deleteStale(Path directory, Naming naming) throws IOException {
+        for (Outcome outcome : outcomes) {
+            if (outcome.file() == null) {
+                Files.deleteIfExists(directory.resolve(outcome.fileName(naming)));
+            }
+        }
     }
 
     /**

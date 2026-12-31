@@ -95,9 +95,9 @@ The property and `--mode` take a mode in lower or upper case:
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each, and paths in them should be
      absolute, as the process does not run in the project's directory. The plugin shares processes for ordinary heap
-     and stack sizes, assertions, the plugin defaults and system properties. Argument order is significant. Other options, including
-     agents and Java argument files, and nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`, use
-     `ATTACHED` in the project directory. Gradle reruns these tasks because the arguments can refer to additional
+     and stack sizes, assertions, the plugin defaults and system properties. Argument order is significant.
+     Agents, Java argument files, unrecognized flags and nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or
+     `_JAVA_OPTIONS` use `ATTACHED` in the project directory. Gradle reruns these tasks because the arguments can refer to additional
      files and per-launch actions. A shared process does not take
      `rebuild = false`: it compiles every module of a task that runs, and a task runs if its inputs changed, the compiler
      among them. Nor does it print the compiler's version
@@ -159,12 +159,16 @@ dependencies {
 - When the call ends, the task logs each module's diagnostics, and `ModuleSetBuild.write` writes the modules' files,
   named as the command line names them, and deletes the earlier file of a module that did not compile. It writes
   and deletes nothing where two modules would get one file, or two that a file system may take for one, as names that
-  differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
-  the files are written cancels the call and writes nothing, and the task waits for the call to end.
+  differ only in case. The XDK checks for cancellation after staging, before replacing or deleting any output.
+  Older XDKs check only before writing. Once publication starts, cancellation waits for it to finish. A crash or
+  forced process termination can interrupt publication between files.
 - The compiler, `IsolatedEmbeddedCompiler`, runs in a process (`CompilerProcessMain`), one for each javatools content,
   `enableAssertions` setting, Java, heap and `jvmArgs`. `CompilerProcess` starts it and talks to it through its standard input and
   output, with the messages of `CompileMessage`, and `KeptCompilers` keeps it for later builds. A cancelled compile gets 5
-  seconds to stop; after that its process is ended, with any other compile in it.
+  seconds to stop before its process ends along with any other compile in it. The startup handshake has a 30-second
+  deadline. After a minute of silence Gradle checks whether the compile is still running. A process that fails
+  to answer within another minute is discarded. A crash fails the affected tasks. A later compile starts a new
+  process as needed. A task that has already submitted work never retries it automatically.
 - With `embeddedKeepBetweenBuilds = false`, the same compiler runs in the daemon, in an isolated class loader for each
   javatools content and `enableAssertions` setting, which `EmbeddedRuntimeBuildService` keeps for the build.
 - `PrivateCopies` makes the private copies that the compiler and the pools read, and deletes them when the process has
