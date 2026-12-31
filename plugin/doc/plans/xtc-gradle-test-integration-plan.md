@@ -17,7 +17,7 @@ That means:
 
 Today the plugin already does one important thing correctly:
 
-- [`testXtc`](../../../plugin/src/main/java/org/xtclang/plugin/XtcProjectDelegate.java) is wired
+- [`testXtc`](../../../plugin/src/main/java/org/xtclang/plugin/XtcTasks.java) is wired
   into `check`, so `build` runs Ecstasy tests as part of verification
 
 But from Gradle's point of view, Ecstasy tests are still opaque:

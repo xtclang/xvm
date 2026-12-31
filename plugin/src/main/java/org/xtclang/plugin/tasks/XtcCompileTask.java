@@ -53,9 +53,10 @@ import org.gradle.api.tasks.TaskAction;
 import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
+import org.xtclang.plugin.XtcConfigurations;
 import org.xtclang.plugin.XtcLauncherRuntime;
-import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.XtcSourceDirectorySet;
+import org.xtclang.plugin.XtcSourceSets;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
@@ -127,8 +128,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
         // Capture source set data at configuration time to avoid Project references during execution
         this.sourceSetName = sourceSet.getName();
-        this.resourceDir = XtcProjectDelegate.getXtcResourceOutputDirectory(project, sourceSet);
-        this.outputDir = XtcProjectDelegate.getXtcSourceSetOutputDirectory(project, sourceSet);
+        this.resourceDir = XtcSourceSets.getXtcResourceOutputDirectory(project, sourceSet);
+        this.outputDir = XtcSourceSets.getXtcSourceSetOutputDirectory(project, sourceSet);
         // Retain the lazy file collection: build scripts can add source roots after task creation.
         this.sourceSetDirs = sourceSet.getAllSource().getSourceDirectories();
         this.embeddableFiles = sourceSet.getExtensions().getByType(XtcSourceDirectorySet.class).getSourceDirectories()
@@ -142,16 +143,16 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.compileModuleDependencies = objects.fileCollection();
         this.compileModuleDependencyApis = objects.fileCollection();
         final var configurations = project.getConfigurations();
-        final var mainConfig = configurations.findByName(XtcProjectDelegate.incomingXtcModuleDependencies(SourceSet.MAIN_SOURCE_SET_NAME));
+        final var mainConfig = configurations.findByName(XtcConfigurations.incomingXtcModuleDependencies(SourceSet.MAIN_SOURCE_SET_NAME));
         if (mainConfig != null) {
             compileModuleDependencies.from(mainConfig);
-            compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(mainConfig));
+            compileModuleDependencyApis.from(XtcConfigurations.moduleApis(mainConfig));
         }
         if (!SourceSet.MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
-            final var sourceConfig = configurations.findByName(XtcProjectDelegate.incomingXtcModuleDependencies(sourceSet));
+            final var sourceConfig = configurations.findByName(XtcConfigurations.incomingXtcModuleDependencies(sourceSet));
             if (sourceConfig != null) {
                 compileModuleDependencies.from(sourceConfig);
-                compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(sourceConfig));
+                compileModuleDependencyApis.from(XtcConfigurations.moduleApis(sourceConfig));
             }
         }
 

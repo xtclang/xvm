@@ -72,7 +72,7 @@ final class XtcLspModelIntegration {
             task.getSourceFiles().from(compilation.getSource());
             final var configurations = sourceSet.getName().equals(SourceSet.TEST_SOURCE_SET_NAME)
                 ? List.of(project.getConfigurations().getByName("xtcModule"), project.getConfigurations().getByName("xtcModuleTest"))
-                : List.of(project.getConfigurations().getByName(XtcProjectDelegate.incomingXtcModuleDependencies(sourceSet)));
+                : List.of(project.getConfigurations().getByName(XtcConfigurations.incomingXtcModuleDependencies(sourceSet)));
             final var buildPath = root.getBuildTreePath();
             final var buildDirectories = Stream.concat(
                 Stream.of(Map.entry(buildPath, root.getProjectDir().toURI().toString())),
@@ -87,8 +87,8 @@ final class XtcLspModelIntegration {
                         .filter(id -> buildDirectories.containsKey(id.getBuild().getBuildPath()))
                         .map(id -> buildDirectories.get(id.getBuild().getBuildPath()) + '#' + id.getProjectPath())
                         .distinct().sorted().toList())));
-            final var mainOutput = XtcProjectDelegate.getXtcSourceSetOutputDirectory(project,
-                XtcProjectDelegate.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME));
+            final var mainOutput = XtcSourceSets.getXtcSourceSetOutputDirectory(project,
+                XtcSourceSets.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME));
             configurations.forEach(configuration -> task.getModulePath().from(configuration.getIncoming().artifactView(view ->
                 view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier component) || !buildDirectories.containsKey(component.getBuild().getBuildPath())))
                 .getFiles().filter(file -> !file.equals(mainOutput.get().getAsFile()))));
@@ -115,7 +115,7 @@ final class XtcLspModelIntegration {
             // nor is the directory that an earlier build extracted an XDK into; one that does not resolve says why. No
             // failure to resolve or fetch it fails the export.
             final var xdk = selectedXdk(project);
-            final var libraries = XtcProjectDelegate.getXdkContentsDir(project);
+            final var libraries = XtcConfigurations.getXdkContentsDir(project);
             task.getXdkVersion().set(xdk.map(SelectedXdk::version));
             task.getXdkLibraries().set(xdk.flatMap(selected -> libraries.map(directory -> directoryUri(directory.getAsFile()))));
             task.getXdkProject().set(xdk.map(SelectedXdk::project));

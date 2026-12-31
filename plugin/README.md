@@ -690,7 +690,7 @@ The plugin is fully compatible with Gradle's configuration cache through careful
 **Configuration-Time Capture**:
 ```java
 // Captured at construction (configuration phase)
-this.xdkContentsDir = XtcProjectDelegate.getXdkContentsDir(project);
+this.xdkContentsDir = XtcConfigurations.getXdkContentsDir(project);
 this.sourceSetNames = sourceSets.stream().map(SourceSet::getName).toList();
 
 // Used at execution (no Project access)

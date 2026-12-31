@@ -22,10 +22,12 @@ import org.gradle.api.tasks.options.Option;
 import org.gradle.api.tasks.options.OptionValues;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 import org.jetbrains.annotations.NotNull;
+import org.xtclang.plugin.XtcConfigurations;
 import org.xtclang.plugin.XtcJavaToolsRuntime;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcLauncherTaskExtension;
 import org.xtclang.plugin.XtcProjectDelegate;
+import org.xtclang.plugin.XtcSourceSets;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ModulePathResolver;
@@ -92,10 +94,10 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         // Capture at configuration time
         this.projectDirectory = objects.directoryProperty().value(project.getLayout().getProjectDirectory());
         this.buildDirectory = objects.directoryProperty().value(project.getLayout().getBuildDirectory());
-        this.xdkContentsDir = XtcProjectDelegate.getXdkContentsDir(project);
+        this.xdkContentsDir = XtcConfigurations.getXdkContentsDir(project);
         this.xdkFileTree = xdkContentsDir.map(dir -> objects.fileTree().setDir(dir));
 
-        final var sourceSets = XtcProjectDelegate.getSourceSets(project);
+        final var sourceSets = XtcSourceSets.getSourceSets(project);
         this.sourceSetNames = new ArrayList<>();
         this.sourceSetOutputDirs = new LinkedHashMap<>();
         // Source sets may be added after this task is realized. Retain only their names
@@ -103,7 +105,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         sourceSets.all(sourceSet -> {
             sourceSetNames.add(sourceSet.getName());
             sourceSetOutputDirs.put(sourceSet.getName(),
-                XtcProjectDelegate.getXtcSourceSetOutputDirectory(project, sourceSet));
+                XtcSourceSets.getXtcSourceSetOutputDirectory(project, sourceSet));
         });
 
         this.stdoutPath = objects.property(String.class).convention(ext.getStdoutPath());
@@ -130,7 +132,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             final var result = objects.fileCollection();
             sourceSetNames.stream()
                 .map(sourceSetName -> {
-                    final String configName = XtcProjectDelegate.incomingXtcModuleDependencies(sourceSetName);
+                    final String configName = XtcConfigurations.incomingXtcModuleDependencies(sourceSetName);
                     requireNonNull(configName, "Incoming configuration not found: " + configName + " (source set: " + sourceSetName + ")");
                     return configurations.getByName(configName);
                 })
