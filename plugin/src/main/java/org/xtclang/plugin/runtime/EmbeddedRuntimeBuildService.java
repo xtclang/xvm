@@ -120,7 +120,9 @@ public abstract class EmbeddedRuntimeBuildService
                 throw before;
             }
             try {
-                return startProcess(runtime, key, logger);
+                final var compiler = startProcess(runtime, key, logger);
+                compiler.awaitReady(CompilerProcess.STARTUP);
+                return compiler;
             } catch (final CompilerProcessStartException e) {
                 notStarted.put(key, e);
                 throw e;
@@ -130,20 +132,14 @@ public abstract class EmbeddedRuntimeBuildService
             logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", compiler.pid(),
                 compiler.compiles());
             return compile(compiler, request, logger);
-        } catch (final CompilerProcessStartException e) {
-            if (!e.isCancelled()) {
-                notStarted.putIfAbsent(key, e);
-            }
-            throw e;
         } catch (final GradleException e) {
             if (e.getMessage().contains("OutOfMemoryError")) {
-                if (process.maxHeap() == null) {
-                    throw failure(e.getCause(), "{}\nThe task's jvmArgs size the heap of the compiler process",
-                        e.getMessage());
-                }
-                throw failure(e.getCause(), "{}\nThe compiler process has a maximum heap of {}: embeddedMaxHeap on" +
-                    " xtcCompile, or the Gradle property {}, sets it", e.getMessage(), process.maxHeap(),
-                    XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP);
+                final String hint = process.maxHeap() == null
+                    ? "The task's jvmArgs size the heap of the compiler process"
+                    : "The compiler process has a maximum heap of " + process.maxHeap() +
+                        ": embeddedMaxHeap on xtcCompile, or the Gradle property " +
+                        XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP + ", sets it";
+                throw new GradleException(e.getMessage() + "\n" + hint, e);
             }
             throw e;
         }
@@ -181,14 +177,14 @@ public abstract class EmbeddedRuntimeBuildService
         final CompileLog log = compileLog(Logging.getLogger(CompilerProcess.class));
         final var copies = new PrivateCopies();
         try {
-            final String classPath = Stream.concat(Stream.of(Path.of(codeSourceUrl().toURI())),
-                    copyJavatools(runtime, key.runtime().fingerprint(), copies, logger))
+            final var fingerprint = key.runtime().fingerprint();
+            final Path plugin = copyPlugin(fingerprint, copies, log);
+            final String classPath = Stream.concat(Stream.of(plugin), copyJavatools(runtime, fingerprint, copies, logger))
                 .map(Path::toString)
                 .collect(Collectors.joining(File.pathSeparator));
             final Path directory = copies.root();
-            return new CompilerProcess(processCommand(key.process(), key.runtime().assertions(), classPath,
-                directory), directory,
-                CompilerProcess.CANCEL, () -> copies.close(log), log);
+            final var command = processCommand(key.process(), key.runtime().assertions(), classPath, directory);
+            return new CompilerProcess(command, directory, CompilerProcess.CANCEL, () -> copies.close(log), log);
         } catch (final CompilerProcessStartException e) {
             copies.close(log);
             throw e;
@@ -197,6 +193,26 @@ public abstract class EmbeddedRuntimeBuildService
             // such as a temporary directory that cannot be written
             throw new CompilerProcessStartException("Cannot prepare the compiler process: " + e, e);
         }
+    }
+
+    private static Path copyPlugin(final RuntimeFingerprint expected, final PrivateCopies copies,
+            final CompileLog log) throws URISyntaxException {
+        final Path plugin = Path.of(codeSourceUrl().toURI());
+        final String name = Files.isDirectory(plugin) ? "classes" : "plugin.jar";
+        final Path copy = copies.copy("plugin:" + expected.plugin(), dir -> {
+            final Path target = dir.resolve(name);
+            try (var files = Files.walk(plugin)) {
+                for (final Path file : files.toList()) {
+                    final Path output = target.resolve(plugin.relativize(file));
+                    if (Files.isDirectory(file)) {
+                        Files.createDirectories(output);
+                    } else {
+                        Files.copy(file, output);
+                    }
+                }
+            }
+        }, dir -> "plugin:" + RuntimeFingerprint.codeSourceContent(dir.resolve(name).toUri().toURL()), log);
+        return copy.resolve(name);
     }
 
     static List<String> processCommand(final CompilerProcessOptions process, final boolean enableAssertions,
@@ -218,7 +234,7 @@ public abstract class EmbeddedRuntimeBuildService
         return command;
     }
 
-    private static CompileLog compileLog(final Logger logger) {
+    static CompileLog compileLog(final Logger logger) {
         return (level, message, thrown) -> logger.log(LogLevel.valueOf(level.name()), message, thrown);
     }
 

@@ -143,10 +143,10 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             try {
                 return compile.get();
             } catch (final InterruptedException e) {
-                logger.info("[plugin] [EMBEDDED] Interrupted: cancelling the compile, and waiting for it to end");
                 cancelled.countDown();
                 joinUninterruptibly(thread);
                 Thread.currentThread().interrupt();
+                logger.info("[plugin] [EMBEDDED] Interrupted: waited for the cancelled compile to end");
                 if (compile.state() == Future.State.FAILED) {
                     e.addSuppressed(compile.exceptionNow());
                 }

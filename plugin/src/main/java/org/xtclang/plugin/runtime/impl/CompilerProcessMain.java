@@ -3,6 +3,7 @@ package org.xtclang.plugin.runtime.impl;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.EOFException;
+import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -14,14 +15,21 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.xvm.api.ModuleCompiler;
+import org.xvm.api.ModuleSet;
+import org.xvm.api.ModuleSetBuild;
 
 import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.CompileMessage.Answer;
 import org.xtclang.plugin.runtime.CompileMessage.Cancel;
+import org.xtclang.plugin.runtime.CompileMessage.Check;
 import org.xtclang.plugin.runtime.CompileMessage.Compile;
 import org.xtclang.plugin.runtime.CompileMessage.Done;
 import org.xtclang.plugin.runtime.CompileMessage.Line;
 import org.xtclang.plugin.runtime.CompileMessage.Request;
+import org.xtclang.plugin.runtime.CompileMessage.Running;
 import org.xtclang.plugin.runtime.CompileMessage.Thrown;
 import org.xtclang.plugin.runtime.CompileMessage.Trim;
 import org.xtclang.plugin.runtime.DaemonHeap;
@@ -39,6 +47,7 @@ public final class CompilerProcessMain {
     private final IsolatedEmbeddedCompiler compiler;
     private final Map<Long, Thread> compiles = new ConcurrentHashMap<>();
     private final ObjectOutputStream out;
+    private final AtomicBoolean collecting = new AtomicBoolean();
 
     private CompilerProcessMain(final PrivateCopies copies, final ObjectOutputStream out) {
         this.compiler = new IsolatedEmbeddedCompiler(DaemonHeap.maximum(), copies);
@@ -55,6 +64,13 @@ public final class CompilerProcessMain {
             // what the compiler prints must not come between the answers
             System.setOut(System.err);
             final Path directory = Path.of(args[0]);
+            // Exercise the file access used by the bridge before accepting work. A Gradle-instrumented class
+            // can reference daemon-only interceptors that are absent from this process.
+            if (!directory.toFile().isDirectory()) {
+                throw new IOException("Missing compiler process directory " + directory);
+            }
+            ModuleCompiler.class.getMethod("compileModuleSet", ModuleSet.class, ModuleSet.Planner.class);
+            ModuleSetBuild.class.getMethod("write", File.class, ModuleSetBuild.Naming.class);
             final var compiler = new CompilerProcessMain(new PrivateCopies(directory), out);
             // the start of the answers, which tells the daemon that this can take a compile
             out.flush();
@@ -77,8 +93,17 @@ public final class CompilerProcessMain {
             switch ((Request) in.readObject()) {
                 case Compile compile -> {
                     final var thread = new Thread(() -> compile(compile), "xtc-compile-" + compile.id());
+                    thread.setUncaughtExceptionHandler((_, _) -> Runtime.getRuntime().halt(1));
                     compiles.put(compile.id(), thread);
                     thread.start();
+                }
+                case Check check -> {
+                    if (compiles.containsKey(check.id())) {
+                        send(new Running(check.id()));
+                    } else {
+                        // A completed request already has its Done on the wire. An orphaned one must fail.
+                        send(new Done(check.id(), List.of(), new Thrown("Compiler lost the request", ""), true));
+                    }
                 }
                 case Cancel cancel -> {
                     // none if the compile is done
@@ -90,7 +115,15 @@ public final class CompilerProcessMain {
                 case Trim trim -> {
                     compiler.trim(trim.maxCores(), LOG);
                     // most of the heap is garbage now, which an idle JVM neither collects nor gives back to the system
-                    System.gc();
+                    if (collecting.compareAndSet(false, true)) {
+                        Thread.startVirtualThread(() -> {
+                            try {
+                                System.gc();
+                            } finally {
+                                collecting.set(false);
+                            }
+                        });
+                    }
                 }
             }
         }
@@ -101,13 +134,15 @@ public final class CompilerProcessMain {
             thrown == null ? message : message + System.lineSeparator() + trace(thrown)));
         List<String> failures = List.of();
         Thrown thrown = null;
+        boolean fatal = false;
         try {
             failures = List.copyOf(compiler.compile(compile.request(), log));
         } catch (final RuntimeException | Error e) {
+            fatal = e instanceof Error;
             thrown = new Thrown(e.toString(), trace(e));
         }
+        send(new Done(compile.id(), failures, thrown, fatal || compiler.hasFailed()));
         compiles.remove(compile.id());
-        send(new Done(compile.id(), failures, thrown, compiler.hasFailed()));
     }
 
     private synchronized void send(final Answer answer) {

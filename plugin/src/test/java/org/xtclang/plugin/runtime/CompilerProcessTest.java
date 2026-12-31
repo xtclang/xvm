@@ -2,6 +2,7 @@ package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,6 +37,46 @@ class CompilerProcessTest {
     @AfterEach
     void close() {
         process.close();
+    }
+
+    @Test
+    void startupHasADeadlineBeforeAnyCompileIsAdmitted() {
+        process.close();
+        process = process(Duration.ZERO, () -> {}, "silent");
+        assertThrows(CompilerProcessStartException.class, () -> process.awaitReady(Duration.ofMillis(100)));
+        assertFalse(process.isUsable());
+        assertEquals(0, process.compiles());
+    }
+
+    @Test
+    void aBrokenLogWaitsForTheProcessToStopBeforeRethrowing() {
+        final var handle = ProcessHandle.of(process.pid()).orElseThrow();
+        final var failure = new IllegalStateException("task logger failed");
+        final var thrown = assertThrows(IllegalStateException.class, () ->
+            process.compile(request(FakeCompilerProcess.IGNORE_CANCEL, List.of()), (_, _, _) -> {
+                throw failure;
+            }));
+        assertSame(failure, thrown);
+        assertFalse(process.isUsable());
+        assertFalse(handle.isAlive());
+    }
+
+    @Test
+    void aLiveProcessThatLosesARequestCannotStallTheBuild() {
+        process.close();
+        process = process(LONG, () -> {}, Duration.ofMillis(200));
+        process.awaitReady(CompilerProcess.STARTUP);
+        final var thrown = assertThrows(CompilerProcessException.class, () -> compile(FakeCompilerProcess.IGNORE_CANCEL));
+        assertTrue(thrown.getMessage().contains("stopped responding"), thrown.getMessage());
+        assertFalse(process.isUsable());
+    }
+
+    @Test
+    void aFloodOfLogLinesCannotExtendCancellation() throws Exception {
+        restart(Duration.ofMillis(50));
+        final var thrown = new Cancellable(FakeCompilerProcess.FLOOD).cancel();
+        assertTrue(thrown.getMessage().contains("cancelled compile did not stop"), thrown.getMessage());
+        assertFalse(process.isUsable());
     }
 
     @Test
@@ -209,9 +250,14 @@ class CompilerProcessTest {
     }
 
     private static CompilerProcess process(final Duration cancel, final Runnable cleanup, final String... args) {
+        return process(cancel, cleanup, LONG, args);
+    }
+
+    private static CompilerProcess process(final Duration cancel, final Runnable cleanup, final Duration checkInterval,
+            final String... args) {
         final var command = Stream.concat(Stream.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
             "-cp", System.getProperty("java.class.path"), FakeCompilerProcess.class.getName()), Stream.of(args)).toList();
-        return new CompilerProcess(command, directory(), cancel, cleanup, NO_LOG);
+        return new CompilerProcess(command, directory(), cancel, cleanup, NO_LOG, checkInterval);
     }
 
     private static Path directory() {

@@ -39,6 +39,15 @@ public sealed interface CompileMessage extends Serializable {
     }
 
     /**
+     * Check that a quiet compile is still running.
+     */
+    record Check(long id) implements Request {
+    }
+
+    record Running(long id) implements Answer {
+    }
+
+    /**
      * Drop what later builds do not need, but for the given number of cores. It has no answer.
      */
     record Trim(int maxCores) implements Request {

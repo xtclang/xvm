@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 
 import org.xtclang.plugin.runtime.CompileMessage.Cancel;
+import org.xtclang.plugin.runtime.CompileMessage.Check;
 import org.xtclang.plugin.runtime.CompileMessage.Compile;
 import org.xtclang.plugin.runtime.CompileMessage.Done;
 import org.xtclang.plugin.runtime.CompileMessage.Line;
@@ -24,6 +25,7 @@ final class FakeCompilerProcess {
     static final String SUCCEED_ON_CANCEL = "late";
     static final String IGNORE_CANCEL = "ignore";
     static final String READ_NO_MORE = "stall";
+    static final String FLOOD = "flood";
     static final String EXIT = "exit";
     static final String PRINT_TO_ANSWERS = "print";
     static final String LAST_TRIM = "trim";
@@ -54,6 +56,13 @@ final class FakeCompilerProcess {
                         case LAST_TRIM -> out.writeObject(new Done(compile.id(), List.of("cores " + cores), null, false));
                         case INTERNAL_ERROR ->
                             out.writeObject(new Done(compile.id(), List.of("internal error"), null, true));
+                        case FLOOD -> {
+                            while (true) {
+                                out.writeObject(new Line(compile.id(), CompileLog.Level.INFO, "still working"));
+                                out.reset();
+                                out.flush();
+                            }
+                        }
                         case EXIT -> {
                             System.err.println("last words");
                             Runtime.getRuntime().halt(7);
@@ -66,6 +75,7 @@ final class FakeCompilerProcess {
                         default -> waiting = what;
                     }
                 }
+                case Check _ -> {}
                 case Cancel cancel -> {
                     switch (waiting) {
                         case WAIT_FOR_CANCEL ->

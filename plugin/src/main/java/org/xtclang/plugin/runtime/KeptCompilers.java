@@ -46,6 +46,8 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     // the one used last is the last
     private final LinkedHashMap<Object, Entry<C>> entries = new LinkedHashMap<>(4, 0.75f, true);
     private final Set<Object> starting = new HashSet<>();
+    // Processes removed from the map by a nested build still occupy a slot until their last lease ends.
+    private int draining;
     private final Function<Runnable, Runnable> afterIdle;
 
     /**
@@ -163,7 +165,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     }
 
     private boolean reserveSlot() {
-        if (entries.size() + starting.size() < MAX_DURING_BUILD) {
+        if (entries.size() + starting.size() + draining < MAX_DURING_BUILD) {
             return true;
         }
         final var idle = entries.values().stream().filter(entry -> entry.uses == 0).findFirst();
@@ -182,6 +184,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         notifyAll();
         if (entry.dropped) {
             if (entry.uses == 0) {
+                draining--;
                 entry.compiler.close();
             }
         } else if (!entry.compiler.isUsable()) {
@@ -207,6 +210,8 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         notifyAll();
         if (entry.uses == 0) {
             entry.compiler.close();
+        } else {
+            draining++;
         }
     }
 

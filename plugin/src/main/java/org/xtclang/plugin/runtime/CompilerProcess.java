@@ -16,11 +16,12 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -29,10 +30,12 @@ import org.jetbrains.annotations.Nullable;
 
 import org.xtclang.plugin.runtime.CompileMessage.Answer;
 import org.xtclang.plugin.runtime.CompileMessage.Cancel;
+import org.xtclang.plugin.runtime.CompileMessage.Check;
 import org.xtclang.plugin.runtime.CompileMessage.Compile;
 import org.xtclang.plugin.runtime.CompileMessage.Done;
 import org.xtclang.plugin.runtime.CompileMessage.Line;
 import org.xtclang.plugin.runtime.CompileMessage.Request;
+import org.xtclang.plugin.runtime.CompileMessage.Running;
 import org.xtclang.plugin.runtime.CompileMessage.Thrown;
 import org.xtclang.plugin.runtime.CompileMessage.Trim;
 
@@ -53,12 +56,17 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      * daemon 10 seconds after a cancel that has not stopped the build, so this has to be well below that.
      */
     static final Duration CANCEL = Duration.ofSeconds(5);
+    static final Duration STARTUP = Duration.ofSeconds(30);
+    private static final int QUEUE_CAPACITY = 256;
+    private static final int STDERR_LINE_LIMIT = 4096;
+    private final CountDownLatch ready = new CountDownLatch(1);
 
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;
 
     private final Path directory;
     private final Duration cancel;
+    private final Duration checkInterval;
     private final Runnable cleanup;
     private final CompileLog log;
     private final Process process;
@@ -92,8 +100,14 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      */
     CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
             final CompileLog log) {
+        this(command, directory, cancel, cleanup, log, Duration.ofMinutes(1));
+    }
+
+    CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
+            final CompileLog log, final Duration checkInterval) {
         this.directory = directory;
         this.cancel = cancel;
+        this.checkInterval = checkInterval;
         this.cleanup = cleanup;
         this.log = log;
         try {
@@ -115,6 +129,23 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             // Windows deletes no file that it has open
             process.onExit().completeOnTimeout(process, cancel.toMillis(), TimeUnit.MILLISECONDS).join();
             throw new CompilerProcessStartException("Cannot talk to the compiler process: " + e, e);
+        }
+    }
+
+    // Only the startup handshake can fail over to another JVM. No request has been sent yet.
+    void awaitReady(final Duration timeout) {
+        try {
+            if (!ready.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+                end("startup timed out");
+                throw new CompilerProcessStartException("The compiler process did not start within " + timeout, null);
+            }
+            if (!started) {
+                throw new CompilerProcessStartException("The compiler process" + ended, null);
+            }
+        } catch (final InterruptedException e) {
+            end("startup was cancelled");
+            Thread.currentThread().interrupt();
+            throw new CompilerProcessException("Interrupted starting the compiler process", e);
         }
     }
 
@@ -150,7 +181,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             throw new CompilerProcessException("Interrupted before compiling: no compile was started", null);
         }
         final long id = compiles.incrementAndGet();
-        final var own = new LinkedBlockingQueue<Answer>();
+        final var own = new ArrayBlockingQueue<Answer>(QUEUE_CAPACITY);
         answers.put(id, own);
         if (ended != null) {
             tellEnded(id);
@@ -170,44 +201,75 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             throw new CompilerProcessStartException("The compiler process" + ended, e, cancelled);
         } finally {
             answers.remove(id);
+            synchronized (lastLines) {
+                if (answers.isEmpty()) {
+                    lastLines.clear();
+                }
+            }
         }
     }
 
     private Done await(final long id, final BlockingQueue<Answer> own, final CompileLog taskLog) {
-        boolean cancelled = false;
-        boolean ending = false;
+        boolean interrupted = false;
+        boolean checking = false;
         long deadline = 0;
         try {
             while (true) {
                 try {
-                    final Answer answer = cancelled && !ending
-                        ? own.poll(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
-                        : own.take();
+                    final long remaining = deadline - System.nanoTime();
+                    final Answer answer = interrupted && remaining <= 0 ? null :
+                        own.poll(interrupted ? remaining : checkInterval.toNanos(), TimeUnit.NANOSECONDS);
+                    if (answer == null && !interrupted) {
+                        if (checking) {
+                            stopAndWait("the compiler process stopped responding");
+                            throw new CompilerProcessException("The compiler process stopped responding", null);
+                        }
+                        checking = true;
+                        send(new Check(id));
+                        continue;
+                    }
+                    checking = false;
                     switch (answer) {
+                        case Running _ -> {}
                         case null -> {
                             this.cancelled = true;
-                            end("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
-                            // the next answer is that it has
-                            ending = true;
+                            stopAndWait("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
+                            throw new CompilerProcessException("The compiler process " + pid() + " was ended: " +
+                                reason, null);
                         }
-                        case Line line -> taskLog.log(line.level(), line.message(), null);
+                        case Line line -> {
+                            if (!interrupted) {
+                                try {
+                                    taskLog.log(line.level(), line.message(), null);
+                                } catch (final RuntimeException | Error failure) {
+                                    stopAndWait("the compile log could not be delivered");
+                                    throw failure;
+                                }
+                            }
+                        }
                         case Done done -> {
                             return done;
                         }
                     }
                 } catch (final InterruptedException _) {
-                    if (!cancelled) {
-                        cancelled = true;
+                    if (!interrupted) {
+                        interrupted = true;
                         deadline = System.nanoTime() + cancel.toNanos();
                         send(new Cancel(id));
                     }
                 }
             }
         } finally {
-            if (cancelled) {
+            if (interrupted) {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    private void stopAndWait(final String why) {
+        end(why);
+        // Wait for the operating system, independently of the answer and logging threads.
+        process.toHandle().onExit().join();
     }
 
     private List<String> result(final Done done) {
@@ -285,14 +347,17 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
 
     private void readPrinted() {
         try (var lines = new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
-            for (String line = lines.readLine(); line != null; line = lines.readLine()) {
-                log.info("[plugin] [EMBEDDED] Compiler process {}: {}", pid(), line);
-                synchronized (lastLines) {
-                    lastLines.add(line);
-                    if (lastLines.size() > LAST_LINES) {
-                        lastLines.remove();
-                    }
+            final var line = new StringBuilder();
+            for (int c; (c = lines.read()) != -1;) {
+                if (c == '\n') {
+                    printedLine(line.toString().stripTrailing());
+                    line.setLength(0);
+                } else if (line.length() < STDERR_LINE_LIMIT) {
+                    line.append((char) c);
                 }
+            }
+            if (!line.isEmpty()) {
+                printedLine(line.toString());
             }
         } catch (final Throwable e) {
             // nothing else reads it, and the process stops once the pipe is full
@@ -300,14 +365,32 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         }
     }
 
+    private void printedLine(final String line) {
+        synchronized (lastLines) {
+            if (!started || !answers.isEmpty()) {
+                lastLines.add(line);
+                if (lastLines.size() > LAST_LINES) {
+                    lastLines.remove();
+                }
+            }
+        }
+        log.info("[plugin] [EMBEDDED] Compiler process {}: {}", pid(), line);
+    }
+
     private void readAnswers() {
         try (var in = new ObjectInputStream(new BufferedInputStream(process.getInputStream()))) {
             started = true;
+            ready.countDown();
             while (true) {
                 final var answer = (Answer) in.readObject();
                 final var compile = answers.get(answer.id());
                 if (compile != null) {
-                    compile.add(answer);
+                    // Apply backpressure while the consumer is live. A failed callback may abandon this queue.
+                    while (!compile.offer(answer, 100, TimeUnit.MILLISECONDS)) {
+                        if (!process.isAlive() || !answers.containsKey(answer.id())) {
+                            break;
+                        }
+                    }
                 }
             }
         } catch (final EOFException _) {
@@ -319,6 +402,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         }
         final int exit = process.onExit().join().exitValue();
         ended = (reason == null ? " ended with exit value " + exit : " was ended: " + reason) + lastPrinted();
+        ready.countDown();
         answers.keySet().forEach(this::tellEnded);
         writer.shutdownNow();
         cleanup.run();
@@ -328,16 +412,19 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private synchronized void end(final String why) {
         if (reason == null) {
             reason = why;
-            if (process.isAlive()) {
-                log.info("[plugin] [EMBEDDED] Ending compiler process {}: {}", pid(), why);
+            if (process.toHandle().destroyForcibly()) {
+                try {
+                    log.info("[plugin] [EMBEDDED] Ending compiler process {}: {}", pid(), why);
+                } catch (final RuntimeException ignored) {
+                    // A broken logger must not prevent exit notification or mask a task's original failure.
+                }
             }
         }
-        process.toHandle().destroyForcibly();
     }
 
     private String lastPrinted() {
         try {
-            printed.join();
+            printed.join(Duration.ofSeconds(1));
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -349,7 +436,11 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private void tellEnded(final long id) {
         final var compile = answers.get(id);
         if (compile != null) {
-            compile.add(new Done(id, List.of(), new Thrown("The compiler process " + pid() + ended, ""), true));
+            final var done = new Done(id, List.of(), new Thrown("The compiler process " + pid() + ended, ""), true);
+            if (!compile.offer(done)) {
+                compile.clear();
+                compile.offer(done);
+            }
         }
     }
 }

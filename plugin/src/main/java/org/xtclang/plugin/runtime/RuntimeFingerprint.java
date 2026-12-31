@@ -32,7 +32,7 @@ record RuntimeFingerprint(String plugin, List<String> jars) {
             runtime.classpath().stream().map(RuntimeFingerprint::sha256).toList());
     }
 
-    private static String codeSourceContent(final URL location) {
+    static String codeSourceContent(final URL location) {
         try {
             final var path = Path.of(location.toURI());
             if (!Files.isDirectory(path)) {
