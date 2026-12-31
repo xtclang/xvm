@@ -4,19 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.FileTime;
-import java.util.ArrayList;
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class ModuleFilesTest {
-    private final List<File> read = new ArrayList<>();
+    private int reads;
 
     @Test
     void aFileWithTheSameContentIsReadOnce(@TempDir final Path dir) throws IOException {
@@ -27,7 +24,7 @@ class ModuleFilesTest {
         final var second = files.get(file);
 
         assertSame(first, second);
-        assertEquals(1, read.size());
+        assertEquals(1, reads);
         assertEquals(1, files.fileReads());
         assertEquals(1, files.reuses());
     }
@@ -74,11 +71,24 @@ class ModuleFilesTest {
         assertEquals(1, files.fileReads());
     }
 
-    private Content read(final File file) throws IOException {
-        read.add(file);
-        return new Content(Files.readString(file.toPath()), FileTime.fromMillis(file.lastModified()));
+    @Test
+    void aFileThatChangesWhileItIsReadIsNotTakenForWhatItHeldBefore(@TempDir final Path dir) throws IOException {
+        final var path = Files.writeString(dir.resolve("json.xtc"), "json");
+        final var files = new ModuleFiles<>(content -> {
+            // another writer, once the file's content has been identified
+            Files.writeString(path, "JSON");
+            return read(content);
+        }, value -> false);
+
+        assertEquals("json", files.get(path.toFile()).content());
+        assertEquals("JSON", files.get(path.toFile()).content());
     }
 
-    private record Content(String content, FileTime time) {
+    private Content read(final byte[] content) {
+        reads++;
+        return new Content(new String(content, StandardCharsets.UTF_8));
+    }
+
+    private record Content(String content) {
     }
 }

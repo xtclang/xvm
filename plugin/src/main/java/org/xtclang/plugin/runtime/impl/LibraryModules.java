@@ -2,6 +2,7 @@ package org.xtclang.plugin.runtime.impl;
 
 import static java.util.Objects.requireNonNull;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
@@ -32,7 +33,8 @@ import org.xvm.asm.Version;
  */
 final class LibraryModules {
     private final ModuleFiles<FileStructure> files =
-        new ModuleFiles<>(FileStructure::new, structure -> structure.getModule().isModified());
+        new ModuleFiles<>(content -> new FileStructure(new ByteArrayInputStream(content)),
+            structure -> structure.getModule().isModified());
 
     /**
      * Returns the input repository of one module-set compile: a repository for each entry, whose modules are the ones

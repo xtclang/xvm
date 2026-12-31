@@ -28,7 +28,7 @@ final class ModuleFiles<T> {
     private int reuses;
 
     /**
-     * @param reader reads a module file
+     * @param reader reads the content of a module file
      * @param stale  tells whether what an earlier compile read may no longer be used, as when a compile changed it
      */
     ModuleFiles(final Reader<T> reader, final Predicate<T> stale) {
@@ -46,13 +46,15 @@ final class ModuleFiles<T> {
      */
     T get(final File file) throws IOException {
         final var key = file.toPath().toAbsolutePath().normalize().toFile();
-        final var digest = digest(Files.readAllBytes(key.toPath()));
+        final var content = Files.readAllBytes(key.toPath());
+        final var digest = digest(content);
         final var read = reads.get(key);
         if (read != null && Arrays.equals(read.digest(), digest) && !stale.test(read.value())) {
             reuses++;
             return read.value();
         }
-        final var value = reader.read(key);
+        // from the bytes of the digest: the file may hold others by now
+        final var value = reader.read(content);
         reads.put(key, new Read<>(digest, value));
         fileReads++;
         return value;
@@ -81,13 +83,13 @@ final class ModuleFiles<T> {
     }
 
     /**
-     * Reads a module file.
+     * Reads the content of a module file.
      *
-     * @param <T> what the file is read into
+     * @param <T> what it is read into
      */
     @FunctionalInterface
     interface Reader<T> {
-        T read(File file) throws IOException;
+        T read(byte[] content) throws IOException;
     }
 
     private record Read<T>(byte[] digest, T value) {
