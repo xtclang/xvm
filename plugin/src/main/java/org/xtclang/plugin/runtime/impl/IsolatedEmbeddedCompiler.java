@@ -87,8 +87,18 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }
+        try {
+            return compileRequest(request, logger);
+        } catch (final Error e) {
+            // also one from copying the module path or making a compiler
+            compilers.failed();
+            throw e;
+        }
+    }
+
+    private List<String> compileRequest(final EmbeddedCompileRequest request, final CompileLog logger) {
         final long start = System.nanoTime();
-        final ModulePathSplit split = new ModulePathSplitter(copies, logger)
+        final ModulePathSplit split = new ModulePathSplitter(copies, logger, compilers)
             .split(request.modulePath(), request.outputDir());
         try (EmbeddedCompilers.Lease lease = compilers.lease(split)) {
             // before the compile starts, so that one that never ends has said what it compiles, and with what
@@ -142,10 +152,6 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for a module compiler: no compile was started", e);
-        } catch (final Error e) {
-            // also one from copying the module path or making a compiler
-            compilers.failed();
-            throw e;
         }
     }
 

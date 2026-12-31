@@ -2,14 +2,17 @@ package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
+import org.gradle.api.logging.Logging;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.xtclang.plugin.XtcLauncherRuntime;
@@ -83,6 +86,20 @@ class RuntimeFingerprintTest {
         Files.setLastModifiedTime(implementation, modified);
 
         assertNotEquals(before, RuntimeFingerprint.of(runtime, location));
+    }
+
+    @Test
+    void aJarReplacedAfterFingerprintingCannotEnterTheRuntime() throws IOException {
+        final var jar = createJar(tempDir.resolve("javatools.jar"));
+        final var runtime = new XtcLauncherRuntime("test", jar.toFile(), List.of(jar.toFile()));
+        final var expected = RuntimeFingerprint.of(runtime, tempDir.toUri().toURL());
+        Files.writeString(jar, "replacement");
+        final var copies = new PrivateCopies(tempDir);
+        assertThrows(UncheckedIOException.class, () -> EmbeddedRuntimeBuildService.copyJavatools(runtime, expected,
+            copies, Logging.getLogger(RuntimeFingerprintTest.class)).toList());
+        try (var files = Files.list(copies.root())) {
+            assertEquals(0, files.count());
+        }
     }
 
     private static Path createJar(final Path path) throws IOException {

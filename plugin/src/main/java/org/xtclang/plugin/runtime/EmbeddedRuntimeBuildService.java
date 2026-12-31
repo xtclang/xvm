@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.gradle.api.GradleException;
@@ -56,7 +57,7 @@ public abstract class EmbeddedRuntimeBuildService
     private static final String COPIED_JAR = "javatools.jar";
 
     // by content, so that projects that each extracted the same XDK share one
-    private final Map<String, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
+    private final Map<RuntimeKey, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
     // what the runtimes read, deleted once they are closed
     private final PrivateCopies copies = new PrivateCopies();
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
@@ -97,7 +98,7 @@ public abstract class EmbeddedRuntimeBuildService
                 throw before;
             }
             try {
-                return startProcess(runtime, enableAssertions, process, logger);
+                return startProcess(runtime, key, logger);
             } catch (final CompilerProcessStartException e) {
                 notStarted.put(key, e);
                 throw e;
@@ -144,7 +145,7 @@ public abstract class EmbeddedRuntimeBuildService
      *
      * @param cacheDirectory the build's {@code XTC_CACHE_DIR}, which can make a compile warn; null if it has none
      */
-    record ProcessKey(String runtime, CompilerProcessOptions process, @Nullable String cacheDirectory) {
+    record ProcessKey(RuntimeKey runtime, CompilerProcessOptions process, @Nullable String cacheDirectory) {
     }
 
     static ProcessKey processKey(final XtcLauncherRuntime runtime, final boolean enableAssertions,
@@ -152,18 +153,19 @@ public abstract class EmbeddedRuntimeBuildService
         return new ProcessKey(runtimeKey(runtime, enableAssertions), process, System.getenv(CACHE_DIRECTORY));
     }
 
-    private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final boolean enableAssertions,
-            final CompilerProcessOptions process, final Logger logger) {
+    private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final ProcessKey key,
+            final Logger logger) {
         // not the task's logger: the process may outlive the build, and is logged about until it ends
         final CompileLog log = compileLog(Logging.getLogger(CompilerProcess.class));
         final var copies = new PrivateCopies();
         try {
             final String classPath = Stream.concat(Stream.of(Path.of(codeSourceUrl().toURI())),
-                    copyJavatools(runtime, copies, logger))
+                    copyJavatools(runtime, key.runtime().fingerprint(), copies, logger))
                 .map(Path::toString)
                 .collect(Collectors.joining(File.pathSeparator));
             final Path directory = copies.root();
-            return new CompilerProcess(processCommand(process, enableAssertions, classPath, directory), directory,
+            return new CompilerProcess(processCommand(key.process(), key.runtime().assertions(), classPath,
+                directory), directory,
                 CompilerProcess.CANCEL, () -> copies.close(log), log);
         } catch (final CompilerProcessStartException e) {
             copies.close(log);
@@ -200,7 +202,7 @@ public abstract class EmbeddedRuntimeBuildService
 
     private RuntimeEntry getOrCreateRuntime(final XtcLauncherRuntime runtime,
             final boolean enableAssertions, final Logger logger) {
-        final String key = runtimeKey(runtime, enableAssertions);
+        final RuntimeKey key = runtimeKey(runtime, enableAssertions);
         final RuntimeEntry existing = runtimes.get(key);
         if (existing != null) {
             logger.info("[plugin] [EMBEDDED] Reusing runtime '{}' after {} compile(s)",
@@ -208,13 +210,16 @@ public abstract class EmbeddedRuntimeBuildService
             return existing;
         }
         return runtimes.computeIfAbsent(key,
-            ignored -> createRuntimeEntry(runtime, enableAssertions, logger));
+            ignored -> createRuntimeEntry(runtime, key, logger));
     }
 
     // by javatools' content, wherever it is, and by whether assertions are enabled, which a loader settles before it
     // loads its first class
-    private static String runtimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
-        return RuntimeFingerprint.of(runtime, codeSourceUrl()) + "|assertions=" + enableAssertions;
+    record RuntimeKey(RuntimeFingerprint fingerprint, boolean assertions) {
+    }
+
+    private static RuntimeKey runtimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+        return new RuntimeKey(RuntimeFingerprint.of(runtime, codeSourceUrl()), enableAssertions);
     }
 
     /**
@@ -235,11 +240,12 @@ public abstract class EmbeddedRuntimeBuildService
         }
     }
 
-    private RuntimeEntry createRuntimeEntry(final XtcLauncherRuntime runtime,
-            final boolean enableAssertions, final Logger logger) {
+    private RuntimeEntry createRuntimeEntry(final XtcLauncherRuntime runtime, final RuntimeKey key,
+            final Logger logger) {
+        final boolean enableAssertions = key.assertions();
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
-                    copyJavatools(runtime, copies, logger).map(jar -> toUrl(jar.toFile())))
+                    copyJavatools(runtime, key.fingerprint(), copies, logger).map(jar -> toUrl(jar.toFile())))
                 .toArray(URL[]::new);
             logger.info("[plugin] [EMBEDDED] Creating build-scoped runtime '{}' with {} entries," +
                 " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
@@ -293,11 +299,12 @@ public abstract class EmbeddedRuntimeBuildService
      * loader holds no project's file open, which on Windows a clean could then not delete, and reads nothing that a
      * later task, such as another XDK's extraction, writes.
      */
-    private static Stream<Path> copyJavatools(final XtcLauncherRuntime runtime, final PrivateCopies copies,
-            final Logger logger) {
-        return runtime.classpath().stream().map(jar -> {
+    static Stream<Path> copyJavatools(final XtcLauncherRuntime runtime, final RuntimeFingerprint expected,
+            final PrivateCopies copies, final Logger logger) {
+        return IntStream.range(0, runtime.classpath().size()).mapToObj(index -> {
+            final File jar = runtime.classpath().get(index);
             // named for the copy's place, not the jar's name: jars of one content under other names share it
-            final Path copy = copies.copy(RuntimeFingerprint.sha256(jar),
+            final Path copy = copies.copy(expected.jars().get(index),
                 target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
                 target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), compileLog(logger));
             return copy.resolve(COPIED_JAR);

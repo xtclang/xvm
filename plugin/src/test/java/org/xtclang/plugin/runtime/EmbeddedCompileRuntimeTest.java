@@ -20,6 +20,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -459,6 +460,39 @@ class EmbeddedCompileRuntimeTest {
                 assertTrue(logged.stream().anyMatch(line -> line.startsWith("DEBUG ") &&
                     line.contains("Cannot read the modules of") && line.contains("broken.xtc")), logged::toString);
             }
+        } finally {
+            service.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void replacingAModuleWithTheSameSizeAndTimeInvalidatesTheCore(final boolean unreadable) throws Exception {
+        final File sdk = copyModules(dir.resolve("sdk"));
+        final Path bad = Files.writeString(sdk.toPath().resolve("bad.xtc"), "invalid");
+        if (unreadable && bad.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            Files.setPosixFilePermissions(bad, PosixFilePermissions.fromString("---------"));
+        }
+        final Path lib = Files.createDirectories(dir.resolve("lib")).resolve("Lib.x");
+        final Path app = Files.writeString(Files.createDirectories(dir.resolve("app")).resolve("App.x"),
+            APP.replace("METHOD", "first"));
+        final Path module = sdk.toPath().resolve("Lib.xtc");
+        final var service = newService();
+        try {
+            final var runtime = runtime();
+            final var dependency = request(List.of(modules()), sdk.toPath(), lib);
+            final var consumer = request(List.of(sdk), dir.resolve("out"), app);
+            Files.writeString(lib, LIB.replace("METHOD", "first"));
+            assertEquals(List.of(), service.compile(runtime, dependency, true, LOG));
+            assertEquals(List.of(), service.compile(runtime, consumer, true, LOG));
+            final long size = Files.size(module);
+            final var time = Files.getLastModifiedTime(module);
+            Files.writeString(lib, LIB.replace("METHOD", "other"));
+            assertEquals(List.of(), service.compile(runtime, dependency, true, LOG));
+            assertEquals(size, Files.size(module));
+            Files.setLastModifiedTime(module, time);
+            final var failures = service.compile(runtime, consumer, true, LOG);
+            assertFalse(failures.isEmpty(), failures::toString);
         } finally {
             service.close();
         }

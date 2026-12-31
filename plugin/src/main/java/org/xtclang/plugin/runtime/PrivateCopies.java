@@ -71,7 +71,15 @@ public final class PrivateCopies {
      * @return the copy's directory, which stays until {@link #close}
      * @throws UncheckedIOException if the copy cannot be made, or its files are not the content's
      */
-    public synchronized Path copy(final String key, final Writer writer, final Checker checker, final CompileLog logger) {
+    public Path copy(final String key, final Writer writer, final Checker checker, final CompileLog logger) {
+        return copy(key, writer, checker, logger, () -> {});
+    }
+
+    /**
+     * As {@link #copy(String, Writer, Checker, CompileLog)}, invalidating readers before repairing a damaged copy.
+     */
+    public synchronized Path copy(final String key, final Writer writer, final Checker checker, final CompileLog logger,
+            final Runnable invalidate) {
         if (closed) {
             throw new IllegalStateException("The private copies are deleted");
         }
@@ -83,8 +91,9 @@ public final class PrivateCopies {
                 } else {
                     // such as by a cleaner of the temporary directory; in the same place, where compilers read it
                     logger.info("[plugin] [EMBEDDED] The private copy {} was deleted or changed: making it again", existing);
+                    invalidate.run();
                     deleteTree(existing, logger);
-                    write(Files.createDirectories(existing), key, writer, checker);
+                    write(Files.createDirectories(existing), key, writer, checker, logger);
                 }
                 return existing;
             }
@@ -101,7 +110,7 @@ public final class PrivateCopies {
             }
             // of its own for each attempt, so that nothing that a failed one left is taken for a copy
             final Path dir = Files.createTempDirectory(root, "");
-            write(dir, key, writer, checker);
+            write(dir, key, writer, checker, logger);
             copies.put(key, dir);
             logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);
             return dir;
@@ -118,12 +127,17 @@ public final class PrivateCopies {
         return e.toString();
     }
 
-    private static void write(final Path dir, final String key, final Writer writer, final Checker checker)
-            throws IOException {
-        writer.write(dir);
-        final String copied = checker.key(dir);
-        if (!copied.equals(key)) {
-            throw new IOException("Its files changed while they were copied: " + copied + " is not " + key);
+    private static void write(final Path dir, final String key, final Writer writer, final Checker checker,
+            final CompileLog logger) throws IOException {
+        try {
+            writer.write(dir);
+            final String copied = checker.key(dir);
+            if (!key.equals(copied)) {
+                throw new IOException("Its files changed while they were copied: " + copied + " is not " + key);
+            }
+        } catch (final IOException | RuntimeException | Error failure) {
+            deleteTree(dir, logger);
+            throw failure;
         }
     }
 

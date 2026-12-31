@@ -10,8 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
+import java.util.List;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 
@@ -21,18 +20,16 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * What identifies the runtime of an EMBEDDED compile: the content of its classpath and of the plugin's code, not
  * their locations.
  */
-final class RuntimeFingerprint {
-    private RuntimeFingerprint() {
-    }
+record RuntimeFingerprint(String plugin, List<String> jars) {
 
     /**
      * @return the content of the runtime's classpath and of the plugin's code source: equal for two projects that each
      *         extracted the same XDK into a directory of their own, and changed when a self-hosting build rewrites a
      *         jar in place or rebuilds the plugin
      */
-    static String of(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
-        return Stream.concat(Stream.of(codeSourceContent(pluginCodeSource)),
-            runtime.classpath().stream().map(RuntimeFingerprint::sha256)).collect(Collectors.joining("|"));
+    static RuntimeFingerprint of(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
+        return new RuntimeFingerprint(codeSourceContent(pluginCodeSource),
+            runtime.classpath().stream().map(RuntimeFingerprint::sha256).toList());
     }
 
     private static String codeSourceContent(final URL location) {

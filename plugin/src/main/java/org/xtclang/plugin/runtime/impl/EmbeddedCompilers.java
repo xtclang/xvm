@@ -121,9 +121,16 @@ final class EmbeddedCompilers implements AutoCloseable {
         // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done
         final LeasePool<Member> pool;
         synchronized (pools) {
-            pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize, () -> newMember(split.core()), _ -> {}));
+            final List<File> core = split.core();
+            pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize, () -> newMember(core), _ -> {}));
         }
         return new Lease(pool, pool.acquire());
+    }
+
+    void invalidate(final String key) {
+        synchronized (pools) {
+            pools.remove(key);
+        }
     }
 
     private static Member newMember(final List<File> core) {
