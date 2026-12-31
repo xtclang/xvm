@@ -80,7 +80,8 @@ class EmbeddedFallbackTest {
     void aTaskThatAsksForADebuggerAnAgentARecordingALogOrADumpForks() throws IOException {
         for (final String arg : List.of("-agentlib:jdwp=secret", "-agentpath:secret", "-javaagent:secret.jar",
                 "-Xrunsecret", "-XX:StartFlightRecording=filename=secret", "-Xlog:gc*:file=secret", "-verbose:gc",
-                "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=secret", "-XX:ErrorFile=secret")) {
+                "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=secret", "-XX:ErrorFile=secret",
+                "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile=secret")) {
             final String reason = EmbeddedFallback.processReason(javatools(25, false, true), List.of("-Xss4m", arg))
                 .orElseThrow();
             assertTrue(reason.contains("needs a JVM of the task's own"), reason);

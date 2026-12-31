@@ -49,7 +49,8 @@ public final class EmbeddedFallback {
     // A compiler process logs nothing to its standard output, which is for its answers, and deletes its working directory,
     // where the JVM puts a dump
     private static final List<String> OF_ONE_JVM = List.of("-agentlib", "-agentpath", "-javaagent", "-Xrun",
-        "-XX:StartFlightRecording", "-Xlog", "-verbose", "-XX:+HeapDump", "-XX:HeapDumpPath", "-XX:ErrorFile");
+        "-XX:StartFlightRecording", "-Xlog", "-verbose", "-XX:+HeapDump", "-XX:HeapDumpPath", "-XX:ErrorFile",
+        "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile");
 
     private EmbeddedFallback() {
     }
