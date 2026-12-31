@@ -92,14 +92,20 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         this.log = log;
         try {
             this.process = new ProcessBuilder(command).directory(directory.toFile()).start();
-            this.out = new ObjectOutputStream(new BufferedOutputStream(process.getOutputStream()));
         } catch (final IOException e) {
             throw new CompilerProcessException("Cannot start the compiler process: " + e.getMessage(), e);
         }
-        log.info("[plugin] [EMBEDDED] Started compiler process {}", pid());
-        this.printed = daemonThread(this::readPrinted, "xtc-compiler-process-output");
-        printed.start();
-        daemonThread(this::readAnswers, "xtc-compiler-process-answers").start();
+        try {
+            this.out = new ObjectOutputStream(new BufferedOutputStream(process.getOutputStream()));
+            log.info("[plugin] [EMBEDDED] Started compiler process {}", pid());
+            this.printed = daemonThread(this::readPrinted, "xtc-compiler-process-output");
+            printed.start();
+            daemonThread(this::readAnswers, "xtc-compiler-process-answers").start();
+        } catch (final IOException | RuntimeException | Error e) {
+            // such as no thread to be had: nobody would use the process, or end it
+            process.destroyForcibly();
+            throw new CompilerProcessException("Cannot talk to the compiler process: " + e, e);
+        }
     }
 
     /**
