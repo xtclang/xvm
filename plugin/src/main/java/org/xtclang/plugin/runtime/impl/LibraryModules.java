@@ -2,6 +2,7 @@ package org.xtclang.plugin.runtime.impl;
 
 import static java.util.Objects.requireNonNull;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
@@ -32,7 +33,8 @@ import org.xvm.asm.Version;
  */
 final class LibraryModules {
     private final ModuleFiles<FileStructure> files =
-        new ModuleFiles<>(FileStructure::new, structure -> structure.getModule().isModified());
+        new ModuleFiles<>(content -> new FileStructure(new ByteArrayInputStream(content)),
+            structure -> structure.getModule().isModified());
 
     /**
      * Returns the input repository of one module-set compile: a repository for each entry, whose modules are the ones
@@ -81,7 +83,7 @@ final class LibraryModules {
             return repository(entry, errs);
         }
         // As DirRepository does: a later file with the same module name wins
-        final Map<String, ModuleStructure> modules = new HashMap<>();
+        final var modules = new HashMap<String, ModuleStructure>();
         for (final var file : moduleFiles) {
             final FileStructure structure;
             final int reuses = files.reuses();
@@ -89,6 +91,7 @@ final class LibraryModules {
                 structure = files.get(file);
                 log.accept((files.reuses() > reuses ? "Reused " : "Read ") + file);
             } catch (final IOException | RuntimeException e) {
+                log.accept("Cannot read " + file + " apart from its directory: " + e);
                 return repository(entry, errs);
             }
             if (structure.children().stream().filter(module -> !module.isFingerprint()).count() != 1) {
@@ -109,13 +112,13 @@ final class LibraryModules {
     private static final class SharedModules implements ModuleRepository {
         private final File entry;
         private final Map<String, ModuleStructure> modules;
-        private final ErrorListener errs;
-        private ModuleRepository standard;
+        private final ModuleRepository standard;
 
         private SharedModules(final File entry, final Map<String, ModuleStructure> modules, final ErrorListener errs) {
             this.entry = entry;
             this.modules = modules;
-            this.errs = errs;
+            // DirRepository reports invalid cache settings even if no versioned module is requested.
+            this.standard = repository(entry, errs);
         }
 
         @Override
@@ -130,9 +133,6 @@ final class LibraryModules {
 
         @Override
         public ModuleStructure loadModule(final String name, final Version version, final boolean exact) {
-            if (standard == null) {
-                standard = repository(entry, errs);
-            }
             return standard.loadModule(name, version, exact);
         }
 

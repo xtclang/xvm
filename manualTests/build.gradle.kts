@@ -204,8 +204,8 @@ xtcCompile {
     /*
      * Execution mode controls how the compiler runs:
      *   - ATTACHED: Forked JVM with inherited I/O (default, isolated)
-     *   - EMBEDDED: In the Gradle daemon, through the embedding API's module-set call, byte-identical to ATTACHED;
-     *     forks instead where the daemon cannot compile (see the plugin's README)
+     *   - EMBEDDED: In a compiler process that later builds reuse, through the embedding API's module-set call,
+     *     byte-identical to ATTACHED; forks instead where that process cannot compile (see the plugin's README)
      *   - DETACHED: Not supported for compile tasks
      *
      * Override per-task:

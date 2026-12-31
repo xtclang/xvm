@@ -16,16 +16,14 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import org.gradle.api.logging.Logger;
-
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.FileStructure;
 
+import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
@@ -35,16 +33,18 @@ import org.xtclang.plugin.runtime.PrivateCopies;
 final class ModulePathSplitter {
     private static final Set<String> CORE_MODULES = Set.of(ECSTASY_MODULE, TURTLE_MODULE, NATIVE_MODULE);
     private static final String CORE_KEY = "core:";
-    private static final String UNREADABLE = "unreadable:";
 
     private final PrivateCopies copies;
-    private final Logger logger;
+    private final CompileLog logger;
+    private final EmbeddedCompilers compilers;
 
     /**
-     * @param copies the build's private copies
-     * @param logger the compile task's logger
+     * @param copies the private copies of the build, or of the compiler process
+     * @param logger the compile task's log
+     * @param compilers the pools that may have read a damaged copy
      */
-    ModulePathSplitter(final PrivateCopies copies, final Logger logger) {
+    ModulePathSplitter(final PrivateCopies copies, final CompileLog logger, final EmbeddedCompilers compilers) {
+        this.compilers = compilers;
         this.copies = copies;
         this.logger = logger;
     }
@@ -55,19 +55,28 @@ final class ModulePathSplitter {
      * @return the path, split into the core and the input, the core read from its private copy
      */
     ModulePathSplit split(final List<File> modulePath, final File outputDir) {
-        final Map<Boolean, List<File>> entries = modulePath.stream()
+        final var entries = modulePath.stream()
             .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir)));
         final List<File> core = entries.get(true);
-        if (coreIsAmbiguous(modulePath, core)) {
-            return new ModulePathSplit(List.of(), CORE_KEY + digest(List.of()), modulePath);
+        if (!core.isEmpty() && !coreIsAmbiguous(modulePath, core)) {
+            try {
+                final String key = CORE_KEY + digest(core);
+                final Path copy = copies.copy(key, dir -> writeCore(core, dir),
+                    dir -> CORE_KEY + digest(entriesIn(core, dir)), logger, () -> compilers.invalidate(key));
+                logger.debug("[plugin] [EMBEDDED] Core entries {} are read from {}", core, copy);
+                return new ModulePathSplit(entriesIn(core, copy), key, entries.get(false));
+            } catch (final IOException e) {
+                logger.debug("[plugin] [EMBEDDED] Cannot read the core entries {}", core, e);
+            }
         }
-        return copied(new ModulePathSplit(core, CORE_KEY + digest(core), entries.get(false)));
+        // Never retain a repository over live files. The per-call input preserves module path order and diagnostics.
+        return new ModulePathSplit(List.of(), CORE_KEY + "empty", modulePath);
     }
 
     // whether a core entry holds a module twice, or an entry after a core entry holds a module of the core entry's, which
     // the command line takes from the core entry, and the set from its input
     private boolean coreIsAmbiguous(final List<File> modulePath, final List<File> core) {
-        final Set<String> coreModules = new HashSet<>();
+        final var coreModules = new HashSet<String>();
         for (final File entry : modulePath) {
             final List<String> modules = moduleNames(entry);
             if (core.contains(entry)) {
@@ -102,24 +111,10 @@ final class ModulePathSplitter {
         }
     }
 
-    // the split with its core entries replaced by their private copy, made once for their content, which no task writes, so
-    // that compilers over the core read only what this compile's core held; the split itself, if it has no core, or the
-    // core's files could not be read
-    private ModulePathSplit copied(final ModulePathSplit split) {
-        final List<File> core = split.core();
-        if (core.isEmpty() || split.key().startsWith(CORE_KEY + UNREADABLE)) {
-            return split;
-        }
-        final Path copy = copies.copy(split.key(), dir -> writeCore(core, dir),
-            dir -> CORE_KEY + digest(entriesIn(core, dir)), logger);
-        logger.debug("[plugin] [EMBEDDED] Core entries {} are read from {}", core, copy);
-        return new ModulePathSplit(entriesIn(core, copy), split.key(), split.input());
-    }
-
     // each core entry into a directory of its own, numbered in module path order
     private static void writeCore(final List<File> core, final Path dir) throws IOException {
         for (int i = 0; i < core.size(); i++) {
-            final Path target = Files.createDirectories(dir.resolve(String.valueOf(i)));
+            final var target = Files.createDirectories(dir.resolve(String.valueOf(i)));
             for (final File file : moduleFiles(core.get(i))) {
                 Files.copy(file.toPath(), target.resolve(file.getName()));
             }
@@ -154,7 +149,7 @@ final class ModulePathSplitter {
     }
 
     // each core entry's module files by name and content, in order: equal for two extracted copies of one XDK
-    private String digest(final List<File> core) {
+    private static String digest(final List<File> core) throws IOException {
         try {
             final var digest = MessageDigest.getInstance("SHA-256");
             for (final File entry : core) {
@@ -165,10 +160,6 @@ final class ModulePathSplitter {
                 }
             }
             return HexFormat.of().formatHex(digest.digest());
-        } catch (final IOException e) {
-            // unreadable: a core of its own, which reports the entry as the command line would
-            logger.debug("[plugin] [EMBEDDED] Cannot read the core entries {}", core, e);
-            return UNREADABLE + core;
         } catch (final NoSuchAlgorithmException e) {
             throw new IllegalStateException("Every Java runtime has SHA-256", e);
         }

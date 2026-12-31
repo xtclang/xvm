@@ -1,298 +1,168 @@
 # Ecstasy Gradle Plugin
 
-A Gradle plugin that teaches Gradle the Ecstasy programming language: it compiles, tests and runs Ecstasy
-projects. This document describes how it works and how to configure it.
+The plugin compiles Ecstasy sources, runs programs and executes XUnit tests. To reuse the compiler
+across tasks and builds, see [Embedded Compilation](#embedded-compilation).
 
 ## Table of Contents
 
 - [Overview](#overview)
-- [Architecture](#architecture)
-  - [Core Components](#core-components)
-  - [Launcher System](#launcher-system)
-  - [Debugging](#debugging)
-  - [Programmatic API Access](#programmatic-api-access)
 - [Configuration](#configuration)
   - [Basic Setup](#basic-setup)
+  - [Launcher Configuration](#launcher-configuration)
   - [Compilation Configuration](#compilation-configuration)
+  - [Embedded Compilation](#embedded-compilation)
   - [Runtime Configuration](#runtime-configuration)
   - [Test Configuration](#test-configuration)
-  - [Launcher Configuration](#launcher-configuration)
 - [Build Lifecycle](#build-lifecycle)
 - [Module Path Resolution](#module-path-resolution)
 - [IDE Model](#ide-model)
-- [Configuration Cache Compatibility](#configuration-cache-compatibility)
+- [Debugging](#debugging)
 - [Performance Optimization](#performance-optimization)
 - [Troubleshooting](#troubleshooting)
+- [Architecture](#architecture)
+  - [Launcher System](#launcher-system)
+  - [Programmatic API Access](#programmatic-api-access)
+  - [Compiler Process Lifecycle](#compiler-process-lifecycle)
+  - [Publishing Modules](#publishing-modules)
+- [Configuration Cache Compatibility](#configuration-cache-compatibility)
 - [Contributing](#contributing)
 
 ## Overview
 
-The Ecstasy Gradle Plugin integrates the Ecstasy language into Gradle's build ecosystem by providing:
+Each Gradle source set gets an Ecstasy source directory and a compile task. For example, `compileXtc`
+compiles `src/main/x` into `build/xtc/main/lib`. The `compileTestXtc` task compiles `src/test/x` with
+the main modules on its module path. Use `runXtc` to run a program and `testXtc` to run its tests.
 
-- **Source Set Integration**: Ecstasy source directories alongside Java/Kotlin code
-- **Dependency Management**: Transitive dependencies between Ecstasy modules
-- **Execution Modes**: A forked JVM for each task (the default), the Gradle daemon (`EMBEDDED` for compiles), or a
-  detached background JVM
-- **Programmatic API Access**: A runtime bridge compiled against javatools' own types, with a typed compile request
-- **Configuration Cache**: Full support for Gradle's configuration cache
-- **Incremental Compilation**: Smart up-to-date checking for fast rebuilds
-- **Flexible Module Path**: Custom module path resolution for complex project structures
+## Configuration
 
-## Architecture
+### Basic Setup
 
-### Core Components
+Apply the plugin in `build.gradle.kts` and replace `X.Y.Z` with the plugin version.
 
-#### 1. **XtcPlugin** (`org.xtclang.plugin.XtcPlugin`)
-The main plugin entry point that:
-- Applies Java plugin as a foundation
-- Creates Ecstasy-specific configurations for dependencies
-- Registers source sets and compilation tasks
-- Sets up the launcher framework
-- Configures project extensions
-
-#### 2. **Source Set Support**
-Each Gradle source set (`main`, `test`, etc.) gets:
-- An `x` source directory (e.g., `src/main/x`)
-- A compilation task (`compileXtc`, `compileTestXtc`)
-- Output directories under `build/xtc/<sourceSet>/`
-- Dependency configurations for Ecstasy modules
-
-#### 3. **Task System**
-Key task types:
-- **XtcCompileTask**: Compiles Ecstasy source files to `.xtc` modules
-- **XtcRunTask**: Executes Ecstasy applications
-- **XtcTestTask**: Executes XUnit tests for a module
-- **XtcLauncherTask**: Abstract base for all launcher-based tasks
-
-### Launcher System
-
-The plugin runs every Ecstasy tool (the compiler, the runner and the test runner) through an execution strategy in
-`org.xtclang.plugin.launchers`, one for each execution mode: `AttachedStrategy`, `DetachedStrategy` and
-`EmbeddedStrategy`.
-
-**Execution Modes** (`executionMode` on a task or extension, or the Gradle property `xtcDefaultExecutionMode`).
-The property and `--mode` take a mode in lower or upper case:
-
-1. **`ATTACHED`**, the default: a forked JVM for each task, whose output goes to the build's
-   - Isolated from the Gradle daemon: a compiler crash or a large heap stays in that JVM
-   - About a second of JVM startup for each task
-   - Its JVM can be debugged with JDWP options, see [Debugging](#debugging)
-
-2. **`DETACHED`**: a forked JVM that keeps running after Gradle exits, for background services
-   - Output redirected to timestamped log files
-   - Returns immediately without waiting
-
-3. **`EMBEDDED`**, for compile tasks only: compiles in the Gradle daemon, through the embedding API's module-set
-   call. Set it on a task, or for the build with `-PxtcDefaultExecutionMode=embedded`
-   - Writes the same module files as `ATTACHED`, byte for byte, on the same Java and with assertions on or off. A
-     task that fails names each module that did not compile, and why
-   - Never runs a program, so the interpreter's JVM-wide state is never set in the daemon. A run or test set to
-     `EMBEDDED`, by `xtcRun`, `xtcTest`, its task or `--mode`, fails the build. As the build's default,
-     `EMBEDDED` applies to compiles, and runs and tests are `ATTACHED`
-   - Faster than `ATTACHED` for a build with several compile tasks: no JVM starts for each, and the libraries that every
-     compile links (ecstasy, mack and `_native`) are loaded once for each of the build's compilers, two at most, which
-     its compile tasks share. Each build loads the compiler and those libraries again, so one that compiles a single
-     small module can take a little longer than `ATTACHED`
-   - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
-     it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM. They change nothing in the
-     modules that the compiler writes, but a warning that they cause, as an unusable `-Dxtc.cache.directory` does, is
-     missing, and `strict` does not fail for it. Nor does it take `rebuild = false`: it compiles every module of a task
-     that runs, and a task runs if its inputs changed, the compiler among them. Nor does it print the compiler's version
-     and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
-     `stderrPath`. The build says each once
-   - Reads private copies of javatools and the shared libraries, about 20 MB in the system's temporary directory, so a
-     clean, or a project that extracts another XDK, never changes what the daemon reads. They are deleted when the build
-     is done
-   - A compiler crash or an out-of-memory error takes the daemon down
-   - Needs at least 512 MiB of maximum daemon heap, Gradle's default; large builds, such as the XDK's own, want 1 GiB
-     or more
-   - Falls back to `ATTACHED`, with one line saying why, only where the daemon cannot run the compile: its Java is
-     older than the one javatools needs, or lacks the preview features that javatools uses; the XDK predates the
-     module-set call; or its maximum heap is below 512 MiB
-
-**Implementation Details:**
-`ATTACHED` and `DETACHED` start `java -cp javatools.jar` with the tool's main class, such as `org.xvm.tool.Compiler`.
-`EMBEDDED` loads javatools.jar and the plugin's runtime bridge (`org.xtclang.plugin.runtime.impl`) into an isolated
-classloader, with assertions on or off as the task's `enableAssertions` sets them for a forked compile, which never
-runs a program and which `EmbeddedRuntimeBuildService` keeps for the build. The bridge is compiled against
-javatools' types through a `compileOnly` dependency, see [Programmatic API Access](#programmatic-api-access):
 ```kotlin
-// plugin/build.gradle.kts
-dependencies {
-    compileOnly(libs.javatools)  // Type information only, not bundled
+plugins {
+    id("org.xtclang.xtc-plugin") version "X.Y.Z"
 }
 ```
 
-**How `EMBEDDED` compiles:**
-- The task first asks `EmbeddedFallback` whether the daemon can run the compile at all; where it cannot, the task
-  compiles `ATTACHED`.
-- The task's source files become one `ModuleSet`: a source module for each, with the task's resource directory, and
-  the task's version, timestamp and warning options. The set's input is the module path without the shared libraries.
-- `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set (`ModuleSetCompile`), on a thread of its
-  own, with a `ModuleCompiler` that it leases from `EmbeddedCompilers`, a pool for each set of shared libraries. The call orders
-  the modules by their imports and compiles them group by group, each against what the groups before it compiled to.
-- When the call ends, the task logs each module's diagnostics, and `ModuleSetBuild.write` writes the modules' files,
-  named as the command line names them, and deletes the earlier file of a module that did not compile. It writes
-  and deletes nothing where two modules would get one file, or two that a file system may take for one, as names that
-  differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
-  the files are written cancels the call and writes nothing, and the task waits for the call to end.
-- The compiler runs in an isolated class loader for each javatools content and `enableAssertions` setting, which
-  `EmbeddedRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
-  the pools read, and deletes them when the build is done.
+### Launcher Configuration
 
-**Configuration:**
+By default, Gradle starts a JVM for each task and waits for it to finish. Change `executionMode` on `xtcCompile`,
+`xtcRun` or `xtcTest` to set a project convention, or use `--mode` on an individual task.
+
+| Mode | Tasks | What Gradle does |
+| --- | --- | --- |
+| `ATTACHED` (default) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
+| `EMBEDDED` | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
+| `DETACHED` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
+
+The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. Choosing `embedded`
+as the build default leaves run and test tasks in `ATTACHED` mode. Explicitly asking a run or test
+task to execute `EMBEDDED` fails, as does asking a compile task to run `DETACHED`.
+
+For example, this starts a service that runs on after the build.
+
 ```kotlin
 import org.xtclang.plugin.launchers.ExecutionMode
-
-xtcCompile {
-    executionMode = ExecutionMode.EMBEDDED
-}
 
 xtcRun {
     executionMode = ExecutionMode.DETACHED
 }
 ```
 
-### Debugging
-
-The plugin supports debugging Ecstasy code through standard Java debugging tools.
-
-#### Stepping from the Plugin into the Compiler (`EMBEDDED`)
-
-An `EMBEDDED` compile runs in the Gradle daemon, so one debugger session sees the plugin and the compiler it calls:
-
-1. Start Gradle with debug enabled:
-   ```bash
-   ./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -Dorg.gradle.debug=true
-   ```
-
-2. Gradle waits for a debugger connection on port 5005
-
-3. Attach your IDE debugger to `localhost:5005`
-
-This allows stepping through both plugin code and the compiler.
-
-#### Debugging a Forked JVM (`ATTACHED`, `DETACHED`)
-
-A forked task's JVM takes standard JDWP options from `jvmArgs`:
-
-```kotlin
-xtcRun {
-    jvmArgs("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005")
-}
-```
-
-The plugin code runs in the Gradle daemon and javatools in the forked JVM, so stepping does not cross from one into
-the other: set a breakpoint where javatools starts, such as `Launcher.launch`.
-
-#### Debugging with an Ecstasy Debugger
-
-To debug the Ecstasy program itself, with breakpoints in its `.x` sources, a run task can run it under
-the launcher's `--debug`, which an IDE's Ecstasy debugger attaches to. The Gradle properties `xtcDebug`
-and `xtcDebugAgent` set it for `runXtc`, the other run tasks and `testXtc`; the `debug` and
-`debugAgent` properties of `xtcRun`, `xtcTest` or a task set it in the build script:
-
-```bash
-./gradlew runXtc --module=MyApp -PxtcDebug=listen:127.0.0.1:5005,suspend
-```
-
-The program then waits for a debugger, such as VS Code's or IntelliJ's Ecstasy Attach configuration on
-port 5005. The IDEs set `xtcDebug` themselves when they debug a module in Gradle mode, with `connect:` to
-their own port. The XDK's javatools has the debugger's agent; `xtcDebugAgent` names a jar with another
-one, which the launcher then loads instead.
-A debugged `testXtc` always runs, and its results are not cached.
-
-#### Which to use
-
-- **An Ecstasy program**: `xtcDebug`, with an IDE's Ecstasy debugger, as above
-- **The plugin, or the compiler with it**: `EMBEDDED` for a compile, with the Gradle daemon's debugger
-- **The compiler or runtime alone**: `ATTACHED`, the default, with JDWP options in `jvmArgs`
-- **`DETACHED`**: its JVM runs on after Gradle exits, so a debugger attaches to it as to any other JVM
-
-### Programmatic API Access
-
-In `EMBEDDED` mode the plugin calls the compiler through its Java API rather than its command line, with a typed request
-(`EmbeddedCompileRequest`) built from the task's settings.
-
-#### Architecture
-
-**Compile-Time Types**: the runtime bridge, `org.xtclang.plugin.runtime.impl`, is compiled against javatools:
-```kotlin
-// Plugin declares compile-only dependency
-dependencies {
-    compileOnly(libs.javatools)  // Provides types at compile time
-}
-```
-
-**Runtime Loading**: `EmbeddedRuntimeBuildService` loads the resolved javatools.jar
-(`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools content
-and `enableAssertions` setting, and keeps it for the rest of the build.
-
-**Invocation**: the plugin calls the bridge through an interface of its own, `EmbeddedCompiler`, and only making the
-compiler takes reflection. The bridge then calls javatools' `ModuleCompiler` directly.
-
-#### Benefits
-
-- **Compile-Time Safety**: The bridge's calls into javatools are type-checked when the plugin builds
-- **Debugging**: One debugger session steps from the plugin into the compiler, see [Debugging](#debugging)
-- **No JVM Startup**: The compiler stays loaded for the rest of the build
-- **Isolation**: The compiler has a classloader of its own, apart from the plugin's and Gradle's
-
-## Configuration
-
-### Basic Setup
-
-Apply the plugin in your `build.gradle.kts`:
-
-```kotlin
-plugins {
-    id("org.xtclang.xtc-plugin") version "X.Y.Z"
-}
-
-// Optional: Configure compilation
-xtcCompile {
-    verbose.set(true)
-}
-```
-
 ### Compilation Configuration
 
-**Extension**: `XtcCompilerExtension`
+Set compiler options once in `xtcCompile` (`XtcCompilerExtension`). All compile tasks in the project
+inherit them, including `compileTestXtc`. A task can override a convention. The plugin resolves the
+module path from `xtcModule` dependencies unless you supply a [custom path](#manual-override-advanced).
 
-**Note**: Module path is automatically resolved from your `xtcModule(...)` dependencies. Manual configuration is rarely needed.
+```kotlin
+xtcCompile {
+    strict = true
+    enableAssertions = true
+}
+```
+
+`jvmArg(...)` and `jvmArgs(...)` append to the inherited arguments. `setJvmArgs(...)` or `jvmArgs.set(...)`
+replaces that list. The launcher prepends its own options, including `--enable-native-access=ALL-UNNAMED`
+and, by default, `-ea`. Set `enableAssertions = false` to omit `-ea`.
+
+### Embedded Compilation
+
+The first compile starts a separate JVM and loads the compiler and shared libraries. Later compiles
+can reuse them, even on the next build. This saves the most time when you compile several projects
+or repeatedly rebuild a small module. Try it for one build.
+
+```bash
+./gradlew compileXtc -PxtcDefaultExecutionMode=embedded --info
+```
+
+To enable it for every project in the build, add one line to `gradle.properties`.
+
+```properties
+xtcDefaultExecutionMode=embedded
+```
+
+An included build in a composite reads its own `gradle.properties`. Use `-P` to pass a setting across
+the composite, or use a Gradle project property in the environment, for example
+`ORG_GRADLE_PROJECT_xtcEmbeddedMaxKeptProcesses=2`.
+
+#### How much to keep
+
+By default, one compiler stays available for 15 minutes after its last compile or until the Gradle
+daemon exits. Each compiler uses the selected Java toolchain and has its own heap.
+
+| Goal | Setting on `xtcCompile` |
+| --- | --- |
+| Release the compiler at the end of each build | Set `embeddedMaxKeptProcesses = 0`. Tasks in the build still share an isolated JVM. |
+| Alternate between two sets of JVM arguments | Set `embeddedMaxKeptProcesses = 2` if you have memory for both. |
+| Step from plugin code into the compiler | Set `embeddedKeepBetweenBuilds = false` to [compile inside Gradle](#debugging). A compiler crash or heap exhaustion can then take down the Gradle daemon. |
+
+For example, this `build.gradle.kts` block keeps two configurations warm with up to 1 GiB of heap
+each. Put it in a convention plugin to share the settings across projects.
 
 ```kotlin
 import org.xtclang.plugin.launchers.ExecutionMode
 
 xtcCompile {
-    // Compiler verbosity
-    verbose.set(true)
-
-    // Show the XDK version during compilation
-    showVersion.set(true)
-
-    // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (the Gradle daemon)
-    executionMode = ExecutionMode.ATTACHED
-
-    // JVM arguments of the forked JVM (not used in EMBEDDED mode)
-    jvmArgs("-Xmx2g", "-Xms512m")
+    executionMode = ExecutionMode.EMBEDDED
+    embeddedMaxHeap = "1g"
+    embeddedMaxKeptProcesses = 2
 }
 ```
 
-`jvmArgs(...)` and `jvmArg(...)` add JVM arguments, and `setJvmArgs(...)` (or `jvmArgs.set(...)`) replaces them, on an
-extension and on a task alike, as on Gradle's own `JavaExec` and `Test` tasks. A task starts from its extension's. The
-list holds only the build script's arguments: the launched JVM also gets, before them, `-ea` while `enableAssertions`
-is true, its default, and the plugin's own options, such as `--enable-native-access=ALL-UNNAMED`, which no
-`setJvmArgs` removes. Turn assertions off with `enableAssertions = false` (`enableAssertions.set(false)`), as Gradle's
-`enableAssertions` does.
+| `xtcCompile` setting | Gradle property | Default |
+| --- | --- | --- |
+| `executionMode` | `xtcDefaultExecutionMode` | `attached` |
+| `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
+| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB |
+| `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` (range `0` to `3`) |
 
-```kotlin
-// Advanced: Custom module path (overrides automatic resolution)
-// Only use if you need non-standard module locations
-xtcCompile {
-    modulePath.from(files("custom/modules"))
-}
+Use the same retention limit across projects sharing a compiler pool. Conflicting limits fail the build.
+Lowering the limit takes effect even when the compile tasks are up to date. Changing the heap takes
+effect the next time a compile runs. Neither change invalidates compiled modules by itself.
+
+#### Checking reuse
+
+Run with `--info` and look for `Using compiler process <pid> after <n> compile(s)`. The same PID
+and an increasing count show reuse. An `UP-TO-DATE` or `FROM-CACHE` task needs no compiler.
+To exercise the compiler twice with unchanged sources, run this command twice in the same project.
+
+```bash
+./gradlew compileXtc --rerun --no-build-cache -PxtcDefaultExecutionMode=embedded --info
 ```
+
+Changing the toolchain, XDK or JVM arguments can start a new process. If the build reports
+`EMBEDDED compiles run ATTACHED instead`, it also gives the [reason](#when-the-compiler-runs-attached).
+
+#### Differences from the command line
+
+An embedded task compiles all its source modules whenever Gradle runs the task. The compiler's own
+`rebuild = false` timestamp check applies only to forked compilation. Gradle can still skip the task
+or restore a cached result. Use Gradle's `--info` for compiler activity. The command-line flags
+`verbose` and `showVersion` and file redirects `stdoutPath` and `stderrPath` apply to forked tasks.
+
+Run and test tasks always use their own JVMs.
 
 ### Runtime Configuration
 
@@ -313,6 +183,8 @@ xtcRun {
 
 **Full Configuration** (for advanced scenarios):
 ```kotlin
+import org.xtclang.plugin.launchers.ExecutionMode
+
 xtcRun {
     // A module, its method and its arguments
     module {
@@ -418,27 +290,6 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 ./gradlew build -x :myproject:testXtc
 ```
 
-### Launcher Configuration
-
-**Common Scenarios**:
-
-| Scenario | Configuration | Description |
-|----------|---------------|-------------|
-| Default, memory isolation | `ATTACHED` (default) | A forked JVM for each task, apart from the Gradle daemon |
-| Builds with several compile tasks | `EMBEDDED` | In the Gradle daemon, no JVM startup for each |
-| Debugging the plugin and the compiler | `EMBEDDED` | Attach to the Gradle daemon |
-| Debugging javatools alone | `ATTACHED` + JDWP `jvmArgs` | Attach to the task's JVM |
-| Debugging an Ecstasy program | `xtcDebug` | An IDE's Ecstasy debugger, see [Debugging](#debugging) |
-| Background services | `DETACHED` | Runs after Gradle exits |
-
-**Execution Flow**:
-```
-executionMode
-  ├─ ATTACHED (DEFAULT) → AttachedStrategy: forked JVM, wait for completion
-  ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon; refused for a run or a test
-  └─ DETACHED           → DetachedStrategy: forked JVM, background execution
-```
-
 ## Build Lifecycle
 
 ### Standard Build Flow
@@ -466,12 +317,15 @@ extractXdk → compileXtc → classes → build
 
 ### Incremental Compilation
 
-The plugin uses Gradle's up-to-date checking based on:
-- **Input files**: Ecstasy source files
-- **Input configuration**: Module path, compiler args, launcher settings
-- **Output files**: Generated `.xtc` modules
+Gradle tracks the source files, resources, module dependency APIs, compiler settings and generated
+modules. It can skip a task when those inputs and outputs are unchanged. Changing only a dependency's
+method body can leave the task up to date if its API stays the same.
 
-Change any input → task re-executes.
+Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true` or
+`rebuild = false`, the plugin also tracks the execution mode because diagnostics and timestamp
+checks can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
+environment. The Gradle build cache stores task outputs. The [compiler process](#embedded-compilation)
+retains loaded compiler state in memory. Either can be used without the other.
 
 ## Module Path Resolution
 
@@ -501,10 +355,14 @@ the tests declare. `runXtc` and `testXtc` get those of every source set.
 
 ### Manual Override (Advanced)
 
-Only specify a custom module path if you need non-standard module locations:
+For a custom layout, set `modulePath` explicitly. It replaces the `xtcModule` dependency entries.
+The XDK modules and source set outputs stay on the path.
 
-A custom `modulePath` replaces the `xtcModule` dependencies; the XDK's modules and the outputs above stay
-on the module path. Use it only for special aggregator projects or custom layouts.
+```kotlin
+xtcCompile {
+    modulePath.from(files("custom/modules"))
+}
+```
 
 ### Example Resolution
 
@@ -596,6 +454,218 @@ A project without an XDK dependency, whose core modules come over its module pat
 entry, as an older plugin's model has none. `extractXdk` syncs the distribution into its
 directory, so that the modules of an XDK extracted there before do not stay on the module path.
 
+## Debugging
+
+### Stepping from the plugin into the compiler
+
+Run a single compile inside the Gradle daemon and attach your Java debugger to `localhost:5005`.
+Gradle waits for the connection before starting the build.
+
+```bash
+./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -PxtcEmbeddedKeepBetweenBuilds=false \
+    -Dorg.gradle.debug=true
+```
+
+In this mode, the compiler uses Gradle's JVM and heap. Use `org.gradle.jvmargs` to configure them.
+The compiler ignores task `jvmArgs`, so a JVM property that would cause a strict compile to fail in
+a separate process may have no effect here. The plugin logs a reminder when arguments are present.
+
+### Debugging a forked JVM
+
+To debug only the compiler, use `ATTACHED` and set JDWP options on `xtcCompile`. For a program,
+put them on `xtcRun`. For example, this waits for a Java debugger before starting the program.
+
+```kotlin
+xtcRun {
+    jvmArgs("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=5005")
+}
+```
+
+The plugin runs in a separate JVM. Set a breakpoint in javatools, for example in `Launcher.launch`.
+
+### Debugging with an Ecstasy Debugger
+
+To debug the Ecstasy program itself, with breakpoints in its `.x` sources, a run task can run it under
+the launcher's `--debug`, which an IDE's Ecstasy debugger attaches to. The Gradle properties `xtcDebug`
+and `xtcDebugAgent` set it for `runXtc`, the other run tasks and `testXtc`; the `debug` and
+`debugAgent` properties of `xtcRun`, `xtcTest` or a task set it in the build script:
+
+```bash
+./gradlew runXtc --module=MyApp -PxtcDebug=listen:127.0.0.1:5005,suspend
+```
+
+The program then waits for a debugger, such as VS Code's or IntelliJ's Ecstasy Attach configuration on
+port 5005. The IDEs set `xtcDebug` themselves when they debug a module in Gradle mode, with `connect:` to
+their own port. The XDK's javatools has the debugger's agent; `xtcDebugAgent` names a jar with another
+one, which the launcher then loads instead.
+A debugged `testXtc` always runs, and its results are not cached.
+
+## Performance Optimization
+
+Gradle can avoid configuration, skip work with unchanged inputs, and restore cached task outputs.
+For projects with independent tasks, Gradle can also run them in parallel.
+
+```properties
+org.gradle.configuration-cache=true
+org.gradle.caching=true
+org.gradle.parallel=true
+```
+
+[Embedded compilation](#embedded-compilation) saves time on tasks that actually run. Start with one
+retained process. Check the process IDs and compile counts before increasing the limit. A second
+compiler helps when builds regularly switch between two incompatible configurations. Each process
+can retain hundreds of MiB even when idle.
+
+## Troubleshooting
+
+### When the compiler runs ATTACHED
+
+Look for the reason in the build log. A fallback starts the command-line compiler in a fresh JVM
+in the project directory. It uses the task's `jvmArgs`. The embedded process's `embeddedMaxHeap`
+does not apply to a forked command-line compile.
+
+| Reason | What to check |
+| --- | --- |
+| The XDK lacks the module-set API or javatools cannot be read | Check which XDK and javatools JAR the task resolved with `--info`. |
+| A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, any other option that is not listed under [Selection](#compiler-process-lifecycle), or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
+| The compiler process could not start | Inspect the startup error, heap setting, toolchain and temporary directory. The plugin remembers a failed startup for that configuration until the build ends. |
+| Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. Large builds need 1 GiB or more. |
+
+### Compiler exits or runs out of memory
+
+If the compiler crashes or exhausts its heap after accepting work, all tasks using that process
+fail. Gradle does not replay the work. Run the build again to start a fresh compiler as needed.
+A JVM crash leaves `xtc-compiler-process-<pid>.log` in the system's temporary directory.
+
+For a heap error, first identify the JVM in the log. Increase `xtcEmbeddedMaxHeap` for an isolated
+embedded compiler. An explicit maximum in `jvmArgs`, such as `-Xmx2g`, takes precedence. An initial
+heap such as `-Xms64m` alone leaves the default maximum in effect. For an `ATTACHED` compile, set
+`jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust `org.gradle.jvmargs`.
+
+### Compilation Failures
+
+Read the first module diagnostic. The compiler names the failing module and any modules skipped
+because an import failed. Use `--info` to inspect the module path. For a command-line compile,
+`verbose = true` on `xtcCompile` also enables compiler progress output.
+
+With `strict = true`, a warning is an error. For example, `REPOSITORY-03` means the compiler
+could not use the requested directory for its on-disk module index. Set `-Dxtc.cache.directory`
+or `XTC_CACHE_DIR` to an absolute path, set it to `off`, or remove the override. The system property
+takes precedence over the environment variable.
+
+### Configuration Cache Issues
+
+**Error**: `Configuration cache problems found`
+
+**Solution**:
+1. Ensure no custom task code accesses `Project` during execution
+2. Use injected services instead of direct project access
+3. Capture configuration at task creation time
+
+### Forked JVM Issues
+
+**Error**: Forked process fails or hangs
+
+**Solution**:
+1. Check JVM arguments are valid:
+   ```kotlin
+   xtcRun {
+       jvmArgs("-Xmx1g")  // Verify memory settings
+   }
+   ```
+2. Enable verbose logging to see process output
+3. For debugging, add JDWP args and attach debugger
+
+### Module Path Conflicts
+
+**Error**: `Duplicate module name: "..."`
+
+**Solution**:
+1. Check dependency tree: `./gradlew dependencies --configuration xtcModule`
+2. Exclude transitive dependencies:
+   ```kotlin
+   dependencies {
+       xtcModule("org.xtclang:lib-json:1.0.0") {
+           exclude(group = "org.xtclang", module = "lib-net")
+       }
+   }
+   ```
+3. Use custom module path to override
+
+## Architecture
+
+### Core Components
+
+`XtcPlugin` applies the Java plugin, configures module dependencies and registers tasks for each
+source set. `XtcCompileTask`, `XtcRunTask` and `XtcTestTask` share launcher settings through
+`XtcLauncherTask`. See [Build Lifecycle](#build-lifecycle) for task ordering and output directories.
+
+### Launcher System
+
+The task selects an execution strategy from `org.xtclang.plugin.launchers`. `AttachedStrategy`
+and `DetachedStrategy` start the tool's main class on the javatools class path. `EmbeddedStrategy`
+builds an `EmbeddedCompileRequest` containing source paths, resources, the module path, output
+location and compiler options.
+
+### Programmatic API Access
+
+The runtime bridge in `org.xtclang.plugin.runtime.impl` compiles against javatools through
+`compileOnly(libs.javatools)`. At runtime it uses the project's resolved javatools JAR.
+
+With process reuse enabled, `CompilerProcess` and `CompilerProcessMain` exchange typed
+`CompileMessage` records over stdin and stdout using Java object streams. Both ends run the
+same plugin version. Request IDs associate log lines and results with each task. The daemon sends
+paths and options. The child reads and writes module files locally, so compiler objects and loaded
+libraries stay in that JVM.
+
+Inside the child, `IsolatedEmbeddedCompiler` calls `ModuleCompiler.compileModuleSet` once for the
+task. It groups modules by imports and builds dependencies first. The compiler reuses a private copy
+of each module path entry that holds `ecstasy`, `mack` or `_native`, usually the XDK's whole library
+directory, and checks module contents before reusing loaded inputs. If such an entry cannot be read,
+or a module in it occurs twice on the path, the compile reads the ordered module path afresh.
+
+For [in-daemon debugging](#stepping-from-the-plugin-into-the-compiler), `EmbeddedRuntimeBuildService`
+loads the bridge and javatools in an isolated class loader for each runtime and assertion setting.
+It calls the same Java API directly and closes those loaders at the end of the build.
+
+### Compiler Process Lifecycle
+
+**Selection.** Within a Gradle daemon, each plugin class loader owns a pool. A process matches
+the plugin and javatools contents, Java executable, assertion setting, effective heap, ordered
+JVM arguments and `XTC_CACHE_DIR`. A larger heap does not override a smaller requested limit.
+Supported options are heap and stack sizes, `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`,
+`-ea`, `-da`, `--enable-preview`, `--enable-native-access=ALL-UNNAMED` and system properties. Use
+absolute paths in JVM options because the shared compiler runs in its own temporary directory. See
+[fallback conditions](#when-the-compiler-runs-attached).
+
+**Capacity.** The pool has three slots. If all slots are occupied, a new configuration displaces the
+least recently used idle process or waits for a slot. Each process runs one compile at a time with
+a heap below 1 GiB and up to two otherwise. At build end, the pool keeps the most recently used
+processes up to the [retention limit](#how-much-to-keep) and trims their cached inputs.
+
+**Shutdown.** An idle process expires after 15 minutes. It also exits when its connection to
+Gradle closes. The plugin removes private copies when the process exits. On Windows, files still
+open when the Gradle daemon dies can remain in the temporary directory.
+
+**Timeouts.** The startup handshake has a five-minute deadline, against a hang. After one minute without
+a reply, Gradle asks whether the request is still running. Five more minutes without a response end the
+process. A responsive compile has no fixed time limit. A cancelled compile has five seconds to
+stop before Gradle terminates the child, which also fails other tasks using it.
+
+### Publishing Modules
+
+`ModuleSetBuild.write` stages compiled modules in the output directory. It rejects conflicting
+filenames, including names that differ only by case. It removes stale files for modules that
+failed and replaces successful outputs one file at a time. A cancelled compile writes nothing if
+the cancel arrives before staging starts. A later one fails the task after the modules are written, and
+the next compile rebuilds them.
+
+The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
+The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned
+staging directory remains, the next compile discards suspect generated modules before resolving
+imports, even if the build switches to `ATTACHED`. A reader outside Gradle could still see a
+partially updated set during publication. Gradle consumers should depend on the compile task.
+
 ## Configuration Cache Compatibility
 
 The plugin is fully compatible with Gradle's configuration cache through careful design:
@@ -660,98 +730,6 @@ Gradle will report any violations:
 - Direct project property access
 - Non-serializable task state
 
-## Performance Optimization
-
-The Ecstasy Gradle Plugin is fully compatible with Gradle's standard performance features:
-
-- **Configuration Cache**: Dramatically speeds up subsequent builds by caching configuration phase
-- **Build Cache**: Reuses outputs from previous builds or shared across machines
-- **Parallel Execution**: Runs the tasks of independent projects at the same time
-
-These features are fully supported and should be enabled in your `gradle.properties`:
-```properties
-org.gradle.configuration-cache=true
-org.gradle.caching=true
-org.gradle.parallel=true
-```
-
-### Ecstasy-Specific Optimizations
-
-**Compile in the Gradle Daemon** (`EMBEDDED`, opt-in): no JVM startup, and the compiler and the libraries that every
-compile links stay loaded for the build:
-```kotlin
-xtcCompile {
-    executionMode = ExecutionMode.EMBEDDED
-}
-```
-
-Or for every compile task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler crash or an out-of-memory error
-then takes the daemon down, see [Launcher System](#launcher-system).
-
-**Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
-task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` mode the compiler runs in the Gradle daemon, whose
-heap `org.gradle.jvmargs` sets:
-```properties
-# gradle.properties
-org.gradle.jvmargs=-Xmx4g
-```
-
-## Troubleshooting
-
-### Compilation Failures
-
-**Error**: `Compilation failed with exit code: 1`
-
-**Solution**:
-1. Enable verbose logging:
-   ```kotlin
-   xtcCompile {
-       verbose.set(true)
-   }
-   ```
-2. Check module path resolution in logs
-3. Verify dependencies are available
-4. Check for Ecstasy syntax errors in source files
-
-### Configuration Cache Issues
-
-**Error**: `Configuration cache problems found`
-
-**Solution**:
-1. Ensure no custom task code accesses `Project` during execution
-2. Use injected services instead of direct project access
-3. Capture configuration at task creation time
-
-### Forked JVM Issues
-
-**Error**: Forked process fails or hangs
-
-**Solution**:
-1. Check JVM arguments are valid:
-   ```kotlin
-   xtcRun {
-       jvmArgs("-Xmx1g")  // Verify memory settings
-   }
-   ```
-2. Enable verbose logging to see process output
-3. For debugging, add JDWP args and attach debugger
-
-### Module Path Conflicts
-
-**Error**: `Duplicate module name: "..."`
-
-**Solution**:
-1. Check dependency tree: `./gradlew dependencies --configuration xtcModule`
-2. Exclude transitive dependencies:
-   ```kotlin
-   dependencies {
-       xtcModule("org.xtclang:lib-json:1.0.0") {
-           exclude(group = "org.xtclang", module = "lib-net")
-       }
-   }
-   ```
-3. Use custom module path to override
-
 ## Contributing
 
 When modifying the plugin, follow these guidelines:
@@ -773,8 +751,16 @@ When modifying the plugin, follow these guidelines:
 
 ### Profiling
 
-Profile the JVM that the compiler or runtime runs in. In the default `ATTACHED` mode that is the task's own JVM,
-so a profiler's options go to the task's `jvmArgs`, as for Java Flight Recorder:
+For a shared embedded compiler, get the PID from `--info` and attach Java Flight Recorder to the
+running JVM. For example, start a 60-second recording and run the compile during that interval.
+
+```bash
+pid=12345  # Replace with the compiler PID from --info
+jcmd "$pid" JFR.start duration=60s filename="$PWD/compile.jfr" settings=profile
+```
+
+For `ATTACHED`, start the recording in the task's JVM. These flags also trigger a fresh JVM if you
+requested a reusable compiler.
 
 ```kotlin
 xtcCompile {
@@ -782,5 +768,5 @@ xtcCompile {
 }
 ```
 
-`jfr print compile.jfr` or JDK Mission Control reads the recording. In `EMBEDDED` mode the compiler runs in the Gradle
-daemon, so the options go to `org.gradle.jvmargs` instead.
+Open the recording with JDK Mission Control or `jfr print compile.jfr`. For an in-daemon compile,
+profile the Gradle daemon.

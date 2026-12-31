@@ -23,4 +23,24 @@ public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
     Property<@NotNull String> getTimestamp();
 
     Property<@NotNull Boolean> getRebuild();
+
+    /**
+     * Whether {@code EMBEDDED} compiles run in a compiler process that later builds use too, rather than in the Gradle
+     * daemon for this build. The default is the Gradle property {@code xtcEmbeddedKeepBetweenBuilds}, or true without
+     * one. The other modes ignore it.
+     */
+    Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds();
+
+    /**
+     * The maximum heap of that compiler process, as {@code -Xmx} takes it. The default is the Gradle property
+     * {@code xtcEmbeddedMaxHeap}. Without one it is a quarter of the memory, but no more than 4 GiB. A
+     * task's {@code jvmArgs} that set the maximum heap take precedence, and compiles in the daemon ignore it.
+     */
+    Property<@NotNull String> getEmbeddedMaxHeap();
+
+    /**
+     * The most compiler processes to keep after the build, from zero to three. The default is the Gradle property
+     * {@code xtcEmbeddedMaxKeptProcesses}, or one without it. Tasks of one build that set different limits fail it.
+     */
+    Property<@NotNull Integer> getEmbeddedMaxKeptProcesses();
 }

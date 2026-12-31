@@ -39,6 +39,7 @@ import org.gradle.testfixtures.ProjectBuilder;
 import org.junit.jupiter.api.Test;
 
 import org.xtclang.plugin.launchers.ExecutionMode;
+import org.xtclang.plugin.runtime.EmbeddedCompilerSettings;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
 
@@ -94,6 +95,38 @@ public class SimpleXtcPluginTest {
         sources.srcDir(directory);
 
         assertEquals(Set.of(module.toFile()), compile.resolveXtcSourceFiles());
+    }
+
+    @Test
+    public void embeddedSettingsAreInheritedByMainAndTestCompiles() {
+        final var project = newProject("embeddedSettings");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var main = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        final var test = project.getTasks().named("compileTestXtc", XtcCompileTask.class).get();
+        final var defaults = XtcProjectDelegate.resolveXtcCompileExtension(project);
+        assertFalse(main.getEmbeddedMaxHeap().isPresent());
+        defaults.getEmbeddedKeepBetweenBuilds().set(true);
+        defaults.getEmbeddedMaxKeptProcesses().set(2);
+        defaults.getEmbeddedMaxHeap().set("768m");
+        defaults.jvmArgs("-Xss2m");
+        final var shared = EmbeddedCompilerSettings.from(main);
+        assertEquals(shared, EmbeddedCompilerSettings.from(test));
+        assertEquals(2, shared.maxKeptProcesses());
+        assertEquals("768m", shared.maxHeap());
+        assertEquals(List.of("-Xss2m"), shared.jvmArgs());
+
+        test.getEmbeddedMaxHeap().set("1g");
+        assertEquals("1g", EmbeddedCompilerSettings.from(test).maxHeap());
+        assertEquals(shared, EmbeddedCompilerSettings.from(main));
+    }
+
+    @Test
+    public void compileBehaviorHasOneOrderInEveryDaemon() {
+        final var project = newProject("compileBehavior");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var compile = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        final var keys = List.copyOf(compile.getCompileBehavior().keySet());
+        assertEquals(keys.stream().sorted().toList(), keys);
     }
 
     @Test

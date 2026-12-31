@@ -10,10 +10,13 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -31,8 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
  * and the same file names for every module: ecstasy and mack from this repository's sources, then an import chain of
  * three modules, one with a resource directory and a stamped version, one whose task asks for a qualified output name,
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
- * task gives the compiler's JVM a stack size and a system property, which EMBEDDED does not take, two modules of one
- * task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
+ * task gives the compiler's JVM a stack size and a system property, which a compile in the daemon does not take, two
+ * modules of one task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
  * module that does not compile with its importer, which both modes refuse alike.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
@@ -40,6 +43,9 @@ import org.junit.jupiter.api.io.TempDir;
 class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");
+
+    private static final Pattern DAEMON = Pattern.compile("Gradle daemon (\\d+)");
+    private static final Pattern PROCESS = Pattern.compile("Using compiler process (\\d+) after");
 
     @TempDir
     Path project;
@@ -50,7 +56,7 @@ class EmbeddedByteIdentityTest {
 
         final BuildResult attached = build("attached");
         final Map<String, byte[]> forked = modules();
-        assertFalse(forked.isEmpty());
+        assertFalse(forked.isEmpty(), attached.getOutput());
         assertTrue(forked.keySet().containsAll(List.of("ecstasy/ecstasy.xtc", "ecstasy/mack.xtc", "alpha/Alpha.xtc",
             "beta/beta.examples.org.xtc", "gamma/Gamma.xtc", "delta/Delta.xtc", "epsilon/Epsilon.xtc", "zeta/Zeta.xtc",
             "zeta/ZetaUser.xtc")),
@@ -60,7 +66,7 @@ class EmbeddedByteIdentityTest {
         for (final String dir : PROJECTS) {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
-        final BuildResult embedded = build("embedded");
+        final BuildResult embedded = build("embedded", "-PxtcEmbeddedKeepBetweenBuilds=false");
         // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, which the build
         // says once, without the arguments, which may hold secrets
         assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
@@ -75,20 +81,60 @@ class EmbeddedByteIdentityTest {
         final Map<String, byte[]> inDaemon = modules();
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
+
+        // two builds that keep, the default, both with the configuration that the build before them cached, which does not
+        // hold the property: the second compiles in a process that the first one started, and both write the same modules
+        final var processes = new ArrayList<Set<String>>();
+        final var daemons = new HashSet<String>();
+        for (int i = 0; i < 2; i++) {
+            for (final String dir : PROJECTS) {
+                deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
+            }
+            final String output = build("embedded", "--info").getOutput();
+            assertTrue(output.contains("Reusing configuration cache"), output);
+            final var used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
+            assertFalse(used.isEmpty(), output);
+            DAEMON.matcher(output).results().map(match -> match.group(1)).forEach(daemons::add);
+            assertFalse(output.contains("run ATTACHED instead"), output);
+            processes.add(used);
+            final Map<String, byte[]> modules = modules();
+            assertEquals(forked.keySet(), modules.keySet());
+            forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
+        }
+        // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its
+        // end leaves the one used last
+        assertEquals(1, daemons.size(), "Gradle replaced the daemon between builds");
+        final var shared = new HashSet<>(processes.getFirst());
+        shared.retainAll(processes.getLast());
+        assertEquals(1, shared.size(), processes::toString);
+
+        // another mode, for which nothing is compiled again, and a process that cannot start, whose compile runs forked
+        deleteTree(project.resolve("gamma/build/xtc/main/lib"));
+        final String output = build("embedded", "-PxtcEmbeddedMaxHeap=1k").getOutput();
+        // gamma and broken compile, and the build says once why both run forked
+        final var instead = "EMBEDDED compiles run ATTACHED instead, where embeddedMaxHeap does not apply: The compiler process" +
+            " ended with exit value 1";
+        assertEquals(1, output.split(Pattern.quote(instead), -1).length - 1, output);
+        assertArrayEquals(forked.get("gamma/Gamma.xtc"), modules().get("gamma/Gamma.xtc"));
+        final String switched = build("attached").getOutput();
+        for (final String dir : PROJECTS.subList(0, PROJECTS.size() - 1)) {
+            assertTrue(switched.contains(":" + dir + ":compileXtc UP-TO-DATE"), switched);
+        }
     }
 
-    private BuildResult build(final String mode) {
+    private BuildResult build(final String mode, final String... more) {
         return GradleRunner.create()
             .withProjectDir(project.toFile())
             .withPluginClasspath()
-            .withArguments("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode, "--configuration-cache",
-                "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace")
+            .withArguments(Stream.concat(Stream.of("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode,
+                "--configuration-cache", "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace"),
+                Stream.of(more)).toList())
             .buildAndFail();
     }
 
     // each project's module files, by project and file name
     private Map<String, byte[]> modules() throws IOException {
-        final Map<String, byte[]> modules = new TreeMap<>();
+        final var modules = new TreeMap<String, byte[]>();
         for (final String dir : PROJECTS) {
             final Path lib = project.resolve(dir).resolve("build/xtc/main/lib");
             if (Files.isDirectory(lib)) {
@@ -114,7 +160,13 @@ class EmbeddedByteIdentityTest {
             PROJECTS.stream().map(name -> '"' + name + '"').toList()) + ")\n");
         // more than Gradle's default heap, as large builds want for EMBEDDED compiles; every mode gets the same daemon
         write("gradle.properties", "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8\n");
-        write("build.gradle.kts", "");
+        write("build.gradle.kts", """
+            subprojects {
+                tasks.matching { it.name == "compileXtc" }.configureEach {
+                    doFirst { println("Gradle daemon " + ProcessHandle.current().pid()) }
+                }
+            }
+            """);
 
         project("ecstasy", javatools, List.of(), """
             sourceSets {

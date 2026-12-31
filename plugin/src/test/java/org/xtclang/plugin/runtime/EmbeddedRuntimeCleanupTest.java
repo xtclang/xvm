@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.gradle.api.GradleException;
-import org.gradle.api.logging.Logger;
 
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +56,7 @@ class EmbeddedRuntimeCleanupTest {
 
     private static final class IdleCompiler implements EmbeddedCompiler {
         @Override
-        public List<String> compile(final EmbeddedCompileRequest request, final Logger logger) {
+        public List<String> compile(final EmbeddedCompileRequest request, final CompileLog log) {
             throw new UnsupportedOperationException();
         }
 

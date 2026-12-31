@@ -1,9 +1,10 @@
 package org.xtclang.plugin.runtime.impl;
 
 import java.io.File;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
@@ -22,13 +23,20 @@ import org.xtclang.plugin.runtime.LeasePool;
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
  * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
- * dropped, not reused. A compiler
+ * dropped, not reused. At most four cores have a pool; one more drops the pool leased from least recently. A compiler
  * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
-    private final Map<String, LeasePool<Member>> pools = new ConcurrentHashMap<>();
+    private static final int MAX_POOLS = 4;
+
+    // guarded by itself; the pool leased from last is the last
+    private final LinkedHashMap<String, LeasePool<Member>> pools = new LinkedHashMap<>(4, 0.75f, true);
+    // the keys of the pools dropped since the last trim, whose private copies it deletes; guarded by pools
+    private final Set<String> retired = new HashSet<>();
     private final int poolSize;
     private volatile boolean closed;
+    // whether a compile threw or hit an internal error
+    private volatile boolean failed;
 
     /**
      * @param poolSize the most members of one core's pool
@@ -49,7 +57,7 @@ final class EmbeddedCompilers implements AutoCloseable {
     /**
      * A member leased for one compile, given back by {@link #close()}, or dropped if the compile failed.
      */
-    static final class Lease implements AutoCloseable {
+    final class Lease implements AutoCloseable {
         private final LeasePool<Member> pool;
         private final Member member;
         private boolean failed;
@@ -92,6 +100,7 @@ final class EmbeddedCompilers implements AutoCloseable {
          */
         void failed() {
             failed = true;
+            EmbeddedCompilers.this.failed();
         }
 
         @Override
@@ -116,9 +125,23 @@ final class EmbeddedCompilers implements AutoCloseable {
             throw new IllegalStateException("The embedded compilers are closed");
         }
         // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done
-        final LeasePool<Member> pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize,
-            () -> newMember(split.core()), _ -> {}));
+        final LeasePool<Member> pool;
+        synchronized (pools) {
+            final List<File> core = split.core();
+            pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize, () -> newMember(core), _ -> {}));
+            retired.remove(split.key());
+            if (pools.size() > MAX_POOLS) {
+                // In-flight leases keep their own references. Only delete the copies at a quiescent build boundary.
+                retired.add(pools.pollFirstEntry().getKey());
+            }
+        }
         return new Lease(pool, pool.acquire());
+    }
+
+    void invalidate(final String key) {
+        synchronized (pools) {
+            pools.remove(key);
+        }
     }
 
     private static Member newMember(final List<File> core) {
@@ -144,7 +167,46 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     private List<Member> members() {
-        return pools.values().stream().flatMap(pool -> pool.members().stream()).toList();
+        return pools().stream().flatMap(pool -> pool.members().stream()).toList();
+    }
+
+    private List<LeasePool<Member>> pools() {
+        synchronized (pools) {
+            return List.copyOf(pools.values());
+        }
+    }
+
+    /**
+     * Says that a compile threw or hit an internal error, which may have left a class of this runtime's loader that can
+     * never be initialized.
+     */
+    void failed() {
+        failed = true;
+    }
+
+    /**
+     * @return true if a compile threw or hit an internal error
+     */
+    boolean hasFailed() {
+        return failed;
+    }
+
+    /**
+     * Ends a build for compilers kept for later builds: keeps in each pool its one member given back last, which forgets
+     * its inputs, and drops every other compiler. A compile in progress keeps the compiler that it leased until it is
+     * done.
+     *
+     * @return the keys of the cores whose pools were dropped since the last trim ({@link ModulePathSplit#key})
+     */
+    List<String> trim() {
+        final List<String> dropped;
+        synchronized (pools) {
+            dropped = List.copyOf(retired);
+            retired.clear();
+        }
+        pools().forEach(pool ->
+            pool.trimToOne(member -> new Member(member.compiler(), new LibraryModules(), member.errs())));
+        return dropped;
     }
 
     /**
@@ -153,8 +215,10 @@ final class EmbeddedCompilers implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        final var dropped = List.copyOf(pools.values());
-        pools.values().removeAll(dropped);
+        final var dropped = pools();
+        synchronized (pools) {
+            pools.clear();
+        }
         dropped.forEach(LeasePool::closeAll);
     }
 }

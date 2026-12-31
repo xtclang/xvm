@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import static java.nio.file.Files.isDirectory;
 import static org.xtclang.plugin.XtcPluginConstants.XUNIT_REPORT_INJECTION;
@@ -21,12 +22,14 @@ import org.xtclang.plugin.tasks.XtcTestTask;
 public final class ForkedCommandLineBuilder {
 
     public String[] buildCompilerArgs(final XtcCompileTask task) {
-        final Path projectDir = task.getProjectDirectory().get().getAsFile().toPath();
-        final Path outputDir = task.getOutputDirectoryInternal().getAsFile().toPath();
-        final Path resourceDir = task.getResourceDirectoryInternal().getAsFile().toPath();
+        final var projectDir = task.getProjectDirectory().get().getAsFile().toPath();
+        final var outputDir = task.getOutputDirectoryInternal().getAsFile().toPath();
+        final var resourceDir = task.getResourceDirectoryInternal().getAsFile().toPath();
 
-        final List<String> args = new ArrayList<>();
-        addBooleanFlag(args, task.getRebuild().get(), "--rebuild");
+        final var args = new ArrayList<String>();
+        // EMBEDDED compiles every module, and its task has the compiler as an input, so it does where it runs forked
+        addBooleanFlag(args, task.getRebuild().get() || task.getExecutionMode().get() == ExecutionMode.EMBEDDED,
+            "--rebuild");
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getDisableWarnings().get(), "--nowarn");
@@ -61,7 +64,7 @@ public final class ForkedCommandLineBuilder {
 
     public String[] buildRunnerArgs(final XtcRunTask task, final XtcRunModule module) {
         final String methodName = module.getMethodName().getOrElse(DEFAULT_METHOD_NAME);
-        final List<String> args = new ArrayList<>();
+        final var args = new ArrayList<String>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getJit().get(), "-J");
@@ -82,7 +85,7 @@ public final class ForkedCommandLineBuilder {
     }
 
     public String[] buildTestRunnerArgs(final XtcTestTask task, final XtcRunModule module) {
-        final List<String> args = new ArrayList<>();
+        final var args = new ArrayList<String>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getJit().get(), "-J");
@@ -135,6 +138,9 @@ public final class ForkedCommandLineBuilder {
     }
 
     private static String relativize(final Path projectDir, final Path target) {
-        return projectDir.relativize(target).toString();
+        // no relative path leads from one Windows drive to another
+        return Objects.equals(projectDir.getRoot(), target.getRoot())
+            ? projectDir.relativize(target).toString()
+            : target.toString();
     }
 }

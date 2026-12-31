@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcPlugin;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.tasks.XtcCompileTask;
@@ -64,6 +65,32 @@ class LauncherArgumentsTest {
             assertEquals(timestamp, embedded.timestamp());
             assertEquals(timestamp, forked.get(forked.indexOf("--timestamp") + 1));
         }
+    }
+
+    @Test
+    void anEmbeddedTaskThatRunsForkedCompilesEveryModule() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        task.getRebuild().set(false);
+        assertFalse(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+        task.getExecutionMode().set(ExecutionMode.EMBEDDED);
+        assertTrue(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+    }
+
+    @Test
+    void keepingBetweenBuildsIsOnUntilTheExtensionOrTheTaskTurnsItOff() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        assertTrue(task.getEmbeddedKeepBetweenBuilds().get());
+
+        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedKeepBetweenBuilds().set(false);
+        assertFalse(task.getEmbeddedKeepBetweenBuilds().get());
+        task.getEmbeddedKeepBetweenBuilds().set(true);
+        assertTrue(task.getEmbeddedKeepBetweenBuilds().get());
     }
 
     @Test

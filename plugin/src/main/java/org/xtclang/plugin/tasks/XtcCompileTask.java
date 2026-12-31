@@ -7,11 +7,20 @@ import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import javax.inject.Inject;
 
@@ -31,6 +40,7 @@ import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
+import org.gradle.api.tasks.LocalState;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
@@ -48,6 +58,8 @@ import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
+import org.xtclang.plugin.runtime.CompilerProcessOptions;
+import org.xtclang.plugin.runtime.EmbeddedCompilerSettings;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
@@ -62,6 +74,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     protected final Property<@NotNull String> xtcVersion;
     protected final Property<@NotNull String> timestamp;
     protected final Property<@NotNull Boolean> rebuild;
+    private final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
+    private final Property<@NotNull String> embeddedMaxHeap;
+    private final Property<@NotNull Integer> embeddedMaxKeptProcesses;
 
     // Per-task configuration properties only.
     private final ListProperty<@NotNull String> outputFilenames;
@@ -147,6 +162,13 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.rebuild = objects.property(Boolean.class).convention(ext.getRebuild());
         this.xtcVersion = objects.property(String.class).convention(ext.getXtcVersion());
         this.timestamp = objects.property(String.class).convention(ext.getTimestamp());
+        this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(ext.getEmbeddedKeepBetweenBuilds());
+        this.embeddedMaxHeap = objects.property(String.class).convention(ext.getEmbeddedMaxHeap());
+        this.embeddedMaxKeptProcesses = objects.property(Integer.class).convention(ext.getEmbeddedMaxKeptProcesses());
+
+        getOutputs().upToDateWhen(task -> ((XtcCompileTask) task).mayReuseOutputs());
+        getOutputs().doNotCacheIf("The Java launcher reads settings outside the task's inputs",
+            task -> ((XtcCompileTask) task).hasUntrackedDiagnostics());
     }
 
     @Internal
@@ -302,6 +324,75 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return rebuild;
     }
 
+    private boolean mayReuseOutputs() {
+        // A lower retention limit must also take effect when the compile action will be skipped.
+        if (getExecutionMode().get() == ExecutionMode.EMBEDDED) {
+            embeddedRuntimeService.get().configureRetention(EmbeddedCompilerSettings.from(this));
+        }
+        return !hasUntrackedDiagnostics() && !publicationIncomplete();
+    }
+
+    // No JVM option changes the modules that a compile writes, but one can make it warn, which fails a strict compile.
+    // What an argument file or an agent holds is no input of the task
+    private boolean hasUntrackedDiagnostics() {
+        return tracksDiagnostics() && CompilerProcessOptions.readsFiles(getAllJvmArgs().get());
+    }
+
+    // An ATTACHED compile is as up to date as its declared inputs, whatever the environment holds
+    private boolean tracksDiagnostics() {
+        return getStrict().get() && getExecutionMode().get() == ExecutionMode.EMBEDDED;
+    }
+
+    /**
+     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and only a
+     * forked compile honors rebuild=false. Ordinary rebuilds can share their byte-identical outputs across modes.
+     *
+     * @return the settings, sorted: Gradle compares a map in its iteration order, which {@link Map#of} makes another in
+     *         each daemon
+     */
+    @Input
+    public SortedMap<String, String> getCompileBehavior() {
+        final ExecutionMode mode = getExecutionMode().get();
+        if (mode == ExecutionMode.DETACHED) {
+            throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
+        }
+        final boolean embedded = mode == ExecutionMode.EMBEDDED;
+        final boolean keep = embedded && getEmbeddedKeepBetweenBuilds().get();
+        final boolean daemon = embedded && !keep;
+        final boolean tracked = tracksDiagnostics();
+        final String path = daemon ? "daemon" : keep ? "kept" : "attached";
+        return new TreeMap<>(Map.of(
+            "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
+            "rebuild", getRebuild().get().toString(),
+            "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
+            "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
+            "javaEnvironment", tracked ? CompilerProcessOptions.environmentDigest() : ""));
+    }
+
+    @Internal
+    @Override
+    public Property<@NotNull ExecutionMode> getExecutionMode() {
+        return super.getExecutionMode();
+    }
+
+    @Internal
+    @Override
+    public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
+        return embeddedKeepBetweenBuilds;
+    }
+
+    @Internal
+    @Override
+    public Property<@NotNull Integer> getEmbeddedMaxKeptProcesses() {
+        return embeddedMaxKeptProcesses;
+    }
+
+    @Internal
+    @Override
+    public Property<@NotNull String> getEmbeddedMaxHeap() {
+        return embeddedMaxHeap;
+    }
+
     @Override
     @Optional
     @Classpath
@@ -360,6 +451,61 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return getSource(); // All .x files in the source tree for dependency tracking
     }
 
+    /**
+     * A failed compile may have replaced only part of the module set. Keep the marker outside the
+     * module path and the cached output, including while final output names are being assigned.
+     */
+    @LocalState
+    public File getIncompletePublication() {
+        return getOutputDirectoryInternal().getAsFile().toPath().resolveSibling(".xtc-incomplete").toFile();
+    }
+
+    private boolean publicationIncomplete() {
+        return getIncompletePublication().exists() || !abandonedStaging().isEmpty();
+    }
+
+    // ModuleSetBuild stages inside the output directory. Even an earlier compiler without a marker can
+    // leave such a directory on the next compile's recursive module path.
+    private List<Path> abandonedStaging() {
+        final var output = getOutputDirectoryInternal().getAsFile().toPath();
+        if (!Files.isDirectory(output)) {
+            return List.of();
+        }
+        try (var entries = Files.newDirectoryStream(output, ".xtc-*")) {
+            final var abandoned = new ArrayList<Path>();
+            for (final Path path : entries) {
+                if (path.getFileName().toString().matches("\\.xtc-[0-9]+") &&
+                        Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                    abandoned.add(path);
+                }
+            }
+            return abandoned;
+        } catch (final IOException e) {
+            throw failure(e, "Cannot check for interrupted publication in {}", output);
+        }
+    }
+
+    private static void discardModules(final Path directory) throws IOException {
+        try (var files = Files.newDirectoryStream(directory, "*.xtc")) {
+            for (final Path file : files) {
+                if (!Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
+
+    // with whatever else is in it, such as a file browser's own files: the name says that it is a compile's
+    private static void discardStaging(final Path staging) {
+        try (var files = Files.walk(staging)) {
+            for (final Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        } catch (final IOException | UncheckedIOException e) {
+            throw failure(e, "Cannot delete {}, which an interrupted compile left. Delete it by hand", staging);
+        }
+    }
+
     @TaskAction
     @Override
     public void executeTask() {
@@ -371,11 +517,29 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         }
 
         final var strategy = createCompileStrategy();
-        final int exitCode = strategy.execute(this);
-        if (exitCode != 0) {
-            throw failure("Compilation failed with exit code: {}", exitCode);
+        final var marker = getIncompletePublication().toPath();
+        final List<Path> abandoned = abandonedStaging();
+        try {
+            if (Files.exists(marker) || !abandoned.isEmpty()) {
+                final var output = getOutputDirectoryInternal().getAsFile().toPath();
+                logger.info("[plugin] Rebuilding after interrupted module publication in {}", output);
+                discardModules(output);
+                for (final Path staging : abandoned) {
+                    discardStaging(staging);
+                }
+                Files.deleteIfExists(marker);
+            }
+            final int exitCode = strategy.execute(this);
+            if (exitCode != 0) {
+                throw failure("Compilation failed with exit code: {}", exitCode);
+            }
+            finalizeOutputs();
+            if (strategy.getMode() == ExecutionMode.EMBEDDED) {
+                Files.deleteIfExists(marker);
+            }
+        } catch (final IOException e) {
+            throw failure(e, "Cannot recover or finalize module outputs for {}", getPath());
         }
-        finalizeOutputs();
     }
 
     private ExecutionStrategy createCompileStrategy() {
@@ -388,20 +552,27 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * EMBEDDED, or ATTACHED where the daemon cannot run the compile ({@link EmbeddedFallback}); the build says once
-     * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback});
+     * the build says once why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
-        final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
-            toolchainJavaVersion.getOrElse(0));
+        final var settings = EmbeddedCompilerSettings.from(this);
+        final boolean keep = settings.keepBetweenBuilds();
+        service.configureRetention(settings);
+        final var reason = keep
+            ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
+            : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
+                toolchainJavaVersion.getOrElse(0));
+        final String java = resolveJavaExecutable();
+        final var forked = new AttachedStrategy<>(logger, java);
         if (reason.isPresent()) {
-            service.logOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
-            return new AttachedStrategy<>(logger, resolveJavaExecutable());
+            service.logFallback(reason.get(), logger);
+            return forked;
         }
         // without the arguments, which may hold secrets, such as a password in a system property
-        if (!getJvmArgs().get().isEmpty()) {
+        if (!keep && !getJvmArgs().get().isEmpty()) {
             service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
         }
@@ -417,7 +588,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }
 
     private String resolveJavaExecutable() {
@@ -444,7 +615,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             return;
         }
         final File path = oldFile.getParentFile();
-        final File newFile = new File(path, newName);
+        final var newFile = new File(path, newName);
         if ((!newFile.exists() || newFile.delete()) && oldFile.renameTo(newFile)) {
             logger.info("[plugin] Renamed and finalized compiler output XTC filename: '{}' to '{}' (path: '{}')", oldName, newName, path.getAbsolutePath());
             return;

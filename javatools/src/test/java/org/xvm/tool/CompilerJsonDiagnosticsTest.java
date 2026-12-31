@@ -202,7 +202,8 @@ class CompilerJsonDiagnosticsTest {
                 {"succeeded":true,"diagnostics":[{"uri":"","diagnostics":[\
                 {"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},\
                 "severity":2,"code":"REPOSITORY-01","source":"Ecstasy","message":\
-                "REPOSITORY-01: Unable to read the module file \\"%s\\":\s""".formatted(broken);
+                "REPOSITORY-01: Unable to read the module file \\"%s\\":\s""".formatted(
+                        broken.toString().replace("\\", "\\\\"));
         assertEquals(1, console.stdout().size(), document);
         assertTrue(document.startsWith(reported) && document.endsWith("\"}]}]}"), document);
     }

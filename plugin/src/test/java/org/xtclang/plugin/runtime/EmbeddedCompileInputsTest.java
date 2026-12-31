@@ -1,0 +1,234 @@
+package org.xtclang.plugin.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import org.gradle.testkit.runner.GradleRunner;
+import org.gradle.testkit.runner.TaskOutcome;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+
+@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true")
+class EmbeddedCompileInputsTest {
+    @TempDir
+    Path project;
+
+    private String firstDaemon;
+
+    @BeforeEach
+    void fixture() throws IOException {
+        Files.writeString(project.resolve("settings.gradle"), """
+            rootProject.name = 'inputs'
+            buildCache { local { directory = file('cache') } }
+            """);
+        Files.writeString(project.resolve("gradle.properties"), "org.gradle.jvmargs=-Xmx1g\n");
+        Files.copy(EmbeddedCompileRuntimeTest.runtime().launcherJar().toPath(), project.resolve("javatools.jar"));
+        Files.createDirectory(project.resolve("core"));
+        for (final String module : List.of("ecstasy.xtc", "mack.xtc")) {
+            Files.copy(EmbeddedCompileRuntimeTest.modules().toPath().resolve(module), project.resolve("core/" + module));
+        }
+        Files.writeString(project.resolve("build.gradle"), """
+            plugins { id 'org.xtclang.xtc-plugin' }
+            version = '1.2.3'
+            tasks.named('extractXdk') { enabled = false }
+            dependencies {
+                xdkJavaTools files('javatools.jar')
+                if (project.hasProperty('individualFiles')) { xtcModule files('core') }
+            }
+            xtcCompile {
+                strict = !project.hasProperty('lenient')
+                if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
+                if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
+                if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
+            }
+            tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
+            """);
+        Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Hello.x"), "module Hello {}");
+    }
+
+    private GradleRunner runner(final String... more) {
+        final var args = new ArrayList<>(List.of("compileXtc", "--configuration-cache",
+            "--configuration-cache-problems=fail", "--build-cache", "--info", "-PxtcDefaultExecutionMode=embedded"));
+        args.addAll(List.of(more));
+        return GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath().withArguments(args);
+    }
+
+    private static void rejected(final GradleRunner runner, final String diagnostic) {
+        final String output = runner.buildAndFail().getOutput();
+        assertTrue(output.contains(diagnostic), output);
+    }
+
+    @Test
+    void abandonedStagingCannotSatisfyAnImport() throws IOException {
+        runner().build();
+        final Path lib = project.resolve("build/xtc/main/lib");
+        final var staging = Files.createTempDirectory(lib, ".xtc-");
+        // as a file browser leaves in a directory that it showed
+        Files.writeString(Files.createDirectory(staging.resolve("other")).resolve(".DS_Store"), "");
+        Files.move(lib.resolve("Hello.xtc"), staging.resolve("Hello.xtc"));
+        Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
+        Files.writeString(project.resolve("src/main/x/User.x"), "module User { package hello import Hello; }");
+
+        rejected(runner(), "COMPILER-24");
+        assertFalse(Files.exists(staging));
+        assertFalse(Files.exists(lib.resolve("User.xtc")));
+        assertTrue(Files.exists(lib.resolveSibling(".xtc-incomplete")));
+        Files.move(project.resolve("Hello.x"), project.resolve("src/main/x/Hello.x"));
+        runner().build();
+        assertTrue(Files.exists(lib.resolve("User.xtc")));
+        assertFalse(Files.exists(lib.resolveSibling(".xtc-incomplete")));
+    }
+
+    @Test
+    void interruptedPublicationIsRebuiltBeforeReusingOutputs() throws IOException {
+        final Path lib = project.resolve("build/xtc/main/lib");
+        final Path marker = lib.resolveSibling(".xtc-incomplete");
+        Files.writeString(project.resolve("src/main/x/Other.x"), "module Other {}");
+        runner().build();
+        assertFalse(Files.exists(marker));
+        Files.createFile(marker);
+        final var rebuilt = runner().build();
+        assertEquals(TaskOutcome.SUCCESS, rebuilt.task(":compileXtc").getOutcome());
+        assertTrue(rebuilt.getOutput().contains("Rebuilding after interrupted module publication"), rebuilt.getOutput());
+        assertTrue(Files.exists(lib.resolve("Hello.xtc")));
+        assertTrue(Files.exists(lib.resolve("Other.xtc")));
+        assertFalse(Files.exists(marker));
+        assertEquals(TaskOutcome.UP_TO_DATE, runner().build().task(":compileXtc").getOutcome());
+
+        Files.createFile(marker);
+        Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
+        Files.writeString(project.resolve("src/main/x/Other.x"), "module Other { package hello import Hello; }");
+        final Path unrelated = Files.writeString(lib.resolve("keep.txt"), "keep");
+        rejected(runner("-PxtcDefaultExecutionMode=attached"), "COMPILER-24");
+        assertFalse(Files.exists(lib.resolve("Hello.xtc")));
+        assertFalse(Files.exists(lib.resolve("Other.xtc")));
+        assertTrue(Files.exists(unrelated));
+    }
+
+    @Test
+    void retentionPolicyAppliesOnCacheHitsWithoutRecompiling() {
+        final String first = runner("-PxtcEmbeddedMaxKeptProcesses=2").build().getOutput();
+        assertTrue(first.contains("Retained 1 compiler process(es), limit 2"), first);
+        final var env = new HashMap<>(System.getenv());
+        env.put("ORG_GRADLE_PROJECT_xtcEmbeddedMaxKeptProcesses", "0");
+        final var lowered = runner("-PxtcEmbeddedMaxHeap=512m").withEnvironment(env).build();
+        assertEquals(TaskOutcome.UP_TO_DATE, lowered.task(":compileXtc").getOutcome());
+        assertTrue(lowered.getOutput().contains("Retained 0 compiler process(es), limit 0"), lowered.getOutput());
+        final var configured = runner("-Plimit=2", "-PxtcEmbeddedMaxKeptProcesses=1").build();
+        assertEquals(TaskOutcome.UP_TO_DATE, configured.task(":compileXtc").getOutcome());
+        assertTrue(configured.getOutput().contains("limit 2"), configured.getOutput());
+    }
+
+    @Test
+    void twoDifferentFlagSetsCanStayWarmAcrossBuilds() {
+        final String first = process("-Dmodule.name=a", 2);
+        final String second = process("-Dmodule.name=b", 2);
+        assertNotEquals(first, second);
+        assertEquals(first, process("-Dmodule.name=a", 2));
+        assertEquals(second, process("-Dmodule.name=b", 0));
+        assertNotEquals(first, process("-Dmodule.name=a", 0));
+    }
+
+    private String process(final String arg, final int limit) {
+        final String output = runner("-Pflag=" + arg, "-PxtcEmbeddedMaxKeptProcesses=" + limit,
+            "--rerun-tasks").build().getOutput();
+        // another daemon has compiler processes of its own
+        final String daemon = find("Gradle daemon (\\d+)", output);
+        assertEquals(Objects.requireNonNullElse(firstDaemon, daemon), daemon, "Gradle replaced the daemon between builds");
+        firstDaemon = daemon;
+        return find("Using compiler process (\\d+) after", output);
+    }
+
+    private static String find(final String pattern, final String output) {
+        final var found = Pattern.compile(pattern).matcher(output);
+        assertTrue(found.find(), output);
+        return found.group(1);
+    }
+
+    @Test
+    void strictResultsAreNotSharedWithTheDaemon() throws IOException {
+        final String flag = "-Pflag=-Dxtc.cache.directory=bad";
+        final String daemon = "-PxtcEmbeddedKeepBetweenBuilds=false";
+        assertEquals(TaskOutcome.SUCCESS, runner(flag, daemon).build().task(":compileXtc").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, runner(flag, daemon).build().task(":compileXtc").getOutcome());
+        rejected(runner(flag), "REPOSITORY-03");
+        Files.deleteIfExists(project.resolve("build/xtc/main/lib/Hello.xtc"));
+        rejected(runner(flag, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
+        assertEquals(TaskOutcome.FROM_CACHE, runner(flag, daemon).build().task(":compileXtc").getOutcome());
+    }
+
+    @Test
+    void aReusedInputDirectoryReportsTheSameCacheWarningAsAttached() {
+        final String files = "-PindividualFiles=true";
+        final String flag = "-Pflag=-Dxtc.cache.directory=bad";
+        runner(files).build();
+        rejected(runner(files, flag), "REPOSITORY-03");
+        rejected(runner(files, flag, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
+    }
+
+    @Test
+    void jvmOptionsAndTheEnvironmentRerunOnlyAStrictEmbeddedCompileThatTheyCanFail() throws IOException {
+        Files.writeString(project.resolve("options"), "-Dmodule.name=a");
+        final var env = new HashMap<>(System.getenv());
+        env.put("JAVA_TOOL_OPTIONS", "-Dmodule.name=a");
+        env.put("XTC_CACHE_DIR", "off");
+        for (final String option : List.of("-XX:+UseParallelGC", "@options")) {
+            for (final List<String> unaffected : List.of(List.of("-PxtcDefaultExecutionMode=attached"),
+                    List.of("-PxtcDefaultExecutionMode=attached", "-Plenient=true"), List.of("-Plenient=true"))) {
+                final var args = Stream.concat(Stream.of("-Pflag=" + option), unaffected.stream()).toArray(String[]::new);
+                runner(args).build();
+                assertEquals(TaskOutcome.UP_TO_DATE,
+                    runner(args).withEnvironment(env).build().task(":compileXtc").getOutcome(), unaffected::toString);
+            }
+        }
+        final var tracked = runner().withEnvironment(env);
+        assertEquals(TaskOutcome.SUCCESS, tracked.build().task(":compileXtc").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, tracked.build().task(":compileXtc").getOutcome());
+        runner("-Pflag=@options").build();
+        assertEquals(TaskOutcome.SUCCESS, runner("-Pflag=@options").build().task(":compileXtc").getOutcome());
+    }
+
+    @Test
+    void validateModesAndUntrackedLauncherOptionsOnAnUnchangedTask() throws IOException {
+        runner().build();
+        rejected(runner("--mode=detached"), "DETACHED mode not supported");
+        rejected(runner("-PxtcDefaultExecutionMode=bogus"), "Invalid value for Gradle property");
+        rejected(runner("-PxtcEmbeddedKeepBetweenBuilds=maybe"), "Expected true or false");
+        rejected(runner("-PxtcEmbeddedMaxKeptProcesses=-1"), "must be between 0 and");
+        rejected(runner("-PxtcEmbeddedMaxHeap=much"), "Invalid embeddedMaxHeap");
+        final var env = new HashMap<>(System.getenv());
+        env.put("XTC_CACHE_DIR", "bad");
+        rejected(runner().withEnvironment(env), "REPOSITORY-03");
+        env.remove("XTC_CACHE_DIR");
+        env.put("JAVA_TOOL_OPTIONS", "-Dxtc.cache.directory=bad");
+        rejected(runner().withEnvironment(env), "REPOSITORY-03");
+
+        final String flag = "-Pflag=@options";
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=off");
+        assertEquals(TaskOutcome.SUCCESS, runner(flag).build().task(":compileXtc").getOutcome());
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=bad");
+        rejected(runner(flag), "REPOSITORY-03");
+
+        final var named = new HashMap<>(System.getenv());
+        named.put("JDK_JAVA_OPTIONS", "-Dmodule.name=a @" + project.resolve("options"));
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=off");
+        assertEquals(TaskOutcome.SUCCESS, runner().withEnvironment(named).build().task(":compileXtc").getOutcome());
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=bad");
+        rejected(runner().withEnvironment(named), "REPOSITORY-03");
+    }
+}

@@ -5,9 +5,9 @@ import java.lang.management.ManagementFactory;
 import com.sun.management.HotSpotDiagnosticMXBean;
 
 /**
- * The daemon's maximum heap as it was configured. {@code Runtime.maxMemory()} reports less than {@code -Xmx} under the
- * serial and parallel collectors, which leave out a survivor space, so a 512 MiB daemon could look smaller than 512
- * MiB.
+ * The maximum heap of this JVM, the daemon or a compiler process, as it was configured. {@code Runtime.maxMemory()}
+ * reports less than {@code -Xmx} under the serial and parallel collectors, which leave out a survivor space, so a 512 MiB
+ * daemon could look smaller than 512 MiB.
  */
 public final class DaemonHeap {
     private DaemonHeap() {

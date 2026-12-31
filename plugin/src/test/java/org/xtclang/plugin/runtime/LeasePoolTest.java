@@ -1,26 +1,25 @@
 package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
+import org.xvm.testing.Await;
+
 /**
  * Leases of a core's pool of members, by counts and identities of members made and closed.
  */
-@Timeout(value = 2, unit = TimeUnit.MINUTES)
+@Timeout(Await.LIVELOCK_SECONDS)
 class LeasePoolTest {
     private final List<Object> made = new ArrayList<>();
     private final List<Object> closed = new ArrayList<>();
@@ -57,9 +56,7 @@ class LeasePoolTest {
         assertTrue(waiting.isAlive());
         assertNull(third.get());
         pool.release(first);
-        // a bound only against a hang: the release wakes it at once
-        waiting.join(Duration.ofMinutes(1));
-        assertFalse(waiting.isAlive());
+        Await.join(waiting);
         assertSame(first, third.get());
         assertEquals(2, made.size());
     }
@@ -88,6 +85,29 @@ class LeasePoolTest {
         final Object next = pool.acquire();
         assertNotSame(failed, next);
         assertEquals(List.of(next), pool.members());
+    }
+
+    @Test
+    void trimmingKeepsTheMemberGivenBackLastRenewedAndClosesTheOthersALeasedOneIncluded() throws Exception {
+        final LeasePool<Object> pool = pool(3);
+        final Object first = pool.acquire();
+        final Object second = pool.acquire();
+        final Object leased = pool.acquire();
+        pool.release(first);
+        pool.release(second);
+        final var renewed = new Object();
+        pool.trimToOne(member -> {
+            assertSame(second, member);
+            return renewed;
+        });
+        assertEquals(List.of(first, leased), closed);
+        pool.release(leased);
+        assertEquals(List.of(renewed), pool.members());
+        assertSame(renewed, pool.acquire());
+
+        // none is idle
+        pool.trimToOne(_ -> new Object());
+        assertEquals(List.of(renewed), pool.members());
     }
 
     @Test
