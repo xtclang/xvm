@@ -41,10 +41,13 @@ class EmbeddedCompileInputsTest {
             plugins { id 'org.xtclang.xtc-plugin' }
             version = '1.2.3'
             tasks.named('extractXdk') { enabled = false }
-            dependencies { xdkJavaTools files('javatools.jar') }
+            dependencies {
+                xdkJavaTools files('javatools.jar')
+                if (project.hasProperty('individualFiles')) { xtcModule files('core') }
+            }
             xtcCompile {
                 strict = true
-                modulePath.from(files('core'))
+                if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
             }
             """);
@@ -91,6 +94,15 @@ class EmbeddedCompileInputsTest {
         Files.deleteIfExists(project.resolve("build/xtc/main/lib/Hello.xtc"));
         rejected(runner(flag, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
         assertEquals(TaskOutcome.FROM_CACHE, runner(flag, daemon).build().task(":compileXtc").getOutcome());
+    }
+
+    @Test
+    void aReusedInputDirectoryReportsTheSameCacheWarningAsAttached() {
+        final String files = "-PindividualFiles=true";
+        final String flag = "-Pflag=-Dxtc.cache.directory=bad";
+        runner(files).build();
+        rejected(runner(files, flag), "REPOSITORY-03");
+        rejected(runner(files, flag, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
     }
 
     @Test

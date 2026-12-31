@@ -483,7 +483,8 @@ class EmbeddedCompileRuntimeTest {
             assertEquals(size, Files.size(module));
             Files.setLastModifiedTime(module, time);
             final var failures = service.compile(runtime, consumer, true, LOG);
-            assertFalse(failures.isEmpty(), failures::toString);
+            assertTrue(failures.stream().anyMatch(reason -> reason.contains("COMPILER-56")), failures::toString);
+            assertFalse(Files.exists(dir.resolve("out/App.xtc")));
         } finally {
             service.close();
         }
