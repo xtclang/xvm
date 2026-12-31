@@ -61,10 +61,10 @@ final class CompilerProcesses {
      * @throws CompilerProcessStartException if there is no process to compile in
      */
     KeptCompilers<CompilerProcess>.Lease lease(final XtcLauncherRuntime runtime, final boolean enableAssertions,
-            final CompilerProcessOptions process, final Logger logger) {
+            final CompilerProcessOptions process) {
         used = true;
         final ProcessKey key = processKey(runtime, enableAssertions, process);
-        final var lease = KeptCompilers.processes().lease(key, () -> {
+        return KeptCompilers.processes().lease(key, () -> {
             // one lease at a time gets here, so that tasks that waited for one that failed do not try again
             final CompilerProcessStartException before = notStarted.get(key);
             if (before != null) {
@@ -79,9 +79,6 @@ final class CompilerProcesses {
                 throw e;
             }
         });
-        logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", lease.compiler().pid(),
-            lease.compiler().compiles());
-        return lease;
     }
 
     /**

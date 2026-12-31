@@ -80,8 +80,11 @@ public abstract class EmbeddedRuntimeBuildService
      */
     public List<String> compileKept(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
-        try (var lease = processes.lease(runtime, enableAssertions, process, logger)) {
-            return compile(lease.compiler(), request, logger);
+        try (var lease = processes.lease(runtime, enableAssertions, process)) {
+            final CompilerProcess compiler = lease.compiler();
+            logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", compiler.pid(),
+                compiler.compiles());
+            return compile(compiler, request, logger);
         } catch (final GradleException e) {
             throw CompilerProcesses.withHeapHint(e, process);
         }

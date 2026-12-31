@@ -14,7 +14,8 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 /**
  * What an embedded compiler loads: the plugin and javatools, by their content, wherever they are, and whether assertions
- * are enabled, which a class loader settles before it loads its first class. It loads private copies of them.
+ * are enabled, which a class loader settles before it loads its first class. It loads private copies of the javatools
+ * jars, and a compiler process one of the plugin too.
  */
 record RuntimeKey(RuntimeFingerprint fingerprint, boolean assertions) {
     // the name of each javatools jar's private copy
