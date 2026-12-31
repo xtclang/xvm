@@ -9,8 +9,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /**
- * The compilers that stay between builds, each a process ({@link CompilerProcess}), when {@code embeddedKeepBetweenBuilds}
- * asks for it.
+ * The compilers that stay between builds, each a process ({@link CompilerProcess}), unless
+ * {@code embeddedKeepBetweenBuilds} is off.
  *
  * <p>Compiles whose compiler has the same key share one, also those of builds that are nested in one another. The end of
  * a build leaves the one used last, and closes the others, so a changed javatools takes the place of the one before it.

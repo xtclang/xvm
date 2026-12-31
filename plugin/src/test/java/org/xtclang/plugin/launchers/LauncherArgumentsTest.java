@@ -68,17 +68,17 @@ class LauncherArgumentsTest {
     }
 
     @Test
-    void keepingBetweenBuildsIsOffUntilTheExtensionOrTheTaskSetsIt() {
+    void keepingBetweenBuildsIsOnUntilTheExtensionOrTheTaskTurnsItOff() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
-        assertFalse(task.getEmbeddedKeepBetweenBuilds().get());
-
-        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedKeepBetweenBuilds().set(true);
         assertTrue(task.getEmbeddedKeepBetweenBuilds().get());
-        task.getEmbeddedKeepBetweenBuilds().set(false);
+
+        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedKeepBetweenBuilds().set(false);
         assertFalse(task.getEmbeddedKeepBetweenBuilds().get());
+        task.getEmbeddedKeepBetweenBuilds().set(true);
+        assertTrue(task.getEmbeddedKeepBetweenBuilds().get());
     }
 
     @Test

@@ -65,7 +65,7 @@ class EmbeddedByteIdentityTest {
         for (final String dir : PROJECTS) {
             deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
         }
-        final BuildResult embedded = build("embedded");
+        final BuildResult embedded = build("embedded", "-PxtcEmbeddedKeepBetweenBuilds=false");
         // every task compiles in the daemon, epsilon's too, whose jvmArgs only a forked compile takes, which the build
         // says once, without the arguments, which may hold secrets
         assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
@@ -81,14 +81,14 @@ class EmbeddedByteIdentityTest {
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
 
-        // two builds that keep, both with the configuration that the build before them cached, which does not hold the
-        // property: the second compiles in a process that the first one started, and both write the same modules
+        // two builds that keep, the default, both with the configuration that the build before them cached, which does not
+        // hold the property: the second compiles in a process that the first one started, and both write the same modules
         final List<Set<String>> processes = new ArrayList<>();
         for (int i = 0; i < 2; i++) {
             for (final String dir : PROJECTS) {
                 deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
             }
-            final String output = build("embedded", "-PxtcEmbeddedKeepBetweenBuilds=true", "--info").getOutput();
+            final String output = build("embedded", "--info").getOutput();
             assertTrue(output.contains("Reusing configuration cache"), output);
             final Set<String> used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
             assertFalse(used.isEmpty(), output);

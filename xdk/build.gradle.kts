@@ -83,7 +83,7 @@ repositories {
 val xtcExecutionMode = xdkProperties.string("xtcDefaultExecutionMode", "attached").map(ExecutionMode::parseDefault)
 // as the plugin does: EMBEDDED as the default is for compiles, and a run or a test set to it fails
 val xtcRuntimeExecutionMode = xtcExecutionMode.map { if (it == ExecutionMode.EMBEDDED) ExecutionMode.ATTACHED else it }
-val xtcEmbeddedKeepBetweenBuilds = xdkProperties.boolean("xtcEmbeddedKeepBetweenBuilds", false)
+val xtcEmbeddedKeepBetweenBuilds = xdkProperties.boolean("xtcEmbeddedKeepBetweenBuilds", true)
 val xtcEmbeddedMaxHeap = xdkProperties.string("xtcEmbeddedMaxHeap", "1g")
 
 subprojects {

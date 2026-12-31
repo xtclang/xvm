@@ -22,14 +22,16 @@ public enum ExecutionMode {
     DETACHED,
 
     /**
-     * Compile tasks only: compiles in the Gradle daemon through the embedding API's module-set call, in an
-     * isolated class loader that never runs a program, with output byte-identical to {@link #ATTACHED}'s on the same
-     * Java, with assertions enabled or not. Where the daemon cannot run the compile (its Java is older than the one
-     * javatools needs, or cannot run the preview features that javatools uses; the javatools jar has no module-set
-     * call, as an older XDK's has not; or the daemon's maximum heap is below 512 MiB), a compile runs ATTACHED and the
-     * build says why. A run or test task set to it fails the build; as the build's default it applies to compiles, and
-     * runs and tests are {@code ATTACHED}. With {@code embeddedKeepBetweenBuilds} it compiles in a process of its own,
-     * which later builds use too, and which needs only a javatools jar with the module-set call.
+     * Compile tasks only: compiles through the embedding API's module-set call, in a compiler process that later builds
+     * use too and that never runs a program, with output byte-identical to {@link #ATTACHED}'s on the same Java, with
+     * assertions enabled or not. With a javatools jar that has no module-set call, as an older XDK's has not, a compile
+     * runs ATTACHED and the build says why. A run or test task set to it fails the build; as the build's default it
+     * applies to compiles, and runs and tests are {@code ATTACHED}.
+     *
+     * <p>With {@code embeddedKeepBetweenBuilds} off, it compiles in the Gradle daemon, in an isolated class loader that
+     * the build drops when it is done. A compile then runs ATTACHED also where the daemon cannot run it: its Java is
+     * older than the one javatools needs, or cannot run the preview features that javatools uses, or its maximum heap is
+     * below 512 MiB.
      */
     EMBEDDED;
 

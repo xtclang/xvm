@@ -36,16 +36,14 @@ import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 /**
- * Build-scoped owner of the runtimes of EMBEDDED compiles.
+ * Where EMBEDDED compiles run: in a compiler process that later builds use too ({@link KeptCompilers}), or, with
+ * {@code embeddedKeepBetweenBuilds} off, in the daemon, in a runtime that this owns for the build.
  *
  * <p>A runtime is shared within one build, but must not leak into later builds through daemon-global static state.
  * Gradle's shared build services have exactly that lifecycle.
  *
  * <p>There is one runtime for each javatools content and {@code enableAssertions}, so that projects that extracted the
  * same XDK share one, in a loader that never runs a program.
- *
- * <p>With {@code embeddedKeepBetweenBuilds}, a compile runs in a compiler process instead, which later builds use too
- * ({@link KeptCompilers}).
  */
 public abstract class EmbeddedRuntimeBuildService
         implements BuildService<BuildServiceParameters.None>, AutoCloseable {

@@ -40,7 +40,7 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(
             providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
                 .map(Boolean::parseBoolean)
-                .orElse(false));
+                .orElse(true));
         this.embeddedMaxHeap = objects.property(String.class).convention(
             providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP)
                 .orElse(XtcPluginConstants.DEFAULT_EMBEDDED_MAX_HEAP));

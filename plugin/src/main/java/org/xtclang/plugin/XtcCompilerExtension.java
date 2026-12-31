@@ -26,7 +26,7 @@ public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
 
     /**
      * Whether {@code EMBEDDED} compiles run in a compiler process that later builds use too, rather than in the Gradle
-     * daemon for this build. The default is the Gradle property {@code xtcEmbeddedKeepBetweenBuilds}, or false without
+     * daemon for this build. The default is the Gradle property {@code xtcEmbeddedKeepBetweenBuilds}, or true without
      * one. The other modes ignore it.
      */
     Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds();

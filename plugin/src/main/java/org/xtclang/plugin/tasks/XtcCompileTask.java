@@ -407,8 +407,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback}); the build says once
-     * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback});
+     * the build says once why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
