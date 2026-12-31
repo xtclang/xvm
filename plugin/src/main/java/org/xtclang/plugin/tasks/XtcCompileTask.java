@@ -307,7 +307,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return rebuild;
     }
 
-    // not an input, unlike a run's: every mode writes the same modules, so changing it compiles nothing again
+    // not an input, unlike a run's: every mode writes the same modules, so changing it compiles nothing again, but with
+    // rebuild = false, for which only EMBEDDED has the compiler as an input
     @Internal
     @Override
     public Property<@NotNull ExecutionMode> getExecutionMode() {

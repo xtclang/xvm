@@ -114,7 +114,8 @@ The property and `--mode` take a mode in lower or upper case:
      process ends. On Windows, those of a process that ended because the daemon did stay in the temporary directory
    - Falls back to `ATTACHED`, with one line saying why, where the XDK predates the module-set call, or the process cannot
      be started, as with a temporary directory that cannot be written
-   - Changing the mode compiles nothing again, as every mode writes the same modules
+   - Changing the mode compiles nothing again, as every mode writes the same modules, but for tasks with
+     `rebuild = false`
    - **Compiling in the Gradle daemon instead**: `embeddedKeepBetweenBuilds = false` on `xtcCompile`, or the Gradle
      property `xtcEmbeddedKeepBetweenBuilds=false`, in `gradle.properties` or with `-P`. Nothing is kept after the build,
      and a debugger attached to the daemon sees the compiler too

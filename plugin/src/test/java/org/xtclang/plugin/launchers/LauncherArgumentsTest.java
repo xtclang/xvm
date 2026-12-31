@@ -68,6 +68,18 @@ class LauncherArgumentsTest {
     }
 
     @Test
+    void anEmbeddedTaskThatRunsForkedCompilesEveryModule() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        task.getRebuild().set(false);
+        assertFalse(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+        task.getExecutionMode().set(ExecutionMode.EMBEDDED);
+        assertTrue(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+    }
+
+    @Test
     void keepingBetweenBuildsIsOnUntilTheExtensionOrTheTaskTurnsItOff() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");

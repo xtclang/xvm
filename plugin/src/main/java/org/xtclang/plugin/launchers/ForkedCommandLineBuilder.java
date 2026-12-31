@@ -26,7 +26,9 @@ public final class ForkedCommandLineBuilder {
         final Path resourceDir = task.getResourceDirectoryInternal().getAsFile().toPath();
 
         final List<String> args = new ArrayList<>();
-        addBooleanFlag(args, task.getRebuild().get(), "--rebuild");
+        // EMBEDDED compiles every module, and its task has the compiler as an input, so it does where it runs forked
+        addBooleanFlag(args, task.getRebuild().get() || task.getExecutionMode().get() == ExecutionMode.EMBEDDED,
+            "--rebuild");
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getDisableWarnings().get(), "--nowarn");
