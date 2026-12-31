@@ -629,28 +629,6 @@ class ModuleSetTest {
     }
 
     @Test
-    void cancellationAfterStagingPreservesEveryOutput() throws IOException {
-        Path out    = Files.createDirectories(work.resolve("out"));
-        Path first  = Files.writeString(out.resolve("First.xtc"), "old");
-        Path second = Files.writeString(out.resolve("Second.xtc"), "old");
-        Path stale  = Files.writeString(out.resolve("Third.xtc"), "stale");
-        var errs = new HashMap<String, ErrorList>();
-        ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
-                sourceModule("First", "module First {}", errs),
-                sourceModule("Second", "module Second {}", errs),
-                sourceModule("Third", "module Third { Int bad() = missing(); }", errs))));
-
-        assertEquals(List.of(), build.write(out.toFile(), Naming.SOURCE_FILE, () -> true));
-        assertEquals("old", Files.readString(first));
-        assertEquals("old", Files.readString(second));
-        assertEquals("stale", Files.readString(stale));
-        assertEquals(Set.of("First.xtc", "Second.xtc", "Third.xtc"), Set.of(out.toFile().list()));
-
-        assertEquals(2, build.write(out.toFile(), Naming.SOURCE_FILE, () -> false).size());
-        assertFalse(Files.exists(stale));
-    }
-
-    @Test
     void stagingFailurePreservesEarlierSuccessesAndRemovesFailedOutputs() throws IOException {
         Path out     = Files.createDirectories(work.resolve("out"));
         Path earlier = Files.writeString(out.resolve("First.xtc"), "old");

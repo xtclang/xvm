@@ -81,9 +81,9 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * diagnostics reach the task's logger when it is done. The task's thread makes the copy and leases the member, so
      * that a task whose thread is interrupted, as when the build is cancelled, while it waits for a member fails at
      * once and starts no compile. If it is interrupted while the compile runs, the compile is cancelled, writes no
-     * files, and is waited for, so that its lease is given back before the task fails; a thread interrupted already
-     * fails at once, and starts no compile. In a compiler process, the thread that {@link CompilerProcessMain} starts for
-     * a compile takes the place of the task's thread, and a cancel interrupts it.
+     * files unless it had begun to, and is waited for, so that its lease is given back before the task fails; a thread
+     * interrupted already fails at once, and starts no compile. In a compiler process, the thread that {@link
+     * CompilerProcessMain} starts for a compile takes the place of the task's thread, and a cancel interrupts it.
      */
     @Override
     public List<String> compile(final EmbeddedCompileRequest request, final CompileLog logger) {

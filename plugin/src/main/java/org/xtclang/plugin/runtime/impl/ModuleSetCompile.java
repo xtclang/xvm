@@ -14,7 +14,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -49,16 +48,6 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
  */
 final class ModuleSetCompile {
     private static final int DEFAULT_ERROR_LIMIT = 100;
-    private static final boolean CANCELLABLE_WRITE = supportsCancellableWrite();
-
-    private static boolean supportsCancellableWrite() {
-        try {
-            ModuleSetBuild.class.getMethod("write", File.class, Naming.class, BooleanSupplier.class);
-            return true;
-        } catch (final NoSuchMethodException _) {
-            return false;
-        }
-    }
 
     // what the compiler reports for an exception that it caught: the module-set call, and code generation; it reports the
     // second for a few errors of a source too, which then cost the next compile a warm compiler
@@ -204,8 +193,8 @@ final class ModuleSetCompile {
     /**
      * Writes the call's module files, and deletes the earlier file of a module that did not compile, so that no earlier
      * module is taken for it, as {@link ModuleSetBuild#write} does: it refuses two modules that the naming gives one
-     * file, names that differ only in case included, before it writes anything. A cancelled call writes and deletes
-     * nothing.
+     * file, names that differ only in case included, before it writes anything. A call cancelled before this
+     * writes and deletes nothing.
      *
      * @return for each module that did not compile, its name and why, and why the files could not be written, if they
      *         could not; empty if all compiled and were written
@@ -232,10 +221,7 @@ final class ModuleSetCompile {
             if (request.publicationMarker() != null) {
                 Files.createFile(request.publicationMarker().toPath());
             }
-            final var written = CANCELLABLE_WRITE
-                ? build.write(outputDir, naming, this::isCancelled)
-                : build.write(outputDir, naming);
-            written.forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+            build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);

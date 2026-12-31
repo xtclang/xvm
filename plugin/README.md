@@ -644,8 +644,9 @@ stop before Gradle terminates the child, which also fails other tasks using it.
 
 `ModuleSetBuild.write` stages compiled modules in the output directory. It rejects conflicting
 filenames, including names that differ only by case. It removes stale files for modules that
-failed and replaces successful outputs one file at a time. Current XDKs check for cancellation
-after staging, before publication. Older XDKs may only check before writing.
+failed and replaces successful outputs one file at a time. A cancelled compile writes nothing if
+the cancel arrives before staging starts. A later one fails the task after the modules are written, and
+the next compile rebuilds them.
 
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned
