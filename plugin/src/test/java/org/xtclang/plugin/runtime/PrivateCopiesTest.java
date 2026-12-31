@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -79,6 +80,17 @@ class PrivateCopiesTest {
             throw new IOException("No space left on device");
         }, PrivateCopiesTest::read, LOG));
         assertTrue(thrown.getMessage().contains("No space left on device"), thrown.getMessage());
+    }
+
+    @Test
+    void theReasonThatACopyCannotBeMadeIsTheSameEachTime(@TempDir final Path dir) throws IOException {
+        // a file where the directory should be
+        final Path file = Files.writeString(dir.resolve("file"), "");
+        final var reasons = Stream.of("first", "second").map(name -> assertThrows(UncheckedIOException.class,
+            () -> new PrivateCopies(file.resolve(name)).copy("a", target -> write(target, "a"), PrivateCopiesTest::read,
+                LOG)).getMessage()).distinct().toList();
+        assertEquals(1, reasons.size(), reasons::toString);
+        assertFalse(reasons.getFirst().contains(dir.toString()), reasons::toString);
     }
 
     @Test

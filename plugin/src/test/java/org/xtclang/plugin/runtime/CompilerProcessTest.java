@@ -137,7 +137,7 @@ class CompilerProcessTest {
     void aProcessThatCannotStartSaysWhy() {
         final var thrown = assertThrows(CompilerProcessStartException.class, () -> new CompilerProcess(List.of("no-such-java"),
             directory(), LONG, () -> {}, NO_LOG));
-        assertTrue(thrown.getMessage().startsWith("Cannot start the compiler process: Cannot run program \"no-such-java\""),
+        assertTrue(thrown.getMessage().startsWith("Cannot start the compiler process: Cannot run program \"no-such-java\": "),
             thrown.getMessage());
     }
 

@@ -97,7 +97,9 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         try {
             this.process = new ProcessBuilder(command).directory(directory.toFile()).start();
         } catch (final IOException e) {
-            throw new CompilerProcessStartException("Cannot start the compiler process: " + e.getMessage(), e);
+            // without the directory, which has another name each time, so that a build can say the same reason once
+            final String why = e.getMessage().replace(" (in directory \"" + directory + "\")", "");
+            throw new CompilerProcessStartException("Cannot start the compiler process: " + why, e);
         }
         try {
             this.out = new ObjectOutputStream(new BufferedOutputStream(process.getOutputStream()));

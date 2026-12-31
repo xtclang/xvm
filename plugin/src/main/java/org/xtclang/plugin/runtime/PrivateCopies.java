@@ -2,6 +2,7 @@ package org.xtclang.plugin.runtime;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -105,8 +106,16 @@ public final class PrivateCopies {
             logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);
             return dir;
         } catch (final IOException e) {
-            throw new UncheckedIOException("Cannot make a private copy of the content " + key + ": " + e, e);
+            throw new UncheckedIOException("Cannot make a private copy of the content " + key + ": " + why(e), e);
         }
+    }
+
+    // without the file, whose directory has another name each time, so that a build can say the same reason once
+    private static String why(final IOException e) {
+        if (e instanceof FileSystemException failure) {
+            return e.getClass().getSimpleName() + (failure.getReason() == null ? "" : ": " + failure.getReason());
+        }
+        return e.toString();
     }
 
     private static void write(final Path dir, final String key, final Writer writer, final Checker checker)

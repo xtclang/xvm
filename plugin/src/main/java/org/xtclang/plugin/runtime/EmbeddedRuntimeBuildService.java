@@ -90,12 +90,19 @@ public abstract class EmbeddedRuntimeBuildService
             final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
         kept = true;
         final ProcessKey key = processKey(runtime, enableAssertions, process);
-        final CompilerProcessStartException before = notStarted.get(key);
-        if (before != null) {
-            throw before;
-        }
-        try (var lease = KeptCompilers.processes().lease(key,
-                () -> startProcess(runtime, enableAssertions, process, logger))) {
+        try (var lease = KeptCompilers.processes().lease(key, () -> {
+            // one lease at a time gets here, so that tasks that waited for one that failed do not try again
+            final CompilerProcessStartException before = notStarted.get(key);
+            if (before != null) {
+                throw before;
+            }
+            try {
+                return startProcess(runtime, enableAssertions, process, logger);
+            } catch (final CompilerProcessStartException e) {
+                notStarted.put(key, e);
+                throw e;
+            }
+        })) {
             final CompilerProcess compiler = lease.compiler();
             logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", compiler.pid(),
                 compiler.compiles());
