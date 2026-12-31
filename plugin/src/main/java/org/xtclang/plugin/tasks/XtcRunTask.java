@@ -8,17 +8,21 @@ import static org.xtclang.plugin.XtcPluginConstants.XTC_RUNNER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.expandTimestampPlaceholder;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Gatherers;
 import java.util.stream.Stream;
 
 import javax.inject.Inject;
@@ -529,16 +533,14 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     }
 
     private static String readTail(final File file, final int maxLines) {
-        try {
-            final var lines = new ArrayDeque<String>(maxLines);
-            for (final var line : Files.readAllLines(file.toPath())) {
-                if (lines.size() == maxLines) {
-                    lines.removeFirst();
-                }
-                lines.addLast(line);
-            }
-            return String.join(System.lineSeparator(), lines);
-        } catch (final IOException e) {
+        // unlike Files.newBufferedReader, this replaces a byte that isn't valid UTF-8, so that it doesn't hide the output
+        try (var reader = new BufferedReader(new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8))) {
+            return reader.lines()
+                .gather(Gatherers.windowSliding(maxLines))
+                .reduce((_, last) -> last)
+                .map(lines -> String.join(System.lineSeparator(), lines))
+                .orElse("");
+        } catch (final IOException | UncheckedIOException e) {
             return "[plugin] Failed to read redirected log '" + file.getAbsolutePath() + "': " + e.getMessage();
         }
     }
