@@ -51,8 +51,6 @@ import static org.xtclang.plugin.XtcPluginUtils.argumentArrayToList;
  */
 @DisableCachingByDefault(because = "Abstract base class; concrete subclasses should declare caching intent")
 public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extends XtcDefaultTask implements XtcLauncherTaskExtension {
-    public static final int EXIT_CODE_ERROR = 1;
-
     // All inherited from launcher task extension and turned into input
     final ConfigurableFileCollection modulePath;
     final Property<@NotNull String> stdoutPath;

@@ -356,12 +356,6 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
         return taskLocalModules.get().size();
     }
 
-    @Internal
-    public Property<@NotNull String> getMethodName() {
-        // Return property with default "run" - method name is per-module, accessed via XtcRunModule
-        return objects.property(String.class).convention("run");
-    }
-
     // TODO: Have the task depend on actual output of all source sets.
     @TaskAction
     @Override

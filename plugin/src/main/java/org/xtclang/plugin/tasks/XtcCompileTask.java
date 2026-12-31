@@ -418,7 +418,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, embeddedRuntimeService, runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {

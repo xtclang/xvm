@@ -5,7 +5,6 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
 import java.util.List;
 
 import org.gradle.api.logging.Logger;
-import org.gradle.api.provider.Provider;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
@@ -22,7 +21,7 @@ import org.xtclang.plugin.tasks.XtcTestTask;
  */
 public class EmbeddedStrategy implements ExecutionStrategy {
     private final Logger logger;
-    private final Provider<EmbeddedRuntimeBuildService> embeddedRuntimeService;
+    private final EmbeddedRuntimeBuildService service;
     private final XtcLauncherRuntime runtime;
     private final boolean enableAssertions;
 
@@ -32,10 +31,10 @@ public class EmbeddedStrategy implements ExecutionStrategy {
      *                         gives a forked compile {@code -ea}; they check the compiler's work and do not change its
      *                         output (#825)
      */
-    public EmbeddedStrategy(final Logger logger, final Provider<EmbeddedRuntimeBuildService> embeddedRuntimeService,
+    public EmbeddedStrategy(final Logger logger, final EmbeddedRuntimeBuildService service,
             final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         this.logger = logger;
-        this.embeddedRuntimeService = embeddedRuntimeService;
+        this.service = service;
         this.runtime = runtime;
         this.enableAssertions = enableAssertions;
     }
@@ -51,7 +50,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     @Override
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
-        final List<String> failures = embeddedRuntimeService.get().executeEmbeddedCompile(runtime,
+        final List<String> failures = service.executeEmbeddedCompile(runtime,
             createCompileRequest(task), enableAssertions, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
