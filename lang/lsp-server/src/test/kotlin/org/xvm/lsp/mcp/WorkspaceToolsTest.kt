@@ -470,11 +470,15 @@ class WorkspaceToolsTest {
         assertThat(
             tools.error(XTC_DOCS, """{"code": "LEXER-1"}"""),
         ).startsWith("No diagnostic code is `LEXER-1`; those that start so: LEXER-10, ")
-        assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}""")).endsWith(
-            "; a compiler's code is a family and a number, such as COMPILER-01, of COMPILER, EMB, LAUNCHER, LEXER, PARSER, " +
-                "REPOSITORY, VERIFY, and the language server's own are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, " +
-                "DOCUMENT-OUT-OF-SYNC, PROJECT-MODULE, REPLACED-LIBRARY, SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
-        )
+        // some of the compiler's families, as its bundle may get more, and all of the language server's own codes
+        assertThat(tools.error(XTC_DOCS, """{"code": "NOPE-1"}"""))
+            .containsPattern(
+                "; a compiler's code is a family and a number, such as COMPILER-01, of ([A-Z]+, )*COMPILER, ([A-Z]+, )*LEXER, " +
+                    "([A-Z]+, )*PARSER, ([A-Z]+, )*VERIFY, ([A-Z]+, )*and the language server's own are ",
+            ).endsWith(
+                " are ANALYSIS-FAILED, BUILD-INPUTS-CHANGED, DEPENDENCY-FAILED, DOCUMENT-OUT-OF-SYNC, PROJECT-MODULE, " +
+                    "REPLACED-LIBRARY, SOURCE-GRAPH, SOURCE-UNAVAILABLE.",
+            )
         assertThat(tools.error(XTC_DOCS, """{"code": "LEXER-03", "query": "x"}"""))
             .isEqualTo("Give `code` alone; `topic` and `query` are for the documents.")
         assertThat(tools.error(XTC_DOCS, """{"topic": "java"}""")).startsWith("`topic` is one of `notes`, `language`, ")
