@@ -81,6 +81,9 @@ import org.xtclang.plugin.launchers.ExecutionStrategy;
 // TODO: Make the module path/set pattern filterable for the module DSL.
 @DisableCachingByDefault(because = "Run tasks execute modules with side effects and are not cacheable")
 public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> implements XtcRuntimeExtension {
+    // the system's encoding, in which Java writes redirected output
+    private static final Charset OUTPUT_ENCODING = Charset.forName(System.getProperty("native.encoding"));
+
     protected final Map<XtcRunModule, Integer> executedModules; // Module -> exit code
     private final Property<@NotNull DefaultXtcRuntimeExtension> taskLocalModules;
 
@@ -530,10 +533,8 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
 
     private static String readTail(final File file, final int maxLines) {
         try {
-            // Java writes redirected output in the system's encoding; a byte that isn't valid in it is replaced, so that
-            // it doesn't hide the rest of the output
-            final var encoding = Charset.forName(System.getProperty("native.encoding"));
-            final var lines = new String(Files.readAllBytes(file.toPath()), encoding).lines().toList();
+            // a byte that isn't valid in the encoding is replaced, so that it doesn't hide the rest of the output
+            final var lines = new String(Files.readAllBytes(file.toPath()), OUTPUT_ENCODING).lines().toList();
             return String.join(System.lineSeparator(), lines.subList(Math.max(0, lines.size() - maxLines), lines.size()));
         } catch (final IOException e) {
             return "[plugin] Failed to read redirected log '" + file.getAbsolutePath() + "': " + e.getMessage();
