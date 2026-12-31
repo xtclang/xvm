@@ -6,8 +6,8 @@ import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
 
 /**
- * Strategy for executing XTC launcher tasks (compile or run).
- * Implementations support both compile and run execution.
+ * Strategy for executing XTC launcher tasks: compiles, runs and tests.
+ * A task refuses an execution mode that is not for its kind of task.
  */
 public interface ExecutionStrategy {
 

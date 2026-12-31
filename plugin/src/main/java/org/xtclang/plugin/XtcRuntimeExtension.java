@@ -42,8 +42,7 @@ public interface XtcRuntimeExtension extends XtcLauncherTaskExtension {
     /**
      * Debug the program with a debugger outside it, such as an IDE's: the launcher's {@code --debug}
      * option, such as {@code connect:127.0.0.1:5005,suspend,token=<token>}. Defaults to the Gradle
-     * property {@code xtcDebug}, which an IDE sets when it debugs a run. A {@code DIRECT} run
-     * refuses it, since the debugger's agent would run in the Gradle daemon.
+     * property {@code xtcDebug}, which an IDE sets when it debugs a run.
      *
      * @return the debug property, unset when the program is not debugged
      */

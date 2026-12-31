@@ -423,6 +423,12 @@ class OptionsTest {
     }
 
     @Test
+    void testInjectionValueMayHoldEquals() {
+        final var opts = RunnerOptions.parse(new String[] {"-I", "greeting=hi=there", "MyModule.xtc"});
+        assertEquals(List.of("hi=there"), opts.getInjections().get("greeting"));
+    }
+
+    @Test
     void testInvalidMapValue() {
         // Apache Commons CLI doesn't validate format - we parse, and it just won't have '='
         // So the map will be empty or have incorrect parsing

@@ -4,7 +4,6 @@ import static java.util.Objects.requireNonNull;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,42 +20,19 @@ import org.xvm.asm.LinkedRepository;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Version;
-import org.xvm.compiler.BuildRepository;
 
 /**
- * The library modules that the in-process compiles of one build share. A compile still links private copies of the
- * modules that it uses, which the read-through of its library repository makes, as on the command line. But a module
- * file that an earlier compile of the build loaded comes from memory instead of being read and deserialized again, as
- * long as its content is the same. So a library that every other one imports, such as ecstasy, is loaded once per
- * build instead of once per compile.
+ * The library modules that the EMBEDDED compiles of one compiler share. A compile still links private copies of the
+ * modules that it uses, which the module-set call makes, as the command line does. But a module file that an earlier
+ * compile with that compiler loaded comes from memory instead of being read and deserialized again, as long as its
+ * content is the same. So a library that many others import is loaded once per compiler instead of once per compile.
  *
- * <p>The compiles that share these modules must run one at a time, as {@link IsolatedDirectExecutor} runs them.
+ * <p>The compiles that share these modules must run one at a time, as the lease of a compiler
+ * ({@link EmbeddedCompilers.Lease}) makes them.
  */
 final class LibraryModules {
     private final ModuleFiles<FileStructure> files =
         new ModuleFiles<>(FileStructure::new, structure -> structure.getModule().isModified());
-
-    /**
-     * Returns the library repository of one compile, as {@code Launcher.configureLibraryRepo} makes it: the compile's
-     * own build repository, which gets the copies that the compile may change, then a repository for each entry of the
-     * module path.
-     *
-     * @param path the module path
-     * @param errs the compile's error listener, which a module file that cannot be read is reported to
-     * @return the library repository
-     */
-    ModuleRepository libraryRepository(final List<File> path, final @NotNull ErrorListener errs) {
-        requireNonNull(errs, "errs");
-        if (path == null || path.isEmpty()) {
-            return new BuildRepository();
-        }
-        final List<ModuleRepository> repositories = new ArrayList<>(path.size() + 1);
-        repositories.add(new BuildRepository());
-        for (final var entry : path) {
-            repositories.add(repositoryOf(entry, errs, _ -> {}));
-        }
-        return new LinkedRepository(true, errs, repositories.toArray(ModuleRepository[]::new));
-    }
 
     /**
      * Returns the input repository of one module-set compile: a repository for each entry, whose modules are the ones
@@ -125,8 +101,8 @@ final class LibraryModules {
     }
 
     /**
-     * The modules of one module path entry that the compiles of a build share. The library repository of a compile
-     * copies a module before the compile links it, so none of them changes. A load by version, which no XDK library
+     * The modules of one module path entry that the compiles of one compiler share. The module-set call
+     * copies a module before a compile links it, so none of them changes. A load by version, which no XDK library
      * uses, goes to the repository that the command line would use for the entry, as it registers the module's
      * constants into the compiled module's pool.
      */

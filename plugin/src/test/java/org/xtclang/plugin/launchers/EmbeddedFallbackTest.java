@@ -106,8 +106,8 @@ class EmbeddedFallbackTest {
 
     // the javatools jar of the plugin's tests, as the XDK's build consumes it
     private static File realJavatools() throws IOException, URISyntaxException {
-        final URL resource = Objects.requireNonNull(EmbeddedFallbackTest.class.getResource("/direct-runtime/javatools"),
-            "direct-runtime/javatools");
+        final URL resource = Objects.requireNonNull(EmbeddedFallbackTest.class.getResource("/embedded-runtime/javatools"),
+            "embedded-runtime/javatools");
         try (Stream<Path> jars = Files.list(Path.of(resource.toURI()))) {
             return jars.filter(path -> path.toString().endsWith(".jar")).findFirst().orElseThrow().toFile();
         }

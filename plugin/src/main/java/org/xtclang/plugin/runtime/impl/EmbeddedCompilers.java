@@ -18,7 +18,7 @@ import org.xvm.compiler.BuildRepository;
 import org.xtclang.plugin.runtime.LeasePool;
 
 /**
- * The module compilers of a compile-only runtime: for each core ({@link ModulePathSplit}), a pool of members, each a
+ * The module compilers of a runtime: for each core ({@link ModulePathSplit}), a pool of members, each a
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
  * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is

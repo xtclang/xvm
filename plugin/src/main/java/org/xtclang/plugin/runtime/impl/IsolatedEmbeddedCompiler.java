@@ -13,15 +13,15 @@ import org.gradle.api.logging.Logger;
 import org.xvm.api.ModuleCompiler;
 import org.xvm.api.ModuleSetBuild;
 
-import org.xtclang.plugin.runtime.DirectCompileRequest;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 import org.xtclang.plugin.runtime.EmbeddedCompiler;
 import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
- * The compiler of the compile-only runtime of EMBEDDED compiles, loaded inside a
+ * The compiler of a runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
  * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
- * never set in that loader. Runs and tests, which set it, go through the Runner in other loaders.
+ * never set in that loader. Runs and tests, which set it, run in JVMs of their own.
  */
 public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**
@@ -47,7 +47,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     public IsolatedEmbeddedCompiler(final long maxHeap, final PrivateCopies copies) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
         if (ModuleCompiler.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
-            throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
+            throw new IllegalStateException("The runtime does not load javatools itself: " +
                 ModuleCompiler.class.getClassLoader());
         }
         this.compilers = new EmbeddedCompilers(poolSize(maxHeap));
@@ -82,7 +82,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * fails at once, and starts no compile.
      */
     @Override
-    public List<String> compile(final DirectCompileRequest request, final Logger logger) {
+    public List<String> compile(final EmbeddedCompileRequest request, final Logger logger) {
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }

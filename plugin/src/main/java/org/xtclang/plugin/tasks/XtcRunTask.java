@@ -53,7 +53,6 @@ import org.xtclang.plugin.internal.DefaultXtcRuntimeExtension;
 import org.xtclang.plugin.internal.Injections;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DetachedStrategy;
-import org.xtclang.plugin.launchers.DirectStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
 
@@ -268,12 +267,7 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
 
     ExecutionStrategy createStrategy() {
         final ExecutionMode mode = getExecutionMode().get();
-        if (mode == ExecutionMode.DIRECT && getDebug().isPresent()) {
-            throw new GradleException("[plugin] Task '" + getName() + "' cannot debug a DIRECT run: the debugger's agent" +
-                " would run in the Gradle daemon. Run it in its own JVM, with --mode=attached.");
-        }
         return switch (mode) {
-            case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> new DetachedStrategy<>(logger, resolveJavaExecutable());
             case EMBEDDED -> throw new GradleException("[plugin] Task '" + getName() + "' cannot run EMBEDDED, which is" +
@@ -360,12 +354,6 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     @Override
     public int size() {
         return taskLocalModules.get().size();
-    }
-
-    @Internal
-    public Property<@NotNull String> getMethodName() {
-        // Return property with default "run" - method name is per-module, accessed via XtcRunModule
-        return objects.property(String.class).convention("run");
     }
 
     // TODO: Have the task depend on actual output of all source sets.

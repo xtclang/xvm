@@ -18,7 +18,6 @@ import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
-import static org.xtclang.plugin.tasks.XtcLauncherTask.EXIT_CODE_ERROR;
 
 /**
  * Base class for forked (out-of-process) execution strategies.
@@ -26,6 +25,7 @@ import static org.xtclang.plugin.tasks.XtcLauncherTask.EXIT_CODE_ERROR;
  */
 public abstract class ForkedStrategy implements ExecutionStrategy {
 
+    private static final int EXIT_CODE_ERROR = 1;
     private static final int STD_BUFFER_SIZE = 8192;
     private static final long DESTROY_WAIT_SECONDS = 5;
     protected record StreamPlan(boolean copyStdout, boolean copyStderr) {}

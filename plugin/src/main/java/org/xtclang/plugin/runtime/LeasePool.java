@@ -13,7 +13,7 @@ import java.util.function.Supplier;
  * or hit an internal error, is closed instead of given back, so that whatever the failure left behind serves no later
  * compile.
  *
- * <p>The compile-only runtime's loader uses this from the plugin's loader, so it holds JDK types and its members only.
+ * <p>The runtime's loader uses this from the plugin's loader, so it holds JDK types and its members only.
  *
  * @param <M> a member
  */

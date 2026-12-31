@@ -3,22 +3,21 @@ package org.xtclang.plugin.runtime;
 import java.io.File;
 import java.util.List;
 
-public record DirectCompileRequest(
-        File projectDir,
+/**
+ * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
+ */
+public record EmbeddedCompileRequest(
         File outputDir,
         File resourceDir,
         List<File> modulePath,
         List<File> sourceFiles,
-        boolean rebuild,
-        boolean showVersion,
-        boolean verbose,
         boolean disableWarnings,
         boolean strict,
         boolean qualifiedOutputName,
         String xtcVersion,
         String timestamp) {
 
-    public DirectCompileRequest {
+    public EmbeddedCompileRequest {
         modulePath = List.copyOf(modulePath);
         sourceFiles = List.copyOf(sourceFiles);
     }

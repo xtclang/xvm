@@ -44,15 +44,16 @@ import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.launchers.AttachedStrategy;
-import org.xtclang.plugin.launchers.DirectStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
-import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
+import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
+    private static final String EMBEDDED_RUNTIME_SERVICE_NAME = "xtcEmbeddedRuntime";
+
     // Default values for inputs and outputs below are inherited from extension, can be reset per task
     protected final Property<@NotNull Boolean> disableWarnings;
     protected final Property<@NotNull Boolean> strict;
@@ -78,6 +79,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     // The APIs of the module dependencies, which is what the compile reads from them
     private final ConfigurableFileCollection compileModuleDependencyApis;
 
+    // The build-scoped owner of the runtimes of EMBEDDED compiles, made when the first one asks for it
+    private final Provider<EmbeddedRuntimeBuildService> embeddedRuntimeService;
+
     /**
      * Create an XTC Compile task. This goes through the Gradle build script, and task creation through
      * the project ObjectFactory.
@@ -88,7 +92,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * so that Gradle will correctly instantiate the task with build script reference (which is what happens
      * when you instantiate it from the ObjectFactory in a project):
      */
-    @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
+    // this-escape is safe: usesService() is Gradle's own, and doesn't depend on subclass state
+    @SuppressWarnings({"ConstructorNotProtectedInAbstractClass", "this-escape"})
     @Inject
     public XtcCompileTask(final ObjectFactory objects, final Project project, final SourceSet sourceSet) {
         // the compile task name should be determined by its source set
@@ -128,6 +133,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 compileModuleDependencyApis.from(XtcProjectDelegate.moduleApis(sourceConfig));
             }
         }
+
+        this.embeddedRuntimeService = project.getGradle().getSharedServices()
+            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class, _ -> {});
+        // so that Gradle closes it only once no task needs it
+        usesService(embeddedRuntimeService);
 
         // Conventions inherited from extension; can be reset on a per-task basis, of course.
         this.disableWarnings = objects.property(Boolean.class).convention(ext.getDisableWarnings());
@@ -360,7 +370,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 "disableWarnings drops them, as the command line's --strict and --nowarn");
         }
 
-        // Create and execute the compile strategy (builds CompilerOptions internally after javatools is loaded)
         final var strategy = createCompileStrategy();
         final int exitCode = strategy.execute(this);
         if (exitCode != 0) {
@@ -372,7 +381,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private ExecutionStrategy createCompileStrategy() {
         final ExecutionMode mode = getExecutionMode().get();
         return switch (mode) {
-            case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
             case EMBEDDED -> createEmbeddedStrategy();
@@ -384,32 +392,32 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
      * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
      */
     private ExecutionStrategy createEmbeddedStrategy() {
-        final DirectRuntimeBuildService service = getDirectRuntimeService().get();
+        final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
             toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
+            service.logOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
         // without the arguments, which may hold secrets, such as a password in a system property
         if (!getJvmArgs().get().isEmpty()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
+            service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
-            service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
+            service.logOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
                 " forked compiles only", logger);
         }
         if (getShowVersion().get() || getVerbose().get()) {
-            service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
+            service.logOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
                 "showVersion and verbose apply to forked compiles only", logger);
         }
         if (hasOutputRedirects()) {
-            service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
+            service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {

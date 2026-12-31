@@ -206,8 +206,6 @@ xtcCompile {
      *   - ATTACHED: Forked JVM with inherited I/O (default, isolated)
      *   - EMBEDDED: In the Gradle daemon, through the embedding API's module-set call, byte-identical to ATTACHED;
      *     forks instead where the daemon cannot compile (see the plugin's README)
-     *   - DIRECT: In the Gradle daemon, through the launcher; to be deprecated in a later release, with
-     *     compiles mapped to EMBEDDED (see the plugin's README)
      *   - DETACHED: Not supported for compile tasks
      *
      * Override per-task:
@@ -312,7 +310,7 @@ xtcRun {
     verbose = true
 
     /*
-    * Add a JVM argument to the defaults. Will be ignored if the launch does not spawn a forked JVM for its run.
+    * Add JVM arguments to those of the run's JVM.
     */
     jvmArgs("-showversion", "--enable-preview")
 
@@ -324,8 +322,6 @@ xtcRun {
      * Execution modes:
      *   - ATTACHED: Forked JVM with inherited I/O (default)
      *   - DETACHED: Forked JVM running in background with file redirects
-     *   - DIRECT: In the Gradle daemon; to be deprecated in a later release, when runs fork as ATTACHED
-     *     (see the plugin's README)
      *   - EMBEDDED: A compile mode; a run task set to it fails, and as the build's default it leaves runs ATTACHED
      *
      * ATTACHED MODE (default):

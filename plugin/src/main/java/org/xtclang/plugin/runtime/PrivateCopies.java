@@ -13,9 +13,9 @@ import org.gradle.api.logging.Logger;
 
 /**
  * One build's private copies of the files that its EMBEDDED compiles keep open or read again: the javatools jars that a
- * compile-only runtime loads, and the core modules that its module compilers read. So nothing that the build does to
- * the files they were copied from, such as extracting another XDK, or a clean, which on Windows could not delete a jar
- * that a loader holds open, reaches a runtime. A copy is made once for its content, in a temporary directory that is
+ * runtime loads, and the core modules that its module compilers read. So nothing that the build does to the files
+ * they were copied from, such as extracting another XDK, or a clean, which on Windows could not delete a jar that a
+ * loader holds open, reaches a runtime. A copy is made once for its content, in a temporary directory that is
  * deleted when the build is done; one of a daemon that crashed stays in the system's temporary directory.
  */
 public final class PrivateCopies {
