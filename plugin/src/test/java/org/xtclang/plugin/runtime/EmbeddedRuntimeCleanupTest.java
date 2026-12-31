@@ -20,7 +20,7 @@ class EmbeddedRuntimeCleanupTest {
     @Test
     void aClassThatIsNoCompilerClosesTheNewLoader() {
         final var loader = new TrackingLoader(false, false);
-        assertThrows(ClassCastException.class, () -> EmbeddedRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
+        assertThrows(ClassCastException.class, () -> EmbeddedRuntimeBuildService.loadRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
     }
 
@@ -28,7 +28,7 @@ class EmbeddedRuntimeCleanupTest {
     void linkageFailureClosesTheNewLoaderAndPreservesCloseFailure() {
         final var loader = new TrackingLoader(true, true);
         final var failure = assertThrows(LinkageError.class,
-            () -> EmbeddedRuntimeBuildService.loadCompileRuntimeEntry(loader, new PrivateCopies()));
+            () -> EmbeddedRuntimeBuildService.loadRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
         assertEquals(1, failure.getSuppressed().length);
         assertSame(loader.closeFailure, failure.getSuppressed()[0]);
@@ -50,8 +50,8 @@ class EmbeddedRuntimeCleanupTest {
         assertSame(second.closeFailure, failure.getSuppressed()[0].getCause());
     }
 
-    private static EmbeddedRuntimeBuildService.CompileRuntimeEntry entry(final TrackingLoader loader) {
-        return new EmbeddedRuntimeBuildService.CompileRuntimeEntry(loader, new IdleCompiler(), new AtomicInteger());
+    private static EmbeddedRuntimeBuildService.RuntimeEntry entry(final TrackingLoader loader) {
+        return new EmbeddedRuntimeBuildService.RuntimeEntry(loader, new IdleCompiler(), new AtomicInteger());
     }
 
     private static final class IdleCompiler implements EmbeddedCompiler {

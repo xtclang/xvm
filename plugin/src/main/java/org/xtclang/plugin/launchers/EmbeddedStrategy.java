@@ -50,7 +50,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     @Override
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in the daemon through the embedding API");
-        final List<String> failures = service.executeEmbeddedCompile(runtime,
+        final List<String> failures = service.compile(runtime,
             createCompileRequest(task), enableAssertions, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));

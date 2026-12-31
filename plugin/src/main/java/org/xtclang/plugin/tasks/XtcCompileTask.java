@@ -398,24 +398,24 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
             toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
+            service.logOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
         // without the arguments, which may hold secrets, such as a password in a system property
         if (!getJvmArgs().get().isEmpty()) {
-            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
+            service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
-            service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
+            service.logOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
                 " forked compiles only", logger);
         }
         if (getShowVersion().get() || getVerbose().get()) {
-            service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
+            service.logOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
                 "showVersion and verbose apply to forked compiles only", logger);
         }
         if (hasOutputRedirects()) {
-            service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
+            service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get());

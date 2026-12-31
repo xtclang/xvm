@@ -28,7 +28,7 @@ import org.xtclang.plugin.XtcLauncherRuntime;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 /**
- * Build-scoped owner of the compile-only runtimes of EMBEDDED compiles.
+ * Build-scoped owner of the runtimes of EMBEDDED compiles.
  *
  * <p>A runtime is shared within one build, but must not leak into later builds through daemon-global static state.
  * Gradle's shared build services have exactly that lifecycle.
@@ -44,22 +44,22 @@ public abstract class EmbeddedRuntimeBuildService
     private static final String COPIED_JAR = "javatools.jar";
 
     // by content, so that projects that each extracted the same XDK share one
-    private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
-    // what the compile-only runtimes read, deleted once they are closed
+    private final Map<String, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
+    // what the runtimes read, deleted once they are closed
     private final PrivateCopies copies = new PrivateCopies();
-    private final Set<String> embeddedNotes = ConcurrentHashMap.newKeySet();
+    private final Set<String> notes = ConcurrentHashMap.newKeySet();
 
     /**
-     * Compiles a compile task's modules as one module set in the compile-only runtime, on a module compiler for
+     * Compiles a compile task's modules as one module set in the runtime, on a module compiler for
      * its core, with its other module path entries as the set's input, and writes the modules' files when the call is
      * done.
      *
      * @param enableAssertions whether the compiler runs with assertions enabled
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
-    public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
+    public List<String> compile(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final Logger logger) {
-        final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, enableAssertions, logger);
+        final RuntimeEntry entry = getOrCreateRuntime(runtime, enableAssertions, logger);
         final List<String> failures;
         try {
             failures = entry.compiler().compile(request, logger);
@@ -71,22 +71,22 @@ public abstract class EmbeddedRuntimeBuildService
         return failures;
     }
 
-    private CompileRuntimeEntry getOrCreateCompileRuntime(final XtcLauncherRuntime runtime,
+    private RuntimeEntry getOrCreateRuntime(final XtcLauncherRuntime runtime,
             final boolean enableAssertions, final Logger logger) {
-        final String key = compileRuntimeKey(runtime, enableAssertions);
-        final CompileRuntimeEntry existing = compileRuntimes.get(key);
+        final String key = runtimeKey(runtime, enableAssertions);
+        final RuntimeEntry existing = runtimes.get(key);
         if (existing != null) {
-            logger.info("[plugin] [EMBEDDED] Reusing compile-only runtime '{}' after {} compile(s)",
+            logger.info("[plugin] [EMBEDDED] Reusing runtime '{}' after {} compile(s)",
                 runtime.source(), existing.compiles().get());
             return existing;
         }
-        return compileRuntimes.computeIfAbsent(key,
-            ignored -> createCompileRuntimeEntry(runtime, enableAssertions, logger));
+        return runtimes.computeIfAbsent(key,
+            ignored -> createRuntimeEntry(runtime, enableAssertions, logger));
     }
 
     // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
     // assertions are enabled, which a loader settles before it loads its first class
-    private static String compileRuntimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+    private static String runtimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         return RuntimeFingerprint.of(runtime, codeSourceUrl()) + "|assertions=" + enableAssertions;
     }
 
@@ -95,18 +95,18 @@ public abstract class EmbeddedRuntimeBuildService
      *
      * @param line what to say
      */
-    public void logEmbeddedOnce(final String line, final Logger logger) {
-        if (embeddedNotes.add(line)) {
+    public void logOnce(final String line, final Logger logger) {
+        if (notes.add(line)) {
             logger.lifecycle("[plugin] {}", line);
         }
     }
 
-    private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
+    private RuntimeEntry createRuntimeEntry(final XtcLauncherRuntime runtime,
             final boolean enableAssertions, final Logger logger) {
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()), copyJavatools(runtime, logger))
                 .toArray(URL[]::new);
-            logger.info("[plugin] [EMBEDDED] Creating build-scoped compile-only runtime '{}' with {} entries," +
+            logger.info("[plugin] [EMBEDDED] Creating build-scoped runtime '{}' with {} entries," +
                 " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
             final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
             // before any class of it loads: a forked compile runs with -ea as enableAssertions says, so that a compiler
@@ -115,20 +115,20 @@ public abstract class EmbeddedRuntimeBuildService
             // them
             loader.clearAssertionStatus();
             loader.setDefaultAssertionStatus(enableAssertions);
-            return loadCompileRuntimeEntry(loader, copies);
+            return loadRuntimeEntry(loader, copies);
         } catch (final Exception | Error e) {
-            throw failure(e, "Failed to create compile-only runtime for '{}'", runtime.source());
+            throw failure(e, "Failed to create runtime for '{}'", runtime.source());
         }
     }
 
-    static CompileRuntimeEntry loadCompileRuntimeEntry(final URLClassLoader loader, final PrivateCopies copies)
+    static RuntimeEntry loadRuntimeEntry(final URLClassLoader loader, final PrivateCopies copies)
             throws ReflectiveOperationException {
         try {
             final EmbeddedCompiler compiler = loader.loadClass(EMBEDDED_COMPILER_CLASS)
                 .asSubclass(EmbeddedCompiler.class)
                 .getConstructor(long.class, PrivateCopies.class)
                 .newInstance(DaemonHeap.maximum(), copies);
-            return new CompileRuntimeEntry(loader, compiler, new AtomicInteger());
+            return new RuntimeEntry(loader, compiler, new AtomicInteger());
         } catch (final ReflectiveOperationException | RuntimeException | Error e) {
             try {
                 loader.close();
@@ -140,21 +140,21 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * @return the compile-only runtime for a launcher runtime, if one was made
+     * @return the runtime for a launcher runtime, if one was made
      */
-    Optional<CompileRuntimeEntry> findCompileRuntime(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
-        return Optional.ofNullable(compileRuntimes.get(compileRuntimeKey(runtime, enableAssertions)));
+    Optional<RuntimeEntry> findRuntime(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+        return Optional.ofNullable(runtimes.get(runtimeKey(runtime, enableAssertions)));
     }
 
     /**
-     * @return the directory of the compile-only runtimes' private copies; null if none was made
+     * @return the directory of the runtimes' private copies; null if none was made
      */
     Path copiesRoot() {
         return copies.root();
     }
 
     /**
-     * Returns the private copy of each javatools jar of the compile-only runtime's classpath ({@link PrivateCopies}),
+     * Returns the private copy of each javatools jar of the runtime's classpath ({@link PrivateCopies}),
      * so that the loader holds no project's file open, which on Windows a clean could then not delete, and reads
      * nothing that a later task, such as another XDK's extraction, writes.
      */
@@ -171,7 +171,7 @@ public abstract class EmbeddedRuntimeBuildService
     private static URL codeSourceUrl() {
         final var codeSource = EmbeddedRuntimeBuildService.class.getProtectionDomain().getCodeSource();
         if (codeSource == null) {
-            throw failure("Plugin code source is not available for compile-only runtime loading");
+            throw failure("Plugin code source is not available for runtime loading");
         }
         return codeSource.getLocation();
     }
@@ -188,18 +188,18 @@ public abstract class EmbeddedRuntimeBuildService
     public void close() {
         // the build has ended, so no task gives this its logger
         final Logger logger = Logging.getLogger(EmbeddedRuntimeBuildService.class);
-        logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} compile-only runtime(s)",
-            compileRuntimes.size());
+        logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} runtime(s)",
+            runtimes.size());
         try {
-            closeEntries(compileRuntimes.values());
+            closeEntries(runtimes.values());
         } finally {
-            compileRuntimes.clear();
+            runtimes.clear();
             // last: on Windows no jar that a loader holds open can be deleted
             copies.close(logger);
         }
     }
 
-    static void closeEntries(final Collection<CompileRuntimeEntry> entries) {
+    static void closeEntries(final Collection<RuntimeEntry> entries) {
         GradleException firstFailure = null;
         for (final var entry : entries) {
             try {
@@ -218,10 +218,10 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * A compile-only runtime: its classloader, which never runs a program, and its compiler. Closing it
+     * A runtime: its classloader, which never runs a program, and its compiler. Closing it
      * closes both.
      */
-    record CompileRuntimeEntry(
+    record RuntimeEntry(
             URLClassLoader classLoader,
             EmbeddedCompiler compiler,
             AtomicInteger compiles) implements Closeable {
@@ -231,7 +231,7 @@ public abstract class EmbeddedRuntimeBuildService
             try (classLoader) {
                 compiler.close();
             } catch (final Exception e) {
-                throw failure(e, "Failed to close compile-only runtime");
+                throw failure(e, "Failed to close runtime");
             }
         }
     }
