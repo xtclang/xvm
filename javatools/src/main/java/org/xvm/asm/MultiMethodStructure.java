@@ -54,7 +54,7 @@ public class MultiMethodStructure
 
     protected void assembleChildren(DataOutput out)
             throws IOException {
-        if (getParent().getFormat() == Format.CONST && !s_tloIgnoreNative.get()) {
+        if (isConstParent() && !s_tloIgnoreNative.get()) {
             // ensure we don't persist the (funky) Const interface functions created by
             // ClassStructure.synthesizeConstInterface();
             // note that the super.assembleChildren() method uses just two virtual methods:
@@ -69,6 +69,17 @@ public class MultiMethodStructure
         } else {
             super.assembleChildren(out);
         }
+    }
+
+    /**
+     * @return true iff the parent is a const, or a composite of siblings that has a const among them, whose formats can
+     *         differ
+     */
+    private boolean isConstParent() {
+        Component parent = getParent();
+        return parent instanceof CompositeComponent composite
+                ? composite.components().stream().anyMatch(sibling -> sibling.getFormat() == Format.CONST)
+                : parent.getFormat() == Format.CONST;
     }
 
     // ----- Component methods ---------------------------------------------------------------------

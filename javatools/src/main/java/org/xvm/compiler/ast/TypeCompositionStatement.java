@@ -707,6 +707,7 @@ public class TypeCompositionStatement
             boolean fExplicitlyPublic    = false;
             boolean fExplicitlyProtected = false;
             boolean fExplicitlyPrivate   = false;
+            boolean fValid               = true;
 
             for (Token token : modifiers) {
                 int     nBits;
@@ -742,18 +743,21 @@ public class TypeCompositionStatement
 
                 if (fAlready) {
                     token.log(errs, getSource(), Severity.ERROR, Compiler.DUPLICATE_MODIFIER);
+                    fValid = false;
                 } else if ((nAllowed & nBits) == 0) {
                     token.log(errs, getSource(), Severity.ERROR, Compiler.ILLEGAL_MODIFIER);
+                    fValid = false;
                 } else if ((nSpecified & nBits) != 0) {
                     token.log(errs, getSource(), Severity.ERROR, Compiler.CONFLICTING_MODIFIER);
+                    fValid = false;
                 }
 
                 nSpecified |= nBits;
             }
 
             // verification that if one access modifier is explicit, that the component correctly
-            // used that access modifier
-            if (fExplicitlyPublic ^ fExplicitlyProtected ^ fExplicitlyPrivate) {
+            // used that access modifier, unless the modifiers have an error, which was reported above
+            if (fValid && (fExplicitlyPublic ^ fExplicitlyProtected ^ fExplicitlyPrivate)) {
                 assert (component.getAccess() == Access.PUBLIC   ) == fExplicitlyPublic;
                 assert (component.getAccess() == Access.PROTECTED) == fExplicitlyProtected;
                 assert (component.getAccess() == Access.PRIVATE  ) == fExplicitlyPrivate;
