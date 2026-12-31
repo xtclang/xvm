@@ -31,7 +31,13 @@ final class FakeCompilerProcess {
     private FakeCompilerProcess() {
     }
 
+    /**
+     * @param args none, or any for a process that never says that it can take a compile
+     */
     public static void main(final String[] args) throws Exception {
+        if (args.length > 0) {
+            new CountDownLatch(1).await();
+        }
         final PrintStream raw = System.out;
         final var out = new ObjectOutputStream(raw);
         out.flush();

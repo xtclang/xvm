@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,20 @@ class CompilerProcessTest {
         assertTrue(thrown.getMessage().startsWith("The compiler process " + process.pid() +
             " was ended: a cancelled compile did not stop within 0 ms"), thrown.getMessage());
         assertFalse(process.isUsable());
+    }
+
+    @Test
+    void aProcessThatEndsWhileItStartsAsAnotherCompileWasCancelledMayBeTriedAgain() throws Exception {
+        process.close();
+        process = process(Duration.ZERO, () -> {}, "silent");
+        final var other = new FutureTask<>(() -> assertThrows(CompilerProcessStartException.class,
+            () -> compile(FakeCompilerProcess.ANSWER)));
+        new Thread(other).start();
+        while (process.compiles() == 0) {
+            Thread.onSpinWait();
+        }
+        new Cancellable(request(FakeCompilerProcess.ANSWER, List.of())).cancel();
+        assertTrue(other.get().isCancelled());
     }
 
     @Test
@@ -193,9 +208,10 @@ class CompilerProcessTest {
         return process.compile(request(what, List.of()), NO_LOG);
     }
 
-    private static CompilerProcess process(final Duration cancel, final Runnable cleanup) {
-        return new CompilerProcess(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
-            System.getProperty("java.class.path"), FakeCompilerProcess.class.getName()), directory(), cancel, cleanup, NO_LOG);
+    private static CompilerProcess process(final Duration cancel, final Runnable cleanup, final String... args) {
+        final var command = Stream.concat(Stream.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp", System.getProperty("java.class.path"), FakeCompilerProcess.class.getName()), Stream.of(args)).toList();
+        return new CompilerProcess(command, directory(), cancel, cleanup, NO_LOG);
     }
 
     private static Path directory() {

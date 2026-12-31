@@ -108,7 +108,9 @@ public abstract class EmbeddedRuntimeBuildService
                 compiler.compiles());
             return compile(compiler, request, logger);
         } catch (final CompilerProcessStartException e) {
-            notStarted.putIfAbsent(key, e);
+            if (!e.isCancelled()) {
+                notStarted.putIfAbsent(key, e);
+            }
             throw e;
         } catch (final GradleException e) {
             if (e.getMessage().contains("OutOfMemoryError")) {

@@ -73,6 +73,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private volatile boolean failed;
     // whether the process has said that it can take a compile; from then on a compile that it was sent may have run
     private volatile boolean started;
+    // whether this ended the process as a cancelled compile did not stop
+    private volatile boolean cancelled;
     // why this ended the process, if it did not end by itself
     private volatile String reason;
     // how the process ended; set before each compile is told, so that a compile that comes later sees it
@@ -165,7 +167,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 throw e;
             }
             // without its id, so that the build says the same of each process that does not start
-            throw new CompilerProcessStartException("The compiler process" + ended, e);
+            throw new CompilerProcessStartException("The compiler process" + ended, e, cancelled);
         } finally {
             answers.remove(id);
         }
@@ -183,6 +185,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                         : own.take();
                     switch (answer) {
                         case null -> {
+                            this.cancelled = true;
                             end("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
                             // the next answer is that it has
                             ending = true;
