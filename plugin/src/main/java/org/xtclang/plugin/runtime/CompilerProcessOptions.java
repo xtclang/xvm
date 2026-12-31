@@ -25,7 +25,8 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     private static final Pattern INITIAL = Pattern.compile("(?:-Xms|-XX:(?:Initial|Min)HeapSize=)(" + SIZE + ")");
     private static final Pattern RAM_LIMIT = Pattern.compile("-XX:MaxRAM(?:=" + SIZE +
         "|Fraction=[0-9]+|Percentage=[0-9]+(?:[.][0-9]+)?)");
-    private static final Pattern STACK = Pattern.compile("-Xss" + SIZE);
+    private static final Pattern NON_HEAP_SIZE = Pattern.compile(
+        "(?:-Xss|-XX:(?:MaxMetaspaceSize|ReservedCodeCacheSize)=)" + SIZE);
     private static final List<String> ENVIRONMENT = List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS");
 
     public CompilerProcessOptions {
@@ -89,7 +90,7 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     }
 
     private static boolean reusable(final String arg) {
-        return setsMaximum(arg) || INITIAL.matcher(arg).matches() || STACK.matcher(arg).matches()
+        return setsMaximum(arg) || INITIAL.matcher(arg).matches() || NON_HEAP_SIZE.matcher(arg).matches()
             || arg.equals("-ea") || arg.equals("-da") || arg.equals("--enable-preview")
             || arg.equals("--enable-native-access=ALL-UNNAMED")
             || arg.startsWith("-D");

@@ -95,7 +95,8 @@ The property and `--mode` take a mode in lower or upper case:
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each, and paths in them should be
      absolute, as the process does not run in the project's directory. The plugin shares processes for ordinary heap
-     and stack sizes, assertions, the plugin defaults and system properties. Argument order is significant.
+     and stack sizes, `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`, assertions, the plugin defaults and system
+     properties. Argument order is significant.
      Agents, Java argument files, unrecognized flags and nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or
      `_JAVA_OPTIONS` use `ATTACHED` in the project directory. Gradle reruns these tasks because the arguments can refer to additional
      files and per-launch actions. A shared process does not take

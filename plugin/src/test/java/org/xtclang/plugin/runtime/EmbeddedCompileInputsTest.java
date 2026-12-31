@@ -82,16 +82,25 @@ class EmbeddedCompileInputsTest {
 
     @Test
     void twoDifferentFlagSetsCanStayWarmAcrossBuilds() {
-        final String first = process("a", 2);
-        final String second = process("b", 2);
+        final String first = process("-Dmodule.name=a", 2);
+        final String second = process("-Dmodule.name=b", 2);
         assertNotEquals(first, second);
-        assertEquals(first, process("a", 2));
-        assertEquals(second, process("b", 0));
-        assertNotEquals(first, process("a", 0));
+        assertEquals(first, process("-Dmodule.name=a", 2));
+        assertEquals(second, process("-Dmodule.name=b", 0));
+        assertNotEquals(first, process("-Dmodule.name=a", 0));
     }
 
-    private String process(final String name, final int limit) {
-        final String output = runner("-Pflag=-Dmodule.name=" + name, "-PxtcEmbeddedMaxKeptProcesses=" + limit,
+    @Test
+    void nonHeapLimitsSelectDistinctReusableProcesses() {
+        for (final String option : List.of("-XX:MaxMetaspaceSize=", "-XX:ReservedCodeCacheSize=")) {
+            final String first = process(option + "128m", 2);
+            assertNotEquals(first, process(option + "256m", 2));
+            assertEquals(first, process(option + "128m", 0));
+        }
+    }
+
+    private String process(final String arg, final int limit) {
+        final String output = runner("-Pflag=" + arg, "-PxtcEmbeddedMaxKeptProcesses=" + limit,
             "--rerun-tasks").build().getOutput();
         final var pid = Pattern.compile("Using compiler process (\\d+) after").matcher(output);
         assertTrue(pid.find(), output);
