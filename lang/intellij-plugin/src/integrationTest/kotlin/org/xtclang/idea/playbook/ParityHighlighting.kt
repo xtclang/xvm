@@ -124,13 +124,12 @@ internal fun ParityScenarios.highlightingCases() {
     }
 }
 
-/**
- * Capture the installed scheme without cycling the visible editor through other palettes, beside the project: IntelliJ
- * would index a new file in it during the next case, and drop an action that the case then chooses.
- */
+/** Capture the installed scheme without cycling the visible editor through other palettes. */
 internal fun ParityWorkspace.captureColorScheme(document: ParityWorkspace.Document) {
     with(driver) {
         withContext(OnDispatcher.EDT) {
+            // TODO LSP4IJ: UP117 — saved beside the project: IntelliJ would index a new file in it during the next case, and
+            //  a code action that the case then chooses would be dropped (redhat-developer/lsp4ij#3036)
             val image = projectRoot.parent.resolve("$id-current-theme.png")
             utility(HighlightingProbe::class).screenshot(document.editor.editor, image.toString())
         }
