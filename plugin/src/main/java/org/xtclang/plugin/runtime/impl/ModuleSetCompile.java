@@ -4,6 +4,7 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -225,6 +226,11 @@ final class ModuleSetCompile {
         try {
             if (isCancelled()) {
                 return List.of("cancelled");
+            }
+            // Only the Gradle task knows when all output renames have completed. A crash before it
+            // removes this marker makes the next compile discard the incomplete set.
+            if (request.publicationMarker() != null) {
+                Files.createFile(request.publicationMarker().toPath());
             }
             final var written = CANCELLABLE_WRITE
                 ? build.write(outputDir, naming, this::isCancelled)

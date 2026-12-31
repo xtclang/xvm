@@ -7,6 +7,10 @@ import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +36,7 @@ import org.gradle.api.tasks.Classpath;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
+import org.gradle.api.tasks.LocalState;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputDirectory;
 import org.gradle.api.tasks.PathSensitive;
@@ -320,7 +325,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         if (getExecutionMode().get() == ExecutionMode.EMBEDDED && getEmbeddedKeepBetweenBuilds().get()) {
             embeddedRuntimeService.get().configureRetention(EmbeddedCompilerSettings.from(this));
         }
-        return !hasOpaqueJvmOptions();
+        return !hasOpaqueJvmOptions() && !publicationIncomplete();
     }
 
     private boolean hasOpaqueJvmOptions() {
@@ -432,6 +437,50 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return getSource(); // All .x files in the source tree for dependency tracking
     }
 
+    /**
+     * A failed compile may have replaced only part of the module set. Keep the marker outside the
+     * module path and the cached output, including while final output names are being assigned.
+     */
+    @LocalState
+    public File getIncompletePublication() {
+        return getOutputDirectoryInternal().getAsFile().toPath().resolveSibling(".xtc-incomplete").toFile();
+    }
+
+    private boolean publicationIncomplete() {
+        return getIncompletePublication().exists() || !abandonedStaging().isEmpty();
+    }
+
+    // ModuleSetBuild stages inside the output directory. Even an earlier compiler without a marker can
+    // leave such a directory on the next compile's recursive module path.
+    private List<Path> abandonedStaging() {
+        final Path output = getOutputDirectoryInternal().getAsFile().toPath();
+        if (!Files.isDirectory(output)) {
+            return List.of();
+        }
+        try (var entries = Files.newDirectoryStream(output, ".xtc-*")) {
+            final List<Path> abandoned = new ArrayList<>();
+            for (final Path path : entries) {
+                if (path.getFileName().toString().matches("\\.xtc-[0-9]+") &&
+                        Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+                    abandoned.add(path);
+                }
+            }
+            return abandoned;
+        } catch (final IOException e) {
+            throw failure(e, "Cannot check for interrupted publication in {}", output);
+        }
+    }
+
+    private static void discardModules(final Path directory) throws IOException {
+        try (var files = Files.newDirectoryStream(directory, "*.xtc")) {
+            for (final Path file : files) {
+                if (!Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.delete(file);
+                }
+            }
+        }
+    }
+
     @TaskAction
     @Override
     public void executeTask() {
@@ -443,11 +492,30 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         }
 
         final var strategy = createCompileStrategy();
-        final int exitCode = strategy.execute(this);
-        if (exitCode != 0) {
-            throw failure("Compilation failed with exit code: {}", exitCode);
+        final Path marker = getIncompletePublication().toPath();
+        final List<Path> abandoned = abandonedStaging();
+        try {
+            if (Files.exists(marker) || !abandoned.isEmpty()) {
+                final Path output = getOutputDirectoryInternal().getAsFile().toPath();
+                logger.info("[plugin] Rebuilding after interrupted module publication in {}", output);
+                discardModules(output);
+                for (final Path staging : abandoned) {
+                    discardModules(staging);
+                    Files.delete(staging);
+                }
+                Files.deleteIfExists(marker);
+            }
+            final int exitCode = strategy.execute(this);
+            if (exitCode != 0) {
+                throw failure("Compilation failed with exit code: {}", exitCode);
+            }
+            finalizeOutputs();
+            if (strategy.getMode() == ExecutionMode.EMBEDDED) {
+                Files.deleteIfExists(marker);
+            }
+        } catch (final IOException e) {
+            throw failure(e, "Cannot recover or finalize module outputs for {}", getPath());
         }
-        finalizeOutputs();
     }
 
     private ExecutionStrategy createCompileStrategy() {

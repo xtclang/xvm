@@ -1,6 +1,7 @@
 package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -65,6 +66,51 @@ class EmbeddedCompileInputsTest {
     private static void rejected(final GradleRunner runner, final String diagnostic) {
         final String output = runner.buildAndFail().getOutput();
         assertTrue(output.contains(diagnostic), output);
+    }
+
+    @Test
+    void abandonedStagingCannotSatisfyAnImport() throws IOException {
+        runner().build();
+        final Path lib = project.resolve("build/xtc/main/lib");
+        final Path staging = Files.createTempDirectory(lib, ".xtc-");
+        Files.move(lib.resolve("Hello.xtc"), staging.resolve("Hello.xtc"));
+        Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
+        Files.writeString(project.resolve("src/main/x/User.x"), "module User { package hello import Hello; }");
+
+        rejected(runner(), "COMPILER-24");
+        assertFalse(Files.exists(staging));
+        assertFalse(Files.exists(lib.resolve("User.xtc")));
+        assertTrue(Files.exists(lib.resolveSibling(".xtc-incomplete")));
+        Files.move(project.resolve("Hello.x"), project.resolve("src/main/x/Hello.x"));
+        runner().build();
+        assertTrue(Files.exists(lib.resolve("User.xtc")));
+        assertFalse(Files.exists(lib.resolveSibling(".xtc-incomplete")));
+    }
+
+    @Test
+    void interruptedPublicationIsRebuiltBeforeReusingOutputs() throws IOException {
+        final Path lib = project.resolve("build/xtc/main/lib");
+        final Path marker = lib.resolveSibling(".xtc-incomplete");
+        Files.writeString(project.resolve("src/main/x/Other.x"), "module Other {}");
+        runner().build();
+        assertFalse(Files.exists(marker));
+        Files.createFile(marker);
+        final var rebuilt = runner().build();
+        assertEquals(TaskOutcome.SUCCESS, rebuilt.task(":compileXtc").getOutcome());
+        assertTrue(rebuilt.getOutput().contains("Rebuilding after interrupted module publication"), rebuilt.getOutput());
+        assertTrue(Files.exists(lib.resolve("Hello.xtc")));
+        assertTrue(Files.exists(lib.resolve("Other.xtc")));
+        assertFalse(Files.exists(marker));
+        assertEquals(TaskOutcome.UP_TO_DATE, runner().build().task(":compileXtc").getOutcome());
+
+        Files.createFile(marker);
+        Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
+        Files.writeString(project.resolve("src/main/x/Other.x"), "module Other { package hello import Hello; }");
+        final Path unrelated = Files.writeString(lib.resolve("keep.txt"), "keep");
+        rejected(runner("-PxtcDefaultExecutionMode=attached"), "COMPILER-24");
+        assertFalse(Files.exists(lib.resolve("Hello.xtc")));
+        assertFalse(Files.exists(lib.resolve("Other.xtc")));
+        assertTrue(Files.exists(unrelated));
     }
 
     @Test

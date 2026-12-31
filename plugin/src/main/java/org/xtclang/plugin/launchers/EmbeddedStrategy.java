@@ -114,7 +114,8 @@ public class EmbeddedStrategy implements ExecutionStrategy {
             task.getStrict().get(),
             task.getQualifiedOutputName().get(),
             semanticVersion,
-            task.getTimestamp().getOrNull()
+            task.getTimestamp().getOrNull(),
+            task.getIncompletePublication()
         );
     }
 }
