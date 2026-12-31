@@ -94,7 +94,7 @@ class RuntimeFingerprintTest {
         final var expected = RuntimeFingerprint.of(runtime, tempDir.toUri().toURL());
         Files.writeString(jar, "replacement");
         final var copies = new PrivateCopies(tempDir);
-        assertThrows(UncheckedIOException.class, () -> EmbeddedRuntimeBuildService.copyJavatools(runtime, expected,
+        assertThrows(UncheckedIOException.class, () -> new RuntimeKey(expected, true).copyJavatools(runtime,
             copies, (_, _, _) -> {}).toList());
         try (var files = Files.list(copies.root())) {
             assertEquals(0, files.count());

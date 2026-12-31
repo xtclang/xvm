@@ -102,9 +102,9 @@ class KeptCompileTest {
         final var one = new CompilerProcessOptions(java(), List.of("-Dname=a", "-Dname=b"), "1g");
         final var two = new CompilerProcessOptions(java(), List.of("-Dname=b", "-Dname=a"), "1g");
         final var same = new CompilerProcessOptions(java(), List.of("-Dname=a", "-Dname=b"), "1g");
-        final var first = EmbeddedRuntimeBuildService.processKey(runtime, true, one);
-        assertEquals(first, EmbeddedRuntimeBuildService.processKey(runtime, true, same));
-        assertNotEquals(first, EmbeddedRuntimeBuildService.processKey(runtime, true, two));
+        final var first = CompilerProcesses.processKey(runtime, true, one);
+        assertEquals(first, CompilerProcesses.processKey(runtime, true, same));
+        assertNotEquals(first, CompilerProcesses.processKey(runtime, true, two));
     }
 
     @Test
@@ -120,7 +120,7 @@ class KeptCompileTest {
     }
 
     private List<String> heap(final List<String> jvmArgs, final String maxHeap) {
-        return EmbeddedRuntimeBuildService.processCommand(new CompilerProcessOptions("java", jvmArgs, maxHeap), true,
+        return CompilerProcesses.processCommand(new CompilerProcessOptions("java", jvmArgs, maxHeap), true,
             "classes", dir).stream().filter(arg -> arg.startsWith("-Xmx")).toList();
     }
 
@@ -176,7 +176,7 @@ class KeptCompileTest {
         final var copies = Files.createTempDirectory(dir, "xtc-embedded-");
         Files.writeString(copies.resolve("copy"), "");
         final var builder = new ProcessBuilder(
-            EmbeddedRuntimeBuildService.processCommand(process("256m"), true, classPath, copies));
+            CompilerProcesses.processCommand(process("256m"), true, classPath, copies));
         // which logs to the standard output from the JVM's start on
         builder.environment().put("JAVA_TOOL_OPTIONS", "-Xlog:gc*");
         final Process process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();

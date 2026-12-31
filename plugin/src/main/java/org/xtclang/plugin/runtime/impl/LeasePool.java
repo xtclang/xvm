@@ -1,4 +1,4 @@
-package org.xtclang.plugin.runtime;
+package org.xtclang.plugin.runtime.impl;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -14,11 +14,9 @@ import java.util.function.UnaryOperator;
  * or hit an internal error, is closed instead of given back, so that whatever the failure left behind serves no later
  * compile.
  *
- * <p>The runtime's loader uses this from the plugin's loader, so it holds JDK types and its members only.
- *
  * @param <M> a member
  */
-public final class LeasePool<M> {
+final class LeasePool<M> {
     private final int size;
     private final Supplier<M> factory;
     private final Consumer<M> closer;
@@ -30,7 +28,7 @@ public final class LeasePool<M> {
      * @param factory makes a member
      * @param closer  closes a member
      */
-    public LeasePool(final int size, final Supplier<M> factory, final Consumer<M> closer) {
+    LeasePool(final int size, final Supplier<M> factory, final Consumer<M> closer) {
         if (size <= 0) {
             throw new IllegalArgumentException("A pool of " + size + " members leases none");
         }
@@ -45,7 +43,7 @@ public final class LeasePool<M> {
      * @return the member
      * @throws InterruptedException if interrupted while waiting
      */
-    public synchronized M acquire() throws InterruptedException {
+    synchronized M acquire() throws InterruptedException {
         while (idle.isEmpty() && members.size() >= size) {
             wait();
         }
@@ -63,7 +61,7 @@ public final class LeasePool<M> {
      *
      * @param member the member
      */
-    public synchronized void release(final M member) {
+    synchronized void release(final M member) {
         if (members.contains(member) && !idle.contains(member)) {
             idle.push(member);
         }
@@ -76,7 +74,7 @@ public final class LeasePool<M> {
      *
      * @param member the member
      */
-    public synchronized void discard(final M member) {
+    synchronized void discard(final M member) {
         final boolean ours = members.remove(member);
         notifyAll();
         if (ours) {
@@ -90,7 +88,7 @@ public final class LeasePool<M> {
      *
      * @param renew makes the kept member's successor, such as one that forgets what its compiles read
      */
-    public synchronized void trimToOne(final UnaryOperator<M> renew) {
+    synchronized void trimToOne(final UnaryOperator<M> renew) {
         if (idle.isEmpty()) {
             return;
         }
@@ -111,7 +109,7 @@ public final class LeasePool<M> {
      *
      * @return how many were closed
      */
-    public synchronized int closeAll() {
+    synchronized int closeAll() {
         final var all = List.copyOf(members);
         members.clear();
         idle.clear();
@@ -122,7 +120,7 @@ public final class LeasePool<M> {
     /**
      * @return the members
      */
-    public synchronized List<M> members() {
+    synchronized List<M> members() {
         return List.copyOf(members);
     }
 }
