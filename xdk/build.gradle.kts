@@ -136,6 +136,8 @@ dependencies {
     // Test dependencies for integration tests
     testImplementation(libs.javatools)
     testImplementation(libs.javatools.utils)
+    // the tags of the tests (org.xvm.testing)
+    testImplementation(testFixtures(libs.javatools.utils))
     xdkJavaToolsJitBridge(libs.javatools.jitbridge)
     xtcModule(libs.bundles.xdk.libraries)
 }

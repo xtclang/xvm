@@ -290,6 +290,12 @@ Version catalog entries belong to the group whose sources use them, found from t
 
 So a VS Code-only change (such as the weekly Dependabot npm bumps) does not build and verify the IntelliJ plugin with the two IntelliJ distributions (~3 GB) that downloads, an IntelliJ-only change does not run the VS Code tests, a change to the MCP server alone runs neither the LSP server's other tests nor a plugin's checks, and a compiler change, or one to a library that the LSP server runs programs and tests with, runs only the core checks. A change to another library or to `manualTests` alone runs no lang check: few of the core checks' tests read those files, and `nightly.yml`, which runs every test, finds one that such a change breaks. It also finds an MCP tool that a change to the rest of the LSP server breaks.
 
+### Integration and slow tests
+
+Two JUnit tags, shared by the Java projects (`javatools_utils`' test fixtures), keep the longer tests out of a local build: `integration` (`@IntegrationTest`) for tests that start Gradle builds or that compile and run modules with the installed XDK, and `slow` (`@Slow`) for the few that take much longer than the others, all of them the Gradle plugin's today. `-Porg.xtclang.java.test.tags` chooses the tests: `default` leaves out both kinds, `all` runs every test, and any other value is a JUnit tag expression, such as `integration`.
+
+`build-and-test` always runs the integration tests. It runs the slow ones too on every master push and dispatch, and for a pull request that changes the plugin or its build (the `changes` job's `plugin` output); other pull requests pass `!slow`.
+
 ### Documentation-only changes
 
 A pull request or a master push whose changes are all in the `docs` group needs no build or tests: the `changes` job reports `docs-only=true`, `build-and-test` (and the plugin integration test after it) is skipped, and the required `All builds complete` check reports success. A master push like that publishes no snapshot, Docker image or Homebrew formula, which would be the previous push's build again, and `release.yml` can release the commit at once: it requires a passed `commit.yml` run, and builds and tests what it releases itself.

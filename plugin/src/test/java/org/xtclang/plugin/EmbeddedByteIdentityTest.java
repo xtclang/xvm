@@ -26,8 +26,10 @@ import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+
+import org.xvm.testing.IntegrationTest;
+import org.xvm.testing.Slow;
 
 /**
  * Compiles one small multi-project XTC build ATTACHED, then EMBEDDED in the same directory, and requires the same bytes
@@ -36,10 +38,11 @@ import org.junit.jupiter.api.io.TempDir;
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
  * task gives the compiler's JVM a stack size and a system property, which a compile in the daemon does not take, two
  * modules of one task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
- * module that does not compile with its importer, which both modes refuse alike.
+ * module that does not compile with its importer, which both modes refuse alike. EmbeddedCompileInputsTest compares the
+ * bytes of two small modules in every run.
  */
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-    disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
+@IntegrationTest
+@Slow
 class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");

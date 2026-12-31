@@ -10,6 +10,9 @@ plugins {
 }
 
 dependencies {
+    // the tags of the tests (IntegrationTest, Slow)
+    testFixturesImplementation(platform(libs.junit.bom))
+    testFixturesImplementation(libs.junit.jupiter)
     compileOnly(libs.jetbrains.annotations)
     testCompileOnly(libs.jetbrains.annotations)
 }

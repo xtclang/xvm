@@ -11,11 +11,11 @@ import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xvm.asm.BuildInfo;
 import org.xvm.testing.Await;
+import org.xvm.testing.IntegrationTest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -37,14 +37,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>Network access for Gradle wrapper download (first run only)</li>
  * </ul>
  *
- * <p>Enable these tests by setting environment variable: {@code RUN_INTEGRATION_TESTS=true}
+ * <p>Enable these tests with {@code -Porg.xtclang.java.test.tags=all}
  *
  * // TODO: Consider running these tests in CI on a scheduled basis (nightly) rather than on every build
  * // TODO: Consider using TestKit with a shared Gradle home to speed up repeated runs
  * // TODO: Consider caching the Gradle wrapper and dependencies in CI
  */
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-    disabledReason = "Spawns multiple Gradle builds which are slow with empty cache")
+@IntegrationTest
 public class XtcProjectCreatorIntegrationTest {
 
     @TempDir
