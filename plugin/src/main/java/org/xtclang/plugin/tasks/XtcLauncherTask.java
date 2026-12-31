@@ -26,6 +26,7 @@ import org.xtclang.plugin.XtcJavaToolsRuntime;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcLauncherTaskExtension;
 import org.xtclang.plugin.XtcProjectDelegate;
+import org.xtclang.plugin.XtcSourceSets;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ModulePathResolver;
@@ -95,7 +96,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         this.xdkContentsDir = XtcProjectDelegate.getXdkContentsDir(project);
         this.xdkFileTree = xdkContentsDir.map(dir -> objects.fileTree().setDir(dir));
 
-        final var sourceSets = XtcProjectDelegate.getSourceSets(project);
+        final var sourceSets = XtcSourceSets.getSourceSets(project);
         this.sourceSetNames = new ArrayList<>();
         this.sourceSetOutputDirs = new LinkedHashMap<>();
         // Source sets may be added after this task is realized. Retain only their names
@@ -103,7 +104,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         sourceSets.all(sourceSet -> {
             sourceSetNames.add(sourceSet.getName());
             sourceSetOutputDirs.put(sourceSet.getName(),
-                XtcProjectDelegate.getXtcSourceSetOutputDirectory(project, sourceSet));
+                XtcSourceSets.getXtcSourceSetOutputDirectory(project, sourceSet));
         });
 
         this.stdoutPath = objects.property(String.class).convention(ext.getStdoutPath());

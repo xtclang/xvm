@@ -85,7 +85,7 @@ public class SimpleXtcPluginTest {
         project.getPluginManager().apply(JavaBasePlugin.class);
         project.getPluginManager().apply(XtcPlugin.XtcProjectPlugin.class);
         final var compile = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
-        final var sources = XtcProjectDelegate.getMainSourceSet(project).getExtensions()
+        final var sources = XtcSourceSets.getMainSourceSet(project).getExtensions()
             .getByType(XtcSourceDirectorySet.class);
         final var directory = project.getProjectDir().toPath().resolve("src/main/x/runtime");
         Files.createDirectories(directory.resolve("parts"));
@@ -150,7 +150,7 @@ public class SimpleXtcPluginTest {
         final var project = newProject("lateResourceRoot");
         project.getPluginManager().apply(XtcPlugin.XtcProjectPlugin.class);
         final var copy = project.getTasks().named("processXtcResources", Copy.class).get();
-        final var resources = XtcProjectDelegate.getMainSourceSet(project).getResources();
+        final var resources = XtcSourceSets.getMainSourceSet(project).getResources();
         final var directory = project.getProjectDir().toPath().resolve("extra-resources");
         Files.createDirectories(directory);
         final var included = Files.writeString(directory.resolve("included.txt"), "included");
@@ -203,9 +203,9 @@ public class SimpleXtcPluginTest {
         final var compileTestXtc = tasks.named("compileTestXtc", XtcCompileTask.class).get();
         final var testXtc = tasks.named(XTC_TEST_TASK_NAME, XtcTestTask.class).get();
 
-        final var mainOutputDir = XtcProjectDelegate.getXtcSourceSetOutputDirectory(
+        final var mainOutputDir = XtcSourceSets.getXtcSourceSetOutputDirectory(
             project,
-            XtcProjectDelegate.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME)
+            XtcSourceSets.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME)
         ).get().getAsFile();
 
         assertEquals(SourceSet.TEST_SOURCE_SET_NAME, compileTestXtc.getCompileSourceSetName());

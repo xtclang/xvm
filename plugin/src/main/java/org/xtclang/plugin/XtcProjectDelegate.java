@@ -33,8 +33,6 @@ import static org.xtclang.plugin.XtcPluginConstants.XTC_EXTENSION_NAME_TEST;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_LANGUAGE_NAME;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_TEST_TASK_NAME;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_MODULE_FILE_EXTENSION;
-import static org.xtclang.plugin.XtcPluginConstants.XTC_SOURCE_FILE_EXTENSION;
-import static org.xtclang.plugin.XtcPluginConstants.XTC_SOURCE_SET_DIRECTORY_ROOT_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.capitalize;
 
 import java.net.URL;
@@ -60,12 +58,9 @@ import org.gradle.api.file.ProjectLayout;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.plugins.JavaPlugin;
-import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Copy;
 import org.gradle.api.tasks.SourceSet;
-import org.gradle.api.tasks.SourceSetContainer;
-import org.gradle.api.tasks.SourceSetOutput;
 import org.gradle.api.tasks.TaskCollection;
 import org.gradle.api.tasks.TaskContainer;
 import org.gradle.api.tasks.TaskProvider;
@@ -78,7 +73,6 @@ import org.jetbrains.annotations.NotNull;
 import org.xtclang.plugin.internal.DefaultXtcCompilerExtension;
 import org.xtclang.plugin.internal.DefaultXtcExtension;
 import org.xtclang.plugin.internal.DefaultXtcRuntimeExtension;
-import org.xtclang.plugin.internal.DefaultXtcSourceDirectorySet;
 import org.xtclang.plugin.internal.DefaultXtcTestExtension;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.tasks.XtcCompileTask;
@@ -104,6 +98,7 @@ public class XtcProjectDelegate {
     protected final TaskContainer tasks;
     protected final ProjectLayout layout;
     protected final boolean overrideVerboseLogging;
+    private final XtcSourceSets sourceSets;
 
     // Cached XDK version and semantic version read from plugin-build-info.properties (read once at construction)
     private final String xdkVersion;
@@ -126,6 +121,7 @@ public class XtcProjectDelegate {
         // Even if we add tasks later, this refers to a task container, so it's fine to initialize it here, and it can be final
         this.tasks = project.getTasks();
         this.component = component;
+        this.sourceSets = new XtcSourceSets(logger);
         this.overrideVerboseLogging = Boolean.parseBoolean(String.valueOf(project.findProperty(PROPERTY_VERBOSE_LOGGING_OVERRIDE)));
 
         // Read XDK version once at construction time and compute semantic version
@@ -224,7 +220,7 @@ public class XtcProjectDelegate {
 
         // Configure Java toolchain to match the JDK version from plugin-build-info.properties
         final var jdkVersion = XtcBuildInfo.readJdkVersion();
-        final var javaExtension = getJavaExtensionContainer(project);
+        final var javaExtension = XtcSourceSets.getJavaExtensionContainer(project);
         javaExtension.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(jdkVersion));
         logger.info("[plugin] Configured Java toolchain to JDK {} (from plugin build-info)", jdkVersion);
 
@@ -309,7 +305,7 @@ public class XtcProjectDelegate {
         // generate the accessors of a precompiled script plugin that applies this plugin, so that project, which
         // has no version, gets no warning.
         checkProjectIsVersionedWhenEvaluated(project);
-        createDefaultSourceSets(project);
+        sourceSets.createDefaultSourceSets(project);
         createXtcDependencyConfigs(project);
         registerModuleApiTransform(project);
 
@@ -353,10 +349,6 @@ public class XtcProjectDelegate {
 
     public static XtcTestExtension resolveXtcTestExtension(final Project project) {
         return ensureExtension(project, XTC_EXTENSION_NAME_TEST, DefaultXtcTestExtension.class);
-    }
-
-    private static String getXtcSourceDirectoryRootPath(final SourceSet sourceSet) {
-        return "src/" + sourceSet.getName() + '/' + XTC_SOURCE_SET_DIRECTORY_ROOT_NAME;
     }
 
     @SuppressWarnings({ "SameParameterValue", "unused" })
@@ -415,17 +407,6 @@ public class XtcProjectDelegate {
         return layout.getBuildDirectory().dir("xtc/xdk/lib");
     }
 
-    public static Provider<@NotNull Directory> getXtcSourceSetOutputDirectory(final Project project, final SourceSet sourceSet) {
-        return project.getLayout().getBuildDirectory().dir(XTC_LANGUAGE_NAME + '/' + sourceSet.getName() + "/lib");
-    }
-
-    @SuppressWarnings("UnstableApiUsage")
-    public static Provider<@NotNull Directory> getXtcResourceOutputDirectory(final Project project, final SourceSet sourceSet) {
-        // Follow the producer's destination property, including later Copy.into(...) overrides.
-        final var resources = project.getTasks().named(getProcessResourcesTaskName(sourceSet), Copy.class);
-        return resources.flatMap(Copy::getDestinationDirectory);
-    }
-
     public static String getCompileTaskName(final SourceSet sourceSet) {
         return sourceSet.getCompileTaskName(XTC_LANGUAGE_NAME);
     }
@@ -436,10 +417,6 @@ public class XtcProjectDelegate {
 
     private static String getClassesTaskName(final SourceSet sourceSet) {
         return SourceSet.isMain(sourceSet) ? "classes" : sourceSet.getName() + "Classes";
-    }
-
-    private static String getProcessResourcesTaskName(final SourceSet sourceSet) {
-        return SourceSet.isMain(sourceSet) ? "processXtcResources" : "process" + capitalize(sourceSet.getName()) + "XtcResources";
     }
 
     private static String getJavaProcessResourcesTaskName(final SourceSet sourceSet) {
@@ -454,7 +431,7 @@ public class XtcProjectDelegate {
     private TaskProvider<@NotNull XtcCompileTask> createCompileTask(final SourceSet sourceSet, final Project project) {
         final var compileTaskName = getCompileTaskName(sourceSet);
         final var compileTask = tasks.register(compileTaskName, XtcCompileTask.class, project, sourceSet);
-        final var processResourcesTaskName = getProcessResourcesTaskName(sourceSet);
+        final var processResourcesTaskName = XtcSourceSets.getProcessResourcesTaskName(sourceSet);
         final var processResourcesTask = tasks.register(processResourcesTaskName, Copy.class);
         final var classesTaskName = getClassesTaskName(sourceSet);
         final var classesTask = tasks.named(classesTaskName);
@@ -475,7 +452,7 @@ public class XtcProjectDelegate {
             task.into(outputDir);
         });
         // Register after the producer exists; both source-set consumers and the compiler use its output.
-        sourceSet.getOutput().dir(getXtcResourceOutputDirectory(project, sourceSet));
+        sourceSet.getOutput().dir(XtcSourceSets.getXtcResourceOutputDirectory(project, sourceSet));
         XtcLspModelIntegration.register(project, sourceSet, compileTask, processResourcesTask);
 
         // Note, the rebuild extension flag is not the same thing as always rerunning this task. The fact that we call
@@ -496,7 +473,7 @@ public class XtcProjectDelegate {
             // Every other source set should depend on main source set compilation, as it sees main's output
             // This mirrors Java's behavior where testCompileJava depends on compileJava
             if (!MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
-                final var mainCompileTaskName = getCompileTaskName(getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME));
+                final var mainCompileTaskName = getCompileTaskName(XtcSourceSets.getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME));
                 task.dependsOn(mainCompileTaskName);
                 logger.info("[plugin] Added dependency: {} -> {}", compileTaskName, mainCompileTaskName);
             }
@@ -527,7 +504,7 @@ public class XtcProjectDelegate {
     private void createDefaultRunTask(final Project project) {
         final var runTaskName = getRunTaskName();
         // The run task depends on all compile tasks, for all source sets these days.
-        final var compileTaskNames = getSourceSets(project).stream().map(sourceSet -> sourceSet.getCompileTaskName(XTC_LANGUAGE_NAME));
+        final var compileTaskNames = XtcSourceSets.getSourceSets(project).stream().map(sourceSet -> sourceSet.getCompileTaskName(XTC_LANGUAGE_NAME));
         final var runTask = tasks.register(runTaskName, XtcRunTask.class, project);
         runTask.configure(task -> {
             task.setGroup(APPLICATION_GROUP);
@@ -555,7 +532,7 @@ public class XtcProjectDelegate {
      * </ul>
      */
     private void createDefaultTestTask(final Project project) {
-        final var compileTaskNames = getSourceSets(project).stream()
+        final var compileTaskNames = XtcSourceSets.getSourceSets(project).stream()
             .map(sourceSet -> sourceSet.getCompileTaskName(XTC_LANGUAGE_NAME))
             .toList();
 
@@ -614,19 +591,10 @@ public class XtcProjectDelegate {
         });
     }
 
-    @SuppressWarnings("unused")
-    public static SourceSet getMainSourceSet(final Project project) {
-        return getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME);
-    }
-
-    public static SourceSetContainer getSourceSets(final Project project) {
-        return getJavaExtensionContainer(project).getSourceSets();
-    }
-
     private void createXtcDependencyConfigs(final Project project) {
         createXdkDependencyConfigs(project);
         createJavaToolsConfig(); // Ensure javatools config exists before tasks are created
-        getSourceSets(project).all(sourceSet -> createXtcDependencyConfigs(sourceSet, project));
+        XtcSourceSets.getSourceSets(project).all(sourceSet -> createXtcDependencyConfigs(sourceSet, project));
     }
 
     // Attributes for anything that consumes xtc files from external projects
@@ -683,8 +651,8 @@ public class XtcProjectDelegate {
         // Every other source set should automatically depend on main source set output
         // This mirrors Java's behavior where test compilation can see main classes
         if (!MAIN_SOURCE_SET_NAME.equals(sourceSet.getName())) {
-            final var mainSourceSet = getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME);
-            final var mainOutputDir = getXtcSourceSetOutputDirectory(project, mainSourceSet);
+            final var mainSourceSet = XtcSourceSets.getSourceSets(project).getByName(MAIN_SOURCE_SET_NAME);
+            final var mainOutputDir = XtcSourceSets.getXtcSourceSetOutputDirectory(project, mainSourceSet);
             project.getDependencies().add(xtcModuleConsumerConfig, project.files(mainOutputDir));
             logger.info("[plugin] Added main source set output to {}: {}", xtcModuleConsumerConfig, mainOutputDir);
         }
@@ -708,7 +676,7 @@ public class XtcProjectDelegate {
             // This is already the output of the compile task.
             // But we need to declare this artifact in the xdkModuleProvider if we want someone to use the xtcModule consumer
             // and get the build directory (also forcing it to be built since it depends on the compileTask)
-            final var location = getXtcSourceSetOutputDirectory(project, sourceSet);
+            final var location = XtcSourceSets.getXtcSourceSetOutputDirectory(project, sourceSet);
             final var compileTaskName = getCompileTaskName(sourceSet);
             artifactHandler.add(xtcModuleProvider.getName(), location, artifact -> {
                 logger.info("[plugin] Adding outgoing artifact {}; builtBy {}.", location.get(), compileTaskName);
@@ -810,44 +778,6 @@ public class XtcProjectDelegate {
         });
     }
 
-    private XtcSourceDirectorySet createXtcSourceDirectorySet(final String parentName, final String parentDisplayName, final Project project) {
-        final String name = parentDisplayName + '.' + XTC_LANGUAGE_NAME;
-        final String displayName = parentDisplayName + ' ' + XTC_LANGUAGE_NAME + " source";
-        logger.info("[plugin] Creating XTC source directory set from (parentName: {} parentDisplayName: {}, name: {}, displayName: {})",
-            parentName, parentDisplayName, name, displayName);
-
-        final ObjectFactory objects = project.getObjects();
-        final var xtcSourceDirectorySet = objects.newInstance(DefaultXtcSourceDirectorySet.class, objects.sourceDirectorySet(name, displayName));
-
-        xtcSourceDirectorySet.getFilter().include("**/*" + XTC_SOURCE_FILE_EXTENSION);
-
-        return xtcSourceDirectorySet;
-    }
-
-    private void createDefaultSourceSets(final Project project) {
-        getSourceSets(project).all(sourceSet -> {
-            logger.info("[plugin] Creating and adding XTC source directory to inherited Java source set: {}", sourceSet.getName());
-            // Create a source directory set named "xtc" for this existing source set.
-            final var sourceSetName = sourceSet.getName();
-            // Create the xtcSourceDirectorySet
-            final var xtcSourceDirectorySet = createXtcSourceDirectorySet(sourceSetName, sourceSetName, project);
-            // Create the source set output, so that we can add processed resources and build source code (.xtc module) locations to it.
-            final SourceSetOutput output = sourceSet.getOutput();
-            // Add the "xtc" source set.
-            sourceSet.getExtensions().add(XtcSourceDirectorySet.class, XTC_LANGUAGE_NAME, xtcSourceDirectorySet);
-            // Add the directory "src/<sourceSetName>/x" to the source set (convention)
-            final var srcDir = getXtcSourceDirectoryRootPath(sourceSet);
-            xtcSourceDirectorySet.srcDir(srcDir);
-            // Add all sources from the xtc source directory to the sourceSet during resolution.
-            sourceSet.getAllSource().source(xtcSourceDirectorySet);
-            // Add XTC outputs without replacing Java's resource output directory: the two
-            // processing tasks may apply different filters and must not overwrite each other.
-            final var outputModules = getXtcSourceSetOutputDirectory(project, sourceSet);
-            logger.info("[plugin] Configured sourceSets.{}.outputModules  : {}", sourceSetName, outputModules);
-            output.dir(outputModules);
-        });
-    }
-
     private void createResolutionStrategy() {
         // configureEach, not all: "all" realizes every configuration as soon as it is declared
         configs.configureEach(config -> {
@@ -875,19 +805,6 @@ public class XtcProjectDelegate {
 
     private static String xtcModuleLibraryElementName(final Configuration config) {
         return XTC_LANGUAGE_NAME + (config.getName().contains("Test") ? "-test" : "");
-    }
-
-    private static JavaPluginExtension getJavaExtensionContainer(final Project project) {
-        /*
-         * The Java sourceSets and the application of the Java plugin modifies the life cycle.
-         * We may have to extend the compileClasspath and runtimeClasspath for the Java plugin
-         * with XTC stuff to get the compilation properly hooked up, but this seems to work right now:
-         */
-        final var container = project.getExtensions().findByType(JavaPluginExtension.class);
-        if (container == null) {
-            throw new GradleException("[plugin] Internal error; was expected to have a Java extension container.");
-        }
-        return container;
     }
 
     private static String requestToNotation(final ModuleVersionSelector request) {
@@ -945,7 +862,7 @@ public class XtcProjectDelegate {
                 logger.warn("[plugin] WARNING: No specific source set associated with compile task '{}'.", task.getName());
             } else {
                 sourceSets.forEach(sourceSet -> {
-                    final var processResourcesTasks = List.of(getProcessResourcesTaskName(sourceSet), getJavaProcessResourcesTaskName(sourceSet));
+                    final var processResourcesTasks = List.of(XtcSourceSets.getProcessResourcesTaskName(sourceSet), getJavaProcessResourcesTaskName(sourceSet));
                     logger.info("[plugin] Adding resource dependency for compile task '{}' -> ({}, resource tasks: {})",
                         task.getName(), sourceSets, processResourcesTasks);
                     task.dependsOn(processResourcesTasks);

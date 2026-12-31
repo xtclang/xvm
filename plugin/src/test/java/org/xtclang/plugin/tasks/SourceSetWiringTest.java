@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.xtclang.plugin.XtcPlugin;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.XtcSourceDirectorySet;
+import org.xtclang.plugin.XtcSourceSets;
 
 class SourceSetWiringTest {
     // ProjectBuilder keeps cache files under the project directory open until the JVM exits,
@@ -36,7 +37,7 @@ class SourceSetWiringTest {
         final var project = ProjectBuilder.builder().withProjectDir(directory.toFile()).build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
-        final var sourceSet = XtcProjectDelegate.getSourceSets(project).maybeCreate(sourceSetName);
+        final var sourceSet = XtcSourceSets.getSourceSets(project).maybeCreate(sourceSetName);
         final var compile = project.getTasks().named(XtcProjectDelegate.getCompileTaskName(sourceSet), XtcCompileTask.class).get();
         final var resources = project.getTasks().named(sourceSet.getTaskName("process", "XtcResources"), Copy.class).get();
         final var original = resources.getDestinationDir();
@@ -59,7 +60,7 @@ class SourceSetWiringTest {
         project.getPluginManager().apply(XtcPlugin.class);
         final var tasks = project.getTasks();
         final var run = tasks.named("runXtc", XtcRunTask.class).get();
-        final var extra = XtcProjectDelegate.getSourceSets(project).create("integration");
+        final var extra = XtcSourceSets.getSourceSets(project).create("integration");
 
         assertNotNull(extra.getExtensions().findByType(XtcSourceDirectorySet.class));
         final var dependency = Files.write(directory.resolve("dependency.xtc"),

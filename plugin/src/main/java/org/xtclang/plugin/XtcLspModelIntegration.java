@@ -87,8 +87,8 @@ final class XtcLspModelIntegration {
                         .filter(id -> buildDirectories.containsKey(id.getBuild().getBuildPath()))
                         .map(id -> buildDirectories.get(id.getBuild().getBuildPath()) + '#' + id.getProjectPath())
                         .distinct().sorted().toList())));
-            final var mainOutput = XtcProjectDelegate.getXtcSourceSetOutputDirectory(project,
-                XtcProjectDelegate.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME));
+            final var mainOutput = XtcSourceSets.getXtcSourceSetOutputDirectory(project,
+                XtcSourceSets.getSourceSets(project).getByName(SourceSet.MAIN_SOURCE_SET_NAME));
             configurations.forEach(configuration -> task.getModulePath().from(configuration.getIncoming().artifactView(view ->
                 view.componentFilter(id -> !(id instanceof ProjectComponentIdentifier component) || !buildDirectories.containsKey(component.getBuild().getBuildPath())))
                 .getFiles().filter(file -> !file.equals(mainOutput.get().getAsFile()))));

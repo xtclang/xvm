@@ -56,6 +56,7 @@ import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.XtcSourceDirectorySet;
+import org.xtclang.plugin.XtcSourceSets;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
@@ -127,8 +128,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
         // Capture source set data at configuration time to avoid Project references during execution
         this.sourceSetName = sourceSet.getName();
-        this.resourceDir = XtcProjectDelegate.getXtcResourceOutputDirectory(project, sourceSet);
-        this.outputDir = XtcProjectDelegate.getXtcSourceSetOutputDirectory(project, sourceSet);
+        this.resourceDir = XtcSourceSets.getXtcResourceOutputDirectory(project, sourceSet);
+        this.outputDir = XtcSourceSets.getXtcSourceSetOutputDirectory(project, sourceSet);
         // Retain the lazy file collection: build scripts can add source roots after task creation.
         this.sourceSetDirs = sourceSet.getAllSource().getSourceDirectories();
         this.embeddableFiles = sourceSet.getExtensions().getByType(XtcSourceDirectorySet.class).getSourceDirectories()
