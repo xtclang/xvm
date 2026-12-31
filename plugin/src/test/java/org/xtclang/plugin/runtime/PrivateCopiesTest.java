@@ -14,6 +14,7 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The private copies of one build: made once for their content, checked, and deleted with the build.
@@ -55,6 +56,23 @@ class PrivateCopiesTest {
         copies.close(LOG);
         assertFalse(Files.exists(root));
         assertThrows(IllegalStateException.class, () -> copy("a"));
+    }
+
+    @Test
+    void aRemovedCopyIsDeletedAndMadeAnew() {
+        final Path a = copy("a");
+        final Path b = copy("b");
+        copies.remove("a", LOG);
+        assertFalse(Files.exists(a));
+        assertTrue(Files.exists(b));
+        assertNotEquals(a, copy("a"));
+    }
+
+    @Test
+    void noOtherDirectoryIsDeleted(@TempDir final Path dir) throws IOException {
+        final Path file = Files.writeString(dir.resolve("file"), "");
+        assertThrows(IllegalArgumentException.class, () -> PrivateCopies.delete(dir, LOG));
+        assertTrue(Files.exists(file));
     }
 
     @Test

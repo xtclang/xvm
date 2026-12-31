@@ -1,6 +1,7 @@
 package org.xtclang.plugin.runtime.impl;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.function.Consumer;
@@ -21,8 +22,7 @@ import org.xtclang.plugin.runtime.LeasePool;
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
  * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
- * dropped, not reused. A compiler
- * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
+ * dropped, not reused. A compiler starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
     // guarded by itself; the pool leased from last is the last
@@ -179,15 +179,20 @@ final class EmbeddedCompilers implements AutoCloseable {
      * compile in progress keeps the compiler that it leased until it is done.
      *
      * @param maxCores the most cores to keep
+     * @return the keys of the cores that were dropped ({@link ModulePathSplit#key})
      */
-    void trim(final int maxCores) {
+    List<String> trim(final int maxCores) {
+        final List<String> dropped = new ArrayList<>();
         synchronized (pools) {
             while (pools.size() > maxCores) {
-                pools.pollFirstEntry().getValue().closeAll();
+                final var oldest = pools.pollFirstEntry();
+                oldest.getValue().closeAll();
+                dropped.add(oldest.getKey());
             }
         }
         pools().forEach(pool ->
             pool.trimToOne(member -> new Member(member.compiler(), new LibraryModules(), member.errs())));
+        return dropped;
     }
 
     /**

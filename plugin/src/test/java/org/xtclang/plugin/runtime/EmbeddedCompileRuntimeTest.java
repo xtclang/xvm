@@ -590,7 +590,7 @@ class EmbeddedCompileRuntimeTest {
             final Object compilers = compilers(entry);
             final Method trim = compilers.getClass().getDeclaredMethod("trim", int.class);
             trim.setAccessible(true);
-            trim.invoke(compilers, 2);
+            assertEquals(1, ((List<?>) trim.invoke(compilers, 2)).size());
             assertEquals(2, moduleCompilers(entry).size());
 
             final var logged = new ArrayList<String>();

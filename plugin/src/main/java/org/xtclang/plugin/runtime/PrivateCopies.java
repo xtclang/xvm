@@ -14,11 +14,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The private copies of the files that the EMBEDDED compiles of one build, or of one compiler process, keep open or read
  * again: the javatools jars that a runtime loads, and the core modules that its module compilers read. So nothing that a
- * build does to the files
- * they were copied from, such as extracting another XDK, or a clean, which on Windows could not delete a jar that a
- * loader holds open, reaches a runtime. A copy is made once for its content, in a temporary directory that is
- * deleted when the build is done, or the process has ended; one of a daemon that crashed stays in the system's temporary
- * directory.
+ * build does to the files they were copied from, such as extracting another XDK, or a clean, which on Windows could not
+ * delete a jar that a loader holds open, reaches a runtime.
+ *
+ * <p>A copy is made once for its content, in a temporary directory that is deleted when the build is done, or the process
+ * has ended. If the daemon crashes, the copies of its own compiles stay in the system's temporary directory; a compiler
+ * process deletes its own, except on Windows, which cannot delete the jars that it has open.
  */
 public final class PrivateCopies {
     private static final String DIRECTORY_PREFIX = "xtc-embedded-";
@@ -59,7 +60,7 @@ public final class PrivateCopies {
     }
 
     /**
-     * Returns the copy of the given content, making it if this build has none.
+     * Returns the copy of the given content, making it if there is none yet.
      *
      * @param key     the content's key
      * @param writer  writes the files of the copy
@@ -113,6 +114,19 @@ public final class PrivateCopies {
     }
 
     /**
+     * Deletes the copy of the given content, if there is one. Nothing may read it any more.
+     *
+     * @param key    the content's key
+     * @param logger the log that hears of the deletion
+     */
+    public synchronized void remove(final String key, final CompileLog logger) {
+        final Path copy = copies.remove(key);
+        if (copy != null) {
+            deleteTree(copy, logger);
+        }
+    }
+
+    /**
      * Deletes a directory of private copies, if it is there. A file that cannot be deleted stays.
      *
      * @param root   the directory
@@ -123,6 +137,10 @@ public final class PrivateCopies {
         if (!root.getFileName().toString().startsWith(DIRECTORY_PREFIX)) {
             throw new IllegalArgumentException("Not a directory of private copies: " + root);
         }
+        deleteTree(root, logger);
+    }
+
+    private static void deleteTree(final Path root, final CompileLog logger) {
         if (!Files.exists(root)) {
             return;
         }

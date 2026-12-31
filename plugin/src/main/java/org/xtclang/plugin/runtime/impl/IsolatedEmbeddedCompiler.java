@@ -19,9 +19,9 @@ import org.xtclang.plugin.runtime.PrivateCopies;
 /**
  * The compiler of a runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own in the daemon, or in a compiler process
- * ({@link CompilerProcessMain}). Neither ever runs a program: a compile goes
- * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
- * never set in that loader. Runs and tests, which set it, run in JVMs of their own.
+ * ({@link CompilerProcessMain}). Neither ever runs a program: a compile goes through
+ * {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so it never sets the interpreter's JVM-wide state.
+ * Runs and tests, which set it, run in JVMs of their own.
  */
 public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**
@@ -79,7 +79,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * that a task whose thread is interrupted, as when the build is cancelled, while it waits for a member fails at
      * once and starts no compile. If it is interrupted while the compile runs, the compile is cancelled, writes no
      * files, and is waited for, so that its lease is given back before the task fails; a thread interrupted already
-     * fails at once, and starts no compile.
+     * fails at once, and starts no compile. In a compiler process, the thread that {@link CompilerProcessMain} starts for
+     * a compile takes the place of the task's thread, and a cancel interrupts it.
      */
     @Override
     public List<String> compile(final EmbeddedCompileRequest request, final CompileLog logger) {
@@ -156,10 +157,13 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     }
 
     /**
-     * Ends a build, for a compiler that is kept for later ones ({@link EmbeddedCompilers#trim}).
+     * Ends a build, for a compiler that is kept for later ones ({@link EmbeddedCompilers#trim}), and deletes the private
+     * copies of the cores that it drops. No compile is in progress then.
+     *
+     * @param log hears of each copy that is deleted
      */
-    void trim(final int maxCores) {
-        compilers.trim(maxCores);
+    void trim(final int maxCores, final CompileLog log) {
+        compilers.trim(maxCores).forEach(core -> copies.remove(core, log));
     }
 
     @Override

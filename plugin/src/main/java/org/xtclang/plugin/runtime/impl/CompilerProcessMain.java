@@ -33,6 +33,9 @@ import org.xtclang.plugin.runtime.PrivateCopies;
  * the Gradle daemon ended, however it did. Its class path is the plugin and javatools, without Gradle.
  */
 public final class CompilerProcessMain {
+    // for what is no compile's: the daemon logs what this prints
+    private static final CompileLog LOG = (_, message, _) -> System.err.println(message);
+
     private final IsolatedEmbeddedCompiler compiler;
     private final Map<Long, Thread> compiles = new ConcurrentHashMap<>();
     private final ObjectOutputStream out;
@@ -58,7 +61,7 @@ public final class CompilerProcessMain {
             } catch (final EOFException _) {
                 // the end of the input: the daemon, which deletes the copies otherwise, may be gone
                 exit = 0;
-                PrivateCopies.delete(directory, (_, message, _) -> System.err.println(message));
+                PrivateCopies.delete(directory, LOG);
             }
         } catch (final Throwable e) {
             e.printStackTrace();
@@ -82,7 +85,7 @@ public final class CompilerProcessMain {
                         thread.interrupt();
                     }
                 }
-                case Trim trim -> compiler.trim(trim.maxCores());
+                case Trim trim -> compiler.trim(trim.maxCores(), LOG);
             }
         }
     }
