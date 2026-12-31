@@ -100,7 +100,7 @@ public final class PrivateCopies {
             logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);
             return dir;
         } catch (final IOException e) {
-            throw new UncheckedIOException("Cannot make a private copy of the content " + key, e);
+            throw new UncheckedIOException("Cannot make a private copy of the content " + key + ": " + e, e);
         }
     }
 

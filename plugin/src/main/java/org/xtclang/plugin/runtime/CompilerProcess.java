@@ -75,7 +75,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private volatile boolean started;
     // why this ended the process, if it did not end by itself
     private volatile String reason;
-    // set before each compile is told, so that a compile that comes later sees it
+    // how the process ended; set before each compile is told, so that a compile that comes later sees it
     private volatile String ended;
 
     /**
@@ -160,7 +160,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             if (started || Thread.currentThread().isInterrupted()) {
                 throw e;
             }
-            throw new CompilerProcessStartException(e.getMessage(), e);
+            // without its id, so that the build says the same of each process that does not start
+            throw new CompilerProcessStartException("The compiler process" + ended, e);
         } finally {
             answers.remove(id);
         }
@@ -310,8 +311,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             end("what it wrote is no answer: " + e);
         }
         final int exit = process.onExit().join().exitValue();
-        ended = "The compiler process " + pid() +
-            (reason == null ? " ended with exit value " + exit : " was ended: " + reason) + lastPrinted();
+        ended = (reason == null ? " ended with exit value " + exit : " was ended: " + reason) + lastPrinted();
         answers.keySet().forEach(this::tellEnded);
         writer.shutdownNow();
         cleanup.run();
@@ -342,7 +342,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private void tellEnded(final long id) {
         final var compile = answers.get(id);
         if (compile != null) {
-            compile.add(new Done(id, List.of(), new Thrown(ended, ""), true));
+            compile.add(new Done(id, List.of(), new Thrown("The compiler process " + pid() + ended, ""), true));
         }
     }
 }

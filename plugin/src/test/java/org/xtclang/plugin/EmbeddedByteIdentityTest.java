@@ -106,7 +106,9 @@ class EmbeddedByteIdentityTest {
         // another mode, for which nothing is compiled again, and a process that cannot start, whose compile runs forked
         deleteTree(project.resolve("gamma/build/xtc/main/lib"));
         final String output = build("embedded", "-PxtcEmbeddedMaxHeap=much").getOutput();
-        assertTrue(output.contains("EMBEDDED compiles run ATTACHED instead: The compiler process"), output);
+        // gamma and broken compile, and the build says once why both run forked
+        final var instead = "EMBEDDED compiles run ATTACHED instead: The compiler process ended with exit value 1";
+        assertEquals(1, output.split(Pattern.quote(instead), -1).length - 1, output);
         assertArrayEquals(forked.get("gamma/Gamma.xtc"), modules().get("gamma/Gamma.xtc"));
         final String switched = build("attached").getOutput();
         for (final String dir : PROJECTS.subList(0, PROJECTS.size() - 1)) {

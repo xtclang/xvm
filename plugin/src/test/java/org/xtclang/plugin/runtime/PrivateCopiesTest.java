@@ -61,6 +61,14 @@ class PrivateCopiesTest {
     }
 
     @Test
+    void aCopyThatCannotBeMadeSaysWhy() {
+        final var thrown = assertThrows(UncheckedIOException.class, () -> copies.copy("a", _ -> {
+            throw new IOException("No space left on device");
+        }, PrivateCopiesTest::read, LOG));
+        assertTrue(thrown.getMessage().contains("No space left on device"), thrown.getMessage());
+    }
+
+    @Test
     void closingDeletesEveryCopyAndMakesNoMore() {
         copy("a");
         copy("b");

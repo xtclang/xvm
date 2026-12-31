@@ -70,6 +70,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
                 : service.compileKept(runtime, request, enableAssertions, process, logger);
         } catch (final CompilerProcessStartException e) {
             service.logFallback(e.getMessage(), logger);
+            logger.info("[plugin] Compiling {} ATTACHED", task.getPath(), e);
             return forked.execute(task);
         }
         if (!failures.isEmpty()) {

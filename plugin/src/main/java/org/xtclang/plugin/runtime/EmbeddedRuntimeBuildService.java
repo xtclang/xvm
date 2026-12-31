@@ -60,6 +60,8 @@ public abstract class EmbeddedRuntimeBuildService
     // what the runtimes read, deleted once they are closed
     private final PrivateCopies copies = new PrivateCopies();
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
+    // why each kind of compiler process that this build could not start did not, so that it tries once
+    private final Map<ProcessKey, CompilerProcessStartException> notStarted = new ConcurrentHashMap<>();
     // whether a compile of this build used a compiler that is kept
     private volatile boolean kept;
 
@@ -87,12 +89,20 @@ public abstract class EmbeddedRuntimeBuildService
     public List<String> compileKept(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
         kept = true;
-        try (var lease = KeptCompilers.processes().lease(processKey(runtime, enableAssertions, process),
+        final ProcessKey key = processKey(runtime, enableAssertions, process);
+        final CompilerProcessStartException before = notStarted.get(key);
+        if (before != null) {
+            throw before;
+        }
+        try (var lease = KeptCompilers.processes().lease(key,
                 () -> startProcess(runtime, enableAssertions, process, logger))) {
             final CompilerProcess compiler = lease.compiler();
             logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", compiler.pid(),
                 compiler.compiles());
             return compile(compiler, request, logger);
+        } catch (final CompilerProcessStartException e) {
+            notStarted.putIfAbsent(key, e);
+            throw e;
         } catch (final GradleException e) {
             if (e.getMessage().contains("OutOfMemoryError")) {
                 throw failure(e.getCause(), "{}\nThe compiler process has a maximum heap of {}: embeddedMaxHeap on" +
