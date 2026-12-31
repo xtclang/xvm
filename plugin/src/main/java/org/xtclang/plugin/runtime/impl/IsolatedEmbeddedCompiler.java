@@ -8,11 +8,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 
-import org.gradle.api.logging.Logger;
-
 import org.xvm.api.ModuleCompiler;
 import org.xvm.api.ModuleSetBuild;
 
+import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 import org.xtclang.plugin.runtime.EmbeddedCompiler;
 import org.xtclang.plugin.runtime.PrivateCopies;
@@ -82,7 +81,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * fails at once, and starts no compile.
      */
     @Override
-    public List<String> compile(final EmbeddedCompileRequest request, final Logger logger) {
+    public List<String> compile(final EmbeddedCompileRequest request, final CompileLog logger) {
         if (Thread.currentThread().isInterrupted()) {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }

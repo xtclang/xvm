@@ -9,8 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
-import org.gradle.api.logging.Logger;
-
 /**
  * One build's private copies of the files that its EMBEDDED compiles keep open or read again: the javatools jars that a
  * runtime loads, and the core modules that its module compilers read. So nothing that the build does to the files
@@ -48,11 +46,11 @@ public final class PrivateCopies {
      * @param writer  writes the files of the copy
      * @param checker gives the key of the copy's files, which must equal the content's: a file that changes while it is
      *                copied would otherwise be taken for the content
-     * @param logger  the logger of the task that needs the copy
+     * @param logger  the log of the task that needs the copy
      * @return the copy's directory, which stays until {@link #close}
      * @throws UncheckedIOException if the copy cannot be made, or its files are not the content's
      */
-    public synchronized Path copy(final String key, final Writer writer, final Checker checker, final Logger logger) {
+    public synchronized Path copy(final String key, final Writer writer, final Checker checker, final CompileLog logger) {
         if (closed) {
             throw new IllegalStateException("The build's private copies are deleted");
         }
@@ -83,9 +81,9 @@ public final class PrivateCopies {
     /**
      * Deletes the copies, once nothing reads them any more. A file that cannot be deleted does not fail the build.
      *
-     * @param logger the logger that hears of the deletion
+     * @param logger the log that hears of the deletion
      */
-    synchronized void close(final Logger logger) {
+    synchronized void close(final CompileLog logger) {
         closed = true;
         copies.clear();
         if (root == null) {

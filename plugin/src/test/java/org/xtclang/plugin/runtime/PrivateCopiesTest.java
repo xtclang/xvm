@@ -12,8 +12,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +19,7 @@ import org.junit.jupiter.api.Test;
  * The private copies of one build: made once for their content, checked, and deleted with the build.
  */
 class PrivateCopiesTest {
-    private static final Logger LOG = Logging.getLogger(PrivateCopiesTest.class);
+    private static final CompileLog LOG = (_, _, _) -> {};
 
     private final PrivateCopies copies = new PrivateCopies();
     private int writes;

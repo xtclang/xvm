@@ -16,9 +16,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.gradle.api.logging.LogLevel;
-import org.gradle.api.logging.Logger;
-
 import org.jetbrains.annotations.Nullable;
 
 import org.xvm.api.EmbeddingSupport;
@@ -39,6 +36,8 @@ import org.xvm.asm.Version;
 import org.xvm.compiler.Compiler;
 import org.xvm.util.Severity;
 
+import org.xtclang.plugin.runtime.CompileLog;
+import org.xtclang.plugin.runtime.CompileLog.Level;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 
 /**
@@ -86,7 +85,7 @@ final class ModuleSetCompile {
      *
      * @param logger the task's logger
      */
-    void replayLog(final Logger logger) {
+    void replayLog(final CompileLog logger) {
         log.replay(logger);
     }
 
@@ -108,7 +107,7 @@ final class ModuleSetCompile {
             @Override
             public Plan plan(final Turn turn) {
                 turns.put(turn.sourceModule(), System.nanoTime());
-                log.add(LogLevel.DEBUG, "[plugin] [EMBEDDED] Turn of " + turn.name() + ", which needs of this set: " +
+                log.add(Level.DEBUG, "[plugin] [EMBEDDED] Turn of " + turn.name() + ", which needs of this set: " +
                     turn.imports().entrySet().stream()
                         .map(needed -> needed.getKey() + " (" + status(needed.getValue()) + ")")
                         .collect(Collectors.joining(", ", "[", "]")));
@@ -119,7 +118,7 @@ final class ModuleSetCompile {
             public void finished(final Done done) {
                 // no turn: one that did not load, or that needs a module that failed
                 final Long turn = turns.remove(done.outcome().sourceModule());
-                log.add(LogLevel.INFO, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
+                log.add(Level.INFO, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
                     status(done.outcome()) +
                     (turn == null ? ", without a turn" : ", " + millisSince(turn) + " ms after its turn"));
             }
@@ -136,7 +135,7 @@ final class ModuleSetCompile {
         try {
             build = lease.compiler().compileModuleSet(
                 new ModuleSet(modules, lease.inputRepository(split.input(), errs,
-                    line -> log.add(LogLevel.DEBUG, "[plugin] [EMBEDDED] " + line)), options()),
+                    line -> log.add(Level.DEBUG, "[plugin] [EMBEDDED] " + line)), options()),
                 planner);
         } catch (final RuntimeException | Error e) {
             dropCompiler();
@@ -150,7 +149,7 @@ final class ModuleSetCompile {
                 .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
             dropCompiler();
         }
-        log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+        log.add(Level.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
             millisSince(start) + " ms, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused");
@@ -166,7 +165,7 @@ final class ModuleSetCompile {
 
     private void dropCompiler() {
         lease.failed();
-        log.add(LogLevel.INFO, "[plugin] [EMBEDDED] The compile threw or hit an internal error, so its module compiler is" +
+        log.add(Level.INFO, "[plugin] [EMBEDDED] The compile threw or hit an internal error, so its module compiler is" +
             " dropped, and a later compile makes a new one");
     }
 
@@ -202,7 +201,7 @@ final class ModuleSetCompile {
     private List<String> written(final ModuleSetBuild build) {
         if (isCancelled()) {
             // the task has failed; how far each module came when the cancel reached the compiler
-            build.outcomes().forEach(outcome -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] After the cancel: " +
+            build.outcomes().forEach(outcome -> log.add(Level.INFO, "[plugin] [EMBEDDED] After the cancel: " +
                 moduleName(outcome) + " " + status(outcome)));
             return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
         }
@@ -213,11 +212,11 @@ final class ModuleSetCompile {
         final File outputDir = request.outputDir();
         final List<String> failures = new ArrayList<>(failures(build).toList());
         try {
-            build.write(outputDir, naming).forEach(file -> log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+            build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);
-            log.add(LogLevel.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
+            log.add(Level.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
         }
         return List.copyOf(failures);
     }
@@ -237,10 +236,10 @@ final class ModuleSetCompile {
 
     private void logErrors(final List<ErrorInfo> errors) {
         errors.forEach(error -> log.add(switch (error.getSeverity()) {
-            case ERROR, FATAL -> LogLevel.ERROR;
-            case WARNING -> LogLevel.WARN;
-            case INFO -> LogLevel.LIFECYCLE;
-            default -> LogLevel.INFO;
+            case ERROR, FATAL -> Level.ERROR;
+            case WARNING -> Level.WARN;
+            case INFO -> Level.LIFECYCLE;
+            default -> Level.INFO;
         }, error.toString(), thrown(error)));
     }
 
@@ -306,20 +305,20 @@ final class ModuleSetCompile {
      * What a compile logs on its own thread, for the task's logger on the task's thread.
      */
     private static final class DeferredLog {
-        private record Line(LogLevel level, String message, @Nullable Throwable thrown) {
+        private record Line(Level level, String message, @Nullable Throwable thrown) {
         }
 
         private final List<Line> lines = new ArrayList<>();
 
-        void add(final LogLevel level, final String message) {
+        void add(final Level level, final String message) {
             add(level, message, null);
         }
 
-        synchronized void add(final LogLevel level, final String message, final @Nullable Throwable thrown) {
+        synchronized void add(final Level level, final String message, final @Nullable Throwable thrown) {
             lines.add(new Line(level, message, thrown));
         }
 
-        synchronized void replay(final Logger logger) {
+        synchronized void replay(final CompileLog logger) {
             lines.forEach(line -> logger.log(line.level(), line.message(), line.thrown()));
             lines.clear();
         }

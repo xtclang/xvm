@@ -21,11 +21,10 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-import org.gradle.api.logging.Logger;
-
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.FileStructure;
 
+import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
@@ -38,13 +37,13 @@ final class ModulePathSplitter {
     private static final String UNREADABLE = "unreadable:";
 
     private final PrivateCopies copies;
-    private final Logger logger;
+    private final CompileLog logger;
 
     /**
      * @param copies the build's private copies
-     * @param logger the compile task's logger
+     * @param logger the compile task's log
      */
-    ModulePathSplitter(final PrivateCopies copies, final Logger logger) {
+    ModulePathSplitter(final PrivateCopies copies, final CompileLog logger) {
         this.copies = copies;
         this.logger = logger;
     }

@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.gradle.api.GradleException;
+import org.gradle.api.logging.LogLevel;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.services.BuildService;
@@ -61,13 +62,17 @@ public abstract class EmbeddedRuntimeBuildService
         final RuntimeEntry entry = getOrCreateRuntime(runtime, enableAssertions, logger);
         final List<String> failures;
         try {
-            failures = entry.compiler().compile(request, logger);
+            failures = entry.compiler().compile(request, compileLog(logger));
         } catch (final RuntimeException | Error e) {
             // with the reason, which the build otherwise prints only with --stacktrace
             throw failure(e, "The EMBEDDED compile failed: {}", e);
         }
         entry.compiles().incrementAndGet();
         return failures;
+    }
+
+    private static CompileLog compileLog(final Logger logger) {
+        return (level, message, thrown) -> logger.log(LogLevel.valueOf(level.name()), message, thrown);
     }
 
     private RuntimeEntry getOrCreateRuntime(final XtcLauncherRuntime runtime,
@@ -162,7 +167,7 @@ public abstract class EmbeddedRuntimeBuildService
             // named for the copy's place, not the jar's name: jars of one content under other names share it
             final Path copy = copies.copy(RuntimeFingerprint.sha256(jar),
                 target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
-                target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), logger);
+                target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), compileLog(logger));
             return toUrl(copy.resolve(COPIED_JAR).toFile());
         });
     }
@@ -194,7 +199,7 @@ public abstract class EmbeddedRuntimeBuildService
         } finally {
             runtimes.clear();
             // last: on Windows no jar that a loader holds open can be deleted
-            copies.close(logger);
+            copies.close(compileLog(logger));
         }
     }
 
