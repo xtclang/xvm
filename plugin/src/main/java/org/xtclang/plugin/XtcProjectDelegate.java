@@ -7,7 +7,6 @@ import static org.gradle.api.plugins.ApplicationPlugin.APPLICATION_GROUP;
 import static org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME;
 
 import static org.xtclang.plugin.XtcPluginConstants.PLUGIN_BUILD_INFO_FILENAME;
-import static org.xtclang.plugin.XtcPluginConstants.PLUGIN_BUILD_INFO_RESOURCE_PATH;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_DEFAULT_REBUILD;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_SKIP_ALL_TESTS;
@@ -37,15 +36,12 @@ import static org.xtclang.plugin.XtcPluginConstants.XTC_MODULE_FILE_EXTENSION;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_SOURCE_FILE_EXTENSION;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_SOURCE_SET_DIRECTORY_ROOT_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.capitalize;
-import static org.xtclang.plugin.XtcPluginUtils.failure;
 
-import java.io.IOException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.Set;
 
 import org.gradle.StartParameter;
@@ -177,57 +173,9 @@ public class XtcProjectDelegate {
      * @throws GradleException if the version cannot be read
      */
     private String readXdkVersionFromBuildInfo() {
-        final var version = readXdkVersion();
+        final var version = XtcBuildInfo.readXdkVersion();
         logger.info("[plugin] Read XDK version from {}: {}", PLUGIN_BUILD_INFO_FILENAME, version);
         return version;
-    }
-
-    /**
-     * Static utility to read the XDK version from the plugin's build-info.properties.
-     * This reads directly from the classpath resource without needing an XtcProjectDelegate instance.
-     *
-     * @return the XDK version
-     * @throws GradleException if the version cannot be read
-     */
-    public static String readXdkVersion() {
-        return readBuildInfoProperty("xdk.version", "XDK version");
-    }
-
-    /**
-     * Static utility to read the JDK version from the plugin's build-info.properties.
-     * This reads directly from the classpath resource without needing an XtcProjectDelegate instance.
-     *
-     * @return the JDK version as an integer
-     * @throws GradleException if the version cannot be read
-     */
-    protected static int readJdkVersion() {
-        return Integer.parseInt(readBuildInfoProperty("jdk.version", "JDK version"));
-    }
-
-    /**
-     * Read a property from the plugin's build-info.properties resource.
-     * This is a unified implementation to avoid duplication.
-     *
-     * @param propertyKey the property key to read
-     * @param propertyDescription human-readable description for error messages
-     * @return the property value
-     * @throws GradleException if the property cannot be read
-     */
-    private static String readBuildInfoProperty(final String propertyKey, final String propertyDescription) {
-        try (final var resourceStream = XtcProjectDelegate.class.getResourceAsStream(PLUGIN_BUILD_INFO_RESOURCE_PATH)) {
-            if (resourceStream == null) {
-                throw new IllegalStateException("Cannot find " + PLUGIN_BUILD_INFO_FILENAME + " in plugin JAR");
-            }
-            final var props = new Properties();
-            props.load(resourceStream);
-            final var value = props.getProperty(propertyKey);
-            if (value == null || value.isBlank()) {
-                throw new IllegalStateException(propertyKey + " not found in " + PLUGIN_BUILD_INFO_FILENAME);
-            }
-            return value;
-        } catch (final IllegalArgumentException | IOException e) {
-            throw failure(e, "FATAL: Plugin build is broken - cannot read {}: {}", propertyDescription, e.getMessage());
-        }
     }
 
     protected static <E> E ensureExtension(final Project project, final String name, final Class<E> clazz) {
@@ -275,7 +223,7 @@ public class XtcProjectDelegate {
         pluginManager.apply(JavaPlugin.class);
 
         // Configure Java toolchain to match the JDK version from plugin-build-info.properties
-        final var jdkVersion = readJdkVersion();
+        final var jdkVersion = XtcBuildInfo.readJdkVersion();
         final var javaExtension = getJavaExtensionContainer(project);
         javaExtension.getToolchain().getLanguageVersion().set(JavaLanguageVersion.of(jdkVersion));
         logger.info("[plugin] Configured Java toolchain to JDK {} (from plugin build-info)", jdkVersion);

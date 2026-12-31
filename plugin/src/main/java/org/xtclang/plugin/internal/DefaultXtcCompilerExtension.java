@@ -8,9 +8,9 @@ import org.gradle.api.provider.ProviderFactory;
 
 import org.jetbrains.annotations.NotNull;
 
+import org.xtclang.plugin.XtcBuildInfo;
 import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcPluginConstants;
-import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.runtime.EmbeddedCompilerSettings;
 
 public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTaskExtension implements XtcCompilerExtension {
@@ -37,7 +37,7 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
         this.strict = objects.property(Boolean.class).convention(false);
         this.hasQualifiedOutputName = objects.property(Boolean.class).convention(false);
         this.hasVersionedOutputName = objects.property(Boolean.class).convention(false);
-        this.stamp = objects.property(String.class).convention(XtcProjectDelegate.readXdkVersion());
+        this.stamp = objects.property(String.class).convention(XtcBuildInfo.readXdkVersion());
         this.timestamp = objects.property(String.class);
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(
             providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
