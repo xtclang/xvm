@@ -3,6 +3,7 @@ package org.xtclang.plugin.launchers;
 import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.util.List;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -17,10 +18,11 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
  * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
  * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs. A
- * compile in a compiler process needs only the module-set call ({@link #processReason}).
+ * compile in a compiler process needs only the module-set call, and takes the task's {@code jvmArgs}, but for an agent or
+ * a recording ({@link #processReason}).
  *
- * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
- * does not have, and none of them changes what the compiler writes: no system property that it reads does, though one that
+ * <p>Nothing of a task makes a compile in the daemon fork. Its {@code jvmArgs} configure a forked compile's JVM, which
+ * that compile does not have, and none of them changes what the compiler writes: no system property that it reads does, though one that
  * names an unusable module index directory, {@code xtc.cache.directory}, makes a forked compile warn; and assertions,
  * enabled or not, do not change its output (#825). Its {@code rebuild = false} keeps, in a forked compile, a module
  * whose file is newer than its sources; EMBEDDED compiles every module of a task that runs, as Gradle runs only a task
@@ -42,6 +44,10 @@ public final class EmbeddedFallback {
 
     // the minor version of a class file that uses the preview features of its major version
     private static final int PREVIEW_MINOR = 0xFFFF;
+
+    // JVM arguments for a debugger, an agent or a profiler, which are for one compile and its JVM's end
+    private static final List<String> OF_ONE_JVM = List.of("-agentlib", "-agentpath", "-javaagent", "-Xrun",
+        "-XX:StartFlightRecording");
 
     private EmbeddedFallback() {
     }
@@ -104,12 +110,20 @@ public final class EmbeddedFallback {
 
     /**
      * The same for a compile in a compiler process: that has the forked compile's Java and options and a heap of its
-     * own, so only a javatools without the module-set call cannot compile in it.
+     * own, so only a javatools without the module-set call cannot compile in it. A task whose JVM arguments ask for a debugger,
+     * an agent or a recording gets a JVM that starts and ends with its compile.
      *
      * @param javatoolsJar the javatools jar of the compile
+     * @param jvmArgs      the task's JVM arguments
      * @return why the compile cannot run in a compiler process, if it cannot
      */
-    public static Optional<String> processReason(final File javatoolsJar) {
+    public static Optional<String> processReason(final File javatoolsJar, final List<String> jvmArgs) {
+        final var ofOneJvm = OF_ONE_JVM.stream()
+            .filter(option -> jvmArgs.stream().anyMatch(arg -> arg.startsWith(option)))
+            .findFirst();
+        if (ofOneJvm.isPresent()) {
+            return Optional.of("a task's jvmArgs have " + ofOneJvm.get() + ", which needs a JVM of the task's own");
+        }
         try (var jar = new ZipFile(javatoolsJar)) {
             return jar.getEntry(API_ENTRY) == null ? Optional.of(noCall(javatoolsJar)) : Optional.empty();
         } catch (final IOException e) {

@@ -98,12 +98,16 @@ class EmbeddedByteIdentityTest {
             assertEquals(forked.keySet(), modules.keySet());
             forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
         }
-        // each build uses one for the tasks with assertions and one for delta, and its end leaves the one used last
+        // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its end leaves the one used last
         final Set<String> shared = new HashSet<>(processes.getFirst());
         shared.retainAll(processes.getLast());
         assertEquals(1, shared.size(), processes::toString);
 
-        // another mode, for which nothing is compiled again
+        // another mode, for which nothing is compiled again, and a process that cannot start, whose compile runs forked
+        deleteTree(project.resolve("gamma/build/xtc/main/lib"));
+        final String output = build("embedded", "-PxtcEmbeddedMaxHeap=much").getOutput();
+        assertTrue(output.contains("EMBEDDED compiles run ATTACHED instead: The compiler process"), output);
+        assertArrayEquals(forked.get("gamma/Gamma.xtc"), modules().get("gamma/Gamma.xtc"));
         final String switched = build("attached").getOutput();
         for (final String dir : PROJECTS.subList(0, PROJECTS.size() - 1)) {
             assertTrue(switched.contains(":" + dir + ":compileXtc UP-TO-DATE"), switched);

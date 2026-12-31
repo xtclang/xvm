@@ -422,17 +422,18 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final boolean keep = getEmbeddedKeepBetweenBuilds().get();
         final var reason = keep
-            ? EmbeddedFallback.processReason(runtime.launcherJar())
+            ? EmbeddedFallback.processReason(runtime.launcherJar(), getJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
                 toolchainJavaVersion.getOrElse(0));
+        final String java = resolveJavaExecutable();
+        final var forked = new AttachedStrategy<>(logger, java);
         if (reason.isPresent()) {
-            service.logOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
-            return new AttachedStrategy<>(logger, resolveJavaExecutable());
+            service.logFallback(reason.get(), logger);
+            return forked;
         }
         // without the arguments, which may hold secrets, such as a password in a system property
-        if (!getJvmArgs().get().isEmpty()) {
-            service.logOnce("EMBEDDED compiles run in " + (keep ? "a compiler process" : "the daemon") +
-                ", which does not take a task's jvmArgs: " +
+        if (!keep && !getJvmArgs().get().isEmpty()) {
+            service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
@@ -448,7 +449,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 " forked compiles only", logger);
         }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(),
-            keep ? new CompilerProcessOptions(resolveJavaExecutable(), getEmbeddedMaxHeap().get()) : null);
+            keep ? new CompilerProcessOptions(java, getJvmArgs().get(), getEmbeddedMaxHeap().getOrNull()) : null, forked);
     }
 
     private String resolveJavaExecutable() {

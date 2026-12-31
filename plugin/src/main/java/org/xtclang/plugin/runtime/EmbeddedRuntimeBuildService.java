@@ -82,6 +82,7 @@ public abstract class EmbeddedRuntimeBuildService
      * As {@link #compile}, but in a compiler process that is kept for later builds.
      *
      * @param process the JVM of the process
+     * @throws CompilerProcessStartException if there is no process to compile in; nothing was compiled
      */
     public List<String> compileKept(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
@@ -106,6 +107,8 @@ public abstract class EmbeddedRuntimeBuildService
             final Logger logger) {
         try {
             return compiler.compile(request, compileLog(logger));
+        } catch (final CompilerProcessStartException e) {
+            throw e;
         } catch (final RuntimeException | Error e) {
             // with the reason, which the build otherwise prints only with --stacktrace
             throw failure(e, "The EMBEDDED compile failed: {}", e);
@@ -139,9 +142,13 @@ public abstract class EmbeddedRuntimeBuildService
             final Path directory = copies.root();
             return new CompilerProcess(processCommand(process, enableAssertions, classPath, directory), directory,
                 CompilerProcess.CANCEL, () -> copies.close(log), log);
+        } catch (final CompilerProcessStartException e) {
+            copies.close(log);
+            throw e;
         } catch (final URISyntaxException | RuntimeException | Error e) {
             copies.close(log);
-            throw failure(e, "Failed to start a compiler process for '{}': {}", runtime.source(), e);
+            // such as a temporary directory that cannot be written
+            throw new CompilerProcessStartException("Cannot prepare the compiler process: " + e, e);
         }
     }
 
@@ -151,6 +158,7 @@ public abstract class EmbeddedRuntimeBuildService
         command.add(process.javaExecutable());
         command.addAll(XtcLauncherDefaults.allJvmArgs(enableAssertions, List.of()));
         command.add("-Xmx" + process.maxHeap());
+        command.addAll(process.jvmArgs());
         // after running out of memory no compile in it can be trusted
         command.add("-XX:+ExitOnOutOfMemoryError");
         // not in its directory, which is deleted when it has ended
@@ -185,7 +193,14 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * Logs a line about EMBEDDED compiles, such as why they run ATTACHED instead, once per build.
+     * Logs why an EMBEDDED compile runs ATTACHED instead, once per build for each reason.
+     */
+    public void logFallback(final String reason, final Logger logger) {
+        logOnce("EMBEDDED compiles run ATTACHED instead: " + reason, logger);
+    }
+
+    /**
+     * Logs a line about EMBEDDED compiles once per build.
      *
      * @param line what to say
      */

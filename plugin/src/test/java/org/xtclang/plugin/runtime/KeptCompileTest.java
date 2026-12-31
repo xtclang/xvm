@@ -83,6 +83,27 @@ class KeptCompileTest {
     }
 
     @Test
+    void aCompileWhoseProcessCannotStartSaysWhyAndCompilesNothing() {
+        final var failure = assertThrows(CompilerProcessStartException.class, () -> compileKept("out", "much", LOG));
+        assertTrue(failure.getMessage().contains("-Xmxmuch"), failure.getMessage());
+        assertFalse(Files.exists(dir.resolve("out/Hello.xtc")));
+        assertEquals(Map.of(), KeptCompilers.processes().compilers());
+    }
+
+    @Test
+    void aTasksJvmArgumentsComeAfterTheMaximumHeap() {
+        final var options = new CompilerProcessOptions("java", List.of("-Xmx3g"), "2g");
+        assertEquals(List.of("-Xmx2g", "-Xmx3g"), EmbeddedRuntimeBuildService.processCommand(options, true, "classes", dir)
+            .stream().filter(arg -> arg.startsWith("-Xmx")).toList());
+    }
+
+    @Test
+    void theDefaultMaximumHeapIsAQuarterOfTheMemoryAndNoMoreThanFourGigabytes() {
+        assertEquals("512m", CompilerProcessOptions.defaultMaxHeap(2L << 30));
+        assertEquals("4096m", CompilerProcessOptions.defaultMaxHeap(64L << 30));
+    }
+
+    @Test
     void aCompilerProcessWhosePrivateCopiesWereDeletedStillCompiles() throws Exception {
         assertEquals(List.of(), compileKept("first", "1g", LOG));
         final CompilerProcess process = kept();
@@ -148,6 +169,7 @@ class KeptCompileTest {
     }
 
     private static CompilerProcessOptions process(final String maxHeap) {
-        return new CompilerProcessOptions(Path.of(System.getProperty("java.home"), "bin", "java").toString(), maxHeap);
+        return new CompilerProcessOptions(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            List.of("-Xss4m"), maxHeap);
     }
 }

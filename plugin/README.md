@@ -93,9 +93,9 @@ The property and `--mode` take a mode in lower or upper case:
      compile links (ecstasy, mack and `_native`) loaded, so a build that compiles one small module is faster too. The
      first build starts the process and loads them
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
-     it too. It does not take a task's `jvmArgs`, which configure a forked compile's JVM. They change nothing in the
-     modules that the compiler writes, but a warning that they cause, as an unusable `-Dxtc.cache.directory` does, is
-     missing, and `strict` does not fail for it. Nor does it take `rebuild = false`: it compiles every module of a task
+     it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each. A task whose `jvmArgs` ask for a
+     debugger, an agent or a flight recording compiles `ATTACHED`, in a JVM of its own. It does not take
+     `rebuild = false`: it compiles every module of a task
      that runs, and a task runs if its inputs changed, the compiler among them. Nor does it print the compiler's version
      and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
      `stderrPath`. The build says each once
@@ -103,15 +103,16 @@ The property and `--mode` take a mode in lower or upper case:
      compile starts another process, and so does the one after a compile that failed with an internal error of the
      compiler
    - The process runs the toolchain's Java, as a forked compile does, so neither the daemon's Java nor its heap matters.
-     Its own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`; 1g by
-     default. Between builds it holds less, about 350 MB after a build of the XDK
+     Its own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`, or else a
+     quarter of the memory, but no more than 4 GB. Between builds it holds less, 0.5 to 1 GB after a build of the XDK
    - The process ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the
      one used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
      have one each
    - Reads private copies of javatools and the shared libraries, about 20 MB in the system's temporary directory, so a
      clean, or a project that extracts another XDK, never changes what the compiler reads. They are deleted when the
      process ends. On Windows, those of a process that ended because the daemon did stay in the temporary directory
-   - Falls back to `ATTACHED`, with one line saying why, only where the XDK predates the module-set call
+   - Falls back to `ATTACHED`, with one line saying why, where the XDK predates the module-set call, or the process cannot
+     be started, as with a temporary directory that cannot be written
    - Changing the mode compiles nothing again, as every mode writes the same modules
    - **Compiling in the Gradle daemon instead**: `embeddedKeepBetweenBuilds = false` on `xtcCompile`, or the Gradle
      property `xtcEmbeddedKeepBetweenBuilds=false`, in `gradle.properties` or with `-P`. Nothing is kept after the build,
@@ -119,6 +120,8 @@ The property and `--mode` take a mode in lower or upper case:
      - Each build loads the compiler and the shared libraries again, so one that compiles a single small module can take
        a little longer than `ATTACHED`
      - A compiler crash or an out-of-memory error takes the daemon down
+     - It does not take a task's `jvmArgs`. They change nothing in the modules that the compiler writes, but a warning
+       that they cause, as an unusable `-Dxtc.cache.directory` does, is missing, and `strict` does not fail for it
      - Needs at least 512 MiB of maximum daemon heap, Gradle's default; large builds, such as the XDK's own, want 1 GiB
        or more
      - Falls back to `ATTACHED` also where the daemon cannot run the compile: its Java is older than the one javatools
@@ -152,7 +155,7 @@ dependencies {
   differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
   the files are written cancels the call and writes nothing, and the task waits for the call to end.
 - The compiler, `IsolatedEmbeddedCompiler`, runs in a process (`CompilerProcessMain`), one for each javatools content,
-  `enableAssertions` setting, Java and heap. `CompilerProcess` starts it and talks to it through its standard input and
+  `enableAssertions` setting, Java, heap and `jvmArgs`. `CompilerProcess` starts it and talks to it through its standard input and
   output, with the messages of `CompileMessage`, and `KeptCompilers` keeps it for later builds. A cancelled compile gets 5
   seconds to stop; after that its process is ended, with any other compile in it.
 - With `embeddedKeepBetweenBuilds = false`, the same compiler runs in the daemon, in an isolated class loader for each
@@ -298,11 +301,11 @@ xtcCompile {
     executionMode = ExecutionMode.ATTACHED
 
     // Keep the process of EMBEDDED compiles for later builds (default: xtcEmbeddedKeepBetweenBuilds, or true), rather
-    // than compile in the Gradle daemon, and its maximum heap (default: xtcEmbeddedMaxHeap, or 1g)
+    // than compile in the Gradle daemon, and its maximum heap (default: xtcEmbeddedMaxHeap, or a quarter of the memory, at most 4g)
     embeddedKeepBetweenBuilds = true
     embeddedMaxHeap = "1g"
 
-    // JVM arguments of the forked JVM (not used in EMBEDDED mode)
+    // JVM arguments of the compiler's JVM
     jvmArgs("-Xmx2g", "-Xms512m")
 }
 ```
@@ -718,7 +721,7 @@ has used it for 15 minutes, see [Launcher System](#launcher-system).
 
 **Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
 task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` mode `embeddedMaxHeap` sets the heap of
-the compiler's process, or, with `embeddedKeepBetweenBuilds` off, `org.gradle.jvmargs` that of the daemon it runs in:
+the compiler's process for every task, or, with `embeddedKeepBetweenBuilds` off, `org.gradle.jvmargs` that of the daemon it runs in:
 ```properties
 # gradle.properties
 xtcEmbeddedMaxHeap=4g
@@ -810,6 +813,7 @@ xtcCompile {
 }
 ```
 
-`jfr print compile.jfr` or JDK Mission Control reads the recording. An `EMBEDDED` compile does not take `jvmArgs`.
-`jcmd <pid> JFR.start` records its process, whose id `--info` prints; with `embeddedKeepBetweenBuilds` off it runs in the
-daemon, and the options go to `org.gradle.jvmargs`.
+`jfr print compile.jfr` or JDK Mission Control reads the recording. A task with these
+`jvmArgs` compiles `ATTACHED` in `EMBEDDED` mode too. `jcmd <pid> JFR.start` records the process of `EMBEDDED` compiles,
+whose id `--info` prints; with `embeddedKeepBetweenBuilds` off they run in the daemon, and the options go to
+`org.gradle.jvmargs`.

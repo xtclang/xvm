@@ -71,6 +71,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     // the answers to each compile in progress, by its id
     private final Map<Long, BlockingQueue<Answer>> answers = new ConcurrentHashMap<>();
     private volatile boolean failed;
+    // whether the process has started to answer, and so has taken what it was asked
+    private volatile boolean started;
     // why this ended the process, if it did not end by itself
     private volatile String reason;
     // set before each compile is told, so that a compile that comes later sees it
@@ -84,7 +86,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      * @param cancel    how long a cancelled compile gets to stop
      * @param cleanup   runs once the process has ended
      * @param log       the log for what is not a compile's, which has to outlive a task
-     * @throws CompilerProcessException if it cannot start; the cleanup does not run then
+     * @throws CompilerProcessStartException if it cannot start; the cleanup does not run then
      */
     CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
             final CompileLog log) {
@@ -95,7 +97,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         try {
             this.process = new ProcessBuilder(command).directory(directory.toFile()).start();
         } catch (final IOException e) {
-            throw new CompilerProcessException("Cannot start the compiler process: " + e.getMessage(), e);
+            throw new CompilerProcessStartException("Cannot start the compiler process: " + e.getMessage(), e);
         }
         try {
             this.out = new ObjectOutputStream(new BufferedOutputStream(process.getOutputStream()));
@@ -106,7 +108,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         } catch (final IOException | RuntimeException | Error e) {
             // such as no thread to be had: nobody would use the process, or end it
             process.destroyForcibly();
-            throw new CompilerProcessException("Cannot talk to the compiler process: " + e, e);
+            throw new CompilerProcessStartException("Cannot talk to the compiler process: " + e, e);
         }
     }
 
@@ -132,6 +134,9 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      * <p>The lines of the compile are logged on this thread, the task's. When the thread is interrupted, as when the
      * build is cancelled, the compile is cancelled and waited for, as the process serves other compiles; one that does
      * not stop in time ends with its process. Either way it fails, even if it was done when the cancel reached it.
+     *
+     * @throws CompilerProcessStartException if the process ended before it took a compile, as with a JVM argument that its
+     *                                       Java does not know
      */
     @Override
     public List<String> compile(final EmbeddedCompileRequest request, final CompileLog taskLog) {
@@ -151,6 +156,11 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 throw new CompilerProcessException("Interrupted while compiling: the compile was cancelled", null);
             }
             return failures;
+        } catch (final CompilerProcessException e) {
+            if (started || Thread.currentThread().isInterrupted()) {
+                throw e;
+            }
+            throw new CompilerProcessStartException(e.getMessage(), e);
         } finally {
             answers.remove(id);
         }
@@ -284,6 +294,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
 
     private void readAnswers() {
         try (var in = new ObjectInputStream(new BufferedInputStream(process.getInputStream()))) {
+            started = true;
             while (true) {
                 final var answer = (Answer) in.readObject();
                 final var compile = answers.get(answer.id());

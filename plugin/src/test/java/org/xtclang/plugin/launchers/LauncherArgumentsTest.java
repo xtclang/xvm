@@ -87,7 +87,7 @@ class LauncherArgumentsTest {
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
-        assertEquals("1g", task.getEmbeddedMaxHeap().get());
+        assertFalse(task.getEmbeddedMaxHeap().isPresent());
 
         project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedMaxHeap().set("2g");
         assertEquals("2g", task.getEmbeddedMaxHeap().get());

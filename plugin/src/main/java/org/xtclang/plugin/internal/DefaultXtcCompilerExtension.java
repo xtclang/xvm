@@ -42,8 +42,7 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
                 .map(Boolean::parseBoolean)
                 .orElse(true));
         this.embeddedMaxHeap = objects.property(String.class).convention(
-            providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP)
-                .orElse(XtcPluginConstants.DEFAULT_EMBEDDED_MAX_HEAP));
+            providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP));
     }
 
     @Override

@@ -11,6 +11,7 @@ import org.jetbrains.annotations.Nullable;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.runtime.CompilerProcessOptions;
+import org.xtclang.plugin.runtime.CompilerProcessStartException;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 import org.xtclang.plugin.tasks.XtcCompileTask;
@@ -28,6 +29,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     private final XtcLauncherRuntime runtime;
     private final boolean enableAssertions;
     private final @Nullable CompilerProcessOptions process;
+    private final ExecutionStrategy forked;
 
     /**
      * @param runtime          the task's javatools runtime, which the task has resolved, as resolving it reads its jars
@@ -36,15 +38,17 @@ public class EmbeddedStrategy implements ExecutionStrategy {
      *                         output (#825)
      * @param process          the JVM of the compiler process to compile in, which later builds use too; null to compile
      *                         in the daemon
+     * @param forked           compiles instead if that process cannot be started
      */
     public EmbeddedStrategy(final Logger logger, final EmbeddedRuntimeBuildService service,
             final XtcLauncherRuntime runtime, final boolean enableAssertions,
-            final @Nullable CompilerProcessOptions process) {
+            final @Nullable CompilerProcessOptions process, final ExecutionStrategy forked) {
         this.logger = logger;
         this.service = service;
         this.runtime = runtime;
         this.enableAssertions = enableAssertions;
         this.process = process;
+        this.forked = forked;
     }
 
     @Override
@@ -59,9 +63,15 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     public int execute(final XtcCompileTask task) {
         logger.info("[plugin] Compiling in {} through the embedding API", process == null ? "the daemon" : "a compiler process");
         final EmbeddedCompileRequest request = createCompileRequest(task);
-        final List<String> failures = process == null
-            ? service.compile(runtime, request, enableAssertions, logger)
-            : service.compileKept(runtime, request, enableAssertions, process, logger);
+        final List<String> failures;
+        try {
+            failures = process == null
+                ? service.compile(runtime, request, enableAssertions, logger)
+                : service.compileKept(runtime, request, enableAssertions, process, logger);
+        } catch (final CompilerProcessStartException e) {
+            service.logFallback(e.getMessage(), logger);
+            return forked.execute(task);
+        }
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
         }

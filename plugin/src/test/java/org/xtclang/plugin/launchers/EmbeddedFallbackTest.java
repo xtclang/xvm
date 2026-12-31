@@ -1,6 +1,7 @@
 package org.xtclang.plugin.launchers;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +11,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.jar.JarEntry;
@@ -66,11 +68,23 @@ class EmbeddedFallbackTest {
     @Test
     void aCompilerProcessNeedsOnlyTheModuleSetCall() throws IOException {
         // whatever Java it was built for, as the toolchain's runs it
-        assertEquals(Optional.empty(), EmbeddedFallback.processReason(javatools(99, true, true)));
-        final String reason = EmbeddedFallback.processReason(javatools(25, false, false)).orElseThrow();
+        assertEquals(Optional.empty(), EmbeddedFallback.processReason(javatools(99, true, true),
+            List.of("-Xss4m", "-Dsecret=1")));
+        final String reason = EmbeddedFallback.processReason(javatools(25, false, false), List.of()).orElseThrow();
         assertTrue(reason.contains("has no module-set compile API"), reason);
-        final String unreadable = EmbeddedFallback.processReason(dir.resolve("none.jar").toFile()).orElseThrow();
+        final String unreadable = EmbeddedFallback.processReason(dir.resolve("none.jar").toFile(), List.of()).orElseThrow();
         assertTrue(unreadable.contains("cannot be read"), unreadable);
+    }
+
+    @Test
+    void aTaskThatAsksForADebuggerAnAgentOrARecordingForks() throws IOException {
+        for (final String arg : List.of("-agentlib:jdwp=secret", "-javaagent:secret.jar",
+                "-XX:StartFlightRecording=filename=secret")) {
+            final String reason = EmbeddedFallback.processReason(javatools(25, false, true), List.of("-Xss4m", arg))
+                .orElseThrow();
+            assertTrue(reason.contains("needs a JVM of the task's own"), reason);
+            assertFalse(reason.contains("secret"), reason);
+        }
     }
 
     @Test
