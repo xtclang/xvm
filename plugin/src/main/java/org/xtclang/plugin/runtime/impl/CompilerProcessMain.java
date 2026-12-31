@@ -85,7 +85,11 @@ public final class CompilerProcessMain {
                         thread.interrupt();
                     }
                 }
-                case Trim trim -> compiler.trim(trim.maxCores(), LOG);
+                case Trim trim -> {
+                    compiler.trim(trim.maxCores(), LOG);
+                    // most of the heap is garbage now, which an idle JVM neither collects nor gives back to the system
+                    System.gc();
+                }
             }
         }
     }

@@ -104,7 +104,7 @@ The property and `--mode` take a mode in lower or upper case:
      compiler
    - The process runs the toolchain's Java, as a forked compile does, so neither the daemon's Java nor its heap matters.
      Its own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`; 1g by
-     default. After a large build it can hold about that much memory until it ends
+     default. Between builds it holds less, about 350 MB after a build of the XDK
    - The process ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the
      one used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
      have one each
