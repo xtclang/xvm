@@ -12,6 +12,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -85,7 +87,9 @@ final class LibraryModules {
             return repository(entry, errs);
         }
         // As DirRepository does: of files with the same module name, the newest wins, and of those as new, the last
-        Arrays.sort(moduleFiles, Comparator.comparingLong(File::lastModified));
+        // The times are read once, as a sort fails if they change while it compares them
+        final var times = Arrays.stream(moduleFiles).collect(Collectors.toMap(Function.identity(), File::lastModified));
+        Arrays.sort(moduleFiles, Comparator.comparingLong(times::get));
         final var modules = new HashMap<String, ModuleStructure>();
         for (final var file : moduleFiles) {
             final FileStructure structure;
