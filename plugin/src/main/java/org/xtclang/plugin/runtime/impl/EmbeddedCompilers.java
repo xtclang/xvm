@@ -16,8 +16,6 @@ import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.ModuleRepository;
 import org.xvm.compiler.BuildRepository;
 
-import org.xtclang.plugin.runtime.LeasePool;
-
 /**
  * The module compilers of a runtime: for each core ({@link ModulePathSplit}), a pool of members, each a
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
