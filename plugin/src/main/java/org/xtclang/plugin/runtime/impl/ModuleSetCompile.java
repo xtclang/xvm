@@ -222,7 +222,7 @@ final class ModuleSetCompile {
         // which qualifiedOutputName gives a forked compile, and after its source file otherwise
         final Naming naming = request.qualifiedOutputName() ? Naming.QUALIFIED : Naming.SOURCE_FILE;
         final File outputDir = request.outputDir();
-        final List<String> failures = new ArrayList<>(failures(build).toList());
+        final var failures = failures(build).collect(Collectors.toCollection(ArrayList::new));
         try {
             if (isCancelled()) {
                 return List.of("cancelled");
@@ -282,7 +282,7 @@ final class ModuleSetCompile {
     }
 
     private static String describe(final Outcome outcome, final List<ErrorInfo> errors) {
-        final List<String> serious = errors.stream()
+        final var serious = errors.stream()
             .filter(error -> error.getSeverity().compareTo(Severity.ERROR) >= 0)
             .map(ErrorInfo::getMessage)
             .toList();

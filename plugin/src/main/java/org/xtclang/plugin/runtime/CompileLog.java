@@ -50,7 +50,7 @@ public interface CompileLog {
             from = at + 2;
         }
         line.append(template, from, template.length());
-        final Throwable thrown = Arrays.stream(arguments).skip(next)
+        final var thrown = Arrays.stream(arguments, next, arguments.length)
             .filter(Throwable.class::isInstance).map(Throwable.class::cast)
             .findFirst().orElse(null);
         log(level, line.toString(), thrown);

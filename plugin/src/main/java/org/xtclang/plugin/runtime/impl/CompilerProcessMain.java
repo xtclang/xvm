@@ -63,7 +63,7 @@ public final class CompilerProcessMain {
             final var out = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out)));
             // what the compiler prints must not come between the answers
             System.setOut(System.err);
-            final Path directory = Path.of(args[0]);
+            final var directory = Path.of(args[0]);
             // Exercise the file access used by the bridge before accepting work. A Gradle-instrumented class
             // can reference daemon-only interceptors that are absent from this process.
             if (!directory.toFile().isDirectory()) {

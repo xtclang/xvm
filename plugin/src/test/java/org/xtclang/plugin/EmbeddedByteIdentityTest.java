@@ -83,14 +83,14 @@ class EmbeddedByteIdentityTest {
 
         // two builds that keep, the default, both with the configuration that the build before them cached, which does not
         // hold the property: the second compiles in a process that the first one started, and both write the same modules
-        final List<Set<String>> processes = new ArrayList<>();
+        final var processes = new ArrayList<Set<String>>();
         for (int i = 0; i < 2; i++) {
             for (final String dir : PROJECTS) {
                 deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
             }
             final String output = build("embedded", "--info").getOutput();
             assertTrue(output.contains("Reusing configuration cache"), output);
-            final Set<String> used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
+            final var used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
             assertFalse(used.isEmpty(), output);
             assertFalse(output.contains("run ATTACHED instead"), output);
             processes.add(used);
@@ -100,7 +100,7 @@ class EmbeddedByteIdentityTest {
         }
         // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its
         // end leaves the one used last
-        final Set<String> shared = new HashSet<>(processes.getFirst());
+        final var shared = new HashSet<>(processes.getFirst());
         shared.retainAll(processes.getLast());
         assertEquals(1, shared.size(), processes::toString);
 
@@ -129,7 +129,7 @@ class EmbeddedByteIdentityTest {
 
     // each project's module files, by project and file name
     private Map<String, byte[]> modules() throws IOException {
-        final Map<String, byte[]> modules = new TreeMap<>();
+        final var modules = new TreeMap<String, byte[]>();
         for (final String dir : PROJECTS) {
             final Path lib = project.resolve(dir).resolve("build/xtc/main/lib");
             if (Files.isDirectory(lib)) {

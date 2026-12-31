@@ -188,7 +188,7 @@ public abstract class EmbeddedRuntimeBuildService
 
     private static Path copyPlugin(final RuntimeFingerprint expected, final PrivateCopies copies,
             final CompileLog log) throws URISyntaxException {
-        final Path plugin = Path.of(codeSourceUrl().toURI());
+        final var plugin = Path.of(codeSourceUrl().toURI());
         final String name = Files.isDirectory(plugin) ? "classes" : "plugin.jar";
         final Path copy = copies.copy("plugin:" + expected.plugin(), dir -> {
             final Path target = dir.resolve(name);
@@ -208,7 +208,7 @@ public abstract class EmbeddedRuntimeBuildService
 
     static List<String> processCommand(final CompilerProcessOptions process, final boolean enableAssertions,
             final String classPath, final Path directory) {
-        final List<String> command = new ArrayList<>();
+        final var command = new ArrayList<String>();
         command.add(process.javaExecutable());
         command.addAll(XtcLauncherDefaults.allJvmArgs(enableAssertions, List.of()));
         if (process.maxHeap() != null) {

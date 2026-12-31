@@ -198,7 +198,7 @@ final class EmbeddedCompilers implements AutoCloseable {
      * @return the keys of the cores that were dropped ({@link ModulePathSplit#key})
      */
     List<String> trim(final int maxCores) {
-        final List<String> dropped = new ArrayList<>();
+        final var dropped = new ArrayList<String>();
         synchronized (pools) {
             dropped.addAll(retired);
             retired.clear();

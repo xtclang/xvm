@@ -95,7 +95,7 @@ public final class LeasePool<M> {
             return;
         }
         final M kept = idle.pop();
-        final List<M> others = members.stream().filter(member -> member != kept).toList();
+        final var others = members.stream().filter(member -> member != kept).toList();
         members.clear();
         idle.clear();
         others.forEach(closer);

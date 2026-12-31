@@ -72,7 +72,7 @@ class EmbeddedCompileInputsTest {
     void abandonedStagingCannotSatisfyAnImport() throws IOException {
         runner().build();
         final Path lib = project.resolve("build/xtc/main/lib");
-        final Path staging = Files.createTempDirectory(lib, ".xtc-");
+        final var staging = Files.createTempDirectory(lib, ".xtc-");
         Files.move(lib.resolve("Hello.xtc"), staging.resolve("Hello.xtc"));
         Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
         Files.writeString(project.resolve("src/main/x/User.x"), "module User { package hello import Hello; }");

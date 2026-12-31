@@ -22,11 +22,11 @@ import org.xtclang.plugin.tasks.XtcTestTask;
 public final class ForkedCommandLineBuilder {
 
     public String[] buildCompilerArgs(final XtcCompileTask task) {
-        final Path projectDir = task.getProjectDirectory().get().getAsFile().toPath();
-        final Path outputDir = task.getOutputDirectoryInternal().getAsFile().toPath();
-        final Path resourceDir = task.getResourceDirectoryInternal().getAsFile().toPath();
+        final var projectDir = task.getProjectDirectory().get().getAsFile().toPath();
+        final var outputDir = task.getOutputDirectoryInternal().getAsFile().toPath();
+        final var resourceDir = task.getResourceDirectoryInternal().getAsFile().toPath();
 
-        final List<String> args = new ArrayList<>();
+        final var args = new ArrayList<String>();
         // EMBEDDED compiles every module, and its task has the compiler as an input, so it does where it runs forked
         addBooleanFlag(args, task.getRebuild().get() || task.getExecutionMode().get() == ExecutionMode.EMBEDDED,
             "--rebuild");
@@ -64,7 +64,7 @@ public final class ForkedCommandLineBuilder {
 
     public String[] buildRunnerArgs(final XtcRunTask task, final XtcRunModule module) {
         final String methodName = module.getMethodName().getOrElse(DEFAULT_METHOD_NAME);
-        final List<String> args = new ArrayList<>();
+        final var args = new ArrayList<String>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getJit().get(), "-J");
@@ -85,7 +85,7 @@ public final class ForkedCommandLineBuilder {
     }
 
     public String[] buildTestRunnerArgs(final XtcTestTask task, final XtcRunModule module) {
-        final List<String> args = new ArrayList<>();
+        final var args = new ArrayList<String>();
         addBooleanFlag(args, task.getShowVersion().get(), "--version");
         addBooleanFlag(args, task.getVerbose().get(), "-v");
         addBooleanFlag(args, task.getJit().get(), "-J");

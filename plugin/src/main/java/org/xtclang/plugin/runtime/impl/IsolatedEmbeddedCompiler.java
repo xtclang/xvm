@@ -109,7 +109,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     private List<String> compileRequest(final EmbeddedCompileRequest request, final CompileLog logger) {
         final long start = System.nanoTime();
-        final ModulePathSplit split = new ModulePathSplitter(copies, logger, compilers)
+        final var split = new ModulePathSplitter(copies, logger, compilers)
             .split(request.modulePath(), request.outputDir());
         try (EmbeddedCompilers.Lease lease = compilers.lease(split)) {
             // before the compile starts, so that one that never ends has said what it compiles, and with what

@@ -149,7 +149,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         }
         // Startup can block. Other keys must still be able to acquire and release their compilers.
         try {
-            final Entry<C> created = new Entry<>(factory.get());
+            final var created = new Entry<>(factory.get());
             synchronized (this) {
                 entries.put(key, created);
                 return acquire(created);
@@ -242,7 +242,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * @return the compilers by their keys, for tests
      */
     synchronized Map<Object, C> compilers() {
-        final Map<Object, C> compilers = new LinkedHashMap<>();
+        final var compilers = new LinkedHashMap<Object, C>();
         entries.forEach((key, entry) -> compilers.put(key, entry.compiler));
         return compilers;
     }

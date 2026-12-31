@@ -109,7 +109,7 @@ public final class PrivateCopies {
                     : Files.createTempDirectory(parent, DIRECTORY_PREFIX);
             }
             // of its own for each attempt, so that nothing that a failed one left is taken for a copy
-            final Path dir = Files.createTempDirectory(root, "");
+            final var dir = Files.createTempDirectory(root, "");
             write(dir, key, writer, checker, logger);
             copies.put(key, dir);
             logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);

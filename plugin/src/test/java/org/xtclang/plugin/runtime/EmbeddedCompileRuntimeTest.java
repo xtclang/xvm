@@ -267,7 +267,7 @@ class EmbeddedCompileRuntimeTest {
             final EmbeddedRuntimeBuildService.RuntimeEntry compile =
                 service.findRuntime(runtime, true).orElseThrow();
             final int members = poolSize(compile);
-            final List<EmbeddedCompileRequest> holding = new ArrayList<>();
+            final var holding = new ArrayList<EmbeddedCompileRequest>();
             for (int i = 0; i < members; i++) {
                 holding.add(helloRequest(dir.resolve("held" + i)));
             }
@@ -283,8 +283,8 @@ class EmbeddedCompileRuntimeTest {
                     awaitUninterruptibly(release);
                 }
             });
-            final List<AtomicReference<Object>> held = new ArrayList<>();
-            final List<Thread> holders = new ArrayList<>();
+            final var held = new ArrayList<AtomicReference<Object>>();
+            final var holders = new ArrayList<Thread>();
             final var waited = new AtomicReference<Object>();
             Thread waiter = null;
             try {
@@ -431,7 +431,7 @@ class EmbeddedCompileRuntimeTest {
         final XtcLauncherRuntime runtime = runtime();
         final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
         final File core = copyModules(dir.resolve("core"));
-        final Path input = Files.createDirectories(dir.resolve("input"));
+        final var input = Files.createDirectories(dir.resolve("input"));
         Files.writeString((inCore ? core.toPath() : input).resolve("broken.xtc"), "not a compiled module");
         final EmbeddedRuntimeBuildService service = newService();
         try {
@@ -465,7 +465,7 @@ class EmbeddedCompileRuntimeTest {
         if (unreadable && bad.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             Files.setPosixFilePermissions(bad, PosixFilePermissions.fromString("---------"));
         }
-        final Path lib = Files.createDirectories(dir.resolve("lib")).resolve("Lib.x");
+        final var lib = Files.createDirectories(dir.resolve("lib")).resolve("Lib.x");
         final Path app = Files.writeString(Files.createDirectories(dir.resolve("app")).resolve("App.x"),
             APP.replace("METHOD", "first"));
         final Path module = sdk.toPath().resolve("Lib.xtc");
@@ -541,7 +541,7 @@ class EmbeddedCompileRuntimeTest {
 
     @Test
     void twoSourceFilesOfOneNameInTwoDirectoriesAreRefusedAndNothingIsWritten() throws Exception {
-        final Path out = Files.createDirectories(dir.resolve("out"));
+        final var out = Files.createDirectories(dir.resolve("out"));
         final Path earlier = Files.writeString(out.resolve("Main.xtc"), "an earlier Main");
         final Path first = Files.writeString(Files.createDirectories(dir.resolve("src/a")).resolve("Main.x"),
             "module First {}\n");
@@ -599,7 +599,7 @@ class EmbeddedCompileRuntimeTest {
     void theEndOfABuildLeavesOneCompilerForEachOfTheMostRecentCores() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         // cores of different content: the XDK's modules, each with a file of its own
-        final List<File> cores = new ArrayList<>();
+        final var cores = new ArrayList<File>();
         for (int i = 0; i < 3; i++) {
             final File core = copyModules(dir.resolve("xdk" + i));
             Files.writeString(core.toPath().resolve("extra.xtc"), "core " + i);
@@ -663,7 +663,7 @@ class EmbeddedCompileRuntimeTest {
         final EmbeddedRuntimeBuildService service = newService();
         try {
             // loads the compiler's classes up to the first error of the source, which is not the compiler's
-            final Path source = Files.createDirectories(dir.resolve("wrong")).resolve("Hello.x");
+            final var source = Files.createDirectories(dir.resolve("wrong")).resolve("Hello.x");
             Files.writeString(source, "module Hello { void run() { Int y = 1; Int x = \"text\"; } }");
             assertEquals(1, service.compile(runtime, request(List.of(modules()), dir.resolve("a"), source), true, LOG).size());
             final var entry = service.findRuntime(runtime, true).orElseThrow();
@@ -689,8 +689,8 @@ class EmbeddedCompileRuntimeTest {
         // two projects, each with the XDK extracted into a directory of its own, as the plugin extracts it
         final File core1 = copyModules(dir.resolve("xdk1"));
         final File core2 = copyModules(dir.resolve("xdk2"));
-        final Path libOut = Files.createDirectories(dir.resolve("lib-out"));
-        final Path appOut = Files.createDirectories(dir.resolve("app-out"));
+        final var libOut = Files.createDirectories(dir.resolve("lib-out"));
+        final var appOut = Files.createDirectories(dir.resolve("app-out"));
         final EmbeddedRuntimeBuildService service = newService();
         try {
             for (final String method : List.of("first", "second")) {
@@ -735,8 +735,8 @@ class EmbeddedCompileRuntimeTest {
         // an XDK directory that also holds a library Main, and a later directory with another Main: the command line
         // searches the module path in order, and takes the first
         final File sdk = copyModules(dir.resolve("a-sdk"));
-        final Path other = Files.createDirectories(dir.resolve("z-other"));
-        final Path out = Files.createDirectories(dir.resolve("user-out"));
+        final var other = Files.createDirectories(dir.resolve("z-other"));
+        final var out = Files.createDirectories(dir.resolve("user-out"));
         final EmbeddedRuntimeBuildService service = newService();
         try {
             final Path first = Files.writeString(Files.createDirectories(dir.resolve("first")).resolve("Main.x"),

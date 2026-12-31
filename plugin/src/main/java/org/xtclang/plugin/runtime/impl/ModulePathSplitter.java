@@ -16,7 +16,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,7 +55,7 @@ final class ModulePathSplitter {
      * @return the path, split into the core and the input, the core read from its private copy
      */
     ModulePathSplit split(final List<File> modulePath, final File outputDir) {
-        final Map<Boolean, List<File>> entries = modulePath.stream()
+        final var entries = modulePath.stream()
             .collect(Collectors.partitioningBy(entry -> isCore(entry, outputDir)));
         final List<File> core = entries.get(true);
         if (!core.isEmpty() && !coreIsAmbiguous(modulePath, core)) {
@@ -77,7 +76,7 @@ final class ModulePathSplitter {
     // whether a core entry holds a module twice, or an entry after a core entry holds a module of the core entry's, which
     // the command line takes from the core entry, and the set from its input
     private boolean coreIsAmbiguous(final List<File> modulePath, final List<File> core) {
-        final Set<String> coreModules = new HashSet<>();
+        final var coreModules = new HashSet<String>();
         for (final File entry : modulePath) {
             final List<String> modules = moduleNames(entry);
             if (core.contains(entry)) {
@@ -115,7 +114,7 @@ final class ModulePathSplitter {
     // each core entry into a directory of its own, numbered in module path order
     private static void writeCore(final List<File> core, final Path dir) throws IOException {
         for (int i = 0; i < core.size(); i++) {
-            final Path target = Files.createDirectories(dir.resolve(String.valueOf(i)));
+            final var target = Files.createDirectories(dir.resolve(String.valueOf(i)));
             for (final File file : moduleFiles(core.get(i))) {
                 Files.copy(file.toPath(), target.resolve(file.getName()));
             }

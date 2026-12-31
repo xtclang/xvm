@@ -134,14 +134,14 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
         logger.info("[plugin] [{}] *** launching; javaExecutable from toolchain: {}", mode, javaExecutable);
         final var projectDir = task.getProjectDirectory().get().getAsFile();
         final var runtime = task.resolveLauncherRuntime();
-        final List<String> command = new ArrayList<>();
+        final var command = new ArrayList<String>();
         command.add(javaExecutable);
         command.addAll(task.getAllJvmArgs().get());
         command.add("-cp");
         command.add(runtime.asClasspathArgument());
         command.add(task.getJavaLauncherClassName());
         command.addAll(Arrays.asList(programArgs));
-        final ProcessBuilder pb = new ProcessBuilder(command).directory(projectDir);
+        final var pb = new ProcessBuilder(command).directory(projectDir);
         logger.info("[plugin] [{}] Using launcher runtime '{}' with {} entries", mode, runtime.source(), runtime.classpath().size());
         if (task.hasVerboseLogging()) {
             logForkedCommand(task, command);

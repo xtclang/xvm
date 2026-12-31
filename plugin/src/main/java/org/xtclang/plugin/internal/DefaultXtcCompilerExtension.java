@@ -4,7 +4,6 @@ import javax.inject.Inject;
 
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
-import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 
 import org.jetbrains.annotations.NotNull;
@@ -30,9 +29,10 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
     public DefaultXtcCompilerExtension(final ObjectFactory objects, final ProviderFactory providers) {
         super(objects, providers);
-        final Provider<@NotNull String> rebuildDefaultProperty = providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_REBUILD);
-        final boolean rebuildDefaultValue = !rebuildDefaultProperty.isPresent() || Boolean.parseBoolean(rebuildDefaultProperty.get());
-        this.rebuild = objects.property(Boolean.class).convention(rebuildDefaultValue);
+        this.rebuild = objects.property(Boolean.class).convention(
+            providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_REBUILD)
+                .map(Boolean::parseBoolean)
+                .orElse(true));
         this.disableWarnings = objects.property(Boolean.class).convention(false);
         this.strict = objects.property(Boolean.class).convention(false);
         this.hasQualifiedOutputName = objects.property(Boolean.class).convention(false);

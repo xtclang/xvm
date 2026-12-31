@@ -50,7 +50,7 @@ class KeptCompileTest {
     @Test
     void aCompilerProcessOutlivesItsBuildAndWritesWhatTheDaemonDoes() throws Exception {
         final XtcLauncherRuntime runtime = EmbeddedCompileRuntimeTest.runtime();
-        final List<Long> pids = new ArrayList<>();
+        final var pids = new ArrayList<Long>();
         for (final String out : List.of("first", "second")) {
             final var logged = new ArrayList<String>();
             assertEquals(List.of(), compileKept(out, "1g", EmbeddedCompileRuntimeTest.recording(logged)));
@@ -168,7 +168,7 @@ class KeptCompileTest {
     void aCompilerProcessEndsWithItsInputDeletesItsCopiesAndWritesOnlyAnswersWhateverTheJvmLogs() throws Exception {
         final String classPath = System.getProperty("java.class.path") + File.pathSeparator +
             EmbeddedCompileRuntimeTest.runtime().launcherJar();
-        final Path copies = Files.createTempDirectory(dir, "xtc-embedded-");
+        final var copies = Files.createTempDirectory(dir, "xtc-embedded-");
         Files.writeString(copies.resolve("copy"), "");
         final var builder = new ProcessBuilder(
             EmbeddedRuntimeBuildService.processCommand(process("256m"), true, classPath, copies));

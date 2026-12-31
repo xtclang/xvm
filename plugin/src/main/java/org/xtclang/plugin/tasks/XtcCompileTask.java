@@ -160,8 +160,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.timestamp = objects.property(String.class).convention(ext.getTimestamp());
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(ext.getEmbeddedKeepBetweenBuilds());
         this.embeddedMaxHeap = objects.property(String.class).convention(ext.getEmbeddedMaxHeap());
-
         this.embeddedMaxKeptProcesses = objects.property(Integer.class).convention(ext.getEmbeddedMaxKeptProcesses());
+
         getOutputs().upToDateWhen(task -> ((XtcCompileTask) task).mayReuseOutputs());
         getOutputs().doNotCacheIf("The Java launcher reads settings outside the task's inputs",
             task -> ((XtcCompileTask) task).hasOpaqueJvmOptions());
@@ -453,12 +453,12 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     // ModuleSetBuild stages inside the output directory. Even an earlier compiler without a marker can
     // leave such a directory on the next compile's recursive module path.
     private List<Path> abandonedStaging() {
-        final Path output = getOutputDirectoryInternal().getAsFile().toPath();
+        final var output = getOutputDirectoryInternal().getAsFile().toPath();
         if (!Files.isDirectory(output)) {
             return List.of();
         }
         try (var entries = Files.newDirectoryStream(output, ".xtc-*")) {
-            final List<Path> abandoned = new ArrayList<>();
+            final var abandoned = new ArrayList<Path>();
             for (final Path path : entries) {
                 if (path.getFileName().toString().matches("\\.xtc-[0-9]+") &&
                         Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -492,11 +492,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         }
 
         final var strategy = createCompileStrategy();
-        final Path marker = getIncompletePublication().toPath();
+        final var marker = getIncompletePublication().toPath();
         final List<Path> abandoned = abandonedStaging();
         try {
             if (Files.exists(marker) || !abandoned.isEmpty()) {
-                final Path output = getOutputDirectoryInternal().getAsFile().toPath();
+                final var output = getOutputDirectoryInternal().getAsFile().toPath();
                 logger.info("[plugin] Rebuilding after interrupted module publication in {}", output);
                 discardModules(output);
                 for (final Path staging : abandoned) {
@@ -593,7 +593,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             return;
         }
         final File path = oldFile.getParentFile();
-        final File newFile = new File(path, newName);
+        final var newFile = new File(path, newName);
         if ((!newFile.exists() || newFile.delete()) && oldFile.renameTo(newFile)) {
             logger.info("[plugin] Renamed and finalized compiler output XTC filename: '{}' to '{}' (path: '{}')", oldName, newName, path.getAbsolutePath());
             return;

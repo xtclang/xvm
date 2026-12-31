@@ -96,7 +96,7 @@ class CompilerProcessTest {
 
     @Test
     void aCancelledCompileIsWaitedForAndTheProcessServesOthersMeanwhileAndAfter() throws Exception {
-        final Cancellable waiting = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
+        final var waiting = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         final var thrown = waiting.cancel();
         assertEquals("cancelled", thrown.toString());
@@ -138,9 +138,9 @@ class CompilerProcessTest {
     @Test
     void aCompileThatTheProcessDoesNotReadCanBeCancelled() throws Exception {
         restart(Duration.ZERO);
-        final Cancellable stalled = new Cancellable(FakeCompilerProcess.READ_NO_MORE);
+        final var stalled = new Cancellable(FakeCompilerProcess.READ_NO_MORE);
         // more than any pipe holds
-        final Cancellable unread = new Cancellable(request(FakeCompilerProcess.ANSWER,
+        final var unread = new Cancellable(request(FakeCompilerProcess.ANSWER,
             IntStream.range(0, 50_000).mapToObj(i -> new File("source" + i)).toList()));
         final var thrown = unread.cancel();
         assertTrue(thrown.getMessage().contains("a cancelled compile did not stop"), thrown.getMessage());
@@ -157,7 +157,7 @@ class CompilerProcessTest {
 
     @Test
     void aProcessThatEndsFailsItsCompilesWithWhatItPrintedLast() throws Exception {
-        final Cancellable other = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
+        final var other = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
         final var thrown = assertThrows(CompilerProcessException.class, () -> compile(FakeCompilerProcess.EXIT));
         // the JVM may print a line of its own before
         assertTrue(thrown.getMessage().startsWith("The compiler process " + process.pid() +

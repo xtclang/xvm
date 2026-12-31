@@ -316,9 +316,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     }
 
     private static Thread daemonThread(final Runnable run, final String name) {
-        final var thread = new Thread(run, name);
-        thread.setDaemon(true);
-        return thread;
+        return Thread.ofPlatform().name(name).daemon().unstarted(run);
     }
 
     private void send(final Request request) {

@@ -83,7 +83,7 @@ final class LibraryModules {
             return repository(entry, errs);
         }
         // As DirRepository does: a later file with the same module name wins
-        final Map<String, ModuleStructure> modules = new HashMap<>();
+        final var modules = new HashMap<String, ModuleStructure>();
         for (final var file : moduleFiles) {
             final FileStructure structure;
             final int reuses = files.reuses();
