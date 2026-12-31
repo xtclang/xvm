@@ -102,6 +102,12 @@ class EmbeddedByteIdentityTest {
         final Set<String> shared = new HashSet<>(processes.getFirst());
         shared.retainAll(processes.getLast());
         assertEquals(1, shared.size(), processes::toString);
+
+        // another mode, for which nothing is compiled again
+        final String switched = build("attached").getOutput();
+        for (final String dir : PROJECTS.subList(0, PROJECTS.size() - 1)) {
+            assertTrue(switched.contains(":" + dir + ":compileXtc UP-TO-DATE"), switched);
+        }
     }
 
     private BuildResult build(final String mode, final String... more) {
