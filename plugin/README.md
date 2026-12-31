@@ -660,6 +660,10 @@ failed and replaces successful outputs one file at a time. A cancelled compile w
 the cancel arrives before staging starts. A later one fails the task after the modules are written, and
 the next compile rebuilds them.
 
+Before it compiles, a task that compiles all its modules deletes those of the build before, so that none
+stays whose source is gone or whose file name changed, as with `qualifiedOutputName`. A failed compile
+therefore leaves no older modules. With `rebuild = false`, an attached task keeps them.
+
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned
 staging directory remains, the next compile discards suspect generated modules before resolving

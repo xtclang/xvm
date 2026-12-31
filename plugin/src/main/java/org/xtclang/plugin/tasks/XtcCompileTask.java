@@ -426,7 +426,12 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     private boolean shouldTrackLauncherRuntimeInputs() {
-        // EMBEDDED compiles every module whatever rebuild says, so another compiler makes other modules
+        // another compiler makes other modules
+        return compilesEveryModule();
+    }
+
+    private boolean compilesEveryModule() {
+        // EMBEDDED does whatever rebuild says
         return getRebuild().get() || getExecutionMode().get() == ExecutionMode.EMBEDDED;
     }
 
@@ -545,14 +550,18 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final var marker = getIncompletePublication().toPath();
         final List<Path> abandoned = abandonedStaging();
         try {
+            final var output = getOutputDirectoryInternal().getAsFile().toPath();
             if (Files.exists(marker) || !abandoned.isEmpty()) {
-                final var output = getOutputDirectoryInternal().getAsFile().toPath();
                 logger.info("[plugin] Rebuilding after interrupted module publication in {}", output);
                 discardModules(output);
                 for (final Path staging : abandoned) {
                     discardStaging(staging);
                 }
                 Files.deleteIfExists(marker);
+            } else if (compilesEveryModule()) {
+                // or a module whose source is gone, or whose file name changed, as with qualifiedOutputName, would
+                // stay on the module path, and go into the build cache with the new ones
+                discardModules(output);
             }
             final int exitCode = strategy.execute(this);
             if (exitCode != 0) {

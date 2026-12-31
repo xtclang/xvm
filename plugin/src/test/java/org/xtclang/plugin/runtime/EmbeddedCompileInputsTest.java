@@ -11,8 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -23,6 +25,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true")
 class EmbeddedCompileInputsTest {
@@ -56,6 +60,7 @@ class EmbeddedCompileInputsTest {
             }
             xtcCompile {
                 strict = !project.hasProperty('lenient')
+                qualifiedOutputName = project.hasProperty('qualified')
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
@@ -125,6 +130,32 @@ class EmbeddedCompileInputsTest {
         assertTrue(Files.exists(unrelated));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"attached", "embedded"})
+    void aCompileLeavesNoModuleThatItDoesNotWrite(final String mode) throws IOException {
+        final String executionMode = "-PxtcDefaultExecutionMode=" + mode;
+        final Path lib = project.resolve("build/xtc/main/lib");
+        final Path other = Files.writeString(project.resolve("src/main/x/Other.x"), "module Other {}");
+        Files.writeString(project.resolve("src/main/x/Hello.x"), "module hello.test.org {}");
+        runner(executionMode).build();
+        assertEquals(Set.of("Hello.xtc", "Other.xtc"), modules(lib));
+
+        // the same module under its other name, and a module whose source is gone
+        Files.delete(other);
+        final Path unrelated = Files.writeString(lib.resolve("keep.txt"), "keep");
+        runner(executionMode, "-Pqualified").build();
+        assertEquals(Set.of("hello.test.org.xtc"), modules(lib));
+        assertTrue(Files.exists(unrelated));
+    }
+
+    private static Set<String> modules(final Path lib) throws IOException {
+        try (var files = Files.newDirectoryStream(lib, "*.xtc")) {
+            final var names = new HashSet<String>();
+            files.forEach(file -> names.add(file.getFileName().toString()));
+            return names;
+        }
+    }
+
     @Test
     void retentionPolicyAppliesOnCacheHitsWithoutRecompiling() {
         final String first = runner("-PxtcEmbeddedMaxKeptProcesses=2").build().getOutput();
@@ -178,12 +209,16 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
-    void aReusedInputDirectoryReportsTheSameCacheWarningAsAttached() {
+    void anInputDirectoryReportsTheSameCacheWarningAsAttached() throws IOException {
+        // the module path of the tests has the directory that main compiles to, and the other modules as files
         final String files = "-PindividualFiles=true";
         final String flag = "-Pflag=-Dxtc.cache.directory=bad";
-        runner(files).build();
-        rejected(runner(files, flag), "REPOSITORY-03");
-        rejected(runner(files, flag, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
+        final String tests = "compileTestXtc";
+        Files.writeString(Files.createDirectories(project.resolve("src/test/x")).resolve("HelloTest.x"),
+            "module HelloTest { package hello import Hello; }");
+        runner(files, tests).build();
+        rejected(runner(files, flag, tests), "REPOSITORY-03");
+        rejected(runner(files, flag, tests, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
     }
 
     @Test
