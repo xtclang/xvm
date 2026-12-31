@@ -8,11 +8,13 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -493,6 +495,17 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         }
     }
 
+    // with whatever else is in it, such as a file browser's own files: the name says that it is a compile's
+    private static void discardStaging(final Path staging) {
+        try (var files = Files.walk(staging)) {
+            for (final Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(file);
+            }
+        } catch (final IOException | UncheckedIOException e) {
+            throw failure(e, "Cannot delete {}, which an interrupted compile left. Delete it by hand", staging);
+        }
+    }
+
     @TaskAction
     @Override
     public void executeTask() {
@@ -512,8 +525,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 logger.info("[plugin] Rebuilding after interrupted module publication in {}", output);
                 discardModules(output);
                 for (final Path staging : abandoned) {
-                    discardModules(staging);
-                    Files.delete(staging);
+                    discardStaging(staging);
                 }
                 Files.deleteIfExists(marker);
             }

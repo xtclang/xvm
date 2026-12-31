@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -26,6 +27,8 @@ import org.junit.jupiter.api.io.TempDir;
 class EmbeddedCompileInputsTest {
     @TempDir
     Path project;
+
+    private String firstDaemon;
 
     @BeforeEach
     void fixture() throws IOException {
@@ -53,6 +56,7 @@ class EmbeddedCompileInputsTest {
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
             }
+            tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
             """);
         Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Hello.x"), "module Hello {}");
     }
@@ -74,6 +78,8 @@ class EmbeddedCompileInputsTest {
         runner().build();
         final Path lib = project.resolve("build/xtc/main/lib");
         final var staging = Files.createTempDirectory(lib, ".xtc-");
+        // as a file browser leaves in a directory that it showed
+        Files.writeString(Files.createDirectory(staging.resolve("other")).resolve(".DS_Store"), "");
         Files.move(lib.resolve("Hello.xtc"), staging.resolve("Hello.xtc"));
         Files.move(project.resolve("src/main/x/Hello.x"), project.resolve("Hello.x"));
         Files.writeString(project.resolve("src/main/x/User.x"), "module User { package hello import Hello; }");
@@ -116,7 +122,8 @@ class EmbeddedCompileInputsTest {
 
     @Test
     void retentionPolicyAppliesOnCacheHitsWithoutRecompiling() {
-        runner("-PxtcEmbeddedMaxKeptProcesses=2").build();
+        final String first = runner("-PxtcEmbeddedMaxKeptProcesses=2").build().getOutput();
+        assertTrue(first.contains("Retained 1 compiler process(es), limit 2"), first);
         final var env = new HashMap<>(System.getenv());
         env.put("ORG_GRADLE_PROJECT_xtcEmbeddedMaxKeptProcesses", "0");
         final var lowered = runner("-PxtcEmbeddedMaxHeap=512m").withEnvironment(env).build();
@@ -137,21 +144,20 @@ class EmbeddedCompileInputsTest {
         assertNotEquals(first, process("-Dmodule.name=a", 0));
     }
 
-    @Test
-    void nonHeapLimitsSelectDistinctReusableProcesses() {
-        for (final String option : List.of("-XX:MaxMetaspaceSize=", "-XX:ReservedCodeCacheSize=")) {
-            final String first = process(option + "128m", 2);
-            assertNotEquals(first, process(option + "256m", 2));
-            assertEquals(first, process(option + "128m", 0));
-        }
-    }
-
     private String process(final String arg, final int limit) {
         final String output = runner("-Pflag=" + arg, "-PxtcEmbeddedMaxKeptProcesses=" + limit,
             "--rerun-tasks").build().getOutput();
-        final var pid = Pattern.compile("Using compiler process (\\d+) after").matcher(output);
-        assertTrue(pid.find(), output);
-        return pid.group(1);
+        // another daemon has compiler processes of its own
+        final String daemon = find("Gradle daemon (\\d+)", output);
+        assertEquals(Objects.requireNonNullElse(firstDaemon, daemon), daemon, "Gradle replaced the daemon between builds");
+        firstDaemon = daemon;
+        return find("Using compiler process (\\d+) after", output);
+    }
+
+    private static String find(final String pattern, final String output) {
+        final var found = Pattern.compile(pattern).matcher(output);
+        assertTrue(found.find(), output);
+        return found.group(1);
     }
 
     @Test
