@@ -109,6 +109,20 @@ The property and `--mode` take a mode in lower or upper case:
    - Falls back to `ATTACHED`, with one line saying why, only where the daemon cannot run the compile: its Java is
      older than the one javatools needs, or lacks the preview features that javatools uses; the XDK predates the
      module-set call; or its maximum heap is below 512 MiB
+   - **Keeping the compiler between builds** (opt-in, off by default): `embeddedKeepBetweenBuilds = true` on
+     `xtcCompile`, or the Gradle property `xtcEmbeddedKeepBetweenBuilds=true`, in `gradle.properties` or with `-P`. An
+     included build of a composite does not get the properties of the root's `gradle.properties`. The compiles then run
+     in a compiler process, not in the daemon, and later builds find its compiler and libraries loaded, so a build that
+     compiles one small module is faster than `ATTACHED` too
+     - A compiler that runs out of memory or crashes fails the compiles that use it, and not the daemon. The next
+       compile starts another process
+     - It runs the toolchain's Java, as a forked compile does, so neither the daemon's Java nor its heap matters. Its
+       own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`; 1g by default
+     - It ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the one
+       used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
+       have one each
+     - Its private copies are deleted when it ends. On Windows, those of a process that ended because the daemon did
+       stay in the system's temporary directory
 
 **Implementation Details:**
 `ATTACHED` and `DETACHED` start `java -cp javatools.jar` with the tool's main class, such as `org.xvm.tool.Compiler`.
@@ -139,6 +153,9 @@ dependencies {
 - The compiler runs in an isolated class loader for each javatools content and `enableAssertions` setting, which
   `EmbeddedRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
   the pools read, and deletes them when the build is done.
+- With `embeddedKeepBetweenBuilds`, the same `IsolatedEmbeddedCompiler` runs in a process (`CompilerProcessMain`), which
+  `CompilerProcess` starts and talks to through its standard input and output, with the messages of `CompileMessage`.
+  `KeptCompilers` keeps it for later builds. A cancelled compile gets 10 seconds to stop before its process is ended.
 
 **Configuration:**
 ```kotlin
@@ -226,7 +243,8 @@ dependencies {
 
 **Runtime Loading**: `EmbeddedRuntimeBuildService` loads the resolved javatools.jar
 (`XtcJavaToolsRuntime.resolveRuntime`) and the bridge into an isolated classloader, once for each javatools content
-and `enableAssertions` setting, and keeps it for the rest of the build.
+and `enableAssertions` setting, and keeps it for the rest of the build. With `embeddedKeepBetweenBuilds`, a compiler
+process has them on its class path instead.
 
 **Invocation**: the plugin calls the bridge through an interface of its own, `EmbeddedCompiler`, and only making the
 compiler takes reflection. The bridge then calls javatools' `ModuleCompiler` directly.
@@ -273,6 +291,11 @@ xtcCompile {
 
     // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (the Gradle daemon)
     executionMode = ExecutionMode.ATTACHED
+
+    // Compile EMBEDDED in a process that is kept for later builds (default: xtcEmbeddedKeepBetweenBuilds, or false),
+    // and its maximum heap (default: xtcEmbeddedMaxHeap, or 1g)
+    embeddedKeepBetweenBuilds = false
+    embeddedMaxHeap = "1g"
 
     // JVM arguments of the forked JVM (not used in EMBEDDED mode)
     jvmArgs("-Xmx2g", "-Xms512m")
@@ -678,7 +701,7 @@ org.gradle.parallel=true
 ### Ecstasy-Specific Optimizations
 
 **Compile in the Gradle Daemon** (`EMBEDDED`, opt-in): no JVM startup, and the compiler and the libraries that every
-compile links stay loaded for the build:
+compile links stay loaded for the build, or in a process of their own with `embeddedKeepBetweenBuilds`, for later builds:
 ```kotlin
 xtcCompile {
     executionMode = ExecutionMode.EMBEDDED
@@ -686,11 +709,12 @@ xtcCompile {
 ```
 
 Or for every compile task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler crash or an out-of-memory error
-then takes the daemon down, see [Launcher System](#launcher-system).
+then takes the daemon down, unless `-PxtcEmbeddedKeepBetweenBuilds=true` has it compile in a process of its own, see
+[Launcher System](#launcher-system).
 
 **Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
 task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` mode the compiler runs in the Gradle daemon, whose
-heap `org.gradle.jvmargs` sets:
+heap `org.gradle.jvmargs` sets, or with `embeddedKeepBetweenBuilds` in a process whose heap `embeddedMaxHeap` sets:
 ```properties
 # gradle.properties
 org.gradle.jvmargs=-Xmx4g

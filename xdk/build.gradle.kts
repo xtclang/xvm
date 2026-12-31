@@ -22,8 +22,11 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.language.base.plugins.LifecycleBasePlugin.VERIFICATION_GROUP
+import org.xtclang.plugin.XtcCompilerExtension
+import org.xtclang.plugin.XtcLauncherTaskExtension
 import org.xtclang.plugin.XtcPlugin
 import org.xtclang.plugin.XtcTestExtension
+import org.xtclang.plugin.launchers.ExecutionMode
 import org.xtclang.plugin.tasks.XtcCompileTask
 import java.io.File
 import javax.inject.Inject
@@ -75,8 +78,27 @@ repositories {
     gradlePluginPortal()
 }
 
+// The XTC plugin's defaults for the XDK's modules, from the composite root's gradle.properties too: the plugin reads its
+// Gradle properties as any build's plugin does, and an included build does not get those of the root's file.
+val xtcExecutionMode = xdkProperties.string("xtcDefaultExecutionMode", "attached").map(ExecutionMode::parseDefault)
+// as the plugin does: EMBEDDED as the default is for compiles, and a run or a test set to it fails
+val xtcRuntimeExecutionMode = xtcExecutionMode.map { if (it == ExecutionMode.EMBEDDED) ExecutionMode.ATTACHED else it }
+val xtcEmbeddedKeepBetweenBuilds = xdkProperties.boolean("xtcEmbeddedKeepBetweenBuilds", false)
+val xtcEmbeddedMaxHeap = xdkProperties.string("xtcEmbeddedMaxHeap", "1g")
+
 subprojects {
     plugins.withType<XtcPlugin> {
+        mapOf(
+            "xtcCompile" to xtcExecutionMode,
+            "xtcRun" to xtcRuntimeExecutionMode,
+            "xtcTest" to xtcRuntimeExecutionMode,
+        ).forEach { (name, mode) ->
+            (extensions.getByName(name) as XtcLauncherTaskExtension).executionMode.convention(mode)
+        }
+        extensions.configure<XtcCompilerExtension> {
+            embeddedKeepBetweenBuilds.convention(xtcEmbeddedKeepBetweenBuilds)
+            embeddedMaxHeap.convention(xtcEmbeddedMaxHeap)
+        }
         extensions.configure<XtcTestExtension> {
             // TODO:
             // We redirect XTC test stdout here because testXtc is a custom launcher task, not a Gradle Test task,
