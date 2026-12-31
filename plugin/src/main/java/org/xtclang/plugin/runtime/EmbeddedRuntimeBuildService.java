@@ -27,6 +27,8 @@ import org.gradle.api.logging.Logging;
 import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 
+import org.jetbrains.annotations.Nullable;
+
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcPluginConstants;
 import org.xtclang.plugin.internal.XtcLauncherDefaults;
@@ -50,6 +52,8 @@ public abstract class EmbeddedRuntimeBuildService
 
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
     private static final String COMPILER_PROCESS_CLASS = "org.xtclang.plugin.runtime.impl.CompilerProcessMain";
+    // DirRepository of javatools reads it when its class is loaded
+    private static final String CACHE_DIRECTORY = "XTC_CACHE_DIR";
     // the name of each javatools jar's private copy
     private static final String COPIED_JAR = "javatools.jar";
 
@@ -111,14 +115,17 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * What makes two compiler processes differ: what they load, and how their JVM starts.
+     * What makes two compiler processes differ: what they load, how their JVM starts, and what javatools reads from the
+     * environment once for its JVM.
+     *
+     * @param cacheDirectory the build's {@code XTC_CACHE_DIR}, which can make a compile warn; null if it has none
      */
-    record ProcessKey(String runtime, CompilerProcessOptions process) {
+    record ProcessKey(String runtime, CompilerProcessOptions process, @Nullable String cacheDirectory) {
     }
 
     static ProcessKey processKey(final XtcLauncherRuntime runtime, final boolean enableAssertions,
             final CompilerProcessOptions process) {
-        return new ProcessKey(runtimeKey(runtime, enableAssertions), process);
+        return new ProcessKey(runtimeKey(runtime, enableAssertions), process, System.getenv(CACHE_DIRECTORY));
     }
 
     private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final boolean enableAssertions,
