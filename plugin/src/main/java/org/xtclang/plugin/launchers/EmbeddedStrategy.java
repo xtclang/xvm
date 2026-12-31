@@ -29,15 +29,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
     private final XtcLauncherRuntime runtime;
     private final boolean enableAssertions;
     private final @Nullable CompilerProcessOptions process;
-    private final @Nullable ExecutionStrategy forked;
-
-    /**
-     * Compiles in the daemon for the current build.
-     */
-    public EmbeddedStrategy(final Logger logger, final EmbeddedRuntimeBuildService service,
-            final XtcLauncherRuntime runtime, final boolean enableAssertions) {
-        this(logger, service, runtime, enableAssertions, null, null);
-    }
+    private final ExecutionStrategy forked;
 
     /**
      * @param runtime          the task's javatools runtime, which the task has resolved, as resolving it reads its jars
@@ -50,7 +42,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
      */
     public EmbeddedStrategy(final Logger logger, final EmbeddedRuntimeBuildService service,
             final XtcLauncherRuntime runtime, final boolean enableAssertions,
-            final @Nullable CompilerProcessOptions process, final @Nullable ExecutionStrategy forked) {
+            final @Nullable CompilerProcessOptions process, final ExecutionStrategy forked) {
         this.logger = logger;
         this.service = service;
         this.runtime = runtime;
@@ -77,9 +69,6 @@ public class EmbeddedStrategy implements ExecutionStrategy {
                 ? service.compile(runtime, request, enableAssertions, logger)
                 : service.compileKept(runtime, request, enableAssertions, process, logger);
         } catch (final CompilerProcessStartException e) {
-            if (forked == null) {
-                throw e;
-            }
             service.logFallback(e.getMessage(), logger);
             logger.info("[plugin] Compiling {} ATTACHED", task.getPath(), e);
             return forked.execute(task);

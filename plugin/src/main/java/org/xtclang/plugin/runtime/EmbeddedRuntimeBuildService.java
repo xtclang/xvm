@@ -64,15 +64,19 @@ public abstract class EmbeddedRuntimeBuildService
     // why each kind of compiler process that this build could not start did not, so that it tries once
     private final Map<ProcessKey, CompilerProcessStartException> notStarted = new ConcurrentHashMap<>();
     // A build that never uses a compiler process leaves the warm pool alone.
-    private volatile int retention = -1;
+    private volatile @Nullable Integer retention;
     private volatile boolean compiledInProcess;
 
     /**
-     * Apply the build-wide policy even when Gradle restores every output from cache.
+     * Apply the build-wide policy even when Gradle restores every output from cache. A task that compiles in the daemon
+     * has none.
      */
     public synchronized void configureRetention(final EmbeddedCompilerSettings settings) {
+        if (!settings.keepBetweenBuilds()) {
+            return;
+        }
         final int limit = settings.maxKeptProcesses();
-        if (retention >= 0 && limit != retention) {
+        if (retention != null && limit != retention) {
             throw failure("Conflicting embeddedMaxKeptProcesses settings ({} and {}). " +
                 "Set {} once for the build.", retention, limit, XtcPluginConstants.PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES);
         }
@@ -111,7 +115,7 @@ public abstract class EmbeddedRuntimeBuildService
                 throw before;
             }
             try {
-                final var compiler = startProcess(runtime, key, logger);
+                final var compiler = startProcess(runtime, key);
                 compiler.awaitReady(CompilerProcess.STARTUP);
                 return compiler;
             } catch (final CompilerProcessStartException e) {
@@ -162,15 +166,14 @@ public abstract class EmbeddedRuntimeBuildService
         return new ProcessKey(runtimeKey(runtime, enableAssertions), process, System.getenv(CACHE_DIRECTORY));
     }
 
-    private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final ProcessKey key,
-            final Logger logger) {
+    private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final ProcessKey key) {
         // not the task's logger: the process may outlive the build, and is logged about until it ends
         final CompileLog log = compileLog(Logging.getLogger(CompilerProcess.class));
         final var copies = new PrivateCopies();
         try {
             final var fingerprint = key.runtime().fingerprint();
             final Path plugin = copyPlugin(fingerprint, copies, log);
-            final String classPath = Stream.concat(Stream.of(plugin), copyJavatools(runtime, fingerprint, copies, logger))
+            final String classPath = Stream.concat(Stream.of(plugin), copyJavatools(runtime, fingerprint, copies, log))
                 .map(Path::toString)
                 .collect(Collectors.joining(File.pathSeparator));
             final Path directory = copies.root();
@@ -225,7 +228,7 @@ public abstract class EmbeddedRuntimeBuildService
         return command;
     }
 
-    static CompileLog compileLog(final Logger logger) {
+    private static CompileLog compileLog(final Logger logger) {
         return (level, message, thrown) -> logger.log(LogLevel.valueOf(level.name()), message, thrown);
     }
 
@@ -274,7 +277,7 @@ public abstract class EmbeddedRuntimeBuildService
         final boolean enableAssertions = key.assertions();
         try {
             final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
-                    copyJavatools(runtime, key.fingerprint(), copies, logger).map(jar -> toUrl(jar.toFile())))
+                    copyJavatools(runtime, key.fingerprint(), copies, compileLog(logger)).map(jar -> toUrl(jar.toFile())))
                 .toArray(URL[]::new);
             logger.info("[plugin] [EMBEDDED] Creating build-scoped runtime '{}' with {} entries," +
                 " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
@@ -329,13 +332,13 @@ public abstract class EmbeddedRuntimeBuildService
      * later task, such as another XDK's extraction, writes.
      */
     static Stream<Path> copyJavatools(final XtcLauncherRuntime runtime, final RuntimeFingerprint expected,
-            final PrivateCopies copies, final Logger logger) {
+            final PrivateCopies copies, final CompileLog log) {
         return IntStream.range(0, runtime.classpath().size()).mapToObj(index -> {
             final File jar = runtime.classpath().get(index);
             // named for the copy's place, not the jar's name: jars of one content under other names share it
             final Path copy = copies.copy(expected.jars().get(index),
                 target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
-                target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), compileLog(logger));
+                target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), log);
             return copy.resolve(COPIED_JAR);
         });
     }
@@ -362,8 +365,8 @@ public abstract class EmbeddedRuntimeBuildService
         final Logger logger = Logging.getLogger(EmbeddedRuntimeBuildService.class);
         logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} runtime(s)",
             runtimes.size());
-        if (retention >= 0 || compiledInProcess) {
-            final int limit = retention >= 0 ? retention : EmbeddedCompilerSettings.DEFAULT_KEPT;
+        final Integer limit = retention;
+        if (limit != null) {
             final int remaining = KeptCompilers.processes().endBuild(limit, compiledInProcess);
             logger.info("[plugin] [EMBEDDED] Retained {} compiler process(es), limit {}", remaining, limit);
         }

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
-import org.gradle.api.logging.Logging;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.xtclang.plugin.XtcLauncherRuntime;
@@ -96,7 +95,7 @@ class RuntimeFingerprintTest {
         Files.writeString(jar, "replacement");
         final var copies = new PrivateCopies(tempDir);
         assertThrows(UncheckedIOException.class, () -> EmbeddedRuntimeBuildService.copyJavatools(runtime, expected,
-            copies, Logging.getLogger(RuntimeFingerprintTest.class)).toList());
+            copies, (_, _, _) -> {}).toList());
         try (var files = Files.list(copies.root())) {
             assertEquals(0, files.count());
         }

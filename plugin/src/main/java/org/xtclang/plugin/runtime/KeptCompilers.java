@@ -31,7 +31,6 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * How long an unused process stays, holding its heap.
      */
     static final Duration IDLE = Duration.ofMinutes(15);
-    static final int MAX_CORES = 4;
 
     private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(KeptCompilers::expire);
 
@@ -65,11 +64,9 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         boolean isUsable();
 
         /**
-         * Drops what later builds do not need: all but the cores used last, and the compiles' inputs.
-         *
-         * @param maxCores the most cores to keep
+         * Drops what later builds do not need: the compiles' inputs, and the files of the cores that it no longer holds.
          */
-        void trim(int maxCores);
+        void trim();
 
         void close();
     }
@@ -224,18 +221,9 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         if (trim) {
             entries.values().stream()
                 .filter(entry -> entry.uses == 0)
-                .forEach(entry -> entry.compiler.trim(MAX_CORES));
+                .forEach(entry -> entry.compiler.trim());
         }
         return entries.size();
-    }
-
-    /**
-     * Drops every compiler, for tests.
-     */
-    synchronized void dropAll() {
-        while (!entries.isEmpty()) {
-            drop(entries.firstEntry().getValue());
-        }
     }
 
     /**

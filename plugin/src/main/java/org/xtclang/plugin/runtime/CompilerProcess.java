@@ -59,7 +59,6 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     static final Duration STARTUP = Duration.ofSeconds(30);
     private static final int QUEUE_CAPACITY = 256;
     private static final int STDERR_LINE_LIMIT = 4096;
-    private final CountDownLatch ready = new CountDownLatch(1);
 
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;
@@ -76,13 +75,13 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private final ExecutorService writer = Executors.newSingleThreadExecutor(
         run -> daemonThread(run, "xtc-compiler-process-requests"));
     private final AtomicLong compiles = new AtomicLong();
+    // released once the process can take a compile, or has ended
+    private final CountDownLatch ready = new CountDownLatch(1);
     // the answers to each compile in progress, by its id
     private final Map<Long, BlockingQueue<Answer>> answers = new ConcurrentHashMap<>();
     private volatile boolean failed;
     // whether the process has said that it can take a compile; from then on a compile that it was sent may have run
     private volatile boolean started;
-    // whether this ended the process as a cancelled compile did not stop
-    private volatile boolean cancelled;
     // why this ended the process, if it did not end by itself
     private volatile String reason;
     // how the process ended; set before each compile is told, so that a compile that comes later sees it
@@ -171,9 +170,6 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      * <p>The lines of the compile are logged on this thread, the task's. When the thread is interrupted, as when the
      * build is cancelled, the compile is cancelled and waited for, as the process serves other compiles; one that does
      * not stop in time ends with its process. Either way it fails, even if it was done when the cancel reached it.
-     *
-     * @throws CompilerProcessStartException if the process ended before it took a compile, as with a JVM argument that its
-     *                                       Java does not know
      */
     @Override
     public List<String> compile(final EmbeddedCompileRequest request, final CompileLog taskLog) {
@@ -193,12 +189,6 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 throw new CompilerProcessException("Interrupted while compiling: the compile was cancelled", null);
             }
             return failures;
-        } catch (final CompilerProcessException e) {
-            if (started || Thread.currentThread().isInterrupted()) {
-                throw e;
-            }
-            // without its id, so that the build says the same of each process that does not start
-            throw new CompilerProcessStartException("The compiler process" + ended, e, cancelled);
         } finally {
             answers.remove(id);
             synchronized (lastLines) {
@@ -232,7 +222,6 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                     switch (answer) {
                         case Running _ -> {}
                         case null -> {
-                            this.cancelled = true;
                             stopAndWait("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
                             throw new CompilerProcessException("The compiler process " + pid() + " was ended: " +
                                 reason, null);
@@ -285,8 +274,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     }
 
     @Override
-    public void trim(final int maxCores) {
-        send(new Trim(maxCores));
+    public void trim() {
+        send(new Trim());
     }
 
     @Override

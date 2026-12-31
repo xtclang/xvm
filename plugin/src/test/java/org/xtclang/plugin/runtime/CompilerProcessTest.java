@@ -122,20 +122,6 @@ class CompilerProcessTest {
     }
 
     @Test
-    void aProcessThatEndsWhileItStartsAsAnotherCompileWasCancelledMayBeTriedAgain() throws Exception {
-        process.close();
-        process = process(Duration.ZERO, () -> {}, "silent");
-        final var other = new FutureTask<>(() -> assertThrows(CompilerProcessStartException.class,
-            () -> compile(FakeCompilerProcess.ANSWER)));
-        new Thread(other).start();
-        while (process.compiles() == 0) {
-            Thread.onSpinWait();
-        }
-        new Cancellable(request(FakeCompilerProcess.ANSWER, List.of())).cancel();
-        assertTrue(other.get().isCancelled());
-    }
-
-    @Test
     void aCompileThatTheProcessDoesNotReadCanBeCancelled() throws Exception {
         restart(Duration.ZERO);
         final var stalled = new Cancellable(FakeCompilerProcess.READ_NO_MORE);
@@ -184,9 +170,9 @@ class CompilerProcessTest {
     }
 
     @Test
-    void trimmingTellsTheProcessHowManyCoresToKeep() {
-        process.trim(3);
-        assertEquals(List.of("cores 3"), compile(FakeCompilerProcess.LAST_TRIM));
+    void trimmingReachesTheProcess() {
+        process.trim();
+        assertEquals(List.of("trims 1"), compile(FakeCompilerProcess.COUNT_TRIMS));
     }
 
     @Test
@@ -266,6 +252,6 @@ class CompilerProcessTest {
 
     private static EmbeddedCompileRequest request(final String what, final List<File> sources) {
         final var file = new File("unused");
-        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null);
+        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null, file);
     }
 }

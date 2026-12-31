@@ -218,9 +218,7 @@ final class ModuleSetCompile {
             }
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.
-            if (request.publicationMarker() != null) {
-                Files.createFile(request.publicationMarker().toPath());
-            }
+            Files.createFile(request.publicationMarker().toPath());
             build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone

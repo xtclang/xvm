@@ -2,8 +2,6 @@ package org.xtclang.plugin.runtime;
 
 import java.util.List;
 
-import org.gradle.api.logging.Logger;
-
 /**
  * The compiler of a runtime of EMBEDDED compiles, in the daemon or in a process of its own ({@link CompilerProcess}). In
  * the daemon, the plugin's class loader has this interface, which the runtime's {@link PluginRuntimeClassLoader} shares,
@@ -19,13 +17,6 @@ public interface EmbeddedCompiler extends AutoCloseable {
      * @return for each module that did not compile, its name and why; empty if all compiled
      */
     List<String> compile(EmbeddedCompileRequest request, CompileLog log);
-
-    /**
-     * Gradle-side entry point for callers passing a task logger.
-     */
-    default List<String> compile(final EmbeddedCompileRequest request, final Logger logger) {
-        return compile(request, EmbeddedRuntimeBuildService.compileLog(logger));
-    }
 
     /**
      * Drops what the compiler loaded. In the daemon, a compile in progress keeps what it uses until it is done. A compiler

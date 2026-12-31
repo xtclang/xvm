@@ -112,8 +112,8 @@ public final class CompilerProcessMain {
                         thread.interrupt();
                     }
                 }
-                case Trim trim -> {
-                    compiler.trim(trim.maxCores(), LOG);
+                case Trim _ -> {
+                    compiler.trim(LOG);
                     // most of the heap is garbage now, which an idle JVM neither collects nor gives back to the system
                     if (collecting.compareAndSet(false, true)) {
                         Thread.startVirtualThread(() -> {
@@ -134,14 +134,12 @@ public final class CompilerProcessMain {
             thrown == null ? message : message + System.lineSeparator() + trace(thrown)));
         List<String> failures = List.of();
         Thrown thrown = null;
-        boolean fatal = false;
         try {
             failures = List.copyOf(compiler.compile(compile.request(), log));
         } catch (final RuntimeException | Error e) {
-            fatal = e instanceof Error;
             thrown = new Thrown(e.toString(), trace(e));
         }
-        send(new Done(compile.id(), failures, thrown, fatal || compiler.hasFailed()));
+        send(new Done(compile.id(), failures, thrown, compiler.hasFailed()));
         compiles.remove(compile.id());
     }
 

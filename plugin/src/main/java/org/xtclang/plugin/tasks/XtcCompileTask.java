@@ -72,8 +72,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     protected final Property<@NotNull String> xtcVersion;
     protected final Property<@NotNull String> timestamp;
     protected final Property<@NotNull Boolean> rebuild;
-    protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
-    protected final Property<@NotNull String> embeddedMaxHeap;
+    private final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
+    private final Property<@NotNull String> embeddedMaxHeap;
     private final Property<@NotNull Integer> embeddedMaxKeptProcesses;
 
     // Per-task configuration properties only.
@@ -324,7 +324,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     private boolean mayReuseOutputs() {
         // A lower retention limit must also take effect when the compile action will be skipped.
-        if (getExecutionMode().get() == ExecutionMode.EMBEDDED && getEmbeddedKeepBetweenBuilds().get()) {
+        if (getExecutionMode().get() == ExecutionMode.EMBEDDED) {
             embeddedRuntimeService.get().configureRetention(EmbeddedCompilerSettings.from(this));
         }
         return !hasUntrackedDiagnostics() && !publicationIncomplete();
@@ -548,9 +548,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final var settings = EmbeddedCompilerSettings.from(this);
         final boolean keep = settings.keepBetweenBuilds();
-        if (keep) {
-            service.configureRetention(settings);
-        }
+        service.configureRetention(settings);
         final var reason = keep
             ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
@@ -578,7 +576,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, service, runtime, settings.enableAssertions(), settings.process(java), forked);
+        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }
 
     private String resolveJavaExecutable() {

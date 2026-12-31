@@ -48,9 +48,9 @@ public sealed interface CompileMessage extends Serializable {
     }
 
     /**
-     * Drop what later builds do not need, but for the given number of cores. It has no answer.
+     * Drop what later builds do not need. It has no answer.
      */
-    record Trim(int maxCores) implements Request {
+    record Trim() implements Request {
     }
 
     /**

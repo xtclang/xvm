@@ -1,7 +1,6 @@
 package org.xtclang.plugin.runtime.impl;
 
 import java.io.File;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,9 +26,11 @@ import org.xtclang.plugin.runtime.LeasePool;
  * dropped, not reused. A compiler starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
+    private static final int MAX_POOLS = 4;
+
     // guarded by itself; the pool leased from last is the last
     private final LinkedHashMap<String, LeasePool<Member>> pools = new LinkedHashMap<>(4, 0.75f, true);
-    private static final int MAX_POOLS = 4;
+    // the keys of the pools dropped since the last trim, whose private copies it deletes; guarded by pools
     private final Set<String> retired = new HashSet<>();
     private final int poolSize;
     private volatile boolean closed;
@@ -190,23 +191,17 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     /**
-     * Ends a build for compilers kept for later builds: keeps the pools of the cores most recently leased from, up to a
-     * bound, each with its one member given back last, which forgets its inputs, and drops every other compiler. A
-     * compile in progress keeps the compiler that it leased until it is done.
+     * Ends a build for compilers kept for later builds: keeps in each pool its one member given back last, which forgets
+     * its inputs, and drops every other compiler. A compile in progress keeps the compiler that it leased until it is
+     * done.
      *
-     * @param maxCores the most cores to keep
-     * @return the keys of the cores that were dropped ({@link ModulePathSplit#key})
+     * @return the keys of the cores whose pools were dropped since the last trim ({@link ModulePathSplit#key})
      */
-    List<String> trim(final int maxCores) {
-        final var dropped = new ArrayList<String>();
+    List<String> trim() {
+        final List<String> dropped;
         synchronized (pools) {
-            dropped.addAll(retired);
+            dropped = List.copyOf(retired);
             retired.clear();
-            while (pools.size() > maxCores) {
-                final var oldest = pools.pollFirstEntry();
-                oldest.getValue().closeAll();
-                dropped.add(oldest.getKey());
-            }
         }
         pools().forEach(pool ->
             pool.trimToOne(member -> new Member(member.compiler(), new LibraryModules(), member.errs())));

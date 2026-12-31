@@ -21,8 +21,8 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     protected final Property<@NotNull String> stamp;
     protected final Property<@NotNull String> timestamp;
     protected final Property<@NotNull Boolean> rebuild;
-    protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
-    protected final Property<@NotNull String> embeddedMaxHeap;
+    private final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
+    private final Property<@NotNull String> embeddedMaxHeap;
     private final Property<@NotNull Integer> embeddedMaxKeptProcesses;
 
     @Inject

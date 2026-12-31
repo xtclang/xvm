@@ -28,7 +28,7 @@ final class FakeCompilerProcess {
     static final String FLOOD = "flood";
     static final String EXIT = "exit";
     static final String PRINT_TO_ANSWERS = "print";
-    static final String LAST_TRIM = "trim";
+    static final String COUNT_TRIMS = "trims";
 
     private FakeCompilerProcess() {
     }
@@ -44,7 +44,7 @@ final class FakeCompilerProcess {
         final var out = new ObjectOutputStream(raw);
         out.flush();
         String waiting = "";
-        int cores = 0;
+        int trims = 0;
         final var in = new ObjectInputStream(System.in);
         while (true) {
             switch (in.readObject()) {
@@ -53,7 +53,7 @@ final class FakeCompilerProcess {
                     out.writeObject(new Line(compile.id(), CompileLog.Level.INFO, what));
                     switch (what) {
                         case ANSWER -> out.writeObject(new Done(compile.id(), List.of("answered"), null, false));
-                        case LAST_TRIM -> out.writeObject(new Done(compile.id(), List.of("cores " + cores), null, false));
+                        case COUNT_TRIMS -> out.writeObject(new Done(compile.id(), List.of("trims " + trims), null, false));
                         case INTERNAL_ERROR ->
                             out.writeObject(new Done(compile.id(), List.of("internal error"), null, true));
                         case FLOOD -> {
@@ -85,7 +85,7 @@ final class FakeCompilerProcess {
                         }
                     }
                 }
-                case Trim trim -> cores = trim.maxCores();
+                case Trim _ -> trims++;
                 case Object other -> throw new IOException("Unexpected: " + other);
             }
             out.flush();

@@ -30,11 +30,13 @@ import org.junit.jupiter.api.io.TempDir;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
 
+import org.xvm.testing.Await;
+
 /**
  * EMBEDDED compiles in a compiler process that is kept between builds, with a real one. The timeout is only against a
  * hang.
  */
-@Timeout(300)
+@Timeout(Await.LIVELOCK_SECONDS)
 class KeptCompileTest {
     private static final Logger LOG = Logging.getLogger(KeptCompileTest.class);
 
@@ -44,7 +46,10 @@ class KeptCompileTest {
     @BeforeEach
     @AfterEach
     void dropAll() {
-        KeptCompilers.processes().dropAll();
+        final var dropped = List.copyOf(KeptCompilers.processes().compilers().values());
+        KeptCompilers.processes().endBuild(0, false);
+        // or the test's JVM may end before the copies are deleted
+        dropped.forEach(process -> Await.until(() -> Files.notExists(process.directory()), process.directory()));
     }
 
     @Test
@@ -122,7 +127,7 @@ class KeptCompileTest {
     @Test
     void aCompileThatRunsOutOfTheHeapOfItsJvmArgumentsNamesThem() throws IOException {
         final var options = new CompilerProcessOptions(java(), List.of("-Xmx8m"), "1g");
-        final EmbeddedRuntimeBuildService service = EmbeddedCompileRuntimeTest.newService();
+        final EmbeddedRuntimeBuildService service = keeping();
         try {
             final var failure = assertThrows(GradleException.class, () -> service.compileKept(
                 EmbeddedCompileRuntimeTest.runtime(), request("out"), true, options, LOG));
@@ -191,12 +196,19 @@ class KeptCompileTest {
 
     // as one build
     private List<String> compileKept(final String out, final String maxHeap, final Logger logger) throws IOException {
-        final EmbeddedRuntimeBuildService service = EmbeddedCompileRuntimeTest.newService();
+        final EmbeddedRuntimeBuildService service = keeping();
         try {
             return service.compileKept(EmbeddedCompileRuntimeTest.runtime(), request(out), true, process(maxHeap), logger);
         } finally {
             service.close();
         }
+    }
+
+    // as a compile task, which sets how many processes its build keeps
+    private static EmbeddedRuntimeBuildService keeping() {
+        final EmbeddedRuntimeBuildService service = EmbeddedCompileRuntimeTest.newService();
+        service.configureRetention(new EmbeddedCompilerSettings(true, null, EmbeddedCompilerSettings.DEFAULT_KEPT, List.of()));
+        return service;
     }
 
     private static CompilerProcess kept() {
@@ -209,7 +221,8 @@ class KeptCompileTest {
         final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"),
             "module Hello { void run() { @Inject Console console; console.print(\"Hello\"); } }");
         return new EmbeddedCompileRequest(dir.resolve(out).toFile(), dir.resolve("resources").toFile(),
-            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null);
+            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null,
+            EmbeddedCompileRuntimeTest.marker(dir));
     }
 
     private static CompilerProcessOptions process(final String maxHeap) {

@@ -179,8 +179,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      *
      * @param log hears of each copy that is deleted
      */
-    void trim(final int maxCores, final CompileLog log) {
-        compilers.trim(maxCores).forEach(core -> copies.remove(core, log));
+    void trim(final CompileLog log) {
+        compilers.trim().forEach(core -> copies.remove(core, log));
     }
 
     @Override

@@ -12,7 +12,7 @@ import org.xtclang.plugin.XtcPluginConstants;
  * so it is deliberately absent from the JVM identity returned by {@link #process}.
  */
 public record EmbeddedCompilerSettings(boolean keepBetweenBuilds, @Nullable String maxHeap, int maxKeptProcesses,
-        boolean enableAssertions, List<String> jvmArgs) {
+        List<String> jvmArgs) {
     public static final boolean DEFAULT_KEEP_BETWEEN_BUILDS = true;
     public static final int DEFAULT_KEPT = 1;
     static final int MAX_PROCESSES = 3;
@@ -23,6 +23,7 @@ public record EmbeddedCompilerSettings(boolean keepBetweenBuilds, @Nullable Stri
             throw invalidCount(Integer.toString(maxKeptProcesses));
         }
         if (keepBetweenBuilds) {
+            // here, and not only for the process, so that a task that is up to date rejects a bad size too
             maxHeap = CompilerProcessOptions.effectiveMaxHeap(jvmArgs, maxHeap);
         }
     }
@@ -30,7 +31,7 @@ public record EmbeddedCompilerSettings(boolean keepBetweenBuilds, @Nullable Stri
     public static EmbeddedCompilerSettings from(final XtcCompilerExtension task) {
         final boolean keep = task.getEmbeddedKeepBetweenBuilds().get();
         return new EmbeddedCompilerSettings(keep, keep ? task.getEmbeddedMaxHeap().getOrNull() : null,
-            keep ? task.getEmbeddedMaxKeptProcesses().get() : 0, task.getEnableAssertions().get(), task.getJvmArgs().get());
+            keep ? task.getEmbeddedMaxKeptProcesses().get() : 0, task.getJvmArgs().get());
     }
 
     public @Nullable CompilerProcessOptions process(final String javaExecutable) {

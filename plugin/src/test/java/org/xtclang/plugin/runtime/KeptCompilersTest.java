@@ -1,6 +1,7 @@
 package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -9,9 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.FutureTask;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+
+import org.xvm.testing.Await;
 
 /**
  * Which compilers stay between builds, by counts of trims and closes.
@@ -44,11 +46,15 @@ class KeptCompilersTest {
         try (var a = lease("a"); var b = lease("b")) {
             final var c = lease("c");
             final var next = new FutureTask<>(() -> compile("d"));
-            Thread.startVirtualThread(next);
+            final var waiting = new Thread(next);
+            waiting.start();
+            // until it waits for a slot, or has ended, as it does in a pool that does not wait
+            Await.until(() -> waiting.getState() == Thread.State.WAITING || !waiting.isAlive());
+            assertFalse(next.isDone());
             assertSame(a.compiler(), compile("a"));
             assertSame(b.compiler(), compile("b"));
             c.close();
-            assertSame(next.get(5, TimeUnit.SECONDS), compile("d"));
+            assertSame(Await.get(next), compile("d"));
             assertEquals(1, c.compiler().closes);
             assertEquals(EmbeddedCompilerSettings.MAX_PROCESSES, kept.compilers().size());
         }
@@ -73,7 +79,7 @@ class KeptCompilersTest {
         final FakeCompiler first = compile("a");
         kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
         assertSame(first, compile("a"));
-        assertEquals(List.of(KeptCompilers.MAX_CORES, 1, 0), List.of(first.maxCores, first.trims, first.closes));
+        assertEquals(List.of(1, 0), List.of(first.trims, first.closes));
     }
 
     @Test
@@ -157,7 +163,6 @@ class KeptCompilersTest {
         private boolean usable = true;
         private int closes;
         private int trims;
-        private int maxCores;
 
         @Override
         public boolean isUsable() {
@@ -165,9 +170,8 @@ class KeptCompilersTest {
         }
 
         @Override
-        public void trim(final int cores) {
+        public void trim() {
             trims++;
-            maxCores = cores;
         }
 
         @Override
