@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import javax.inject.Inject;
 
@@ -164,7 +166,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
         getOutputs().upToDateWhen(task -> ((XtcCompileTask) task).mayReuseOutputs());
         getOutputs().doNotCacheIf("The Java launcher reads settings outside the task's inputs",
-            task -> ((XtcCompileTask) task).hasOpaqueJvmOptions());
+            task -> ((XtcCompileTask) task).hasUntrackedDiagnostics());
     }
 
     @Internal
@@ -325,19 +327,29 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         if (getExecutionMode().get() == ExecutionMode.EMBEDDED && getEmbeddedKeepBetweenBuilds().get()) {
             embeddedRuntimeService.get().configureRetention(EmbeddedCompilerSettings.from(this));
         }
-        return !hasOpaqueJvmOptions() && !publicationIncomplete();
+        return !hasUntrackedDiagnostics() && !publicationIncomplete();
     }
 
-    private boolean hasOpaqueJvmOptions() {
-        return CompilerProcessOptions.freshJvmReason(getAllJvmArgs().get()).isPresent();
+    // No JVM option changes the modules that a compile writes, but one can make it warn, which fails a strict compile.
+    // What an argument file or an agent holds is no input of the task
+    private boolean hasUntrackedDiagnostics() {
+        return tracksDiagnostics() && CompilerProcessOptions.readsFiles(getAllJvmArgs().get());
+    }
+
+    // An ATTACHED compile is as up to date as its declared inputs, whatever the environment holds
+    private boolean tracksDiagnostics() {
+        return getStrict().get() && getExecutionMode().get() == ExecutionMode.EMBEDDED;
     }
 
     /**
      * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and only a
      * forked compile honors rebuild=false. Ordinary rebuilds can share their byte-identical outputs across modes.
+     *
+     * @return the settings, sorted: Gradle compares a map in its iteration order, which {@link Map#of} makes another in
+     *         each daemon
      */
     @Input
-    public Map<String, String> getCompileBehavior() {
+    public SortedMap<String, String> getCompileBehavior() {
         final ExecutionMode mode = getExecutionMode().get();
         if (mode == ExecutionMode.DETACHED) {
             throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
@@ -345,14 +357,14 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final boolean embedded = mode == ExecutionMode.EMBEDDED;
         final boolean keep = embedded && getEmbeddedKeepBetweenBuilds().get();
         final boolean daemon = embedded && !keep;
-        final boolean strict = getStrict().get();
+        final boolean tracked = tracksDiagnostics();
         final String path = daemon ? "daemon" : keep ? "kept" : "attached";
-        return Map.of(
-            "mode", strict || !getRebuild().get() ? path : "rebuild",
+        return new TreeMap<>(Map.of(
+            "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
             "rebuild", getRebuild().get().toString(),
-            "cacheEnvironment", strict ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
-            "cacheProperty", strict && daemon ? System.getProperty("xtc.cache.directory", "") : "",
-            "opaqueOptions", Boolean.toString(hasOpaqueJvmOptions()));
+            "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
+            "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
+            "javaEnvironment", tracked ? CompilerProcessOptions.environmentDigest() : ""));
     }
 
     @Internal

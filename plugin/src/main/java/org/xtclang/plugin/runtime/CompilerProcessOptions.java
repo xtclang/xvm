@@ -2,8 +2,11 @@ package org.xtclang.plugin.runtime;
 
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.sun.management.OperatingSystemMXBean;
 
@@ -28,6 +31,11 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     private static final Pattern NON_HEAP_SIZE = Pattern.compile(
         "(?:-Xss|-XX:(?:MaxMetaspaceSize|ReservedCodeCacheSize)=)" + SIZE);
     private static final List<String> ENVIRONMENT = List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS");
+    private static final List<String> READS_FILES = List.of("@", "-javaagent:", "-agentlib:", "-agentpath:", "-XX:Flags=",
+        "-XX:VMOptionsFile=");
+
+    // Java splits the environment's options at white space, and takes the quotes away
+    private static final Pattern OPTION_BREAK = Pattern.compile("[\\s\"']+");
 
     public CompilerProcessOptions {
         jvmArgs = List.copyOf(jvmArgs);
@@ -83,6 +91,27 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * @return whether an argument, or an option in the environment, has Java read a file, or run an agent, whose content
+     *         neither shows
+     */
+    public static boolean readsFiles(final List<String> jvmArgs) {
+        final var environment = ENVIRONMENT.stream().map(System::getenv).filter(Objects::nonNull)
+            .flatMap(OPTION_BREAK::splitAsStream);
+        return Stream.concat(jvmArgs.stream(), environment).anyMatch(arg -> READS_FILES.stream().anyMatch(arg::startsWith));
+    }
+
+    /**
+     * @return a digest of the options that Java takes from the environment, which may hold secrets; empty without any
+     */
+    public static String environmentDigest() {
+        final String options = ENVIRONMENT.stream()
+            .filter(name -> !Objects.requireNonNullElse(System.getenv(name), "").isBlank())
+            .map(name -> name + '=' + System.getenv(name))
+            .collect(Collectors.joining("\n"));
+        return options.isEmpty() ? "" : RuntimeFingerprint.sha256(options);
     }
 
     private static boolean setsMaximum(final String arg) {

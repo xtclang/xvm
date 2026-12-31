@@ -120,6 +120,15 @@ public class SimpleXtcPluginTest {
     }
 
     @Test
+    public void compileBehaviorHasOneOrderInEveryDaemon() {
+        final var project = newProject("compileBehavior");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var compile = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        final var keys = List.copyOf(compile.getCompileBehavior().keySet());
+        assertEquals(keys.stream().sorted().toList(), keys);
+    }
+
+    @Test
     public void strictAndDisableWarningsAreRefusedInEveryMode() {
         final var project = newProject("strictAndNowarn");
         project.getPluginManager().apply(JavaBasePlugin.class);

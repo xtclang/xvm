@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
@@ -47,7 +48,7 @@ class EmbeddedCompileInputsTest {
                 if (project.hasProperty('individualFiles')) { xtcModule files('core') }
             }
             xtcCompile {
-                strict = true
+                strict = !project.hasProperty('lenient')
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
@@ -175,6 +176,28 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
+    void jvmOptionsAndTheEnvironmentRerunOnlyAStrictEmbeddedCompileThatTheyCanFail() throws IOException {
+        Files.writeString(project.resolve("options"), "-Dmodule.name=a");
+        final var env = new HashMap<>(System.getenv());
+        env.put("JAVA_TOOL_OPTIONS", "-Dmodule.name=a");
+        env.put("XTC_CACHE_DIR", "off");
+        for (final String option : List.of("-XX:+UseParallelGC", "@options")) {
+            for (final List<String> unaffected : List.of(List.of("-PxtcDefaultExecutionMode=attached"),
+                    List.of("-PxtcDefaultExecutionMode=attached", "-Plenient=true"), List.of("-Plenient=true"))) {
+                final var args = Stream.concat(Stream.of("-Pflag=" + option), unaffected.stream()).toArray(String[]::new);
+                runner(args).build();
+                assertEquals(TaskOutcome.UP_TO_DATE,
+                    runner(args).withEnvironment(env).build().task(":compileXtc").getOutcome(), unaffected::toString);
+            }
+        }
+        final var tracked = runner().withEnvironment(env);
+        assertEquals(TaskOutcome.SUCCESS, tracked.build().task(":compileXtc").getOutcome());
+        assertEquals(TaskOutcome.UP_TO_DATE, tracked.build().task(":compileXtc").getOutcome());
+        runner("-Pflag=@options").build();
+        assertEquals(TaskOutcome.SUCCESS, runner("-Pflag=@options").build().task(":compileXtc").getOutcome());
+    }
+
+    @Test
     void validateModesAndUntrackedLauncherOptionsOnAnUnchangedTask() throws IOException {
         runner().build();
         rejected(runner("--mode=detached"), "DETACHED mode not supported");
@@ -194,5 +217,12 @@ class EmbeddedCompileInputsTest {
         assertEquals(TaskOutcome.SUCCESS, runner(flag).build().task(":compileXtc").getOutcome());
         Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=bad");
         rejected(runner(flag), "REPOSITORY-03");
+
+        final var named = new HashMap<>(System.getenv());
+        named.put("JDK_JAVA_OPTIONS", "-Dmodule.name=a @" + project.resolve("options"));
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=off");
+        assertEquals(TaskOutcome.SUCCESS, runner().withEnvironment(named).build().task(":compileXtc").getOutcome());
+        Files.writeString(project.resolve("options"), "-Dxtc.cache.directory=bad");
+        rejected(runner().withEnvironment(named), "REPOSITORY-03");
     }
 }

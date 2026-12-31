@@ -70,6 +70,14 @@ record RuntimeFingerprint(String plugin, List<String> jars) {
         }
     }
 
+    static String sha256(final String text) {
+        try {
+            return toHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (final NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime has SHA-256", e);
+        }
+    }
+
     private static String toHex(final byte[] bytes) {
         final var builder = new StringBuilder(bytes.length * 2);
         for (final byte value : bytes) {

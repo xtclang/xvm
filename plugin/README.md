@@ -312,8 +312,9 @@ modules. It can skip a task when those inputs and outputs are unchanged. Changin
 method body can leave the task up to date if its API stays the same.
 
 Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true` or
-`rebuild = false`, the plugin also tracks how the compiler runs because diagnostics and timestamp
-checks can differ. The Gradle build cache stores task outputs. The [compiler process](#embedded-compilation)
+`rebuild = false`, the plugin also tracks the execution mode because diagnostics and timestamp
+checks can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
+environment. The Gradle build cache stores task outputs. The [compiler process](#embedded-compilation)
 retains loaded compiler state in memory. Either can be used without the other.
 
 ## Module Path Resolution
@@ -516,7 +517,7 @@ does not apply to a forked command-line compile.
 | Reason | What to check |
 | --- | --- |
 | The XDK lacks the module-set API or javatools cannot be read | Check which XDK and javatools JAR the task resolved with `--info`. |
-| A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, unrecognized options, or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. Gradle also reruns the task because these options can depend on external files or perform work at launch. |
+| A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, unrecognized options, or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
 | The compiler process could not start | Inspect the startup error, heap setting, toolchain and temporary directory. The plugin remembers a failed startup for that configuration until the build ends. |
 | Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. |
 
