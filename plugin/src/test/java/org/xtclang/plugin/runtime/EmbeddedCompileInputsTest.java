@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -25,6 +26,9 @@ import org.junit.jupiter.api.io.TempDir;
 
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true")
 class EmbeddedCompileInputsTest {
+    // a Gradle home of its own: these tests expect Gradle to use the same daemon again, which no other class may occupy
+    private static final File GRADLE_HOME = new File("build/tmp/testkit/compile-inputs").getAbsoluteFile();
+
     @TempDir
     Path project;
 
@@ -65,7 +69,8 @@ class EmbeddedCompileInputsTest {
         final var args = new ArrayList<>(List.of("compileXtc", "--configuration-cache",
             "--configuration-cache-problems=fail", "--build-cache", "--info", "-PxtcDefaultExecutionMode=embedded"));
         args.addAll(List.of(more));
-        return GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath().withArguments(args);
+        return GradleRunner.create().withProjectDir(project.toFile()).withTestKitDir(GRADLE_HOME)
+            .withPluginClasspath().withArguments(args);
     }
 
     private static void rejected(final GradleRunner runner, final String diagnostic) {
