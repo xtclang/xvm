@@ -491,11 +491,11 @@ public abstract class Builder {
             return new SingleSlot(constant.getType(), Primitive, CD_int, "");
 
         case BFloat16Constant bfloatConstant:
-            code.loadConstant((int) bfloatConstant.getBits());
+            code.loadConstant(bfloatConstant.getBits());
             return new SingleSlot(constant.getType(), Primitive, CD_short, "");
 
         case Float16Constant halfConstant:
-            code.loadConstant((int) halfConstant.getBits());
+            code.loadConstant(halfConstant.getBits());
             return new SingleSlot(constant.getType(), Primitive, CD_short, "");
 
         case Float32Constant float32:
@@ -1277,13 +1277,6 @@ public abstract class Builder {
     public static MethodTypeDesc mdx(ClassDesc returnCD, ClassDesc... argCDs) {
         MethodTypeDesc md = md(returnCD, CD_Ctx);
         return argCDs.length == 0 ? md : md.insertParameterTypes(1, argCDs);
-    }
-
-    /**
-     * @return the {@link Class} represented by the specified {@link ClassDesc}
-     */
-    public static <C> Class<? extends C> toClass(ClassDesc cd) {
-        return toClass(cd, null);
     }
 
     /**
@@ -2680,30 +2673,8 @@ public abstract class Builder {
 
     public static final String N_Array        = "org.xtclang.ecstasy.collections.Array";
     public static final String N_ArrayBit     = "org.xtclang.ecstasy.collections.ArrayᐸBitᐳ";
-    public static final String N_ArrayBoolean = "org.xtclang.ecstasy.collections.ArrayᐸBooleanᐳ";
-    public static final String N_ArrayChar    = "org.xtclang.ecstasy.collections.ArrayᐸCharᐳ";
-    public static final String N_ArrayDec32   = "org.xtclang.ecstasy.collections.ArrayᐸDec32ᐳ";
-    public static final String N_ArrayDec64   = "org.xtclang.ecstasy.collections.ArrayᐸDec64ᐳ";
-    public static final String N_ArrayDec128  = "org.xtclang.ecstasy.collections.ArrayᐸDec128ᐳ";
-    public static final String N_ArrayFloat8e4 = "org.xtclang.ecstasy.collections.ArrayᐸFloat8e4ᐳ";
-    public static final String N_ArrayFloat8e5 = "org.xtclang.ecstasy.collections.ArrayᐸFloat8e5ᐳ";
-    public static final String N_ArrayBFloat16 = "org.xtclang.ecstasy.collections.ArrayᐸBFloat16ᐳ";
-    public static final String N_ArrayFloat16 = "org.xtclang.ecstasy.collections.ArrayᐸFloat16ᐳ";
-    public static final String N_ArrayFloat32 = "org.xtclang.ecstasy.collections.ArrayᐸFloat32ᐳ";
-    public static final String N_ArrayFloat64 = "org.xtclang.ecstasy.collections.ArrayᐸFloat64ᐳ";
     public static final String N_ArrayNibble  = "org.xtclang.ecstasy.collections.ArrayᐸNibbleᐳ";
-    public static final String N_ArrayInt8    = "org.xtclang.ecstasy.collections.ArrayᐸInt8ᐳ";
-    public static final String N_ArrayInt16   = "org.xtclang.ecstasy.collections.ArrayᐸInt16ᐳ";
-    public static final String N_ArrayInt32   = "org.xtclang.ecstasy.collections.ArrayᐸInt32ᐳ";
-    public static final String N_ArrayInt64   = "org.xtclang.ecstasy.collections.ArrayᐸInt64ᐳ";
-    public static final String N_ArrayInt128  = "org.xtclang.ecstasy.collections.ArrayᐸInt128ᐳ";
     public static final String N_ArrayUInt8   = "org.xtclang.ecstasy.collections.ArrayᐸUInt8ᐳ";
-    public static final String N_ArrayUInt16  = "org.xtclang.ecstasy.collections.ArrayᐸUInt16ᐳ";
-    public static final String N_ArrayUInt32  = "org.xtclang.ecstasy.collections.ArrayᐸUInt32ᐳ";
-    public static final String N_ArrayUInt64  = "org.xtclang.ecstasy.collections.ArrayᐸUInt64ᐳ";
-    public static final String N_ArrayUInt128 = "org.xtclang.ecstasy.collections.ArrayᐸUInt128ᐳ";
-    public static final String N_ArrayDate    = "org.xtclang.ecstasy.collections.ArrayᐸDateᐳ";
-    public static final String N_ArrayDuration = "org.xtclang.ecstasy.collections.ArrayᐸDurationᐳ";
     public static final String N_ArrayObj     = "org.xtclang.ecstasy.collections.ArrayᐸObjectᐳ";
     public static final String N_Bit          = "org.xtclang.ecstasy.numbers.Bit";
     public static final String N_Boolean      = "org.xtclang.ecstasy.Boolean";
@@ -2714,7 +2685,6 @@ public abstract class Builder {
     public static final String N_Dec32        = "org.xtclang.ecstasy.numbers.Dec32";
     public static final String N_Dec64        = "org.xtclang.ecstasy.numbers.Dec64";
     public static final String N_Dec128       = "org.xtclang.ecstasy.numbers.Dec128";
-    public static final String N_Function     = "org.xtclang.ecstasy.reflect.Function";
     public static final String N_Method       = "org.xtclang.ecstasy.reflect.Method";
     public static final String N_Signature    = "org.xtclang.ecstasy.reflect.Signature";
     public static final String N_Parameter    = "org.xtclang.ecstasy.reflect.Parameter";
@@ -2822,30 +2792,8 @@ public abstract class Builder {
 
     public static final ClassDesc CD_Array               = ClassDesc.of(N_Array);
     public static final ClassDesc CD_ArrayBit            = ClassDesc.of(N_ArrayBit);
-    public static final ClassDesc CD_ArrayBoolean        = ClassDesc.of(N_ArrayBoolean);
-    public static final ClassDesc CD_ArrayChar           = ClassDesc.of(N_ArrayChar);
-    public static final ClassDesc CD_ArrayDec32          = ClassDesc.of(N_ArrayDec32);
-    public static final ClassDesc CD_ArrayDec64          = ClassDesc.of(N_ArrayDec64);
-    public static final ClassDesc CD_ArrayDec128         = ClassDesc.of(N_ArrayDec128);
-    public static final ClassDesc CD_ArrayFloat8e4        = ClassDesc.of(N_ArrayFloat8e4);
-    public static final ClassDesc CD_ArrayFloat8e5        = ClassDesc.of(N_ArrayFloat8e5);
-    public static final ClassDesc CD_ArrayBFloat16        = ClassDesc.of(N_ArrayBFloat16);
-    public static final ClassDesc CD_ArrayFloat32        = ClassDesc.of(N_ArrayFloat32);
-    public static final ClassDesc CD_ArrayFloat64        = ClassDesc.of(N_ArrayFloat64);
-    public static final ClassDesc CD_ArrayInt8           = ClassDesc.of(N_ArrayInt8);
-    public static final ClassDesc CD_ArrayInt16          = ClassDesc.of(N_ArrayInt16);
-    public static final ClassDesc CD_ArrayInt32          = ClassDesc.of(N_ArrayInt32);
-    public static final ClassDesc CD_ArrayInt64          = ClassDesc.of(N_ArrayInt64);
-    public static final ClassDesc CD_ArrayInt128         = ClassDesc.of(N_ArrayInt128);
     public static final ClassDesc CD_ArrayNibble         = ClassDesc.of(N_ArrayNibble);
     public static final ClassDesc CD_ArrayUInt8          = ClassDesc.of(N_ArrayUInt8);
-    public static final ClassDesc CD_ArrayUInt16         = ClassDesc.of(N_ArrayUInt16);
-    public static final ClassDesc CD_ArrayUInt32         = ClassDesc.of(N_ArrayUInt32);
-    public static final ClassDesc CD_ArrayUInt64         = ClassDesc.of(N_ArrayUInt64);
-    public static final ClassDesc CD_ArrayUInt128        = ClassDesc.of(N_ArrayUInt128);
-    public static final ClassDesc CD_ArrayDate           = ClassDesc.of(N_ArrayDate);
-    public static final ClassDesc CD_ArrayDuration       = ClassDesc.of(N_ArrayDuration);
-    public static final ClassDesc CD_ArrayObj            = ClassDesc.of(N_ArrayObj);
     public static final ClassDesc CD_Class               = ClassDesc.of(N_Class);
     public static final ClassDesc CD_Enumeration         = ClassDesc.of(N_Enumeration);
     public static final ClassDesc CD_Exception           = ClassDesc.of(N_Exception);
