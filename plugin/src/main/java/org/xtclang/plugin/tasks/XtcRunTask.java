@@ -11,9 +11,9 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
 import java.io.File;
 import java.io.IOException;
 
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -530,14 +530,11 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
 
     private static String readTail(final File file, final int maxLines) {
         try {
-            final var lines = new ArrayDeque<String>(maxLines);
-            for (final var line : Files.readAllLines(file.toPath())) {
-                if (lines.size() == maxLines) {
-                    lines.removeFirst();
-                }
-                lines.addLast(line);
-            }
-            return String.join(System.lineSeparator(), lines);
+            // Java writes redirected output in the system's encoding; a byte that isn't valid in it is replaced, so that
+            // it doesn't hide the rest of the output
+            final var encoding = Charset.forName(System.getProperty("native.encoding"));
+            final var lines = new String(Files.readAllBytes(file.toPath()), encoding).lines().toList();
+            return String.join(System.lineSeparator(), lines.subList(Math.max(0, lines.size() - maxLines), lines.size()));
         } catch (final IOException e) {
             return "[plugin] Failed to read redirected log '" + file.getAbsolutePath() + "': " + e.getMessage();
         }
