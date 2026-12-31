@@ -54,7 +54,9 @@ public final class Files {
     // ----- file names ----------------------------------------------------------------------------
 
     /**
-     * Obtain a form of a file name that two names share if a file system may take them for one.
+     * Obtain a form of a file name that two names share if a file system may take them for one. The
+     * form is the same everywhere, and strict, so that what is built on one system can be copied to
+     * another: two names can share it that the file system at hand, or even every one, keeps apart.
      *
      * @param name  a file name, without its directory
      *
@@ -63,9 +65,11 @@ public final class Files {
      *         composed
      */
     public static String foldFileName(String name) {
-        String composed = Normalizer.normalize(name, Normalizer.Form.NFC);
+        // decomposed first: a change of case can turn a mark within a letter into a letter of its own,
+        // and the marks after it would no longer be put in order with those before it
+        String decomposed = Normalizer.normalize(name, Normalizer.Form.NFD);
         return Normalizer.normalize(
-                composed.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
+                decomposed.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     // ----- path conversion -----------------------------------------------------------------------
