@@ -111,13 +111,13 @@ final class LibraryModules {
     private static final class SharedModules implements ModuleRepository {
         private final File entry;
         private final Map<String, ModuleStructure> modules;
-        private final ErrorListener errs;
-        private ModuleRepository standard;
+        private final ModuleRepository standard;
 
         private SharedModules(final File entry, final Map<String, ModuleStructure> modules, final ErrorListener errs) {
             this.entry = entry;
             this.modules = modules;
-            this.errs = errs;
+            // DirRepository reports invalid cache settings even if no versioned module is requested.
+            this.standard = repository(entry, errs);
         }
 
         @Override
@@ -132,9 +132,6 @@ final class LibraryModules {
 
         @Override
         public ModuleStructure loadModule(final String name, final Version version, final boolean exact) {
-            if (standard == null) {
-                standard = repository(entry, errs);
-            }
             return standard.loadModule(name, version, exact);
         }
 

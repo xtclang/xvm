@@ -94,8 +94,11 @@ The property and `--mode` take a mode in lower or upper case:
      first build starts the process and loads them
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each, and paths in them should be
-     absolute, as the process does not run in the project's directory. A task whose `jvmArgs` ask for a debugger, an
-     agent, a flight recording, a JVM log or a heap dump compiles `ATTACHED`, in a JVM of its own. It does not take
+     absolute, as the process does not run in the project's directory. The plugin shares processes for ordinary heap
+     and stack sizes, assertions, the plugin defaults and selected compiler properties. Other options, including
+     agents and Java argument files, and nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`, use
+     `ATTACHED` in the project directory. Gradle reruns these tasks because the arguments can refer to additional
+     files and per-launch actions. A shared process does not take
      `rebuild = false`: it compiles every module of a task that runs, and a task runs if its inputs changed, the compiler
      among them. Nor does it print the compiler's version
      and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
@@ -114,8 +117,8 @@ The property and `--mode` take a mode in lower or upper case:
      process ends. On Windows, those of a process that ended because the daemon did stay in the temporary directory
    - Falls back to `ATTACHED`, with one line saying why, where the XDK predates the module-set call, or the process cannot
      be started, as with a temporary directory that cannot be written
-   - Changing the mode compiles nothing again, as every mode writes the same modules, but for tasks with
-     `rebuild = false`
+   - Ordinary rebuilds can share outputs across modes. Strict builds and tasks with `rebuild = false` track the
+     mode because warnings and the decision to rebuild can differ.
    - **Compiling in the Gradle daemon instead**: `embeddedKeepBetweenBuilds = false` on `xtcCompile`, or the Gradle
      property `xtcEmbeddedKeepBetweenBuilds=false`, in `gradle.properties` or with `-P`. Nothing is kept after the build,
      and a debugger attached to the daemon sees the compiler too

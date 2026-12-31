@@ -69,7 +69,7 @@ class EmbeddedFallbackTest {
     void aCompilerProcessNeedsOnlyTheModuleSetCall() throws IOException {
         // whatever Java it was built for, as the toolchain's runs it
         assertEquals(Optional.empty(), EmbeddedFallback.processReason(javatools(99, true, true),
-            List.of("-Xss4m", "-Dsecret=1")));
+            List.of("-Xss4m", "-Dxtc.debug=true", "-Xmx1g", "-Xms64m")));
         final String reason = EmbeddedFallback.processReason(javatools(25, false, false), List.of()).orElseThrow();
         assertTrue(reason.contains("has no module-set compile API"), reason);
         final String unreadable = EmbeddedFallback.processReason(dir.resolve("none.jar").toFile(), List.of()).orElseThrow();
@@ -81,7 +81,8 @@ class EmbeddedFallbackTest {
         for (final String arg : List.of("-agentlib:jdwp=secret", "-agentpath:secret", "-javaagent:secret.jar",
                 "-Xrunsecret", "-XX:StartFlightRecording=filename=secret", "-Xlog:gc*:file=secret", "-verbose:gc",
                 "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=secret", "-XX:ErrorFile=secret",
-                "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile=secret")) {
+                "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile=secret", "@secret", "-Dsecret=1",
+                "--patch-module=secret", "-XX:MaxRAMPercentage=secret", "-XX:Flags=secret", "-Xmx1gsecret")) {
             final String reason = EmbeddedFallback.processReason(javatools(25, false, true), List.of("-Xss4m", arg))
                 .orElseThrow();
             assertTrue(reason.contains("needs a JVM of the task's own"), reason);

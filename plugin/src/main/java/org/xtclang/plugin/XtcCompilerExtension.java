@@ -5,6 +5,18 @@ import org.gradle.api.provider.Property;
 import org.jetbrains.annotations.NotNull;
 
 public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
+    /**
+     * @return the configured retention policy, rejecting typos that would move the compiler into the daemon
+     */
+    static boolean parseKeepBetweenBuilds(final String value) {
+        final String setting = value.trim();
+        if ("true".equalsIgnoreCase(setting) || "false".equalsIgnoreCase(setting)) {
+            return Boolean.parseBoolean(setting);
+        }
+        throw new IllegalArgumentException("Expected true or false for " +
+            XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS + ", got '" + value + "'");
+    }
+
     Property<@NotNull Boolean> getDisableWarnings();
 
     Property<@NotNull Boolean> getStrict();

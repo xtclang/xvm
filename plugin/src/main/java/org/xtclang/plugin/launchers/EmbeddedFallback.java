@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.DaemonHeap;
 
 /**
@@ -18,8 +19,7 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
  * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
  * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs. A compile in a
- * compiler process needs only the module-set call, and takes the task's {@code jvmArgs}, but for those that are for one
- * JVM, such as an agent's ({@link #processReason}).
+ * compiler process needs the module-set call and reusable JVM options ({@link #processReason}).
  *
  * <p>Nothing of a task makes a compile in the daemon fork. Its {@code jvmArgs} configure a forked compile's JVM, which
  * that compile does not have, and none of them changes what the compiler writes: no system property that it reads does,
@@ -44,13 +44,6 @@ public final class EmbeddedFallback {
 
     // the minor version of a class file that uses the preview features of its major version
     private static final int PREVIEW_MINOR = 0xFFFF;
-
-    // JVM arguments for a debugger, an agent, a recording, a log or a dump, which are for one compile and its JVM's end.
-    // A compiler process logs nothing to its standard output, which is for its answers, and deletes its working directory,
-    // where the JVM puts a dump
-    private static final List<String> OF_ONE_JVM = List.of("-agentlib", "-agentpath", "-javaagent", "-Xrun",
-        "-XX:StartFlightRecording", "-Xlog", "-verbose", "-XX:+HeapDump", "-XX:HeapDumpPath", "-XX:ErrorFile",
-        "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile");
 
     private EmbeddedFallback() {
     }
@@ -112,20 +105,17 @@ public final class EmbeddedFallback {
     }
 
     /**
-     * The same for a compile in a compiler process: that has the forked compile's Java and options and a heap of its
-     * own, so only a javatools without the module-set call cannot compile in it. A task whose JVM arguments ask for a
-     * debugger, an agent, a recording, a log or a heap dump gets a JVM that starts and ends with its compile.
+     * Check the runtime API and whether Java can run these options in a shared process.
+     * Only the Java launcher interprets argument files and inherited JVM options.
      *
      * @param javatoolsJar the javatools jar of the compile
      * @param jvmArgs      the task's JVM arguments
      * @return why the compile cannot run in a compiler process, if it cannot
      */
     public static Optional<String> processReason(final File javatoolsJar, final List<String> jvmArgs) {
-        final var ofOneJvm = OF_ONE_JVM.stream()
-            .filter(option -> jvmArgs.stream().anyMatch(arg -> arg.startsWith(option)))
-            .findFirst();
-        if (ofOneJvm.isPresent()) {
-            return Optional.of("a task's jvmArgs have " + ofOneJvm.get() + ", which needs a JVM of the task's own");
+        final var reason = CompilerProcessOptions.freshJvmReason(jvmArgs);
+        if (reason.isPresent()) {
+            return reason;
         }
         try (var jar = new ZipFile(javatoolsJar)) {
             return jar.getEntry(API_ENTRY) == null ? Optional.of(noCall(javatoolsJar)) : Optional.empty();

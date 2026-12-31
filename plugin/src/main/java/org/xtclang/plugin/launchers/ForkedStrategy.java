@@ -38,7 +38,6 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
         this.mode = mode;
         this.logger = logger;
         this.javaExecutable = javaExecutable;
-        logger.info("[plugin] [{}] *** launching; javaExecutable from toolchain: {}", mode, javaExecutable);
     }
 
     @Override
@@ -132,6 +131,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
     }
 
     private ProcessBuilder buildProcess(final XtcLauncherTask<?> task, final String[] programArgs) {
+        logger.info("[plugin] [{}] *** launching; javaExecutable from toolchain: {}", mode, javaExecutable);
         final var projectDir = task.getProjectDirectory().get().getAsFile();
         final var runtime = task.resolveLauncherRuntime();
         final List<String> command = new ArrayList<>();

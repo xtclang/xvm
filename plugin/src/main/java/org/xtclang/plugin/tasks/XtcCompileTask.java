@@ -11,6 +11,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.inject.Inject;
@@ -152,6 +153,10 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.timestamp = objects.property(String.class).convention(ext.getTimestamp());
         this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(ext.getEmbeddedKeepBetweenBuilds());
         this.embeddedMaxHeap = objects.property(String.class).convention(ext.getEmbeddedMaxHeap());
+
+        getOutputs().upToDateWhen(task -> !((XtcCompileTask) task).hasOpaqueJvmOptions());
+        getOutputs().doNotCacheIf("The Java launcher reads settings outside the task's inputs",
+            task -> ((XtcCompileTask) task).hasOpaqueJvmOptions());
     }
 
     @Internal
@@ -307,22 +312,45 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return rebuild;
     }
 
-    // not an input, unlike a run's: every mode writes the same modules, so changing it compiles nothing again, but with
-    // rebuild = false, for which only EMBEDDED has the compiler as an input
+    private boolean hasOpaqueJvmOptions() {
+        return CompilerProcessOptions.freshJvmReason(getAllJvmArgs().get()).isPresent();
+    }
+
+    /**
+     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and only a
+     * forked compile honors rebuild=false. Ordinary rebuilds can share their byte-identical outputs across modes.
+     */
+    @Input
+    public Map<String, String> getCompileBehavior() {
+        final ExecutionMode mode = getExecutionMode().get();
+        if (mode == ExecutionMode.DETACHED) {
+            throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
+        }
+        final boolean embedded = mode == ExecutionMode.EMBEDDED;
+        final boolean keep = embedded && getEmbeddedKeepBetweenBuilds().get();
+        final boolean daemon = embedded && !keep;
+        final boolean strict = getStrict().get();
+        final String path = daemon ? "daemon" : keep ? "kept" : "attached";
+        return Map.of(
+            "mode", strict || !getRebuild().get() ? path : "rebuild",
+            "rebuild", getRebuild().get().toString(),
+            "cacheEnvironment", strict ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
+            "cacheProperty", strict && daemon ? System.getProperty("xtc.cache.directory", "") : "",
+            "opaqueOptions", Boolean.toString(hasOpaqueJvmOptions()));
+    }
+
     @Internal
     @Override
     public Property<@NotNull ExecutionMode> getExecutionMode() {
         return super.getExecutionMode();
     }
 
-    // not an input either
     @Internal
     @Override
     public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
         return embeddedKeepBetweenBuilds;
     }
 
-    // not an input either
     @Internal
     @Override
     public Property<@NotNull String> getEmbeddedMaxHeap() {
@@ -423,7 +451,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
         final boolean keep = getEmbeddedKeepBetweenBuilds().get();
         final var reason = keep
-            ? EmbeddedFallback.processReason(runtime.launcherJar(), getJvmArgs().get())
+            ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
                 toolchainJavaVersion.getOrElse(0));
         final String java = resolveJavaExecutable();
