@@ -1389,6 +1389,55 @@ public class SessionDebuggerTest {
     }
 
     @Test
+    public void aBreakpointInANestedFileOfAnotherCheckoutStopsThere()
+            throws Exception {
+        // a module of a file per class, in a directory per package, as a build restores it that
+        // another checkout compiled
+        Path nested = Files.createDirectories(sourceDir.resolve("Nested/tools/math"));
+        Files.writeString(nested.resolve("Adder.x"), """
+                class Adder {
+                    Int add(Int a, Int b) {
+                        return a + b;
+                    }
+                }
+                """);
+        Path   root     = compile("Nested", """
+                module Nested {
+                    void run() {
+                        assert new tools.math.Adder().add(1, 2) == 3;
+                    }
+                }
+                """);
+        Path   checkout = Files.createDirectories(sourceDir.resolve("other"));
+        String relative = "Nested/tools/math/Adder.x";
+        Path   adder    = checkout.resolve(relative);
+        Files.createDirectories(adder.getParent());
+        Files.copy(root, checkout.resolve("Nested.x"));
+        Files.move(sourceDir.resolve(relative), adder);
+        Files.delete(root);
+
+        Stops stops   = new Stops();
+        var   session = new SessionDebugger(stops);
+        session.addModule(input().loadModule("Nested"));
+        session.setSourceDirs(Map.of("Nested", checkout.toString()));
+        assertEquals(List.of(new Breakpoint(1, 3, true, null)),
+                session.setBreakpoints(adder.toString(), List.of(new Line(1, 3))));
+
+        Control control = run("Nested", new StringWriter(), session);
+        try (control) {
+            Stop                 stop   = stops.next();
+            List<StackFrameInfo> frames = session.stackTrace(stop.threadId());
+            assertEquals(adder.toRealPath(), Path.of(frames.get(0).path()).toRealPath());
+            assertEquals(relative, frames.get(0).source());
+            assertEquals(checkout.resolve("Nested.x").toRealPath(),
+                    Path.of(frames.get(1).path()).toRealPath());
+
+            session.setBreakpoints(adder.toString(), List.of());
+            resumeToEnd(session, control);
+        }
+    }
+
+    @Test
     public void aBreakpointStopsAtItsLineWithTheCallerBelowAndTheProgramGoesOnWhenResumed()
             throws Exception {
         var debug   = debug("Twice", TWICE);

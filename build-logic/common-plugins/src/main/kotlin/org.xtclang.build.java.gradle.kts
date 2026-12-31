@@ -49,6 +49,11 @@ private class JavaCompilerArgsProvider(
     val werrorSnapshot: Boolean get() = warningsAsErrorsProv.get()
 
     override fun asArguments(): Iterable<String> = buildList {
+        // An anonymous class passes its arguments on to the superclass's constructor. javac names those parameters as
+        // in the superclass's source if it compiles both, and arg0, arg1, ... if it reads the superclass from a class
+        // file that has no parameter names, as in an incremental compile. The compile of every module depends on
+        // javatools' bytes, so they must not depend on how it was compiled.
+        add("-parameters")
         add("-Xlint:${if (lintSnapshot) "all" else "none"}")
         if (previewSnapshot) {
             add("--enable-preview")

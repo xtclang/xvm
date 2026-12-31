@@ -3,6 +3,7 @@ package org.xtclang.plugin.tasks;
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
+import static org.xtclang.plugin.XtcPluginConstants.XTC_SOURCE_FILE_EXTENSION;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
@@ -37,6 +38,7 @@ import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.CacheableTask;
 import org.gradle.api.tasks.Classpath;
+import org.gradle.api.tasks.IgnoreEmptyDirectories;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
 import org.gradle.api.tasks.Internal;
@@ -53,6 +55,7 @@ import org.jetbrains.annotations.NotNull;
 import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
+import org.xtclang.plugin.XtcSourceDirectorySet;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
@@ -87,6 +90,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private final Provider<@NotNull Directory> resourceDir;
     private final Provider<@NotNull Directory> outputDir;
     private final FileCollection sourceSetDirs;
+    private final FileTree embeddableFiles;
 
     // Source-set-specific module dependencies (avoids circular dependency with own output)
     private final ConfigurableFileCollection compileModuleDependencies;
@@ -127,6 +131,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.outputDir = XtcProjectDelegate.getXtcSourceSetOutputDirectory(project, sourceSet);
         // Retain the lazy file collection: build scripts can add source roots after task creation.
         this.sourceSetDirs = sourceSet.getAllSource().getSourceDirectories();
+        this.embeddableFiles = sourceSet.getExtensions().getByType(XtcSourceDirectorySet.class).getSourceDirectories()
+            .getAsFileTree().matching(files -> files.exclude("**/*." + XTC_SOURCE_FILE_EXTENSION));
 
         // Build source-set-specific module dependencies for compilation
         // Main compile: only xtcModule (external deps)
@@ -241,17 +247,24 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return resolvedSources;
     }
 
-    /**
-     * Module boundaries are inputs too: adding a nested source root can turn an existing
-     * source file into a module without changing the files in the complete source tree.
-     * Their absolute paths are inputs as well: the compiler records the directory of each
-     * module's source, which the debugger finds the module's files by, so a module compiled
-     * in another copy of the project, such as another checkout, is not one to reuse.
-     */
-    @InputFiles
-    @PathSensitive(PathSensitivity.ABSOLUTE)
+    @Internal
     public FileCollection getModuleSources() {
         return getSource().filter(this::isTopLevelXtcSourceFile);
+    }
+
+    /**
+     * Module boundaries are inputs too: adding a nested source root can turn an existing source file
+     * into a module without changing the files in the complete source tree, and the compiler finds the
+     * rest of a module beside its source, whichever source root that is in. The paths are relative to
+     * the project, so that a module compiled in another checkout can be reused.
+     */
+    @Input
+    public List<String> getModuleSourcePaths() {
+        final var project = getProjectDirectory().get().getAsFile().toPath();
+        return getModuleSources().getFiles().stream().map(File::toPath)
+            // a source on another drive has no relative path
+            .map(file -> Objects.equals(file.getRoot(), project.getRoot()) ? project.relativize(file) : file)
+            .map(file -> file.toString().replace(File.separatorChar, '/')).sorted().toList();
     }
 
     @Internal
@@ -504,6 +517,17 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         } catch (final IOException | UncheckedIOException e) {
             throw failure(e, "Cannot delete {}, which an interrupted compile left. Delete it by hand", staging);
         }
+    }
+
+    /**
+     * The other files in the source directories. A literal such as {@code $./template.txt} makes the
+     * compiler embed a file from beside the source, so a change to any of them can change a module.
+     */
+    @InputFiles
+    @IgnoreEmptyDirectories
+    @PathSensitive(PathSensitivity.RELATIVE)
+    public FileTree getEmbeddableFiles() {
+        return embeddableFiles;
     }
 
     @TaskAction
