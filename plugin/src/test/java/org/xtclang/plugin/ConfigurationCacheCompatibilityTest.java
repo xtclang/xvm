@@ -101,12 +101,11 @@ class ConfigurationCacheCompatibilityTest {
     }
 
     /**
-     * The compiler records the absolute path of a module's source directory, which the debugger finds the module's
-     * files by, so a build cache shared by two copies of a project, such as two checkouts, must not give one copy the
-     * module compiled in the other.
+     * A compiled module does not record where its source was, so of two copies of a project that share a build cache,
+     * such as two checkouts, one reuses the module compiled in the other.
      */
     @Test
-    void aProjectInAnotherDirectoryDoesNotReuseTheCompiledModule() throws IOException {
+    void aProjectInAnotherDirectoryReusesTheCompiledModule() throws IOException {
         final Path cache = testProjectDir.resolve("shared-cache");
         final List<Path> projects = List.of(testProjectDir.resolve("first"), testProjectDir.resolve("second"));
         for (final Path project : projects) {
@@ -125,26 +124,26 @@ class ConfigurationCacheCompatibilityTest {
                 version = "1.0"
                 tasks.named("extractXdk") { enabled = false }
                 tasks.named<XtcCompileTask>("compileXtc") {
-                    // Record what the compiler records of the module, its source file's absolute path,
-                    // without bootstrapping a compiler in this TestKit fixture.
+                    // Write the source's text without bootstrapping a compiler in this TestKit fixture.
                     actions.clear()
                     val modules = moduleSources
                     val destination = outputDirectory
                     doLast {
                         val output = destination.get().file("Example.xtc").asFile
                         output.parentFile.mkdirs()
-                        output.writeText(modules.files.single().absolutePath)
+                        output.writeText(modules.files.single().readText())
                     }
                 }
                 """);
             Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Example.x"), "module Example {}");
         }
 
-        for (final Path project : projects) {
+        final var outcomes = List.of(TaskOutcome.SUCCESS, TaskOutcome.FROM_CACHE);
+        for (int i = 0; i < projects.size(); i++) {
+            final Path project = projects.get(i);
             final BuildResult build = runBuild(project, "compileXtc", "--build-cache");
-            assertEquals(TaskOutcome.SUCCESS, build.task(":compileXtc").getOutcome());
-            final Path source = project.resolve("src/main/x/Example.x").toRealPath();
-            assertEquals(source.toString(), Files.readString(project.resolve("build/xtc/main/lib/Example.xtc")));
+            assertEquals(outcomes.get(i), build.task(":compileXtc").getOutcome());
+            assertEquals("module Example {}", Files.readString(project.resolve("build/xtc/main/lib/Example.xtc")));
         }
     }
 
