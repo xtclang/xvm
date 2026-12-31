@@ -4,6 +4,7 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import static java.nio.file.Files.isDirectory;
 import static org.xtclang.plugin.XtcPluginConstants.XUNIT_REPORT_INJECTION;
@@ -137,6 +138,9 @@ public final class ForkedCommandLineBuilder {
     }
 
     private static String relativize(final Path projectDir, final Path target) {
-        return projectDir.relativize(target).toString();
+        // no relative path leads from one Windows drive to another
+        return Objects.equals(projectDir.getRoot(), target.getRoot())
+            ? projectDir.relativize(target).toString()
+            : target.toString();
     }
 }

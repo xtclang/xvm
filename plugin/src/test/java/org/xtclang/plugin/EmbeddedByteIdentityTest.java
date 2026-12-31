@@ -55,7 +55,7 @@ class EmbeddedByteIdentityTest {
 
         final BuildResult attached = build("attached");
         final Map<String, byte[]> forked = modules();
-        assertFalse(forked.isEmpty());
+        assertFalse(forked.isEmpty(), attached.getOutput());
         assertTrue(forked.keySet().containsAll(List.of("ecstasy/ecstasy.xtc", "ecstasy/mack.xtc", "alpha/Alpha.xtc",
             "beta/beta.examples.org.xtc", "gamma/Gamma.xtc", "delta/Delta.xtc", "epsilon/Epsilon.xtc", "zeta/Zeta.xtc",
             "zeta/ZetaUser.xtc")),
