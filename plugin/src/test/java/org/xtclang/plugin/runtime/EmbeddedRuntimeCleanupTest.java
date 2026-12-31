@@ -20,7 +20,8 @@ class EmbeddedRuntimeCleanupTest {
     @Test
     void aClassThatIsNoCompilerClosesTheNewLoader() {
         final var loader = new TrackingLoader(false, false);
-        assertThrows(ClassCastException.class, () -> EmbeddedRuntimeBuildService.loadRuntimeEntry(loader, new PrivateCopies()));
+        assertThrows(ClassCastException.class,
+            () -> EmbeddedRuntimeBuildService.loadRuntimeEntry(loader, new PrivateCopies()));
         assertTrue(loader.closed);
     }
 

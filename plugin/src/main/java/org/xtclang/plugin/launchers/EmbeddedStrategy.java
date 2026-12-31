@@ -16,8 +16,7 @@ import org.xtclang.plugin.tasks.XtcTestTask;
 
 /**
  * Embedded (in-daemon) compile strategy: compiles a compile task's modules as one module set through the embedding
- * API, in a compile-only runtime that never runs a program. Run and test tasks do not use it: they keep going through
- * the Runner.
+ * API, in a runtime that never runs a program. Run and test tasks cannot use it: they run in JVMs of their own.
  */
 public class EmbeddedStrategy implements ExecutionStrategy {
     private final Logger logger;

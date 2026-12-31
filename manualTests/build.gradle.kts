@@ -310,7 +310,7 @@ xtcRun {
     verbose = true
 
     /*
-    * Add a JVM argument to the defaults. Will be ignored if the launch does not spawn a forked JVM for its run.
+    * Add JVM arguments to those of the run's JVM.
     */
     jvmArgs("-showversion", "--enable-preview")
 

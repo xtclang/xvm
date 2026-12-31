@@ -18,7 +18,7 @@ import org.xtclang.plugin.runtime.EmbeddedCompiler;
 import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
- * The compiler of the compile-only runtime of EMBEDDED compiles, loaded inside a
+ * The compiler of a runtime of EMBEDDED compiles, loaded inside a
  * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
  * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
  * never set in that loader. Runs and tests, which set it, run in JVMs of their own.
@@ -47,7 +47,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     public IsolatedEmbeddedCompiler(final long maxHeap, final PrivateCopies copies) {
         // a parent that saw javatools would share its classes, and their JVM-wide state, with every other loader
         if (ModuleCompiler.class.getClassLoader() != IsolatedEmbeddedCompiler.class.getClassLoader()) {
-            throw new IllegalStateException("The compile-only runtime does not load javatools itself: " +
+            throw new IllegalStateException("The runtime does not load javatools itself: " +
                 ModuleCompiler.class.getClassLoader());
         }
         this.compilers = new EmbeddedCompilers(poolSize(maxHeap));

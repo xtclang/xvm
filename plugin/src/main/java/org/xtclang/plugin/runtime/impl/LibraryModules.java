@@ -24,8 +24,8 @@ import org.xvm.asm.Version;
 /**
  * The library modules that the EMBEDDED compiles of one compiler share. A compile still links private copies of the
  * modules that it uses, which the module-set call makes, as the command line does. But a module file that an earlier
- * compile of the build loaded comes from memory instead of being read and deserialized again, as long as its content is
- * the same. So a library that many others import is loaded once per compiler instead of once per compile.
+ * compile with that compiler loaded comes from memory instead of being read and deserialized again, as long as its
+ * content is the same. So a library that many others import is loaded once per compiler instead of once per compile.
  *
  * <p>The compiles that share these modules must run one at a time, as the lease of a compiler
  * ({@link EmbeddedCompilers.Lease}) makes them.

@@ -50,9 +50,8 @@ public abstract class EmbeddedRuntimeBuildService
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
 
     /**
-     * Compiles a compile task's modules as one module set in the runtime, on a module compiler for
-     * its core, with its other module path entries as the set's input, and writes the modules' files when the call is
-     * done.
+     * Compiles a compile task's modules as one module set in the task's runtime, on a module compiler for its core,
+     * with its other module path entries as the set's input, and writes the modules' files when the call is done.
      *
      * @param enableAssertions whether the compiler runs with assertions enabled
      * @return for each module that did not compile, its name and why; empty if all compiled
@@ -84,8 +83,8 @@ public abstract class EmbeddedRuntimeBuildService
             ignored -> createRuntimeEntry(runtime, enableAssertions, logger));
     }
 
-    // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
-    // assertions are enabled, which a loader settles before it loads its first class
+    // by javatools' content, wherever it is, and by whether assertions are enabled, which a loader settles before it
+    // loads its first class
     private static String runtimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
         return RuntimeFingerprint.of(runtime, codeSourceUrl()) + "|assertions=" + enableAssertions;
     }
@@ -154,9 +153,9 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * Returns the private copy of each javatools jar of the runtime's classpath ({@link PrivateCopies}),
-     * so that the loader holds no project's file open, which on Windows a clean could then not delete, and reads
-     * nothing that a later task, such as another XDK's extraction, writes.
+     * Returns the private copy of each javatools jar of the runtime's classpath ({@link PrivateCopies}), so that the
+     * loader holds no project's file open, which on Windows a clean could then not delete, and reads nothing that a
+     * later task, such as another XDK's extraction, writes.
      */
     private Stream<URL> copyJavatools(final XtcLauncherRuntime runtime, final Logger logger) {
         return runtime.classpath().stream().map(jar -> {
@@ -218,8 +217,7 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * A runtime: its classloader, which never runs a program, and its compiler. Closing it
-     * closes both.
+     * A runtime: its classloader, which never runs a program, and its compiler. Closing it closes both.
      */
     record RuntimeEntry(
             URLClassLoader classLoader,

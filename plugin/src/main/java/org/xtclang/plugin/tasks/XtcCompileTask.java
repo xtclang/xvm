@@ -370,7 +370,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 "disableWarnings drops them, as the command line's --strict and --nowarn");
         }
 
-        // Create and execute the compile strategy (builds CompilerOptions internally after javatools is loaded)
         final var strategy = createCompileStrategy();
         final int exitCode = strategy.execute(this);
         if (exitCode != 0) {

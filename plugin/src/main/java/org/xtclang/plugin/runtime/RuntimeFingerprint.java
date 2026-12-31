@@ -27,8 +27,8 @@ final class RuntimeFingerprint {
 
     /**
      * @return the content of the runtime's classpath and of the plugin's code source: equal for two projects that each
-     *         extracted the same XDK into a directory of their own, and changed when a self-hosting build rewrites a jar
-     *         in place or rebuilds the plugin
+     *         extracted the same XDK into a directory of their own, and changed when a self-hosting build rewrites a
+     *         jar in place or rebuilds the plugin
      */
     static String of(final XtcLauncherRuntime runtime, final URL pluginCodeSource) {
         return Stream.concat(Stream.of(codeSourceContent(pluginCodeSource)),

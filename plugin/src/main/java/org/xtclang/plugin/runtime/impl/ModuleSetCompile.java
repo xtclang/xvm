@@ -229,8 +229,8 @@ final class ModuleSetCompile {
             .map(outcome -> describe(outcome, errors(outcome)));
     }
 
-    // at the log level of its severity; an internal error's exception, which the
-    // diagnostic holds, with its stack trace, as nothing else of the compile tells where the compiler failed
+    // logs each diagnostic at the level of its severity, an internal error's with the stack trace of the exception that
+    // it holds, as nothing else of the compile tells where the compiler failed
     private void logDiagnostics() {
         modules.forEach(module -> logErrors(errors(module)));
     }

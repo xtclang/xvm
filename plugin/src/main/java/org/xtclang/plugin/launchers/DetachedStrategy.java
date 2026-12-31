@@ -14,7 +14,7 @@ import static org.xtclang.plugin.XtcPluginUtils.TIMESTAMP_FORMAT;
  * Detached (background) execution strategy.
  * Launches in a separate JVM process that continues after Gradle exits.
  * Supports stdout/stderr redirection with %TIMESTAMP% placeholder expansion.
- * Works for both compile and run tasks.
+ * For run and test tasks only.
  */
 public class DetachedStrategy<T extends XtcLauncherTask<?>> extends ForkedStrategy {
 

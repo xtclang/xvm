@@ -47,8 +47,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.xtclang.plugin.XtcLauncherRuntime;
 
 /**
- * EMBEDDED compiles against the XDK's modules: they start no interpreter. The javatools jar and the modules are test resources, which
- * the plugin's build resolves, so these tests always run.
+ * EMBEDDED compiles against the XDK's modules, which start no interpreter. The javatools jar and the modules are test
+ * resources, which the plugin's build resolves, so these tests always run.
  */
 class EmbeddedCompileRuntimeTest {
     private static final Logger LOG = Logging.getLogger(EmbeddedCompileRuntimeTest.class);
@@ -355,14 +355,14 @@ class EmbeddedCompileRuntimeTest {
         return poolSize.getInt(compilers);
     }
 
-    // the compiler's pools, of a type that only the compile-only loader knows
+    // the compiler's pools, of a type that only the runtime's loader knows
     private static Object compilers(final EmbeddedRuntimeBuildService.RuntimeEntry compile) throws Exception {
         final Field compilers = compile.compiler().getClass().getDeclaredField("compilers");
         compilers.setAccessible(true);
         return compilers.get(compile.compiler());
     }
 
-    // the hook of the compile-only loader's own copy of the compiler's class
+    // the hook of the runtime loader's own copy of the compiler's class
     private static Field beforeCompile(final EmbeddedRuntimeBuildService.RuntimeEntry compile) throws Exception {
         final Field hook = compile.compiler().getClass().getDeclaredField("beforeCompile");
         hook.setAccessible(true);

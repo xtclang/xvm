@@ -5,7 +5,7 @@ import java.util.List;
 import org.gradle.api.logging.Logger;
 
 /**
- * The compiler of a compile-only runtime of EMBEDDED compiles. The plugin's class loader has this interface, which the
+ * The compiler of a runtime of EMBEDDED compiles. The plugin's class loader has this interface, which the
  * runtime's {@link PluginRuntimeClassLoader} shares, and that loader has the class that implements it, with a javatools
  * of its own; so the plugin calls it as any other object, and only making it takes reflection.
  */

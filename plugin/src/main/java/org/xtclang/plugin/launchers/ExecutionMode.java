@@ -12,12 +12,12 @@ public enum ExecutionMode {
 
     /**
      * Forked JVM running in background with file redirects.
-     * Process continues after Gradle exits.
+     * Process continues after Gradle exits. Run and test tasks only: a compile task set to it fails.
      */
     DETACHED,
 
     /**
-     * Compile tasks only: compiles in the Gradle daemon through the embedding API's module-set call, in a compile-only
+     * Compile tasks only: compiles in the Gradle daemon through the embedding API's module-set call, in an
      * isolated class loader that never runs a program, with output byte-identical to {@link #ATTACHED}'s on the same
      * Java, with assertions enabled or not. Where the daemon cannot run the compile (its Java is older than the one
      * javatools needs, or cannot run the preview features that javatools uses; the javatools jar has no module-set

@@ -33,7 +33,7 @@ The Ecstasy Gradle Plugin integrates the Ecstasy language into Gradle's build ec
 - **Dependency Management**: Transitive dependencies between Ecstasy modules
 - **Execution Modes**: A forked JVM for each task (the default), the Gradle daemon (`EMBEDDED` for compiles), or a
   detached background JVM
-- **Programmatic API Access**: A runtime bridge compiled against javatools' own types, with typed requests
+- **Programmatic API Access**: A runtime bridge compiled against javatools' own types, with a typed compile request
 - **Configuration Cache**: Full support for Gradle's configuration cache
 - **Incremental Compilation**: Smart up-to-date checking for fast rebuilds
 - **Flexible Module Path**: Custom module path resolution for complex project structures
@@ -103,6 +103,7 @@ The property and `--mode` take a mode in lower or upper case:
    - Reads private copies of javatools and the shared libraries, about 20 MB in the system's temporary directory, so a
      clean, or a project that extracts another XDK, never changes what the daemon reads. They are deleted when the build
      is done
+   - A compiler crash or an out-of-memory error takes the daemon down
    - Needs at least 512 MiB of maximum daemon heap, Gradle's default; large builds, such as the XDK's own, want 1 GiB
      or more
    - Falls back to `ATTACHED`, with one line saying why, only where the daemon cannot run the compile: its Java is
@@ -135,7 +136,7 @@ dependencies {
   and deletes nothing where two modules would get one file, or two that a file system may take for one, as names that
   differ only in case; the output directory then keeps the files of earlier compiles. A build that is cancelled before
   the files are written cancels the call and writes nothing, and the task waits for the call to end.
-- The compiler runs in a compile-only class loader for each javatools content and `enableAssertions` setting, which
+- The compiler runs in an isolated class loader for each javatools content and `enableAssertions` setting, which
   `EmbeddedRuntimeBuildService` keeps for the build. `PrivateCopies` makes the private copies that the class loader and
   the pools read, and deletes them when the build is done.
 
@@ -235,7 +236,7 @@ compiler takes reflection. The bridge then calls javatools' `ModuleCompiler` dir
 - **Compile-Time Safety**: The bridge's calls into javatools are type-checked when the plugin builds
 - **Debugging**: One debugger session steps from the plugin into the compiler, see [Debugging](#debugging)
 - **No JVM Startup**: The compiler stays loaded for the rest of the build
-- **Isolation**: Each javatools runtime has its own classloader, apart from the plugin's and Gradle's
+- **Isolation**: The compiler has a classloader of its own, apart from the plugin's and Gradle's
 
 ## Configuration
 
@@ -351,8 +352,8 @@ with the extension's, then those that the task adds, then its own, then the task
 The module gets them as `xtc run -I` gives them: a `String` that it injects by the name gets the last value, a
 `List<String>` every value, and an enum, such as `Boolean`, or another type made from text, such as `Int`, the last
 value converted. A null value, such as an environment variable that is not set, is refused, and so are names that
-start with `xvm.xunit.`, which are reserved for xunit. Do not inject secrets: a forked run, the default, has its
-injections on its command line, which other processes can read.
+start with `xvm.xunit.`, which are reserved for xunit. Do not inject secrets: a run has its injections on its
+command line, which other processes can read.
 
 ### Test Configuration
 
@@ -684,8 +685,8 @@ xtcCompile {
 }
 ```
 
-Or for every task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler crash or an out-of-memory error then
-takes the daemon down, see [Launcher System](#launcher-system).
+Or for every compile task of a build, `-PxtcDefaultExecutionMode=embedded`. A compiler crash or an out-of-memory error
+then takes the daemon down, see [Launcher System](#launcher-system).
 
 **Adjust Memory for Large Projects**: a task's own JVM, in the default `ATTACHED` mode, takes its heap from the
 task's `jvmArgs`, such as `jvmArgs("-Xmx4g")`; in `EMBEDDED` mode the compiler runs in the Gradle daemon, whose

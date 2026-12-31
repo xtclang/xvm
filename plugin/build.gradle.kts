@@ -69,10 +69,10 @@ repositories {
 }
 
 /**
- * The javatools jar, consumed as the XDK's build consumes it (xdkJavaTools), and the compiled XDK
- * modules that a runtime boots with, for the tests that compile in an isolated class loader as EMBEDDED
- * tasks do, such as EmbeddedCompileRuntimeTest. Both go into the test resources as files, so javatools stays off
- * the tests' own class path.
+ * The javatools jar, consumed as the XDK's build consumes it (xdkJavaTools), and the compiled XDK modules that an
+ * interpreter boots with, for the tests that compile in an isolated class loader as EMBEDDED tasks do, such as
+ * EmbeddedCompileRuntimeTest, which also creates an interpreter. Both go into the test resources as files, so
+ * javatools stays off the tests' own class path.
  */
 val testJavatools = configurations.register("testJavatools") {
     isCanBeConsumed = false
