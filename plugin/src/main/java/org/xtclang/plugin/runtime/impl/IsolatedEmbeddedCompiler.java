@@ -60,6 +60,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**
      * The members of each core's pool ({@link EmbeddedCompilers}): two, which compile the XDK's libraries in about 15 s
      * instead of 19 s with one, at about 250 MB more peak heap; one in a JVM with less than 1 GiB of heap.
+     * It is also the most compiles that run at a time, whatever their cores.
      *
      * @param maxHeap the JVM's maximum heap, in bytes
      * @return the pool size

@@ -16,15 +16,17 @@ import org.gradle.api.logging.Logging;
  * The compilers that stay between builds, each a process ({@link CompilerProcess}), unless
  * {@code embeddedKeepBetweenBuilds} is off.
  *
- * <p>Compiles whose compiler has the same key share one, also those of builds that are nested in one another. The end of
- * a build keeps the most recently used processes up to its configured limit and closes the others.
- * One that no compile has used for a while is closed too, and so is one in which a compile failed with an exception or an
- * internal error of the compiler, as a class whose static initializer failed stays failed for as long as its process
- * runs. This closes a compiler only once no compile uses it. A process can also end by itself, or be ended by a cancelled
- * compile that does not stop, which fails the other compiles in it; the next lease then makes another.
+ * <p>At most {@link EmbeddedCompilerSettings#MAX_PROCESSES} run at a time: a lease for another key closes the unused one
+ * that was used least recently, or waits. Compiles whose compiler has the same key share one, also those of builds that
+ * are nested in one another. The end of a build keeps the most recently used processes up to its configured limit and
+ * closes the others that no compile uses. One that no compile has used for a while is closed too, and so is one in
+ * which a compile failed with an exception or an internal error of the compiler, as a class whose static initializer
+ * failed stays failed for as long as its process runs. This closes a compiler only once no compile uses it. A process
+ * can also end by itself, or be ended by a cancelled compile that does not stop, which fails the other compiles in it;
+ * the next lease then makes another.
  *
  * <p>Gradle keeps a plugin's class loader for as long as builds in the daemon use the same plugin, and this belongs to
- * the class loader: two versions of the plugin in one daemon keep a process each.
+ * the class loader: two versions of the plugin in one daemon have separate pools.
  *
  * @param <C> the type of the compilers
  */
@@ -126,6 +128,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * @param key     what makes two compilers differ
      * @param factory makes the compiler
      * @return the lease, which the compile closes when it is done
+     * @throws IllegalStateException if interrupted while waiting for a process to end or start
      */
     Lease lease(final Object key, final Supplier<C> factory) {
         synchronized (this) {

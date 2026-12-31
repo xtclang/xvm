@@ -60,6 +60,16 @@ The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. 
 as the build default leaves run and test tasks in `ATTACHED` mode. Explicitly asking a run or test
 task to execute `EMBEDDED` fails, as does asking a compile task to run `DETACHED`.
 
+For example, this starts a service that runs on after the build.
+
+```kotlin
+import org.xtclang.plugin.launchers.ExecutionMode
+
+xtcRun {
+    executionMode = ExecutionMode.DETACHED
+}
+```
+
 ### Compilation Configuration
 
 Set compiler options once in `xtcCompile` (`XtcCompilerExtension`). All compile tasks in the project
@@ -125,7 +135,7 @@ xtcCompile {
 | --- | --- | --- |
 | `executionMode` | `xtcDefaultExecutionMode` | `attached` |
 | `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
-| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of available memory, capped at 4 GiB |
+| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB |
 | `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` (range `0` to `3`) |
 
 Use the same retention limit across projects sharing a compiler pool. Conflicting limits fail the build.
@@ -517,14 +527,15 @@ does not apply to a forked command-line compile.
 | Reason | What to check |
 | --- | --- |
 | The XDK lacks the module-set API or javatools cannot be read | Check which XDK and javatools JAR the task resolved with `--info`. |
-| A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, unrecognized options, or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
+| A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, any other option that is not listed under [Selection](#compiler-process-lifecycle), or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
 | The compiler process could not start | Inspect the startup error, heap setting, toolchain and temporary directory. The plugin remembers a failed startup for that configuration until the build ends. |
-| Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. |
+| Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. Large builds need 1 GiB or more. |
 
 ### Compiler exits or runs out of memory
 
 If the compiler crashes or exhausts its heap after accepting work, all tasks using that process
 fail. Gradle does not replay the work. Run the build again to start a fresh compiler as needed.
+A JVM crash leaves `xtc-compiler-process-<pid>.log` in the system's temporary directory.
 
 For a heap error, first identify the JVM in the log. Increase `xtcEmbeddedMaxHeap` for an isolated
 embedded compiler. An explicit maximum in `jvmArgs`, such as `-Xmx2g`, takes precedence. An initial
@@ -608,10 +619,10 @@ paths and options. The child reads and writes module files locally, so compiler 
 libraries stay in that JVM.
 
 Inside the child, `IsolatedEmbeddedCompiler` calls `ModuleCompiler.compileModuleSet` once for the
-task. It groups modules by imports and builds dependencies first. The compiler reuses private
-copies of the core libraries (`ecstasy`, `mack` and `_native`) and checks module contents before
-reusing loaded inputs. If a core entry cannot be fingerprinted, the compile reads the ordered
-module path afresh.
+task. It groups modules by imports and builds dependencies first. The compiler reuses a private copy
+of each module path entry that holds `ecstasy`, `mack` or `_native`, usually the XDK's whole library
+directory, and checks module contents before reusing loaded inputs. If such an entry cannot be read,
+or a module in it occurs twice on the path, the compile reads the ordered module path afresh.
 
 For [in-daemon debugging](#stepping-from-the-plugin-into-the-compiler), `EmbeddedRuntimeBuildService`
 loads the bridge and javatools in an isolated class loader for each runtime and assertion setting.
@@ -622,9 +633,10 @@ It calls the same Java API directly and closes those loaders at the end of the b
 **Selection.** Within a Gradle daemon, each plugin class loader owns a pool. A process matches
 the plugin and javatools contents, Java executable, assertion setting, effective heap, ordered
 JVM arguments and `XTC_CACHE_DIR`. A larger heap does not override a smaller requested limit.
-Supported options include heap and stack sizes, `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`
-and system properties. Use absolute paths in JVM options because the shared compiler runs in its
-own temporary directory. See [fallback conditions](#when-the-compiler-runs-attached).
+Supported options are heap and stack sizes, `-XX:MaxMetaspaceSize`, `-XX:ReservedCodeCacheSize`,
+`-ea`, `-da`, `--enable-preview`, `--enable-native-access=ALL-UNNAMED` and system properties. Use
+absolute paths in JVM options because the shared compiler runs in its own temporary directory. See
+[fallback conditions](#when-the-compiler-runs-attached).
 
 **Capacity.** The pool has three slots. If all slots are occupied, a new configuration displaces the
 least recently used idle process or waits for a slot. Each process runs one compile at a time with
@@ -635,8 +647,8 @@ processes up to the [retention limit](#how-much-to-keep) and trims their cached 
 Gradle closes. The plugin removes private copies when the process exits. On Windows, files still
 open when the Gradle daemon dies can remain in the temporary directory.
 
-**Timeouts.** The startup handshake has a 30-second deadline. After one minute without a reply,
-Gradle asks whether the request is still running. Another minute without a response ends the
+**Timeouts.** The startup handshake has a five-minute deadline, against a hang. After one minute without
+a reply, Gradle asks whether the request is still running. Five more minutes without a response end the
 process. A responsive compile has no fixed time limit. A cancelled compile has five seconds to
 stop before Gradle terminates the child, which also fails other tasks using it.
 

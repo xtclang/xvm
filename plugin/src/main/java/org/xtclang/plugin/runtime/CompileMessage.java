@@ -17,7 +17,8 @@ public sealed interface CompileMessage extends Serializable {
     }
 
     /**
-     * What the process answers to the compile of the given id: {@link Line}s, and then one {@link Done}.
+     * What the process answers to the compile of the given id: {@link Line}s, a {@link Running}
+     * for each {@link Check} while it runs, and then one {@link Done}.
      */
     sealed interface Answer extends CompileMessage {
         /**

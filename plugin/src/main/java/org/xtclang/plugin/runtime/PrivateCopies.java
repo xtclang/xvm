@@ -14,7 +14,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The private copies of the files that the EMBEDDED compiles of one build, or of one compiler process, keep open or read
- * again: the javatools jars that a runtime loads, and the core modules that its module compilers read. So nothing that a
+ * again: the javatools jars that a runtime loads, the core modules that its module compilers read, and, for a
+ * compiler process, the plugin itself. So nothing that a
  * build does to the files they were copied from, such as extracting another XDK, or a clean, which on Windows could not
  * delete a jar that a loader holds open, reaches a runtime.
  *

@@ -12,14 +12,14 @@ import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.DaemonHeap;
 
 /**
- * The check that a compile task set to EMBEDDED makes before it compiles: {@link #reason} reads the javatools jar and
- * the daemon it would run in, and answers why the daemon cannot run the compile, in which case the task compiles
- * ATTACHED instead, or nothing, in which case it compiles EMBEDDED.
+ * The check that a compile task set to EMBEDDED makes before it compiles. {@link #processReason} says why a compiler
+ * process cannot run the compile, and {@link #reason}, with {@code embeddedKeepBetweenBuilds} off, why the daemon
+ * cannot. The task then compiles ATTACHED.
  *
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
  * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
  * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs. A compile in a
- * compiler process needs the module-set call and reusable JVM options ({@link #processReason}).
+ * compiler process needs the module-set call, reusable JVM options, and no JVM options in the environment.
  *
  * <p>Nothing of a task makes a compile in the daemon fork. Its {@code jvmArgs} configure a forked compile's JVM, which
  * that compile does not have, and none of them changes what the compiler writes: no system property that it reads does,

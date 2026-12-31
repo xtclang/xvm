@@ -23,7 +23,8 @@ import org.xtclang.plugin.runtime.LeasePool;
  * compiler over a core repository of its own with the input modules that its compiles read. A compile leases a member
  * for its whole call, so a member's compiles run one at a time, and the compiles of different members, whose
  * repositories share no object, may run at the same time. A member whose compile threw or hit an internal error is
- * dropped, not reused. A compiler starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
+ * dropped, not reused. At most four cores have a pool; one more drops the pool leased from least recently. A compiler
+ * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
     private static final int MAX_POOLS = 4;

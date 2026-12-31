@@ -19,7 +19,8 @@ import org.jetbrains.annotations.Nullable;
  * @param jvmArgs        the task's JVM arguments, as a forked compile's; tasks whose arguments differ get a process each
  * @param maxHeap        the maximum heap, as {@code -Xmx} takes it; null for the default, a quarter of the memory, as a
  *                       forked compile's, but no more than 4 GiB, as an idle process holds more memory the larger its
- *                       heap can be. It is null afterwards if {@code jvmArgs} size the heap, which takes precedence
+ *                       heap can be. It is null afterwards if {@code jvmArgs} set the maximum heap, which takes
+ *                       precedence
  */
 public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs, @Nullable String maxHeap) {
     private static final long LARGEST_DEFAULT_HEAP = 4L << 30;
@@ -74,8 +75,10 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     }
 
     /**
-     * @return why the requested JVM needs a fresh launch. Let Java interpret opaque settings in the project
-     *         directory instead of trying to expand argument files, agents or environment options here.
+     * Says whether a JVM needs a fresh launch. Only the Java launcher, in the project directory, interprets argument
+     * files, agents and environment options as the task means them.
+     *
+     * @return why these arguments cannot start a shared process; empty if they can
      */
     public static Optional<String> freshJvmReason(final List<String> jvmArgs) {
         for (final String name : ENVIRONMENT) {

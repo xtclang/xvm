@@ -43,8 +43,8 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * <p>A runtime is shared within one build, but must not leak into later builds through daemon-global static state.
  * Gradle's shared build services have exactly that lifecycle.
  *
- * <p>There is one runtime for each javatools content and {@code enableAssertions}, so that projects that extracted the
- * same XDK share one, in a loader that never runs a program.
+ * <p>There is one runtime for each content of the plugin and javatools, and each {@code enableAssertions}, so that
+ * projects that extracted the same XDK share one, in a loader that never runs a program.
  */
 public abstract class EmbeddedRuntimeBuildService
         implements BuildService<BuildServiceParameters.None>, AutoCloseable {
@@ -65,7 +65,7 @@ public abstract class EmbeddedRuntimeBuildService
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
     // why each kind of compiler process that this build could not start did not, so that it tries once
     private final Map<ProcessKey, CompilerProcessStartException> notStarted = new ConcurrentHashMap<>();
-    // A build that never uses a compiler process leaves the warm pool alone.
+    // null until a task that would compile in a compiler process sets it: a build without one leaves the pool alone
     private volatile @Nullable Integer retention;
     private volatile boolean compiledInProcess;
 
@@ -247,8 +247,8 @@ public abstract class EmbeddedRuntimeBuildService
             ignored -> createRuntimeEntry(runtime, key, logger));
     }
 
-    // by javatools' content, wherever it is, and by whether assertions are enabled, which a loader settles before it
-    // loads its first class
+    // by the content of the plugin and javatools, wherever they are, and by whether assertions are enabled, which a loader
+    // settles before it loads its first class
     record RuntimeKey(RuntimeFingerprint fingerprint, boolean assertions) {
     }
 
