@@ -499,9 +499,11 @@ public class TypeMatrix {
 
         OpView       view = views[addr];
         TypeConstant type = view == null ? null : unwrap(view.types.get(propId));
+
+        // preserve the formal type unless it has been narrowed
         return type instanceof CastTypeConstant castType
                 ? castType.getUnderlyingType2()
-                : type;
+                : null;
     }
 
     /**

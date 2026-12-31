@@ -91,7 +91,7 @@ public class ArrayBuilder extends AugmentingBuilder {
     @Override
     protected void assembleProperties(ClassBuilder classBuilder) {
         // don't create any properties for array specializations
-        if (!isSpecialized) {
+        if (isCentralColumn()) {
             super.assembleProperties(classBuilder);
         }
     }
@@ -116,7 +116,8 @@ public class ArrayBuilder extends AugmentingBuilder {
     @Override
     protected void doAssembleMethod(ClassBuilder classBuilder, BuildContext bctx, MethodInfo method,
                                     String jitName, MethodTypeDesc md, int flags) {
-        if (isSpecialized && md.returnType().equals(art.CD()) && !bctx.methodStruct.isFunction()) {
+        if (!isCentralColumn() && md.returnType().equals(art.CD()) &&
+                !bctx.methodStruct.isFunction()) {
             // nLongBasedArray.add$p returns its erased storage class, while the caller
             // expects Array<Int>. The native freeze$p returns the central Array.
             MethodTypeDesc nativeMD = md.changeReturnType(getSuperCD());
@@ -134,7 +135,7 @@ public class ArrayBuilder extends AugmentingBuilder {
                 return;
             }
         }
-        if (isSpecialized) {
+        if (!isCentralColumn()) {
             // generating code for a specialized array so generate a wrapper that calls the
             // method on the base array
             classBuilder.withMethod(jitName, md, flags, methodBuilder -> {

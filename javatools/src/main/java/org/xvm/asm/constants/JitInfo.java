@@ -395,6 +395,14 @@ public class JitInfo {
         }
 
         /**
+         * @return true if this node represents a non-root specialization of the declaration, i.e.
+         *         has narrower type arguments than the normalized declaration
+         */
+        public boolean isSpecialized() {
+            return this != EMPTY && !isRoot;
+        }
+
+        /**
          * @return true if this type or its virtual parent has a primitive L2 specialization
          */
         public boolean isPrimitiveL2Specialized() {

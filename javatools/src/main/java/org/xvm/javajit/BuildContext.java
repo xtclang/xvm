@@ -75,6 +75,7 @@ import org.xvm.javajit.Builder.ArgLoader;
 import org.xvm.javajit.Builder.Loader;
 
 import org.xvm.javajit.builders.AnnotationHelper;
+import org.xvm.javajit.builders.CommonBuilder;
 import org.xvm.javajit.builders.PropertyHosting;
 import org.xvm.javajit.builders.RefBuilder;
 
@@ -140,17 +141,10 @@ import static org.xvm.javajit.registers.MultiSlot.NO_EXT;
  */
 public class BuildContext {
     /**
-     * Construct {@link BuildContext} for a "top" method in the call chain.
-     */
-    public BuildContext(Builder builder, TypeInfo typeInfo, MethodInfo methodInfo, JitMethodDesc jmd) {
-        this(builder, typeInfo, methodInfo, jmd, typeInfo.getType(), 0, null);
-    }
-
-    /**
      * Compile a body at the specified zero-based depth in the method's optimized call chain,
      * retaining the remaining chain for super calls.
      */
-    public BuildContext(Builder builder, TypeInfo typeInfo, MethodInfo methodInfo,
+    public BuildContext(CommonBuilder builder, TypeInfo typeInfo, MethodInfo methodInfo,
                         JitMethodDesc jmd, int callDepth) {
         this(builder, typeInfo, methodInfo, jmd, typeInfo.getType(), callDepth, null);
     }
@@ -161,13 +155,14 @@ public class BuildContext {
      *
      * @param hosting  (optional) the property's hosting information
      */
-    public BuildContext(Builder builder, TypeInfo typeInfo, MethodInfo methodInfo, JitMethodDesc jmd,
-                        TypeConstant thisType, PropertyHosting hosting) {
+    public BuildContext(CommonBuilder builder, TypeInfo typeInfo, MethodInfo methodInfo,
+                        JitMethodDesc jmd, TypeConstant thisType, PropertyHosting hosting) {
         this(builder, typeInfo, methodInfo, jmd, thisType, 0, hosting);
     }
 
-    private BuildContext(Builder builder, TypeInfo typeInfo, MethodInfo methodInfo, JitMethodDesc jmd,
-                         TypeConstant thisType, int callDepth, PropertyHosting hosting) {
+    private BuildContext(CommonBuilder builder, TypeInfo typeInfo, MethodInfo methodInfo,
+                         JitMethodDesc jmd, TypeConstant thisType, int callDepth,
+                         PropertyHosting hosting) {
         this.builder         = builder;
         this.typeSystem      = builder.typeSystem;
         this.className       = builder.art.className();
@@ -190,16 +185,16 @@ public class BuildContext {
     /**
      * Construct {@link BuildContext} for a property accessor.
      */
-    public BuildContext(Builder builder, TypeInfo typeInfo, PropertyInfo propInfo, boolean isGetter,
-                        JitMethodDesc methodDesc) {
+    public BuildContext(CommonBuilder builder, TypeInfo typeInfo, PropertyInfo propInfo,
+                        boolean isGetter, JitMethodDesc methodDesc) {
         this(builder, typeInfo, propInfo, isGetter, methodDesc, null);
     }
 
     /**
      * Compile an accessor with annotation state stored on the containing object.
      */
-    public BuildContext(Builder builder, TypeInfo typeInfo, PropertyInfo propInfo, boolean isGetter,
-                        JitMethodDesc methodDesc, PropertyHosting hosting) {
+    public BuildContext(CommonBuilder builder, TypeInfo typeInfo, PropertyInfo propInfo,
+                        boolean isGetter, JitMethodDesc methodDesc, PropertyHosting hosting) {
         this.builder         = builder;
         this.typeSystem      = builder.typeSystem;
         this.className       = builder.art.className();
@@ -281,7 +276,7 @@ public class BuildContext {
         this.isL2Primitive   = bctx.isL2Primitive;
     }
 
-    public final Builder         builder;
+    public final CommonBuilder   builder;
     public final TypeSystem      typeSystem;
     public final String          className;
     public final TypeInfo        typeInfo;      // PRIVATE or STRUCT
@@ -1407,7 +1402,16 @@ public class BuildContext {
                 TypeConstant target = thisType;
                 PropertyInfo prop   = propertyHosting == null ? null : propertyHosting.getField(propId);
                 if (prop == null) {
-                    prop = typeInfo.findProperty(propId);
+                    TypeInfo lookupInfo = typeInfo;
+                    if (builder.isSpecialized() && !isL2Primitive &&
+                            propId.getType().containsFormalType(true)) {
+                        // a shared specialization only knows the constraint; e.g. in ListMap.putAll(),
+                        // both sides of "Key[] oldKeys = keyArray" must have type Key[], even when
+                        // the specialization declares keyArray as (immutable Hashable)[]
+                        lookupInfo = methodStruct.getContainingClass().getFormalType()
+                                .ensureAccess(Access.PRIVATE).ensureTypeInfo();
+                    }
+                    prop = lookupInfo.findProperty(propId);
                 }
                 if (prop == null) {
                     // the property may only be visible on a narrowed "this"

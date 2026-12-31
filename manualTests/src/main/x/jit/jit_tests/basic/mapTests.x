@@ -2,6 +2,7 @@
 
     void run() {
         testSpecializedCovariantReturn();
+        testStringKeySpecialization();
         // TODO: HashMap construction calls List.binarySearch(), which needs Type.ordered().
         // testHashMapWidening();
         // testHashMapDuplicate();
@@ -10,6 +11,12 @@
     void testSpecializedCovariantReturn() {
         // constructing the map verifies the ListMapIndex.makeImmutable() cap to ListMap
         Map<Int, String> map = [Int:4="now"];
+    }
+
+    void testStringKeySpecialization() {
+        // unlike Int keys, String keys exercise ListMapIndex without primitive specialization
+        Map<String, String> map = ["one"="1"];
+        assert map.size == 1;
     }
 
     void testHashMapWidening() {
