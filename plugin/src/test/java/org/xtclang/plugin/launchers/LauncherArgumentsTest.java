@@ -16,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.xtclang.plugin.XtcCompilerExtension;
 import org.xtclang.plugin.XtcPlugin;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.tasks.XtcCompileTask;
@@ -64,6 +65,34 @@ class LauncherArgumentsTest {
             assertEquals(timestamp, embedded.timestamp());
             assertEquals(timestamp, forked.get(forked.indexOf("--timestamp") + 1));
         }
+    }
+
+    @Test
+    void keepingBetweenBuildsIsOffUntilTheExtensionOrTheTaskSetsIt() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        assertFalse(task.getEmbeddedKeepBetweenBuilds().get());
+
+        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedKeepBetweenBuilds().set(true);
+        assertTrue(task.getEmbeddedKeepBetweenBuilds().get());
+        task.getEmbeddedKeepBetweenBuilds().set(false);
+        assertFalse(task.getEmbeddedKeepBetweenBuilds().get());
+    }
+
+    @Test
+    void theCompilerProcessHasTheHeapThatTheExtensionOrTheTaskSets() {
+        final var project = ProjectBuilder.builder().build();
+        project.setVersion("1.0");
+        project.getPluginManager().apply(XtcPlugin.class);
+        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
+        assertEquals("1g", task.getEmbeddedMaxHeap().get());
+
+        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedMaxHeap().set("2g");
+        assertEquals("2g", task.getEmbeddedMaxHeap().get());
+        task.getEmbeddedMaxHeap().set("3g");
+        assertEquals("3g", task.getEmbeddedMaxHeap().get());
     }
 
     @Test

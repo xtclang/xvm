@@ -4,10 +4,12 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +17,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.gradle.api.GradleException;
@@ -25,6 +28,8 @@ import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.XtcPluginConstants;
+import org.xtclang.plugin.internal.XtcLauncherDefaults;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
@@ -36,11 +41,15 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  *
  * <p>There is one runtime for each javatools content and {@code enableAssertions}, so that projects that extracted the
  * same XDK share one, in a loader that never runs a program.
+ *
+ * <p>With {@code embeddedKeepBetweenBuilds}, a compile runs in a compiler process instead, which later builds use too
+ * ({@link KeptCompilers}).
  */
 public abstract class EmbeddedRuntimeBuildService
         implements BuildService<BuildServiceParameters.None>, AutoCloseable {
 
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
+    private static final String COMPILER_PROCESS_CLASS = "org.xtclang.plugin.runtime.impl.CompilerProcessMain";
     // the name of each javatools jar's private copy
     private static final String COPIED_JAR = "javatools.jar";
 
@@ -49,6 +58,8 @@ public abstract class EmbeddedRuntimeBuildService
     // what the runtimes read, deleted once they are closed
     private final PrivateCopies copies = new PrivateCopies();
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
+    // whether a compile of this build used a compiler that is kept
+    private volatile boolean kept;
 
     /**
      * Compiles a compile task's modules as one module set in the task's runtime, on a module compiler for its core,
@@ -60,15 +71,89 @@ public abstract class EmbeddedRuntimeBuildService
     public List<String> compile(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final Logger logger) {
         final RuntimeEntry entry = getOrCreateRuntime(runtime, enableAssertions, logger);
-        final List<String> failures;
+        final List<String> failures = compile(entry.compiler(), request, logger);
+        entry.compiles().incrementAndGet();
+        return failures;
+    }
+
+    /**
+     * As {@link #compile}, but in a compiler process that is kept for later builds.
+     *
+     * @param process the JVM of the process
+     */
+    public List<String> compileKept(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
+            final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
+        kept = true;
+        try (var lease = KeptCompilers.processes().lease(processKey(runtime, enableAssertions, process),
+                () -> startProcess(runtime, enableAssertions, process, logger))) {
+            final CompilerProcess compiler = lease.compiler();
+            logger.info("[plugin] [EMBEDDED] Using compiler process {} after {} compile(s)", compiler.pid(),
+                compiler.compiles());
+            return compile(compiler, request, logger);
+        } catch (final GradleException e) {
+            if (e.getMessage().contains("OutOfMemoryError")) {
+                throw failure(e.getCause(), "{}\nThe compiler process has a maximum heap of {}: embeddedMaxHeap on" +
+                    " xtcCompile, or the Gradle property {}, sets it", e.getMessage(), process.maxHeap(),
+                    XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP);
+            }
+            throw e;
+        }
+    }
+
+    private static List<String> compile(final EmbeddedCompiler compiler, final EmbeddedCompileRequest request,
+            final Logger logger) {
         try {
-            failures = entry.compiler().compile(request, compileLog(logger));
+            return compiler.compile(request, compileLog(logger));
         } catch (final RuntimeException | Error e) {
             // with the reason, which the build otherwise prints only with --stacktrace
             throw failure(e, "The EMBEDDED compile failed: {}", e);
         }
-        entry.compiles().incrementAndGet();
-        return failures;
+    }
+
+    /**
+     * What makes two compiler processes differ: what they load, and how their JVM starts.
+     */
+    record ProcessKey(String runtime, CompilerProcessOptions process) {
+    }
+
+    static ProcessKey processKey(final XtcLauncherRuntime runtime, final boolean enableAssertions,
+            final CompilerProcessOptions process) {
+        return new ProcessKey(runtimeKey(runtime, enableAssertions), process);
+    }
+
+    private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final boolean enableAssertions,
+            final CompilerProcessOptions process, final Logger logger) {
+        // the process may outlive the build, and so what is logged of it the task's logger
+        final CompileLog log = compileLog(Logging.getLogger(CompilerProcess.class));
+        final var copies = new PrivateCopies();
+        try {
+            final String classPath = Stream.concat(Stream.of(Path.of(codeSourceUrl().toURI())),
+                    copyJavatools(runtime, copies, logger))
+                .map(Path::toString)
+                .collect(Collectors.joining(File.pathSeparator));
+            final Path directory = copies.root();
+            return new CompilerProcess(processCommand(process, enableAssertions, classPath, directory), directory,
+                CompilerProcess.CANCEL, () -> copies.close(log), log);
+        } catch (final URISyntaxException | RuntimeException | Error e) {
+            copies.close(log);
+            throw failure(e, "Failed to start a compiler process for '{}': {}", runtime.source(), e);
+        }
+    }
+
+    static List<String> processCommand(final CompilerProcessOptions process, final boolean enableAssertions,
+            final String classPath, final Path directory) {
+        final List<String> command = new ArrayList<>();
+        command.add(process.javaExecutable());
+        command.addAll(XtcLauncherDefaults.allJvmArgs(enableAssertions, List.of()));
+        command.add("-Xmx" + process.maxHeap());
+        // after running out of memory no compile in it can be trusted
+        command.add("-XX:+ExitOnOutOfMemoryError");
+        // not in its directory, which is deleted when it has ended
+        command.add("-XX:ErrorFile=" + Path.of(System.getProperty("java.io.tmpdir"), "xtc-compiler-process-%p.log"));
+        // its standard output is for its answers, whatever the environment has the JVM log, and its failure quotes the rest
+        command.addAll(List.of("-XX:+DisplayVMOutputToStderr", "-Xlog:disable", "-Xlog:all=warning:stderr"));
+        command.addAll(List.of("-cp", classPath, COMPILER_PROCESS_CLASS, directory.toString()));
+        return command;
     }
 
     private static CompileLog compileLog(final Logger logger) {
@@ -108,7 +193,8 @@ public abstract class EmbeddedRuntimeBuildService
     private RuntimeEntry createRuntimeEntry(final XtcLauncherRuntime runtime,
             final boolean enableAssertions, final Logger logger) {
         try {
-            final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()), copyJavatools(runtime, logger))
+            final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()),
+                    copyJavatools(runtime, copies, logger).map(jar -> toUrl(jar.toFile())))
                 .toArray(URL[]::new);
             logger.info("[plugin] [EMBEDDED] Creating build-scoped runtime '{}' with {} entries," +
                 " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
@@ -162,13 +248,14 @@ public abstract class EmbeddedRuntimeBuildService
      * loader holds no project's file open, which on Windows a clean could then not delete, and reads nothing that a
      * later task, such as another XDK's extraction, writes.
      */
-    private Stream<URL> copyJavatools(final XtcLauncherRuntime runtime, final Logger logger) {
+    private static Stream<Path> copyJavatools(final XtcLauncherRuntime runtime, final PrivateCopies copies,
+            final Logger logger) {
         return runtime.classpath().stream().map(jar -> {
             // named for the copy's place, not the jar's name: jars of one content under other names share it
             final Path copy = copies.copy(RuntimeFingerprint.sha256(jar),
                 target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
                 target -> RuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), compileLog(logger));
-            return toUrl(copy.resolve(COPIED_JAR).toFile());
+            return copy.resolve(COPIED_JAR);
         });
     }
 
@@ -194,6 +281,9 @@ public abstract class EmbeddedRuntimeBuildService
         final Logger logger = Logging.getLogger(EmbeddedRuntimeBuildService.class);
         logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} runtime(s)",
             runtimes.size());
+        if (kept) {
+            KeptCompilers.processes().endBuild();
+        }
         try {
             closeEntries(runtimes.values());
         } finally {

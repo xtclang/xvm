@@ -1,9 +1,8 @@
 package org.xtclang.plugin.runtime.impl;
 
 import java.io.File;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
@@ -26,9 +25,12 @@ import org.xtclang.plugin.runtime.LeasePool;
  * starts no interpreter, so nothing of this sets the runtime's JVM-wide state.
  */
 final class EmbeddedCompilers implements AutoCloseable {
-    private final Map<String, LeasePool<Member>> pools = new ConcurrentHashMap<>();
+    // guarded by itself; the pool leased from last is the last
+    private final LinkedHashMap<String, LeasePool<Member>> pools = new LinkedHashMap<>(4, 0.75f, true);
     private final int poolSize;
     private volatile boolean closed;
+    // whether a compile threw or hit an internal error
+    private volatile boolean failed;
 
     /**
      * @param poolSize the most members of one core's pool
@@ -49,7 +51,7 @@ final class EmbeddedCompilers implements AutoCloseable {
     /**
      * A member leased for one compile, given back by {@link #close()}, or dropped if the compile failed.
      */
-    static final class Lease implements AutoCloseable {
+    final class Lease implements AutoCloseable {
         private final LeasePool<Member> pool;
         private final Member member;
         private boolean failed;
@@ -92,6 +94,7 @@ final class EmbeddedCompilers implements AutoCloseable {
          */
         void failed() {
             failed = true;
+            EmbeddedCompilers.this.failed();
         }
 
         @Override
@@ -116,8 +119,10 @@ final class EmbeddedCompilers implements AutoCloseable {
             throw new IllegalStateException("The embedded compilers are closed");
         }
         // a compiler holds nothing to close: a dropped one is collected once its compile in progress, if any, is done
-        final LeasePool<Member> pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize,
-            () -> newMember(split.core()), _ -> {}));
+        final LeasePool<Member> pool;
+        synchronized (pools) {
+            pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize, () -> newMember(split.core()), _ -> {}));
+        }
         return new Lease(pool, pool.acquire());
     }
 
@@ -144,7 +149,45 @@ final class EmbeddedCompilers implements AutoCloseable {
     }
 
     private List<Member> members() {
-        return pools.values().stream().flatMap(pool -> pool.members().stream()).toList();
+        return pools().stream().flatMap(pool -> pool.members().stream()).toList();
+    }
+
+    private List<LeasePool<Member>> pools() {
+        synchronized (pools) {
+            return List.copyOf(pools.values());
+        }
+    }
+
+    /**
+     * Says that a compile threw or hit an internal error, which may have left a class of this runtime's loader that can
+     * never be initialized.
+     */
+    void failed() {
+        failed = true;
+    }
+
+    /**
+     * @return true if a compile threw or hit an internal error
+     */
+    boolean hasFailed() {
+        return failed;
+    }
+
+    /**
+     * Ends a build for compilers kept for later builds: keeps the pools of the cores most recently leased from, up to a
+     * bound, each with its one member given back last, which forgets its inputs, and drops every other compiler. A
+     * compile in progress keeps the compiler that it leased until it is done.
+     *
+     * @param maxCores the most cores to keep
+     */
+    void trim(final int maxCores) {
+        synchronized (pools) {
+            while (pools.size() > maxCores) {
+                pools.pollFirstEntry().getValue().closeAll();
+            }
+        }
+        pools().forEach(pool ->
+            pool.trimToOne(member -> new Member(member.compiler(), new LibraryModules(), member.errs())));
     }
 
     /**
@@ -153,8 +196,10 @@ final class EmbeddedCompilers implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        final var dropped = List.copyOf(pools.values());
-        pools.values().removeAll(dropped);
+        final var dropped = pools();
+        synchronized (pools) {
+            pools.clear();
+        }
         dropped.forEach(LeasePool::closeAll);
     }
 }

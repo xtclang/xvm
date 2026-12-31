@@ -1,8 +1,6 @@
 package org.xtclang.plugin.internal;
 
 import java.util.Collections;
-import java.util.Locale;
-import java.util.stream.Stream;
 
 import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.model.ObjectFactory;
@@ -119,21 +117,7 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
      */
     protected static Provider<@NotNull ExecutionMode> defaultExecutionMode(final ProviderFactory providers) {
         return providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE)
-            .map(DefaultXtcLauncherTaskExtension::parseExecutionMode)
+            .map(ExecutionMode::parseDefault)
             .orElse(XtcPluginConstants.DEFAULT_EXECUTION_MODE);
-    }
-
-    private static ExecutionMode parseExecutionMode(final String rawValue) {
-        final var value = rawValue.trim();
-        try {
-            return ExecutionMode.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (final IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                "Invalid value for Gradle property '" + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE
-                    + "': '" + rawValue + "'. Expected one of: "
-                    + Stream.of(ExecutionMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)).toList(),
-                e
-            );
-        }
     }
 }

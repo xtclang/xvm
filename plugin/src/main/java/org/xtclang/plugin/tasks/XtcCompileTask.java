@@ -48,6 +48,7 @@ import org.xtclang.plugin.launchers.EmbeddedFallback;
 import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
+import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 
 @CacheableTask
@@ -62,6 +63,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     protected final Property<@NotNull String> xtcVersion;
     protected final Property<@NotNull String> timestamp;
     protected final Property<@NotNull Boolean> rebuild;
+    protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
+    protected final Property<@NotNull String> embeddedMaxHeap;
 
     // Per-task configuration properties only.
     private final ListProperty<@NotNull String> outputFilenames;
@@ -147,6 +150,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         this.rebuild = objects.property(Boolean.class).convention(ext.getRebuild());
         this.xtcVersion = objects.property(String.class).convention(ext.getXtcVersion());
         this.timestamp = objects.property(String.class).convention(ext.getTimestamp());
+        this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(ext.getEmbeddedKeepBetweenBuilds());
+        this.embeddedMaxHeap = objects.property(String.class).convention(ext.getEmbeddedMaxHeap());
     }
 
     @Internal
@@ -302,6 +307,20 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return rebuild;
     }
 
+    // not an input: what a compile writes does not depend on it
+    @Internal
+    @Override
+    public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
+        return embeddedKeepBetweenBuilds;
+    }
+
+    // not an input either
+    @Internal
+    @Override
+    public Property<@NotNull String> getEmbeddedMaxHeap() {
+        return embeddedMaxHeap;
+    }
+
     @Override
     @Optional
     @Classpath
@@ -394,15 +413,19 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
-        final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
-            toolchainJavaVersion.getOrElse(0));
+        final boolean keep = getEmbeddedKeepBetweenBuilds().get();
+        final var reason = keep
+            ? EmbeddedFallback.processReason(runtime.launcherJar())
+            : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
+                toolchainJavaVersion.getOrElse(0));
         if (reason.isPresent()) {
             service.logOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
             return new AttachedStrategy<>(logger, resolveJavaExecutable());
         }
         // without the arguments, which may hold secrets, such as a password in a system property
         if (!getJvmArgs().get().isEmpty()) {
-            service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
+            service.logOnce("EMBEDDED compiles run in " + (keep ? "a compiler process" : "the daemon") +
+                ", which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
@@ -417,7 +440,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
                 " forked compiles only", logger);
         }
-        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get());
+        return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(),
+            keep ? new CompilerProcessOptions(resolveJavaExecutable(), getEmbeddedMaxHeap().get()) : null);
     }
 
     private String resolveJavaExecutable() {

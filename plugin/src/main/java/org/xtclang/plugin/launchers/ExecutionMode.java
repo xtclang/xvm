@@ -1,5 +1,10 @@
 package org.xtclang.plugin.launchers;
 
+import java.util.Locale;
+import java.util.stream.Stream;
+
+import org.xtclang.plugin.XtcPluginConstants;
+
 /**
  * Execution mode for XTC launcher tasks.
  */
@@ -23,7 +28,29 @@ public enum ExecutionMode {
      * javatools needs, or cannot run the preview features that javatools uses; the javatools jar has no module-set
      * call, as an older XDK's has not; or the daemon's maximum heap is below 512 MiB), a compile runs ATTACHED and the
      * build says why. A run or test task set to it fails the build; as the build's default it applies to compiles, and
-     * runs and tests are {@code ATTACHED}.
+     * runs and tests are {@code ATTACHED}. With {@code embeddedKeepBetweenBuilds} it compiles in a process of its own,
+     * which later builds use too, and which needs only a javatools jar with the module-set call.
      */
-    EMBEDDED
+    EMBEDDED;
+
+    /**
+     * Reads the build's default mode, as the Gradle property {@code xtcDefaultExecutionMode} gives it.
+     *
+     * @param rawValue the property's value, in any case
+     * @return the mode
+     * @throws IllegalArgumentException if it names no mode; the message lists them
+     */
+    public static ExecutionMode parseDefault(final String rawValue) {
+        final var value = rawValue.trim();
+        try {
+            return ExecutionMode.valueOf(value.toUpperCase(Locale.ROOT));
+        } catch (final IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                "Invalid value for Gradle property '" + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE
+                    + "': '" + rawValue + "'. Expected one of: "
+                    + Stream.of(ExecutionMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)).toList(),
+                e
+            );
+        }
+    }
 }

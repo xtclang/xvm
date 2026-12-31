@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Members that compiles lease, each to one compile at a time: made on demand up to a size, an idle member given out
@@ -81,6 +82,27 @@ public final class LeasePool<M> {
         if (ours) {
             closer.accept(member);
         }
+    }
+
+    /**
+     * Keeps the idle member given back last, as the given function renews it, and closes the others. A member that is
+     * leased now is closed as by {@link #closeAll()}. A pool without an idle member stays as it is.
+     *
+     * @param renew makes the kept member's successor, such as one that forgets what its compiles read
+     */
+    public synchronized void trimToOne(final UnaryOperator<M> renew) {
+        if (idle.isEmpty()) {
+            return;
+        }
+        final M kept = idle.pop();
+        final List<M> others = members.stream().filter(member -> member != kept).toList();
+        members.clear();
+        idle.clear();
+        others.forEach(closer);
+        final M renewed = renew.apply(kept);
+        members.add(renewed);
+        idle.push(renewed);
+        notifyAll();
     }
 
     /**

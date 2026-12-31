@@ -1,0 +1,322 @@
+package org.xtclang.plugin.runtime;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.ObjectStreamException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+
+import org.jetbrains.annotations.Nullable;
+
+import org.xtclang.plugin.runtime.CompileMessage.Answer;
+import org.xtclang.plugin.runtime.CompileMessage.Cancel;
+import org.xtclang.plugin.runtime.CompileMessage.Compile;
+import org.xtclang.plugin.runtime.CompileMessage.Done;
+import org.xtclang.plugin.runtime.CompileMessage.Line;
+import org.xtclang.plugin.runtime.CompileMessage.Request;
+import org.xtclang.plugin.runtime.CompileMessage.Thrown;
+import org.xtclang.plugin.runtime.CompileMessage.Trim;
+
+/**
+ * A compiler in a process of its own, which can outlive the build that started it, so that later compiles find its
+ * javatools and libraries loaded. What goes wrong in it, such as running out of memory or a crash of its JVM, fails the
+ * compiles that use it and not the Gradle daemon.
+ *
+ * <p>The process ends when this is closed, or when the daemon ends, however it does, as its input ends then. It is not
+ * started again: {@link KeptCompilers} makes another.
+ *
+ * <p>A thread of its own writes to the process, so that a compile that is cancelled never waits for a process that does
+ * not read.
+ */
+final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
+    /**
+     * How long a cancelled compile gets to stop at the compiler's next check before the process is ended.
+     */
+    static final Duration CANCEL = Duration.ofSeconds(10);
+
+    // how much of what the process printed the failure of its compiles quotes, if it ends
+    private static final int LAST_LINES = 20;
+
+    private final Duration cancel;
+    private final Runnable cleanup;
+    private final CompileLog log;
+    private final Process process;
+    private final ObjectOutputStream out;
+    private final Thread printed;
+    private final Deque<String> lastLines = new ArrayDeque<>();
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(
+        run -> daemonThread(run, "xtc-compiler-process-requests"));
+    private final AtomicLong compiles = new AtomicLong();
+    // the answers to each compile in progress, by its id
+    private final Map<Long, BlockingQueue<Answer>> answers = new ConcurrentHashMap<>();
+    private volatile boolean failed;
+    // why this ended the process, if it did not end by itself
+    private volatile String reason;
+    // set before each compile is told, so that a compile that comes later sees it
+    private volatile String ended;
+
+    /**
+     * Starts the process.
+     *
+     * @param command   the command that starts it
+     * @param directory its working directory, which should not be a build's, as the process may outlive the build
+     * @param cancel    how long a cancelled compile gets to stop
+     * @param cleanup   runs once the process has ended
+     * @param log       the log for what is not a compile's, which has to outlive a task
+     * @throws CompilerProcessException if it cannot start; the cleanup does not run then
+     */
+    CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
+            final CompileLog log) {
+        this.cancel = cancel;
+        this.cleanup = cleanup;
+        this.log = log;
+        try {
+            this.process = new ProcessBuilder(command).directory(directory.toFile()).start();
+            this.out = new ObjectOutputStream(new BufferedOutputStream(process.getOutputStream()));
+        } catch (final IOException e) {
+            throw new CompilerProcessException("Cannot start the compiler process: " + e.getMessage(), e);
+        }
+        log.info("[plugin] [EMBEDDED] Started compiler process {}", pid());
+        this.printed = daemonThread(this::readPrinted, "xtc-compiler-process-output");
+        printed.start();
+        daemonThread(this::readAnswers, "xtc-compiler-process-answers").start();
+    }
+
+    /**
+     * What a compile threw in the process, or why it has no result. Its message is the exception's description.
+     */
+    static final class CompilerProcessException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private CompilerProcessException(final String message, final @Nullable Throwable cause) {
+            super(message, cause);
+        }
+
+        @Override
+        public String toString() {
+            return getMessage();
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>The lines of the compile are logged on this thread, the task's. When the thread is interrupted, as when the
+     * build is cancelled, the compile is cancelled and waited for, as the process serves other compiles; one that does
+     * not stop in time ends with its process. Either way it fails, even if it was done when the cancel reached it.
+     */
+    @Override
+    public List<String> compile(final EmbeddedCompileRequest request, final CompileLog taskLog) {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new CompilerProcessException("Interrupted before compiling: no compile was started", null);
+        }
+        final long id = compiles.incrementAndGet();
+        final var own = new LinkedBlockingQueue<Answer>();
+        answers.put(id, own);
+        if (ended != null) {
+            tellEnded(id);
+        }
+        try {
+            send(new Compile(id, request));
+            final List<String> failures = result(await(id, own, taskLog));
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CompilerProcessException("Interrupted while compiling: the compile was cancelled", null);
+            }
+            return failures;
+        } finally {
+            answers.remove(id);
+        }
+    }
+
+    private Done await(final long id, final BlockingQueue<Answer> own, final CompileLog taskLog) {
+        boolean cancelled = false;
+        boolean ending = false;
+        long deadline = 0;
+        try {
+            while (true) {
+                try {
+                    final Answer answer = cancelled && !ending
+                        ? own.poll(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
+                        : own.take();
+                    switch (answer) {
+                        case null -> {
+                            end("a cancelled compile did not stop within " + cancel);
+                            // the next answer is that it has
+                            ending = true;
+                        }
+                        case Line line -> taskLog.log(line.level(), line.message(), null);
+                        case Done done -> {
+                            return done;
+                        }
+                    }
+                } catch (final InterruptedException _) {
+                    if (!cancelled) {
+                        cancelled = true;
+                        deadline = System.nanoTime() + cancel.toNanos();
+                        send(new Cancel(id));
+                    }
+                }
+            }
+        } finally {
+            if (cancelled) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private List<String> result(final Done done) {
+        if (done.failed()) {
+            failed = true;
+        }
+        final Thrown thrown = done.thrown();
+        if (thrown != null) {
+            throw new CompilerProcessException(thrown.description(),
+                thrown.trace().isEmpty() ? null : new CompilerProcessException(thrown.trace(), null));
+        }
+        return done.failures();
+    }
+
+    @Override
+    public void trim(final int maxCores) {
+        send(new Trim(maxCores));
+    }
+
+    @Override
+    public boolean isUsable() {
+        return !failed && reason == null && process.isAlive();
+    }
+
+    @Override
+    public void close() {
+        // nothing in it is worth waiting for, and its files are deleted once it has ended
+        end("it is kept no more");
+    }
+
+    /**
+     * @return how many compiles the process has had
+     */
+    long compiles() {
+        return compiles.get();
+    }
+
+    long pid() {
+        return process.pid();
+    }
+
+    private static Thread daemonThread(final Runnable run, final String name) {
+        final var thread = new Thread(run, name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    private void send(final Request request) {
+        try {
+            writer.execute(() -> write(request));
+        } catch (final RejectedExecutionException _) {
+            // the process has ended, which each compile is told
+            log.debug("[plugin] [EMBEDDED] Compiler process {} has ended, and does not get {}", pid(), request);
+        }
+    }
+
+    private void write(final Request request) {
+        try {
+            out.writeObject(request);
+            // or the stream would hold every request until the process ends
+            out.reset();
+            out.flush();
+        } catch (final ObjectStreamException | RuntimeException | Error e) {
+            end("a request to it could not be written: " + e);
+        } catch (final IOException e) {
+            // it has ended, or reads no more; its end says why
+            log.debug("[plugin] [EMBEDDED] Cannot write to compiler process {}", pid(), e);
+            process.toHandle().destroyForcibly();
+        }
+    }
+
+    private void readPrinted() {
+        try (var lines = new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8))) {
+            for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+                log.info("[plugin] [EMBEDDED] Compiler process {}: {}", pid(), line);
+                synchronized (lastLines) {
+                    lastLines.add(line);
+                    if (lastLines.size() > LAST_LINES) {
+                        lastLines.remove();
+                    }
+                }
+            }
+        } catch (final Throwable e) {
+            // nothing else reads it, and the process stops once the pipe is full
+            end("what it prints cannot be read: " + e);
+        }
+    }
+
+    private void readAnswers() {
+        try (var in = new ObjectInputStream(new BufferedInputStream(process.getInputStream()))) {
+            while (true) {
+                final var answer = (Answer) in.readObject();
+                final var compile = answers.get(answer.id());
+                if (compile != null) {
+                    compile.add(answer);
+                }
+            }
+        } catch (final EOFException _) {
+            // it has ended, or will not answer again
+            process.toHandle().destroyForcibly();
+        } catch (final Throwable e) {
+            // an Error too, as each compile waits for this thread
+            end("what it wrote is no answer: " + e);
+        }
+        final int exit = process.onExit().join().exitValue();
+        ended = "The compiler process " + pid() +
+            (reason == null ? " ended with exit value " + exit : " was ended: " + reason) + lastPrinted();
+        answers.keySet().forEach(this::tellEnded);
+        writer.shutdownNow();
+        cleanup.run();
+    }
+
+    // by its handle: destroying the Process closes its streams, and what it printed last would be lost
+    private synchronized void end(final String why) {
+        if (reason == null) {
+            reason = why;
+            log.info("[plugin] [EMBEDDED] Ending compiler process {}: {}", pid(), why);
+        }
+        process.toHandle().destroyForcibly();
+    }
+
+    private String lastPrinted() {
+        try {
+            printed.join();
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        synchronized (lastLines) {
+            return lastLines.isEmpty() ? "" : ", having printed last:\n    " + String.join("\n    ", lastLines);
+        }
+    }
+
+    private void tellEnded(final long id) {
+        final var compile = answers.get(id);
+        if (compile != null) {
+            compile.add(new Done(id, List.of(), new Thrown(ended, ""), true));
+        }
+    }
+}

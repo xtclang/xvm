@@ -3,9 +3,10 @@ package org.xtclang.plugin.runtime;
 import java.util.List;
 
 /**
- * The compiler of a runtime of EMBEDDED compiles. The plugin's class loader has this interface, which the
- * runtime's {@link PluginRuntimeClassLoader} shares, and that loader has the class that implements it, with a javatools
- * of its own; so the plugin calls it as any other object, and only making it takes reflection.
+ * The compiler of a runtime of EMBEDDED compiles, in the daemon or in a process of its own ({@link CompilerProcess}). In
+ * the daemon, the plugin's class loader has this interface, which the runtime's {@link PluginRuntimeClassLoader} shares,
+ * and that loader has the class that implements it, with a javatools of its own; so the plugin calls it as any other
+ * object, and only making it takes reflection.
  */
 public interface EmbeddedCompiler extends AutoCloseable {
     /**

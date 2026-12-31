@@ -35,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
+import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
 import org.gradle.api.services.BuildServiceParameters;
@@ -568,6 +569,94 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
+    void theEndOfABuildLeavesOneCompilerForEachOfTheMostRecentCores() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        // cores of different content: the XDK's modules, each with a file of its own
+        final List<File> cores = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            final File core = copyModules(dir.resolve("xdk" + i));
+            Files.writeString(core.toPath().resolve("extra.xtc"), "core " + i);
+            cores.add(core);
+        }
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            for (final File core : cores) {
+                assertEquals(List.of(), service.compile(runtime, request(List.of(core), dir.resolve("out"), helloSource()),
+                    true, LOG));
+            }
+            final var entry = service.findRuntime(runtime, true).orElseThrow();
+            assertEquals(3, moduleCompilers(entry).size());
+            final Object newest = moduleCompilers(entry).getLast();
+            final Object compilers = compilers(entry);
+            final Method trim = compilers.getClass().getDeclaredMethod("trim", int.class);
+            trim.setAccessible(true);
+            trim.invoke(compilers, 2);
+            assertEquals(2, moduleCompilers(entry).size());
+
+            final var logged = new ArrayList<String>();
+            assertEquals(List.of(), service.compile(runtime, request(List.of(cores.getLast()), dir.resolve("out"),
+                helloSource()), true, recording(logged)));
+            // the first compile read the core's file that is no module, and this one hears of it too
+            assertEquals(1, logged.stream().filter(line -> line.startsWith("WARN ") && line.contains("extra.xtc")).count(),
+                logged::toString);
+            assertEquals(2, moduleCompilers(entry).size());
+            assertSame(newest, moduleCompilers(entry).getLast());
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void aCompilerHasFailedOnceACompileEndedWithAnErrorWhichTheFailureNames() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("a")), true, LOG));
+            final var entry = service.findRuntime(runtime, true).orElseThrow();
+            assertFalse(hasFailed(entry));
+            // as a class whose static initializer failed, which fails each compile that needs it
+            final var error = new NoClassDefFoundError("Could not initialize class");
+            final Consumer<CountDownLatch> failing = _ -> {
+                throw error;
+            };
+            beforeCompile(entry).set(null, failing);
+            final var failure = assertThrows(GradleException.class, () -> service.compile(runtime,
+                helloRequest(dir.resolve("b")), true, LOG));
+            assertSame(error, failure.getCause());
+            assertTrue(failure.getMessage().endsWith(error.toString()), failure.getMessage());
+            assertTrue(hasFailed(entry));
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void aCompilerHasFailedOnceAnErrorWasReportedAsADiagnostic() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            // loads the compiler's classes up to the first error of the source, which is not the compiler's
+            final Path source = Files.createDirectories(dir.resolve("wrong")).resolve("Hello.x");
+            Files.writeString(source, "module Hello { void run() { Int y = 1; Int x = \"text\"; } }");
+            assertEquals(1, service.compile(runtime, request(List.of(modules()), dir.resolve("a"), source), true, LOG).size());
+            final var entry = service.findRuntime(runtime, true).orElseThrow();
+            assertFalse(hasFailed(entry));
+
+            // from here on the runtime finds no class that it has not loaded: the same source without its error parses,
+            // and generating its code is an Error, which the compiler catches and reports for the module
+            entry.classLoader().close();
+            Files.writeString(source, "module Hello { void run() { Int y = 1; } }");
+            final List<String> failures = service.compile(runtime, request(List.of(modules()), dir.resolve("b"), source),
+                true, LOG);
+            assertEquals(1, failures.size());
+            assertTrue(failures.getFirst().contains("NoClassDefFoundError"), failures::toString);
+            assertTrue(hasFailed(entry));
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
     void compilesWithTheSameCoreShareOneCompilerAndReadTheirOwnDependenciesAnew() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         // two projects, each with the XDK extracted into a directory of its own, as the plugin extracts it
@@ -690,9 +779,18 @@ class EmbeddedCompileRuntimeTest {
         return target.toFile();
     }
 
+    private Path helloSource() throws IOException {
+        return Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
+    }
+
+    private static boolean hasFailed(final EmbeddedRuntimeBuildService.RuntimeEntry compile) throws Exception {
+        final Method failed = compile.compiler().getClass().getDeclaredMethod("hasFailed");
+        failed.setAccessible(true);
+        return (boolean) failed.invoke(compile.compiler());
+    }
+
     private EmbeddedCompileRequest helloRequest(final Path out) throws IOException {
-        final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"), MODULE);
-        return request(List.of(modules()), out, source);
+        return request(List.of(modules()), out, helloSource());
     }
 
     private EmbeddedCompileRequest request(final List<File> modulePath, final Path out, final Path source) {
@@ -728,7 +826,7 @@ class EmbeddedCompileRuntimeTest {
         return Class.forName("org.xvm.runtime.template.xObject", false, loader).getDeclaredField("INSTANCE").get(null);
     }
 
-    private static XtcLauncherRuntime runtime() throws IOException {
+    static XtcLauncherRuntime runtime() throws IOException {
         try (Stream<Path> jars = Files.list(resource("embedded-runtime/javatools"))) {
             final File javatools =
                 jars.filter(path -> path.toString().endsWith(".jar")).findFirst().orElseThrow().toFile();
@@ -737,7 +835,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     // the XDK's modules: ecstasy and mack, the bridge, and web with the modules it needs
-    private static File modules() {
+    static File modules() {
         return resource("embedded-runtime/modules").toFile();
     }
 
@@ -751,7 +849,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     // a task's logger that keeps each line logged at a level given as an argument, as a compile's are
-    private static Logger recording(final List<String> lines) {
+    static Logger recording(final List<String> lines) {
         return (Logger) Proxy.newProxyInstance(Logger.class.getClassLoader(), new Class<?>[] {Logger.class},
             (_, method, arguments) -> {
                 switch (method.getName()) {
@@ -765,7 +863,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     // a service of a build of its own, as the next build's service is
-    private static EmbeddedRuntimeBuildService newService() {
+    static EmbeddedRuntimeBuildService newService() {
         return new EmbeddedRuntimeBuildService() {
             @Override
             public BuildServiceParameters.None getParameters() {

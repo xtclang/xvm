@@ -18,7 +18,8 @@ import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
  * The compiler of a runtime of EMBEDDED compiles, loaded inside a
- * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own, which never runs a program: a compile goes
+ * {@link org.xtclang.plugin.runtime.PluginRuntimeClassLoader} of its own in the daemon, or in a compiler process
+ * ({@link CompilerProcessMain}). Neither ever runs a program: a compile goes
  * through {@link ModuleCompiler#compileModuleSet}, which starts no interpreter, so the runtime's JVM-wide state is
  * never set in that loader. Runs and tests, which set it, run in JVMs of their own.
  */
@@ -39,8 +40,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**
      * Makes a compiler with no module compiler yet.
      *
-     * @param maxHeap the daemon's configured maximum heap, in bytes, which sizes the pools ({@link #poolSize})
-     * @param copies  the build's private copies, which the core modules are read from
+     * @param maxHeap this JVM's configured maximum heap, in bytes, which sizes the pools ({@link #poolSize})
+     * @param copies  the private copies, which the core modules are read from
      * @throws IllegalStateException if the javatools classes are not this loader's own
      */
     public IsolatedEmbeddedCompiler(final long maxHeap, final PrivateCopies copies) {
@@ -55,9 +56,9 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     /**
      * The members of each core's pool ({@link EmbeddedCompilers}): two, which compile the XDK's libraries in about 15 s
-     * instead of 19 s with one, at about 250 MB more peak heap; one in a daemon with less than 1 GiB of heap.
+     * instead of 19 s with one, at about 250 MB more peak heap; one in a JVM with less than 1 GiB of heap.
      *
-     * @param maxHeap the daemon's maximum heap, in bytes
+     * @param maxHeap the JVM's maximum heap, in bytes
      * @return the pool size
      */
     static int poolSize(final long maxHeap) {
@@ -108,7 +109,12 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
                 if (hook != null) {
                     hook.accept(cancelled);
                 }
-                return modules.compile();
+                try {
+                    return modules.compile();
+                } catch (final RuntimeException | Error e) {
+                    lease.failed();
+                    throw e;
+                }
             });
             final var thread = new Thread(compile, "xtc-embedded-compile");
             thread.start();
@@ -135,7 +141,25 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted while waiting for a module compiler: no compile was started", e);
+        } catch (final Error e) {
+            // also one from copying the module path or making a compiler
+            compilers.failed();
+            throw e;
         }
+    }
+
+    /**
+     * @return true if a compile threw or hit an internal error, so that no later build should use this
+     */
+    boolean hasFailed() {
+        return compilers.hasFailed();
+    }
+
+    /**
+     * Ends a build, for a compiler that is kept for later ones ({@link EmbeddedCompilers#trim}).
+     */
+    void trim(final int maxCores) {
+        compilers.trim(maxCores);
     }
 
     @Override

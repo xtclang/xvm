@@ -21,6 +21,8 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     protected final Property<@NotNull String> stamp;
     protected final Property<@NotNull String> timestamp;
     protected final Property<@NotNull Boolean> rebuild;
+    protected final Property<@NotNull Boolean> embeddedKeepBetweenBuilds;
+    protected final Property<@NotNull String> embeddedMaxHeap;
 
     @Inject
     @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
@@ -35,6 +37,13 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
         this.hasVersionedOutputName = objects.property(Boolean.class).convention(false);
         this.stamp = objects.property(String.class).convention(XtcProjectDelegate.readXdkVersion());
         this.timestamp = objects.property(String.class);
+        this.embeddedKeepBetweenBuilds = objects.property(Boolean.class).convention(
+            providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS)
+                .map(Boolean::parseBoolean)
+                .orElse(false));
+        this.embeddedMaxHeap = objects.property(String.class).convention(
+            providers.gradleProperty(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP)
+                .orElse(XtcPluginConstants.DEFAULT_EMBEDDED_MAX_HEAP));
     }
 
     @Override
@@ -70,5 +79,15 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     @Override
     public Property<@NotNull Boolean> getRebuild() {
         return rebuild;
+    }
+
+    @Override
+    public Property<@NotNull Boolean> getEmbeddedKeepBetweenBuilds() {
+        return embeddedKeepBetweenBuilds;
+    }
+
+    @Override
+    public Property<@NotNull String> getEmbeddedMaxHeap() {
+        return embeddedMaxHeap;
     }
 }

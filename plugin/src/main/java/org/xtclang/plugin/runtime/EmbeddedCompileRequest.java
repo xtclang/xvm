@@ -1,6 +1,7 @@
 package org.xtclang.plugin.runtime;
 
 import java.io.File;
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -15,7 +16,7 @@ public record EmbeddedCompileRequest(
         boolean strict,
         boolean qualifiedOutputName,
         String xtcVersion,
-        String timestamp) {
+        String timestamp) implements Serializable {
 
     public EmbeddedCompileRequest {
         modulePath = List.copyOf(modulePath);

@@ -10,10 +10,13 @@ import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -40,6 +43,8 @@ import org.junit.jupiter.api.io.TempDir;
 class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");
+
+    private static final Pattern PROCESS = Pattern.compile("Using compiler process (\\d+) after");
 
     @TempDir
     Path project;
@@ -75,14 +80,33 @@ class EmbeddedByteIdentityTest {
         final Map<String, byte[]> inDaemon = modules();
         assertEquals(forked.keySet(), inDaemon.keySet());
         forked.forEach((module, bytes) -> assertArrayEquals(bytes, inDaemon.get(module), module));
+
+        // two builds that keep, both with the configuration that the build before them cached, which does not hold the
+        // property: the second compiles in a process that the first one started, and both write the same modules
+        final List<Set<String>> processes = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            for (final String dir : PROJECTS) {
+                deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
+            }
+            final String output = build("embedded", "-PxtcEmbeddedKeepBetweenBuilds=true", "--info").getOutput();
+            assertTrue(output.contains("Reusing configuration cache"), output);
+            final Set<String> used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
+            assertFalse(used.isEmpty(), output);
+            processes.add(used);
+            final Map<String, byte[]> modules = modules();
+            assertEquals(forked.keySet(), modules.keySet());
+            forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
+        }
+        assertFalse(Collections.disjoint(processes.getFirst(), processes.getLast()), processes::toString);
     }
 
-    private BuildResult build(final String mode) {
+    private BuildResult build(final String mode, final String... more) {
         return GradleRunner.create()
             .withProjectDir(project.toFile())
             .withPluginClasspath()
-            .withArguments("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode, "--configuration-cache",
-                "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace")
+            .withArguments(Stream.concat(Stream.of("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode,
+                "--configuration-cache", "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace"),
+                Stream.of(more)).toList())
             .buildAndFail();
     }
 

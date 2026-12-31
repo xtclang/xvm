@@ -9,19 +9,38 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import org.jetbrains.annotations.Nullable;
+
 /**
- * One build's private copies of the files that its EMBEDDED compiles keep open or read again: the javatools jars that a
- * runtime loads, and the core modules that its module compilers read. So nothing that the build does to the files
+ * The private copies of the files that the EMBEDDED compiles of one build, or of one compiler process, keep open or read
+ * again: the javatools jars that a runtime loads, and the core modules that its module compilers read. So nothing that a
+ * build does to the files
  * they were copied from, such as extracting another XDK, or a clean, which on Windows could not delete a jar that a
  * loader holds open, reaches a runtime. A copy is made once for its content, in a temporary directory that is
- * deleted when the build is done; one of a daemon that crashed stays in the system's temporary directory.
+ * deleted when the build is done, or the process has ended; one of a daemon that crashed stays in the system's temporary
+ * directory.
  */
 public final class PrivateCopies {
     private static final String DIRECTORY_PREFIX = "xtc-embedded-";
 
     private final Map<String, Path> copies = new HashMap<>();
+    private final @Nullable Path parent;
     private Path root;
     private boolean closed;
+
+    /**
+     * Makes copies in the system's temporary directory.
+     */
+    public PrivateCopies() {
+        this(null);
+    }
+
+    /**
+     * @param parent the directory to make the copies in; null for the system's temporary directory
+     */
+    public PrivateCopies(final @Nullable Path parent) {
+        this.parent = parent;
+    }
 
     /**
      * Writes a copy's files into a directory.
@@ -52,7 +71,7 @@ public final class PrivateCopies {
      */
     public synchronized Path copy(final String key, final Writer writer, final Checker checker, final CompileLog logger) {
         if (closed) {
-            throw new IllegalStateException("The build's private copies are deleted");
+            throw new IllegalStateException("The private copies are deleted");
         }
         final Path existing = copies.get(key);
         if (existing != null) {
@@ -61,7 +80,9 @@ public final class PrivateCopies {
         }
         try {
             if (root == null) {
-                root = Files.createTempDirectory(DIRECTORY_PREFIX);
+                root = parent == null
+                    ? Files.createTempDirectory(DIRECTORY_PREFIX)
+                    : Files.createTempDirectory(parent, DIRECTORY_PREFIX);
             }
             // of its own for each attempt, so that nothing that a failed one left is taken for a copy
             final Path dir = Files.createTempDirectory(root, "");
@@ -86,16 +107,32 @@ public final class PrivateCopies {
     synchronized void close(final CompileLog logger) {
         closed = true;
         copies.clear();
-        if (root == null) {
+        if (root != null) {
+            delete(root, logger);
+        }
+    }
+
+    /**
+     * Deletes a directory of private copies, if it is there. A file that cannot be deleted stays.
+     *
+     * @param root   the directory
+     * @param logger the log that hears of the deletion
+     * @throws IllegalArgumentException if its name is not one that this class gives
+     */
+    public static void delete(final Path root, final CompileLog logger) {
+        if (!root.getFileName().toString().startsWith(DIRECTORY_PREFIX)) {
+            throw new IllegalArgumentException("Not a directory of private copies: " + root);
+        }
+        if (!Files.exists(root)) {
             return;
         }
         try (Stream<Path> paths = Files.walk(root)) {
             for (final Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
                 Files.deleteIfExists(path);
             }
-            logger.info("[plugin] [EMBEDDED] Deleted the build's private copies in {}", root);
+            logger.info("[plugin] [EMBEDDED] Deleted the private copies in {}", root);
         } catch (final IOException | UncheckedIOException e) {
-            logger.info("[plugin] [EMBEDDED] Cannot delete the build's private copies in {}", root, e);
+            logger.info("[plugin] [EMBEDDED] Cannot delete the private copies in {}", root, e);
         }
     }
 

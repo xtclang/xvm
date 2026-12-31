@@ -6,8 +6,11 @@ import java.util.List;
 
 import org.gradle.api.logging.Logger;
 
+import org.jetbrains.annotations.Nullable;
+
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcRunModule;
+import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 import org.xtclang.plugin.tasks.XtcCompileTask;
@@ -15,27 +18,33 @@ import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
 
 /**
- * Embedded (in-daemon) compile strategy: compiles a compile task's modules as one module set through the embedding
- * API, in a runtime that never runs a program. Run and test tasks cannot use it: they run in JVMs of their own.
+ * Embedded compile strategy: compiles a compile task's modules as one module set through the embedding API, in the daemon
+ * or in a compiler process that later builds use too. Neither ever runs a program. Run and test tasks cannot use it: they
+ * run in JVMs of their own.
  */
 public class EmbeddedStrategy implements ExecutionStrategy {
     private final Logger logger;
     private final EmbeddedRuntimeBuildService service;
     private final XtcLauncherRuntime runtime;
     private final boolean enableAssertions;
+    private final @Nullable CompilerProcessOptions process;
 
     /**
      * @param runtime          the task's javatools runtime, which the task has resolved, as resolving it reads its jars
      * @param enableAssertions whether the compiler runs with assertions enabled, as the task's {@code enableAssertions}
      *                         gives a forked compile {@code -ea}; they check the compiler's work and do not change its
      *                         output (#825)
+     * @param process          the JVM of the compiler process to compile in, which later builds use too; null to compile
+     *                         in the daemon
      */
     public EmbeddedStrategy(final Logger logger, final EmbeddedRuntimeBuildService service,
-            final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+            final XtcLauncherRuntime runtime, final boolean enableAssertions,
+            final @Nullable CompilerProcessOptions process) {
         this.logger = logger;
         this.service = service;
         this.runtime = runtime;
         this.enableAssertions = enableAssertions;
+        this.process = process;
     }
 
     @Override
@@ -48,9 +57,11 @@ public class EmbeddedStrategy implements ExecutionStrategy {
      */
     @Override
     public int execute(final XtcCompileTask task) {
-        logger.info("[plugin] Compiling in the daemon through the embedding API");
-        final List<String> failures = service.compile(runtime,
-            createCompileRequest(task), enableAssertions, logger);
+        logger.info("[plugin] Compiling in {} through the embedding API", process == null ? "the daemon" : "a compiler process");
+        final EmbeddedCompileRequest request = createCompileRequest(task);
+        final List<String> failures = process == null
+            ? service.compile(runtime, request, enableAssertions, logger)
+            : service.compileKept(runtime, request, enableAssertions, process, logger);
         if (!failures.isEmpty()) {
             throw failure("Compilation failed:\n  {}", String.join("\n  ", failures));
         }

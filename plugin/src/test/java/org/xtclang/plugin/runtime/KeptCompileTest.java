@@ -1,0 +1,134 @@
+package org.xtclang.plugin.runtime;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.gradle.api.GradleException;
+import org.gradle.api.logging.Logger;
+import org.gradle.api.logging.Logging;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+import org.xtclang.plugin.XtcLauncherRuntime;
+
+/**
+ * EMBEDDED compiles in a compiler process that is kept between builds, with a real one. The timeout is only against a
+ * hang.
+ */
+@Timeout(300)
+class KeptCompileTest {
+    private static final Logger LOG = Logging.getLogger(KeptCompileTest.class);
+
+    @TempDir
+    Path dir;
+
+    @BeforeEach
+    @AfterEach
+    void dropAll() {
+        KeptCompilers.processes().dropAll();
+    }
+
+    @Test
+    void aCompilerProcessOutlivesItsBuildAndWritesWhatTheDaemonDoes() throws Exception {
+        final XtcLauncherRuntime runtime = EmbeddedCompileRuntimeTest.runtime();
+        final List<Long> pids = new ArrayList<>();
+        for (final String out : List.of("first", "second")) {
+            final var logged = new ArrayList<String>();
+            assertEquals(List.of(), compileKept(out, "1g", EmbeddedCompileRuntimeTest.recording(logged)));
+            assertTrue(logged.stream().anyMatch(line -> line.startsWith("INFO ") && line.contains("Wrote")),
+                logged::toString);
+            pids.add(kept().pid());
+        }
+        assertEquals(pids.getFirst(), pids.getLast());
+
+        // a build that does not ask to keep leaves it alone
+        final EmbeddedRuntimeBuildService daemon = EmbeddedCompileRuntimeTest.newService();
+        try {
+            assertEquals(List.of(), daemon.compile(runtime, request("daemon"), true, LOG));
+        } finally {
+            daemon.close();
+        }
+        assertEquals(pids.getFirst(), kept().pid());
+        final byte[] expected = Files.readAllBytes(dir.resolve("daemon/Hello.xtc"));
+        assertArrayEquals(expected, Files.readAllBytes(dir.resolve("first/Hello.xtc")));
+        assertArrayEquals(expected, Files.readAllBytes(dir.resolve("second/Hello.xtc")));
+    }
+
+    @Test
+    void aCompilerProcessThatRunsOutOfMemoryFailsItsCompileSaysSoAndIsKeptNoMore() {
+        // a fraction of what the core libraries alone take
+        final var failure = assertThrows(GradleException.class, () -> compileKept("out", "8m", LOG));
+        assertTrue(failure.getMessage().contains("OutOfMemoryError"), failure.getMessage());
+        assertTrue(failure.getMessage().contains("a maximum heap of 8m: embeddedMaxHeap"), failure.getMessage());
+        assertFalse(Files.exists(dir.resolve("out/Hello.xtc")));
+        assertEquals(Map.of(), KeptCompilers.processes().compilers());
+    }
+
+    @Test
+    void aCompilerProcessEndsWithItsInputDeletesItsCopiesAndWritesOnlyAnswersWhateverTheJvmLogs() throws Exception {
+        final String classPath = System.getProperty("java.class.path") + File.pathSeparator +
+            EmbeddedCompileRuntimeTest.runtime().launcherJar();
+        final Path copies = Files.createTempDirectory(dir, "xtc-embedded-");
+        Files.writeString(copies.resolve("copy"), "");
+        final var builder = new ProcessBuilder(
+            EmbeddedRuntimeBuildService.processCommand(process("256m"), true, classPath, copies));
+        // which logs to the standard output from the JVM's start on
+        builder.environment().put("JAVA_TOOL_OPTIONS", "-Xlog:gc*");
+        final Process process = builder.redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            // the start of a stream of messages, and none
+            new ObjectOutputStream(process.getOutputStream()).close();
+            final var header = new ByteArrayOutputStream();
+            new ObjectOutputStream(header).close();
+            assertArrayEquals(header.toByteArray(), process.getInputStream().readAllBytes());
+            assertEquals(0, process.waitFor());
+            assertFalse(Files.exists(copies));
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    // as one build
+    private List<String> compileKept(final String out, final String maxHeap, final Logger logger) throws IOException {
+        final EmbeddedRuntimeBuildService service = EmbeddedCompileRuntimeTest.newService();
+        try {
+            return service.compileKept(EmbeddedCompileRuntimeTest.runtime(), request(out), true, process(maxHeap), logger);
+        } finally {
+            service.close();
+        }
+    }
+
+    private static CompilerProcess kept() {
+        final var compilers = KeptCompilers.processes().compilers().values();
+        assertEquals(1, compilers.size());
+        return compilers.iterator().next();
+    }
+
+    private EmbeddedCompileRequest request(final String out) throws IOException {
+        final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"),
+            "module Hello { void run() { @Inject Console console; console.print(\"Hello\"); } }");
+        return new EmbeddedCompileRequest(dir.resolve(out).toFile(), dir.resolve("resources").toFile(),
+            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null);
+    }
+
+    private static CompilerProcessOptions process(final String maxHeap) {
+        return new CompilerProcessOptions(Path.of(System.getProperty("java.home"), "bin", "java").toString(), maxHeap);
+    }
+}

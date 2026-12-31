@@ -16,7 +16,8 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  *
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
  * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
- * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs.
+ * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs. A
+ * compile in a compiler process needs only the module-set call ({@link #processReason}).
  *
  * <p>Nothing of a task makes it fork. Its {@code jvmArgs} configure a forked compile's JVM, which an EMBEDDED compile
  * does not have, and none of them changes what the compiler writes: no system property that it reads does, though one that
@@ -73,8 +74,7 @@ public final class EmbeddedFallback {
         final String forked = toolchainJava > 0 ? "; the toolchain's Java " + toolchainJava + " runs it forked" : "";
         try (var jar = new ZipFile(javatoolsJar)) {
             if (jar.getEntry(API_ENTRY) == null) {
-                return Optional.of("its javatools jar (" + javatoolsJar.getName() + ") has no module-set compile" +
-                    " API, as an XDK older than the plugin has");
+                return Optional.of(noCall(javatoolsJar));
             }
             final ZipEntry entry = jar.getEntry(CLASS_ENTRY);
             final byte[] header = entry == null ? new byte[0] : jar.getInputStream(entry).readNBytes(8);
@@ -93,13 +93,37 @@ public final class EmbeddedFallback {
                     " enabled (--enable-preview in org.gradle.jvmargs)" + forked);
             }
         } catch (final IOException e) {
-            return Optional.of("its javatools jar (" + javatoolsJar + ") cannot be read: " + e.getMessage());
+            return Optional.of(unreadable(javatoolsJar, e));
         }
         if (daemon.maxHeap() < MIN_HEAP) {
             return Optional.of("the daemon's maximum heap is " + (daemon.maxHeap() >> 20) + " MiB, below the " +
                 (MIN_HEAP >> 20) + " MiB that a compile in the daemon needs (org.gradle.jvmargs)");
         }
         return Optional.empty();
+    }
+
+    /**
+     * The same for a compile in a compiler process: that has the forked compile's Java and options and a heap of its
+     * own, so only a javatools without the module-set call cannot compile in it.
+     *
+     * @param javatoolsJar the javatools jar of the compile
+     * @return why the compile cannot run in a compiler process, if it cannot
+     */
+    public static Optional<String> processReason(final File javatoolsJar) {
+        try (var jar = new ZipFile(javatoolsJar)) {
+            return jar.getEntry(API_ENTRY) == null ? Optional.of(noCall(javatoolsJar)) : Optional.empty();
+        } catch (final IOException e) {
+            return Optional.of(unreadable(javatoolsJar, e));
+        }
+    }
+
+    private static String noCall(final File javatoolsJar) {
+        return "its javatools jar (" + javatoolsJar.getName() + ") has no module-set compile API, as an XDK older than" +
+            " the plugin has";
+    }
+
+    private static String unreadable(final File javatoolsJar, final IOException e) {
+        return "its javatools jar (" + javatoolsJar + ") cannot be read: " + e.getMessage();
     }
 
     // the Java feature version of a class file's major version, which follows its magic number and minor version
