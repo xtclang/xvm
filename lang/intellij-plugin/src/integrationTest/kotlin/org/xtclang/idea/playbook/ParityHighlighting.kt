@@ -124,11 +124,15 @@ internal fun ParityScenarios.highlightingCases() {
     }
 }
 
-/** Capture the installed scheme without cycling the visible editor through other palettes. */
+/**
+ * Capture the installed scheme without cycling the visible editor through other palettes, beside the project: IntelliJ
+ * would index a new file in it during the next case, and drop an action that the case then chooses.
+ */
 internal fun ParityWorkspace.captureColorScheme(document: ParityWorkspace.Document) {
     with(driver) {
         withContext(OnDispatcher.EDT) {
-            utility(HighlightingProbe::class).screenshot(document.editor.editor, directory.resolve("$id-current-theme.png").toString())
+            val image = projectRoot.parent.resolve("$id-current-theme.png")
+            utility(HighlightingProbe::class).screenshot(document.editor.editor, image.toString())
         }
     }
 }
