@@ -57,6 +57,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;
 
+    private final Path directory;
     private final Duration cancel;
     private final Runnable cleanup;
     private final CompileLog log;
@@ -87,6 +88,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      */
     CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
             final CompileLog log) {
+        this.directory = directory;
         this.cancel = cancel;
         this.cleanup = cleanup;
         this.log = log;
@@ -223,6 +225,10 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      */
     long compiles() {
         return compiles.get();
+    }
+
+    Path directory() {
+        return directory;
     }
 
     long pid() {

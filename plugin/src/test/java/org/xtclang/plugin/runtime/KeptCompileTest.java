@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
@@ -79,6 +80,23 @@ class KeptCompileTest {
         assertTrue(failure.getMessage().contains("a maximum heap of 8m: embeddedMaxHeap"), failure.getMessage());
         assertFalse(Files.exists(dir.resolve("out/Hello.xtc")));
         assertEquals(Map.of(), KeptCompilers.processes().compilers());
+    }
+
+    @Test
+    void aCompilerProcessWhosePrivateCopiesWereDeletedStillCompiles() throws Exception {
+        assertEquals(List.of(), compileKept("first", "1g", LOG));
+        final CompilerProcess process = kept();
+        final Path copies = process.directory();
+        // the core modules' copies, as a cleaner of the temporary directory would
+        try (Stream<Path> files = Files.walk(copies)) {
+            for (final Path file : files.filter(path -> path.toString().endsWith(".xtc")).toList()) {
+                Files.delete(file);
+            }
+        }
+        assertEquals(List.of(), compileKept("second", "1g", LOG));
+        assertEquals(process.pid(), kept().pid());
+        assertArrayEquals(Files.readAllBytes(dir.resolve("first/Hello.xtc")),
+            Files.readAllBytes(dir.resolve("second/Hello.xtc")));
     }
 
     @Test

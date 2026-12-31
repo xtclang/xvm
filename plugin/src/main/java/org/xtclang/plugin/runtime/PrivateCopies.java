@@ -60,7 +60,8 @@ public final class PrivateCopies {
     }
 
     /**
-     * Returns the copy of the given content, making it if there is none yet.
+     * Returns the copy of the given content, making it if there is none yet, or if its
+     * files are not the content any more.
      *
      * @param key     the content's key
      * @param writer  writes the files of the copy
@@ -75,11 +76,18 @@ public final class PrivateCopies {
             throw new IllegalStateException("The private copies are deleted");
         }
         final Path existing = copies.get(key);
-        if (existing != null) {
-            logger.debug("[plugin] [EMBEDDED] Reusing the private copy {}", existing);
-            return existing;
-        }
         try {
+            if (existing != null) {
+                if (holds(existing, key, checker)) {
+                    logger.debug("[plugin] [EMBEDDED] Reusing the private copy {}", existing);
+                } else {
+                    // such as by a cleaner of the temporary directory; in the same place, where compilers read it
+                    logger.info("[plugin] [EMBEDDED] The private copy {} was deleted or changed: making it again", existing);
+                    deleteTree(existing, logger);
+                    write(Files.createDirectories(existing), key, writer, checker);
+                }
+                return existing;
+            }
             if (root == null) {
                 root = parent == null
                     ? Files.createTempDirectory(DIRECTORY_PREFIX)
@@ -87,16 +95,29 @@ public final class PrivateCopies {
             }
             // of its own for each attempt, so that nothing that a failed one left is taken for a copy
             final Path dir = Files.createTempDirectory(root, "");
-            writer.write(dir);
-            final String copied = checker.key(dir);
-            if (!copied.equals(key)) {
-                throw new IOException("Its files changed while they were copied: " + copied + " is not " + key);
-            }
+            write(dir, key, writer, checker);
             copies.put(key, dir);
             logger.info("[plugin] [EMBEDDED] Made the private copy {}", dir);
             return dir;
         } catch (final IOException e) {
             throw new UncheckedIOException("Cannot make a private copy of the content " + key, e);
+        }
+    }
+
+    private static void write(final Path dir, final String key, final Writer writer, final Checker checker)
+            throws IOException {
+        writer.write(dir);
+        final String copied = checker.key(dir);
+        if (!copied.equals(key)) {
+            throw new IOException("Its files changed while they were copied: " + copied + " is not " + key);
+        }
+    }
+
+    private static boolean holds(final Path dir, final String key, final Checker checker) {
+        try {
+            return checker.key(dir).equals(key);
+        } catch (final IOException | RuntimeException _) {
+            return false;
         }
     }
 

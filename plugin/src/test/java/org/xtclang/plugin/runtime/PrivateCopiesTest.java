@@ -48,6 +48,19 @@ class PrivateCopiesTest {
     }
 
     @Test
+    void aCopyThatWasDeletedOrChangedIsMadeAgainInItsPlace() throws IOException {
+        final Path a = copy("a");
+        Files.delete(a.resolve("file"));
+        assertEquals(a, copy("a"));
+        Files.writeString(a.resolve("file"), "changed");
+        assertEquals(a, copy("a"));
+        assertEquals("a", Files.readString(a.resolve("file")));
+        PrivateCopies.delete(copies.root(), LOG);
+        assertEquals(a, copy("a"));
+        assertEquals(4, writes);
+    }
+
+    @Test
     void closingDeletesEveryCopyAndMakesNoMore() {
         copy("a");
         copy("b");
