@@ -120,11 +120,10 @@ public class CommonBuilder
         assert !type.isSingleUnderlyingClass(true) ||
                 classStruct.isParameterized() == type.isParamsSpecified();
 
-        this.structInfo    = thisType.ensureAccess(Access.STRUCT).ensureTypeInfo();
-        this.thisId        = classStruct.getIdentityConstant();
-        this.jitType       = thisType.getJitType(typeSystem);
-        this.isSpecialized = jitType.jitHasCenterColumn(typeSystem) && !isCentralColumn();
-        this.isPrimitive   = type.isJitPrimitive();
+        this.structInfo  = thisType.ensureAccess(Access.STRUCT).ensureTypeInfo();
+        this.thisId      = classStruct.getIdentityConstant();
+        this.jitType     = thisType.getJitType(typeSystem);
+        this.isPrimitive = type.isJitPrimitive();
 
         Annotation[] annotations = typeInfo.getMixinAnnotations();
         this.annotated = annotations.length == 0
@@ -144,7 +143,6 @@ public class CommonBuilder
     public final TypeConstant     jitType;       // PUBLIC
     public final TypeInfo         structInfo;
     public final IdentityConstant thisId;
-    public final boolean          isSpecialized; // false for C<E>; true for C<Object> or C<Int>
     public final boolean          isPrimitive;
     public final AnnotationHelper annotated;     // not null if composition contains annotations
 
@@ -656,6 +654,14 @@ public class CommonBuilder
     }
 
     /**
+     * @return true if the JIT type has narrower type arguments than the normalized declaration;
+     *         for example, true for {@code Bag<Int>} but false for {@code Bag<Object>}
+     */
+    public boolean isSpecialized() {
+        return thisType.ensureJitInfo(typeSystem).specialization().isSpecialized();
+    }
+
+    /**
      * Determine whether this builder emits a class at the shoulder of the long-arm hierarchy,
      * where layer-two specialization begins. For example, the central class {@code Bag} and
      * its variants {@code Bag<Object>} and {@code Bag<Int>} are all at the shoulder level.
@@ -719,7 +725,7 @@ public class CommonBuilder
      *         {@code iHBag<Object>}, {@code Bagged<Int>}, {@code iBag<Int>} and {@code iHBag<Int>}
      */
     protected boolean isSpecializedInterface() {
-        return this.isSpecialized && isInterface();
+        return isInterface() && jitType.jitHasCenterColumn(typeSystem) && !isCentralColumn();
     }
 
     /**
