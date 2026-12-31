@@ -40,7 +40,7 @@ final class ModulePathSplitter {
     private final CompileLog logger;
 
     /**
-     * @param copies the build's private copies
+     * @param copies the private copies of the build, or of the compiler process
      * @param logger the compile task's log
      */
     ModulePathSplitter(final PrivateCopies copies, final CompileLog logger) {

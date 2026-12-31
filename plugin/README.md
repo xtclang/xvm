@@ -121,6 +121,9 @@ The property and `--mode` take a mode in lower or upper case:
      - It ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the one
        used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
        have one each
+     - It also ends after a compile in it failed with an internal error of the compiler, and the next compile starts
+       another
+     - It needs only an XDK with the module-set call; with an older one the compile runs `ATTACHED`
      - Its private copies are deleted when it ends. On Windows, those of a process that ended because the daemon did
        stay in the system's temporary directory
 
@@ -138,8 +141,8 @@ dependencies {
 ```
 
 **How `EMBEDDED` compiles:**
-- The task first asks `EmbeddedFallback` whether the daemon can run the compile at all; where it cannot, the task
-  compiles `ATTACHED`.
+- The task first asks `EmbeddedFallback` whether the daemon, or the compiler process, can run the compile at all; where
+  it cannot, the task compiles `ATTACHED`.
 - The task's source files become one `ModuleSet`: a source module for each, with the task's resource directory, and
   the task's version, timestamp and warning options. The set's input is the module path without the shared libraries.
 - `IsolatedEmbeddedCompiler` makes one `compileModuleSet` call for the set (`ModuleSetCompile`), on a thread of its
@@ -177,11 +180,13 @@ The plugin supports debugging Ecstasy code through standard Java debugging tools
 
 #### Stepping from the Plugin into the Compiler (`EMBEDDED`)
 
-An `EMBEDDED` compile runs in the Gradle daemon, so one debugger session sees the plugin and the compiler it calls:
+Without `embeddedKeepBetweenBuilds`, an `EMBEDDED` compile runs in the Gradle daemon, so one debugger session sees the
+plugin and the compiler it calls:
 
 1. Start Gradle with debug enabled:
    ```bash
-   ./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -Dorg.gradle.debug=true
+   ./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -PxtcEmbeddedKeepBetweenBuilds=false \
+       -Dorg.gradle.debug=true
    ```
 
 2. Gradle waits for a debugger connection on port 5005
@@ -223,7 +228,8 @@ A debugged `testXtc` always runs, and its results are not cached.
 #### Which to use
 
 - **An Ecstasy program**: `xtcDebug`, with an IDE's Ecstasy debugger, as above
-- **The plugin, or the compiler with it**: `EMBEDDED` for a compile, with the Gradle daemon's debugger
+- **The plugin, or the compiler with it**: `EMBEDDED` without `embeddedKeepBetweenBuilds` for a compile, with the Gradle
+  daemon's debugger
 - **The compiler or runtime alone**: `ATTACHED`, the default, with JDWP options in `jvmArgs`
 - **`DETACHED`**: its JVM runs on after Gradle exits, so a debugger attaches to it as to any other JVM
 
@@ -290,7 +296,7 @@ xtcCompile {
     // Show the XDK version during compilation
     showVersion.set(true)
 
-    // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (the Gradle daemon)
+    // Execution mode: ATTACHED (a forked JVM, the default), or EMBEDDED (the Gradle daemon, or a kept process)
     executionMode = ExecutionMode.ATTACHED
 
     // Compile EMBEDDED in a process that is kept for later builds (default: xtcEmbeddedKeepBetweenBuilds, or false),
@@ -449,7 +455,7 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 | Scenario | Configuration | Description |
 |----------|---------------|-------------|
 | Default, memory isolation | `ATTACHED` (default) | A forked JVM for each task, apart from the Gradle daemon |
-| Builds with several compile tasks | `EMBEDDED` | In the Gradle daemon, no JVM startup for each |
+| Builds with several compile tasks | `EMBEDDED` | In the Gradle daemon, or a kept process, no JVM startup for each |
 | Debugging the plugin and the compiler | `EMBEDDED` | Attach to the Gradle daemon |
 | Debugging javatools alone | `ATTACHED` + JDWP `jvmArgs` | Attach to the task's JVM |
 | Debugging an Ecstasy program | `xtcDebug` | An IDE's Ecstasy debugger, see [Debugging](#debugging) |
@@ -459,7 +465,7 @@ The plugin supports standard Gradle/Maven conventions for skipping tests during 
 ```
 executionMode
   ├─ ATTACHED (DEFAULT) → AttachedStrategy: forked JVM, wait for completion
-  ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon; refused for a run or a test
+  ├─ EMBEDDED           → EmbeddedStrategy: compiles in the Gradle daemon, or in a kept process; refused for a run or a test
   └─ DETACHED           → DetachedStrategy: forked JVM, background execution
 ```
 
@@ -719,6 +725,8 @@ heap `org.gradle.jvmargs` sets, or with `embeddedKeepBetweenBuilds` in a process
 ```properties
 # gradle.properties
 org.gradle.jvmargs=-Xmx4g
+# with xtcEmbeddedKeepBetweenBuilds=true
+xtcEmbeddedMaxHeap=4g
 ```
 
 ## Troubleshooting
@@ -808,4 +816,5 @@ xtcCompile {
 ```
 
 `jfr print compile.jfr` or JDK Mission Control reads the recording. In `EMBEDDED` mode the compiler runs in the Gradle
-daemon, so the options go to `org.gradle.jvmargs` instead.
+daemon, so the options go to `org.gradle.jvmargs` instead. A process that `embeddedKeepBetweenBuilds` keeps takes
+neither, so turn that off to profile.

@@ -19,7 +19,8 @@ public interface EmbeddedCompiler extends AutoCloseable {
     List<String> compile(EmbeddedCompileRequest request, CompileLog log);
 
     /**
-     * Drops what the compiler loaded, once its compiles in progress, if any, are done.
+     * Drops what the compiler loaded. In the daemon, a compile in progress keeps what it uses until it is done. A compiler
+     * process ends at once, and a compile in it fails, so {@link KeptCompilers} closes it only when none uses it.
      */
     @Override
     void close();

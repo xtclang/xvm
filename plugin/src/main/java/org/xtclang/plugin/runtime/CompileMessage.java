@@ -55,7 +55,8 @@ public sealed interface CompileMessage extends Serializable {
      *
      * @param failures each module that did not compile, and why
      * @param thrown   what the compile threw; null if nothing
-     * @param failed   whether a compile threw or hit an internal error, so that no later compile should use the process
+     * @param failed   whether a compile failed with an exception or an internal error of the compiler, so that no later compile
+     *                 should use the process
      */
     record Done(long id, List<String> failures, @Nullable Thrown thrown, boolean failed) implements Answer {
     }

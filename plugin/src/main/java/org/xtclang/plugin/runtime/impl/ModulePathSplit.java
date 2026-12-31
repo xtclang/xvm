@@ -6,7 +6,7 @@ import java.util.List;
 import org.xtclang.plugin.runtime.PrivateCopies;
 
 /**
- * A compile's module path, split into its core, which the compiles of a build share a pool of module compilers over
+ * A compile's module path, split into its core, which the compiles of a runtime share a pool of module compilers over
  * ({@link EmbeddedCompilers}), and its input, the compile's own dependencies, which each compile gets as {@code ModuleSet.input}.
  *
  * <p>An entry is core when it holds a module that the compiler links into every compile, ecstasy, mack or _native, and
@@ -24,7 +24,7 @@ import org.xtclang.plugin.runtime.PrivateCopies;
  *
  * <p>Compiles whose cores have the same content share a pool, so an XDK that each project extracted into a
  * directory of its own is one core. The key is the content's digest, and the compilers read a private copy of that
- * content ({@link PrivateCopies}), never a project's own files, which a later task may change.
+ * content ({@link PrivateCopies}), never a project's own files, which a later task or build may change.
  *
  * @param core  the core entries, in module path order
  * @param key   what the compiles that share a pool have in common: the core's content

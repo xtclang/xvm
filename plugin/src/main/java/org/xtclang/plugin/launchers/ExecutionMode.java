@@ -46,9 +46,9 @@ public enum ExecutionMode {
             return ExecutionMode.valueOf(value.toUpperCase(Locale.ROOT));
         } catch (final IllegalArgumentException e) {
             throw new IllegalArgumentException(
-                "Invalid value for Gradle property '" + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE
-                    + "': '" + rawValue + "'. Expected one of: "
-                    + Stream.of(ExecutionMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)).toList(),
+                "Invalid value for Gradle property '" + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE +
+                    "': '" + rawValue + "'. Expected one of: " +
+                    Stream.of(ExecutionMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)).toList(),
                 e
             );
         }

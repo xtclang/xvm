@@ -130,7 +130,7 @@ public abstract class EmbeddedRuntimeBuildService
 
     private static CompilerProcess startProcess(final XtcLauncherRuntime runtime, final boolean enableAssertions,
             final CompilerProcessOptions process, final Logger logger) {
-        // the process may outlive the build, and so what is logged of it the task's logger
+        // not the task's logger: the process may outlive the build, and is logged about until it ends
         final CompileLog log = compileLog(Logging.getLogger(CompilerProcess.class));
         final var copies = new PrivateCopies();
         try {
