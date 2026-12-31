@@ -1,11 +1,10 @@
 package org.xtclang.plugin.internal;
 
 import java.util.Collections;
-import java.util.List;
+import java.util.Locale;
+import java.util.stream.Stream;
 
 import org.gradle.api.file.ConfigurableFileCollection;
-import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
@@ -20,8 +19,6 @@ import org.xtclang.plugin.XtcPluginUtils;
 import org.xtclang.plugin.launchers.ExecutionMode;
 
 public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTaskExtension {
-    private static final Logger LOGGER = Logging.getLogger(DefaultXtcLauncherTaskExtension.class);
-
     protected final ObjectFactory objects;
     protected final ProviderFactory providers;
     protected final ConfigurableFileCollection modulePath;
@@ -34,9 +31,6 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
     protected final Property<@NotNull String> stderrPath;
 
     protected DefaultXtcLauncherTaskExtension(final ObjectFactory objects, final ProviderFactory providers) {
-        final var executionModeProperty =
-            providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE);
-
         this.objects = objects;
         this.providers = providers;
         this.modulePath = objects.fileCollection();
@@ -44,20 +38,10 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
         this.showVersion = objects.property(Boolean.class).convention(false);
         this.stdoutPath = objects.property(String.class);
         this.stderrPath = objects.property(String.class);
-        this.executionMode = objects.property(ExecutionMode.class).convention(
-            executionModeProperty
-                .map(DefaultXtcLauncherTaskExtension::parseExecutionMode)
-                .orElse(XtcPluginConstants.DEFAULT_EXECUTION_MODE)
-        );
+        this.executionMode = objects.property(ExecutionMode.class).convention(defaultExecutionMode(providers));
         // only the build script's, empty until it gives some; the plugin's own options and -ea are not among them
         this.jvmArgs = objects.listProperty(String.class);
         this.enableAssertions = objects.property(Boolean.class).convention(XtcLauncherDefaults.enableAssertions());
-        LOGGER.info("[plugin] Launcher JVM options: {}, assertions enabled by default: {}",
-            XtcLauncherDefaults.jvmOptions(), XtcLauncherDefaults.enableAssertions());
-        if (executionModeProperty.isPresent()) {
-            LOGGER.info("[plugin] Default execution mode overridden by Gradle property '{}={}'",
-                XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE, executionModeProperty.get());
-        }
     }
 
     @Override
@@ -130,15 +114,24 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
         jvmArgs.set(provider);
     }
 
+    /**
+     * @return the build's default execution mode: the Gradle property's, or ATTACHED
+     */
+    protected static Provider<@NotNull ExecutionMode> defaultExecutionMode(final ProviderFactory providers) {
+        return providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE)
+            .map(DefaultXtcLauncherTaskExtension::parseExecutionMode)
+            .orElse(XtcPluginConstants.DEFAULT_EXECUTION_MODE);
+    }
+
     private static ExecutionMode parseExecutionMode(final String rawValue) {
         final var value = rawValue.trim();
         try {
-            return ExecutionMode.valueOf(value.toUpperCase());
+            return ExecutionMode.valueOf(value.toUpperCase(Locale.ROOT));
         } catch (final IllegalArgumentException e) {
             throw new IllegalArgumentException(
                 "Invalid value for Gradle property '" + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE
                     + "': '" + rawValue + "'. Expected one of: "
-                    + List.of(ExecutionMode.values()),
+                    + Stream.of(ExecutionMode.values()).map(mode -> mode.name().toLowerCase(Locale.ROOT)).toList(),
                 e
             );
         }

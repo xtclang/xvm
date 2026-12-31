@@ -8,17 +8,25 @@ import java.util.List;
  * Child-first loader for runtime implementation classes that must resolve against
  * the selected XDK runtime rather than the already-loaded plugin classloader.
  *
- * <p>Only the small implementation package is child-first. Everything else stays
- * parent-first on purpose so the outer plugin API surface, Gradle APIs, and request
- * DTO types are shared rather than duplicated across classloaders.
+ * <p>Load the bridge and the selected XDK together, even if a build also has
+ * javatools on its buildscript classpath. The plugin API, Gradle APIs and request
+ * types remain shared with the parent.
  */
 public final class PluginRuntimeClassLoader extends URLClassLoader {
     private static final List<String> CHILD_FIRST_PREFIXES = List.of(
-        "org.xtclang.plugin.runtime.impl."
+        "org.xtclang.plugin.runtime.impl.",
+        "org.xvm."
     );
 
     public PluginRuntimeClassLoader(final URL[] urls, final ClassLoader parent) {
         super(urls, parent);
+    }
+
+    @Override
+    public URL getResource(final String name) {
+        // javatools reads its diagnostic messages, the implicit imports and its version from the root of its jar
+        final URL resource = findResource(name);
+        return resource == null ? super.getResource(name) : resource;
     }
 
     @Override

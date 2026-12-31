@@ -8,12 +8,19 @@ import java.lang.reflect.Method;
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
@@ -36,14 +43,27 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * plugin code source. That lets multiple direct tasks in the same build reuse the
  * same isolated classloader when they truly target the same runtime, while still
  * separating builds or runtime changes cleanly.
+ *
+ * <p>EMBEDDED compiles get a compile-only runtime of their own for each javatools content and
+ * {@code enableAssertions}, so that projects that extracted the same XDK share one, in a
+ * loader that never runs a program, apart from the DIRECT runtime, whose runs and tests set
+ * the interpreter's JVM-wide state in their loader. A compile-only runtime is build-scoped
+ * as well.
  */
 public abstract class DirectRuntimeBuildService
         implements BuildService<BuildServiceParameters.None>, AutoCloseable {
 
     private static final String EXECUTOR_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedDirectExecutor";
-    private static final Logger LOG = Logging.getLogger(DirectRuntimeBuildService.class);
+    private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
+    // the name of each javatools jar's private copy
+    private static final String COPIED_JAR = "javatools.jar";
 
     private final Map<DirectRuntimeFingerprint, RuntimeEntry> runtimes = new ConcurrentHashMap<>();
+    // by content, so that projects that each extracted the same XDK share one
+    private final Map<String, CompileRuntimeEntry> compileRuntimes = new ConcurrentHashMap<>();
+    // what the compile-only runtimes read, deleted once they are closed
+    private final PrivateCopies copies = new PrivateCopies();
+    private final Set<String> embeddedNotes = ConcurrentHashMap.newKeySet();
 
     /**
      * Compiles in the isolated runtime. The compiles of this build that use the same runtime share the library modules
@@ -51,7 +71,7 @@ public abstract class DirectRuntimeBuildService
      */
     public int executeCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request, final Logger logger) {
         final var entry = getOrCreateRuntime(runtime, logger);
-        return invoke(entry.compileMethod(), request, logger, entry.libraryModules());
+        return (Integer) invoke("DIRECT compile", entry.compileMethod(), request, logger, entry.libraryModules());
     }
 
     public int executeRun(final XtcLauncherRuntime runtime, final DirectRunRequest request, final Logger logger) {
@@ -89,20 +109,42 @@ public abstract class DirectRuntimeBuildService
             throw failure(e, "Interrupted while waiting for another run or test in this runtime to end");
         }
         try {
-            return invoke(method, request, logger);
+            return (Integer) invoke("DIRECT run or test", method, request, logger);
         } finally {
             programs.unlock();
         }
     }
 
-    private static int invoke(final Method method, final Object... arguments) {
+    /**
+     * Compiles a compile task's modules as one module set in the compile-only runtime, on a module compiler for
+     * its core, with its other module path entries as the set's input, and writes the modules' files when the call is
+     * done.
+     *
+     * @param enableAssertions whether the compiler runs with assertions enabled
+     * @return for each module that did not compile, its name and why; empty if all compiled
+     */
+    public List<String> executeEmbeddedCompile(final XtcLauncherRuntime runtime, final DirectCompileRequest request,
+            final boolean enableAssertions, final Logger logger) {
+        final CompileRuntimeEntry entry = getOrCreateCompileRuntime(runtime, enableAssertions, logger);
+        final List<String> failures;
         try {
-            return (Integer) method.invoke(null, arguments);
+            failures = entry.compiler().compile(request, logger);
+        } catch (final RuntimeException | Error e) {
+            // with the reason, which the build otherwise prints only with --stacktrace
+            throw failure(e, "The EMBEDDED compile failed: {}", e);
+        }
+        entry.compiles().incrementAndGet();
+        return failures;
+    }
+
+    private static Object invoke(final String what, final Method method, final Object... arguments) {
+        try {
+            return method.invoke(null, arguments);
         } catch (final InvocationTargetException e) {
             final var cause = e.getCause();
-            throw failure(cause == null ? e : cause, "Direct runtime invocation failed in {}()", method.getName());
+            throw failure(cause == null ? e : cause, "The {} failed in {}()", what, method.getName());
         } catch (final Exception e) {
-            throw failure(e, "Failed to invoke isolated direct runtime method {}()", method.getName());
+            throw failure(e, "The {} could not call {}()", what, method.getName());
         }
     }
 
@@ -120,6 +162,95 @@ public abstract class DirectRuntimeBuildService
             runtime.source(), runtimes.size());
         logger.debug("[plugin] [DIRECT] Requested runtime fingerprint: {}", fingerprint.describeForLogging());
         return runtimes.computeIfAbsent(fingerprint, ignored -> createRuntimeEntry(runtime, logger));
+    }
+
+    private CompileRuntimeEntry getOrCreateCompileRuntime(final XtcLauncherRuntime runtime,
+            final boolean enableAssertions, final Logger logger) {
+        final String key = compileRuntimeKey(runtime, enableAssertions);
+        final CompileRuntimeEntry existing = compileRuntimes.get(key);
+        if (existing != null) {
+            logger.info("[plugin] [EMBEDDED] Reusing compile-only runtime '{}' after {} compile(s)",
+                runtime.source(), existing.compiles().get());
+            return existing;
+        }
+        return compileRuntimes.computeIfAbsent(key,
+            ignored -> createCompileRuntimeEntry(runtime, enableAssertions, logger));
+    }
+
+    // by javatools' content, wherever it is, so that projects that each extracted the same XDK share one, and by whether
+    // assertions are enabled, which a loader settles before it loads its first class
+    private static String compileRuntimeKey(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+        return DirectRuntimeFingerprint.from(runtime, codeSourceUrl()).content() + "|assertions=" + enableAssertions;
+    }
+
+    /**
+     * Logs a line about EMBEDDED compiles, such as why they run ATTACHED instead, once per build.
+     *
+     * @param line what to say
+     */
+    public void logEmbeddedOnce(final String line, final Logger logger) {
+        if (embeddedNotes.add(line)) {
+            logger.lifecycle("[plugin] {}", line);
+        }
+    }
+
+    private CompileRuntimeEntry createCompileRuntimeEntry(final XtcLauncherRuntime runtime,
+            final boolean enableAssertions, final Logger logger) {
+        try {
+            final URL[] runtimeUrls = Stream.concat(Stream.of(codeSourceUrl()), copyJavatools(runtime, logger))
+                .toArray(URL[]::new);
+            logger.info("[plugin] [EMBEDDED] Creating build-scoped compile-only runtime '{}' with {} entries," +
+                " assertions {}", runtime.source(), runtimeUrls.length, enableAssertions ? "enabled" : "disabled");
+            final var loader = new PluginRuntimeClassLoader(runtimeUrls, getClass().getClassLoader());
+            // before any class of it loads: a forked compile runs with -ea as enableAssertions says, so that a compiler
+            // assertion that fails a forked compile fails this one too; the daemon's own -ea: and -da: options for
+            // packages and classes would otherwise take precedence in this loader, and a forked compile does not get
+            // them
+            loader.clearAssertionStatus();
+            loader.setDefaultAssertionStatus(enableAssertions);
+            return loadCompileRuntimeEntry(loader);
+        } catch (final Exception | Error e) {
+            throw failure(e, "Failed to create compile-only runtime for '{}'", runtime.source());
+        }
+    }
+
+    private CompileRuntimeEntry loadCompileRuntimeEntry(final PluginRuntimeClassLoader loader)
+            throws ReflectiveOperationException {
+        try {
+            final EmbeddedCompiler compiler = loader.loadClass(EMBEDDED_COMPILER_CLASS)
+                .asSubclass(EmbeddedCompiler.class)
+                .getConstructor(long.class, PrivateCopies.class)
+                .newInstance(DaemonHeap.maximum(), copies);
+            return new CompileRuntimeEntry(loader, compiler, new AtomicInteger());
+        } catch (final ReflectiveOperationException | RuntimeException | Error e) {
+            try {
+                loader.close();
+            } catch (final IOException closeFailure) {
+                e.addSuppressed(closeFailure);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * @return the compile-only runtime for a launcher runtime, if one was made
+     */
+    Optional<CompileRuntimeEntry> findCompileRuntime(final XtcLauncherRuntime runtime, final boolean enableAssertions) {
+        return Optional.ofNullable(compileRuntimes.get(compileRuntimeKey(runtime, enableAssertions)));
+    }
+
+    /**
+     * @return the directory of the compile-only runtimes' private copies; null if none was made
+     */
+    Path copiesRoot() {
+        return copies.root();
+    }
+
+    /**
+     * @return the DIRECT runtime for a launcher runtime, if one was made
+     */
+    Optional<RuntimeEntry> findDirectRuntime(final XtcLauncherRuntime runtime) {
+        return Optional.ofNullable(runtimes.get(DirectRuntimeFingerprint.from(runtime, codeSourceUrl())));
     }
 
     private RuntimeEntry createRuntimeEntry(final XtcLauncherRuntime runtime, final Logger logger) {
@@ -177,6 +308,21 @@ public abstract class DirectRuntimeBuildService
         return urls;
     }
 
+    /**
+     * Returns the private copy of each javatools jar of the compile-only runtime's classpath ({@link PrivateCopies}),
+     * so that the loader holds no project's file open, which on Windows a clean could then not delete, and reads
+     * nothing that a later task, such as another XDK's extraction, writes.
+     */
+    private Stream<URL> copyJavatools(final XtcLauncherRuntime runtime, final Logger logger) {
+        return runtime.classpath().stream().map(jar -> {
+            // named for the copy's place, not the jar's name: jars of one content under other names share it
+            final Path copy = copies.copy(DirectRuntimeFingerprint.sha256(jar),
+                target -> Files.copy(jar.toPath(), target.resolve(COPIED_JAR)),
+                target -> DirectRuntimeFingerprint.sha256(target.resolve(COPIED_JAR).toFile()), logger);
+            return toUrl(copy.resolve(COPIED_JAR).toFile());
+        });
+    }
+
     private static URL codeSourceUrl() {
         final var codeSource = DirectRuntimeBuildService.class.getProtectionDomain().getCodeSource();
         if (codeSource == null) {
@@ -195,19 +341,25 @@ public abstract class DirectRuntimeBuildService
 
     @Override
     public void close() {
-        LOG.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s)", runtimes.size());
-        if (LOG.isDebugEnabled()) {
+        // the build has ended, so no task gives this its logger
+        final Logger logger = Logging.getLogger(DirectRuntimeBuildService.class);
+        logger.info("[plugin] [DIRECT] Closing build-scoped runtime service with {} cached runtime(s) and {}" +
+            " compile-only runtime(s)", runtimes.size(), compileRuntimes.size());
+        if (logger.isDebugEnabled()) {
             runtimes.keySet().forEach(fingerprint ->
-                LOG.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
+                logger.debug("[plugin] [DIRECT] Releasing runtime fingerprint: {}", fingerprint.describeForLogging()));
         }
         try {
-            closeEntries(runtimes.values());
+            closeEntries(Stream.concat(compileRuntimes.values().stream(), runtimes.values().stream()).toList());
         } finally {
+            compileRuntimes.clear();
             runtimes.clear();
+            // last: on Windows no jar that a loader holds open can be deleted
+            copies.close(logger);
         }
     }
 
-    static void closeEntries(final Collection<RuntimeEntry> entries) {
+    static void closeEntries(final Collection<? extends IsolatedRuntime> entries) {
         GradleException firstFailure = null;
         for (final var entry : entries) {
             try {
@@ -226,6 +378,14 @@ public abstract class DirectRuntimeBuildService
     }
 
     /**
+     * An isolated runtime, which closes without checked exceptions.
+     */
+    interface IsolatedRuntime extends Closeable {
+        @Override
+        void close();
+    }
+
+    /**
      * An isolated runtime: its classloader, its executor's entry points, the library modules that its compiles share,
      * of a type that only its classloader knows, and the lock that its runs and tests take turns with.
      */
@@ -235,7 +395,7 @@ public abstract class DirectRuntimeBuildService
             Method runMethod,
             Method testMethod,
             Object libraryModules,
-            ReentrantLock programs) implements Closeable {
+            ReentrantLock programs) implements IsolatedRuntime {
 
         @Override
         public void close() {
@@ -243,6 +403,25 @@ public abstract class DirectRuntimeBuildService
                 classLoader.close();
             } catch (final IOException e) {
                 throw failure(e, "Failed to close isolated direct runtime classloader");
+            }
+        }
+    }
+
+    /**
+     * A compile-only runtime: its classloader, which never runs a program, and its compiler. Closing it
+     * closes both.
+     */
+    record CompileRuntimeEntry(
+            PluginRuntimeClassLoader classLoader,
+            EmbeddedCompiler compiler,
+            AtomicInteger compiles) implements IsolatedRuntime {
+
+        @Override
+        public void close() {
+            try (classLoader) {
+                compiler.close();
+            } catch (final Exception e) {
+                throw failure(e, "Failed to close compile-only runtime");
             }
         }
     }

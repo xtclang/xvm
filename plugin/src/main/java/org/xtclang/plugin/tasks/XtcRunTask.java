@@ -270,12 +270,14 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
         final ExecutionMode mode = getExecutionMode().get();
         if (mode == ExecutionMode.DIRECT && getDebug().isPresent()) {
             throw new GradleException("[plugin] Task '" + getName() + "' cannot debug a DIRECT run: the debugger's agent" +
-                " would run in the Gradle daemon. Run it in its own JVM, with --mode=ATTACHED.");
+                " would run in the Gradle daemon. Run it in its own JVM, with --mode=attached.");
         }
         return switch (mode) {
             case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> new DetachedStrategy<>(logger, resolveJavaExecutable());
+            case EMBEDDED -> throw new GradleException("[plugin] Task '" + getName() + "' cannot run EMBEDDED, which is" +
+                " for compile tasks only. Run it in its own JVM, with --mode=attached.");
         };
     }
 

@@ -70,9 +70,9 @@ repositories {
 
 /**
  * The javatools jar, consumed as the XDK's build consumes it for DIRECT tasks (xdkJavaTools), and the compiled XDK
- * modules that a runtime boots with, for DirectRuntimeThreadsTest, which compiles and runs a module in an isolated
- * class loader as a DIRECT task does. Both go into the test resources as files, so javatools stays off the tests' own
- * class path.
+ * modules that a runtime boots with, for the tests that compile and run in an isolated class loader as EMBEDDED and
+ * DIRECT tasks do, such as DirectRuntimeThreadsTest. Both go into the test resources as files, so javatools stays off
+ * the tests' own class path.
  */
 val testDirectJavatools = configurations.register("testDirectJavatools") {
     isCanBeConsumed = false
@@ -175,6 +175,35 @@ gradlePlugin {
 tasks.withType<Javadoc>().configureEach {
     enabled = false
     // TODO: Write JavaDocs for plugin.
+}
+
+/**
+ * EmbeddedByteIdentityTest compiles ecstasy and mack from this repository's sources, with the javatools jar of the test
+ * resources, ATTACHED and then EMBEDDED.
+ */
+abstract class EmbeddedIdentityTestInputs : CommandLineArgumentProvider {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val resources: ConfigurableFileCollection
+
+    // not xtc. properties, which the test's Gradle daemon would get
+    override fun asArguments(): List<String> = listOf(
+        "-DembeddedIdentity.sources=" + sources.asPath,
+        "-DembeddedIdentity.resources=" + resources.asPath)
+}
+
+val embeddedIdentityTestInputs = objects.newInstance<EmbeddedIdentityTestInputs>().apply {
+    // named by path: the build of these projects applies this plugin, so the plugin's build cannot depend on them
+    sources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main/x"), layout.projectDirectory.dir("../javatools_turtle/src/main/resources"))
+    resources.from(layout.projectDirectory.dir("../lib_ecstasy/src/main/resources"))
+}
+
+tasks.withType<Test>().configureEach {
+    jvmArgumentProviders.add(embeddedIdentityTestInputs)
 }
 
 tasks.named<ProcessResources>("processTestResources") {

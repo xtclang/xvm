@@ -6,6 +6,7 @@ import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
 import org.gradle.api.model.ObjectFactory;
+import org.gradle.api.plugins.ExtensionContainer;
 import org.gradle.api.plugins.JavaPluginExtension;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
@@ -80,12 +81,14 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
     // Using Provider ensures values are resolved at execution time, allowing configuration
     // via tasks.configureEach {} to work correctly. Configuration cache compatible.
     protected final Provider<@NotNull String> toolchainExecutable;
+    protected final Provider<@NotNull Integer> toolchainJavaVersion;
     protected final Provider<@NotNull String> projectVersion;
     protected final Provider<DirectRuntimeBuildService> directRuntimeService;
 
     // Captured at configuration time to support xtcPluginOverrideVerboseLogging property
     private final boolean overrideVerboseLogging;
 
+    @SuppressWarnings("this-escape") // Safe: usesService() is Gradle's own, and doesn't depend on subclass state
     protected XtcLauncherTask(final ObjectFactory objects, final Project project, final E ext) {
         super(objects);
 
@@ -152,6 +155,15 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             }
             return null;
         });
+        this.toolchainJavaVersion = project.provider(() -> {
+            final ExtensionContainer exts = project.getExtensions();
+            final JavaPluginExtension javaExtension = exts.findByType(JavaPluginExtension.class);
+            if (javaExtension != null) {
+                final JavaToolchainService toolchains = exts.getByType(JavaToolchainService.class);
+                return toolchains.launcherFor(javaExtension.getToolchain()).get().getMetadata().getLanguageVersion().asInt();
+            }
+            return null;
+        });
         this.projectVersion = project.provider(() -> project.getVersion().toString());
         // Direct mode needs a build-scoped runtime owner, not daemon-global static state.
         // Registering the shared service here keeps it available to launcher tasks without
@@ -159,7 +171,8 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         this.directRuntimeService = project.getGradle().getSharedServices()
             .registerIfAbsent(DIRECT_RUNTIME_SERVICE_NAME, DirectRuntimeBuildService.class, spec -> {
             });
-
+        // so that Gradle closes it only once no task needs it
+        usesService(directRuntimeService);
     }
 
     protected abstract void executeTask();
@@ -216,7 +229,6 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         return stderrPath.isPresent();
     }
 
-    @SuppressWarnings("unused")
     public boolean hasOutputRedirects() {
         return hasStdoutRedirect() || hasStderrRedirect();
     }
@@ -300,9 +312,9 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
 
     /**
      * Set execution mode from command line.
-     * Example: ./gradlew runXtc --mode=DETACHED
+     * Example: ./gradlew runXtc --mode=detached
      */
-    @Option(option = "mode", description = "Execution mode: DIRECT, ATTACHED, or DETACHED")
+    @Option(option = "mode", description = "Execution mode: direct, attached, detached, or embedded (compiles only)")
     public void setExecutionModeOption(final ExecutionMode mode) {
         this.executionMode.set(mode);
     }

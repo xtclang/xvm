@@ -41,11 +41,15 @@ import org.gradle.api.tasks.TaskAction;
 import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
+import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.launchers.AttachedStrategy;
 import org.xtclang.plugin.launchers.DirectStrategy;
+import org.xtclang.plugin.launchers.EmbeddedFallback;
+import org.xtclang.plugin.launchers.EmbeddedStrategy;
 import org.xtclang.plugin.launchers.ExecutionMode;
 import org.xtclang.plugin.launchers.ExecutionStrategy;
+import org.xtclang.plugin.runtime.DirectRuntimeBuildService;
 
 @CacheableTask
 public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompilerExtension {
@@ -307,7 +311,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     private boolean shouldTrackLauncherRuntimeInputs() {
-        return getRebuild().get();
+        // EMBEDDED compiles every module whatever rebuild says, so another compiler makes other modules
+        return getRebuild().get() || getExecutionMode().get() == ExecutionMode.EMBEDDED;
     }
 
     @Input
@@ -348,6 +353,12 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     @TaskAction
     @Override
     public void executeTask() {
+        // refused in every execution mode, as the command line refuses --strict with --nowarn: strict makes warnings
+        // errors, which disableWarnings drops
+        if (getStrict().get() && getDisableWarnings().get()) {
+            throw failure("strict and disableWarnings cannot both be set: strict makes warnings errors, and " +
+                "disableWarnings drops them, as the command line's --strict and --nowarn");
+        }
 
         // Create and execute the compile strategy (builds CompilerOptions internally after javatools is loaded)
         final var strategy = createCompileStrategy();
@@ -364,7 +375,41 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             case DIRECT -> new DirectStrategy(logger, getDirectRuntimeService());
             case ATTACHED -> new AttachedStrategy<>(logger, resolveJavaExecutable());
             case DETACHED -> throw new UnsupportedOperationException("DETACHED mode not supported for compile tasks");
+            case EMBEDDED -> createEmbeddedStrategy();
         };
+    }
+
+    /**
+     * EMBEDDED, or ATTACHED where the daemon cannot run the compile ({@link EmbeddedFallback}); the build says once
+     * why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     */
+    private ExecutionStrategy createEmbeddedStrategy() {
+        final DirectRuntimeBuildService service = getDirectRuntimeService().get();
+        final XtcLauncherRuntime runtime = resolveLauncherRuntime();
+        final var reason = EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
+            toolchainJavaVersion.getOrElse(0));
+        if (reason.isPresent()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run ATTACHED instead: " + reason.get(), logger);
+            return new AttachedStrategy<>(logger, resolveJavaExecutable());
+        }
+        // without the arguments, which may hold secrets, such as a password in a system property
+        if (!getJvmArgs().get().isEmpty()) {
+            service.logEmbeddedOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
+                "they configure a forked compile's JVM", logger);
+        }
+        if (!getRebuild().get()) {
+            service.logEmbeddedOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
+                " forked compiles only", logger);
+        }
+        if (getShowVersion().get() || getVerbose().get()) {
+            service.logEmbeddedOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
+                "showVersion and verbose apply to forked compiles only", logger);
+        }
+        if (hasOutputRedirects()) {
+            service.logEmbeddedOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
+                " forked compiles only", logger);
+        }
+        return new EmbeddedStrategy(logger, getDirectRuntimeService(), runtime, getEnableAssertions().get());
     }
 
     private String resolveJavaExecutable() {
@@ -407,14 +452,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         assert file.isFile();
         final var dir = file.getParentFile();
         assert dir != null && dir.isDirectory();
-        final var isTopLevelSrc = getSourceDirectoriesInternal().contains(dir);
-        logger.debug("[plugin] Checking if {} is a module definition (currently, just checking if it's a top level file): {}",
-            file.getAbsolutePath(), isTopLevelSrc);
-        if (isTopLevelSrc || "mack.x".equalsIgnoreCase(file.getName())) {
-            logger.info("[plugin] Found module definition: {}", file.getAbsolutePath());
-            return true;
-        }
-        return false;
+        return getSourceDirectoriesInternal().contains(dir) || "mack.x".equalsIgnoreCase(file.getName());
     }
 
     private Set<File> getSourceDirectoriesInternal() {

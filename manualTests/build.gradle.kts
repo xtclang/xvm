@@ -203,12 +203,15 @@ xtcCompile {
 
     /*
      * Execution mode controls how the compiler runs:
-     *   - DIRECT: In-process via ServiceLoader (fastest, shares JVM)
      *   - ATTACHED: Forked JVM with inherited I/O (default, isolated)
+     *   - EMBEDDED: In the Gradle daemon, through the embedding API's module-set call, byte-identical to ATTACHED;
+     *     forks instead where the daemon cannot compile (see the plugin's README)
+     *   - DIRECT: In the Gradle daemon, through the launcher; to be deprecated in a later release, with
+     *     compiles mapped to EMBEDDED (see the plugin's README)
      *   - DETACHED: Not supported for compile tasks
      *
      * Override per-task:
-     *   executionMode = ExecutionMode.DIRECT
+     *   executionMode = ExecutionMode.EMBEDDED
      *
      * Default is ATTACHED (forked JVM with console output).
      */
@@ -319,9 +322,11 @@ xtcRun {
      * ============================================================================
      *
      * Execution modes:
-     *   - DIRECT: In-process via ServiceLoader
      *   - ATTACHED: Forked JVM with inherited I/O (default)
      *   - DETACHED: Forked JVM running in background with file redirects
+     *   - DIRECT: In the Gradle daemon; to be deprecated in a later release, when runs fork as ATTACHED
+     *     (see the plugin's README)
+     *   - EMBEDDED: A compile mode; a run task set to it fails, and as the build's default it leaves runs ATTACHED
      *
      * ATTACHED MODE (default):
      *   Default: stdout/stderr inherit from console
@@ -420,8 +425,8 @@ val runTwoTestsInSequence = tasks.register<XtcRunTask>("runTwoTestsInSequence") 
     moduleName("TestArray")
 }
 
-// Generate map of execution modes to task names
-val executionModeTasks = ExecutionMode.entries.associateWith { mode ->
+// Generate map of execution modes to task names; EMBEDDED is for compiles only
+val executionModeTasks = (ExecutionMode.entries - ExecutionMode.EMBEDDED).associateWith { mode ->
     val taskName = "runTestWith${mode.name.lowercase().replaceFirstChar { it.uppercase() }}"
     tasks.register<XtcRunTask>(taskName) {
         group = "application"

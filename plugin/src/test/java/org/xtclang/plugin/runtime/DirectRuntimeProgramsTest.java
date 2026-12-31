@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
  */
 class DirectRuntimeProgramsTest {
     private static final long LIMIT_SECONDS = 60;
-    private static final Logger LOGGER = Logging.getLogger(DirectRuntimeProgramsTest.class);
+    private static final Logger LOG = Logging.getLogger(DirectRuntimeProgramsTest.class);
 
     /**
      * The programs of the running test, which {@link FakeExecutor}'s entry points report to.
@@ -45,11 +45,11 @@ class DirectRuntimeProgramsTest {
         programs = new Programs();
         final var entry = DirectRuntimeBuildService.loadRuntimeEntry(new FakeExecutorLoader());
         final var first = start("first", () -> DirectRuntimeBuildService.runProgram(entry, entry.runMethod(),
-            runRequest("first"), LOGGER));
+            runRequest("first"), LOG));
         assertTrue(programs.firstStarted.await(LIMIT_SECONDS, SECONDS), "the first run did not start");
 
         final var second = start("second", () -> DirectRuntimeBuildService.runProgram(entry, entry.testMethod(),
-            testRequest("second"), LOGGER));
+            testRequest("second"), LOG));
         // queued behind the first, or, without the turns, started beside it
         awaitUntil(() -> entry.programs().hasQueuedThread(second.thread()) || programs.started.contains("second"));
         assertEquals(List.of("first"), programs.started, "the test started while the run was going");
@@ -66,13 +66,13 @@ class DirectRuntimeProgramsTest {
         programs = new Programs();
         final var entry = DirectRuntimeBuildService.loadRuntimeEntry(new FakeExecutorLoader());
         final var first = start("first", () -> DirectRuntimeBuildService.runProgram(entry, entry.runMethod(),
-            runRequest("first"), LOGGER));
+            runRequest("first"), LOG));
         assertTrue(programs.firstStarted.await(LIMIT_SECONDS, SECONDS), "the first run did not start");
 
         final var stillInterrupted = new AtomicBoolean();
         final var second = start("second", () -> {
             try {
-                return DirectRuntimeBuildService.runProgram(entry, entry.runMethod(), runRequest("second"), LOGGER);
+                return DirectRuntimeBuildService.runProgram(entry, entry.runMethod(), runRequest("second"), LOG);
             } finally {
                 stillInterrupted.set(Thread.currentThread().isInterrupted());
             }

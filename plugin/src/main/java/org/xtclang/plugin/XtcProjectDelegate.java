@@ -8,6 +8,8 @@ import static org.gradle.api.tasks.SourceSet.MAIN_SOURCE_SET_NAME;
 
 import static org.xtclang.plugin.XtcPluginConstants.PLUGIN_BUILD_INFO_FILENAME;
 import static org.xtclang.plugin.XtcPluginConstants.PLUGIN_BUILD_INFO_RESOURCE_PATH;
+import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE;
+import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_DEFAULT_REBUILD;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_SKIP_ALL_TESTS;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_SKIP_TESTS;
 import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_VERBOSE_LOGGING_OVERRIDE;
@@ -82,6 +84,7 @@ import org.xtclang.plugin.internal.DefaultXtcExtension;
 import org.xtclang.plugin.internal.DefaultXtcRuntimeExtension;
 import org.xtclang.plugin.internal.DefaultXtcSourceDirectorySet;
 import org.xtclang.plugin.internal.DefaultXtcTestExtension;
+import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcExtractXdkTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
@@ -297,6 +300,21 @@ public class XtcProjectDelegate {
         if (hasVerboseLogging()) {
             logger.info("[plugin] XTC plugin executing from location: '{}'", getPluginUrl());
         }
+        logDefaults(project);
+    }
+
+    /**
+     * Log the defaults that the build gives the project's launcher tasks.
+     */
+    private void logDefaults(final Project project) {
+        logger.info("[plugin] Launcher JVM options: {}, assertions enabled by default: {}",
+            XtcLauncherDefaults.jvmOptions(), XtcLauncherDefaults.enableAssertions());
+        List.of(PROPERTY_DEFAULT_EXECUTION_MODE, PROPERTY_DEFAULT_REBUILD).forEach(property -> {
+            final String value = project.getProviders().gradleProperty(property).getOrNull();
+            if (value != null) {
+                logger.info("[plugin] Default overridden by Gradle property '{}={}'", property, value);
+            }
+        });
     }
 
     /**

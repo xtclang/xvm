@@ -15,13 +15,13 @@ suite('Gradle-mode debugging', () => {
         };
         assert.deepStrictEqual(gradleDebugCommand(params, 'darwin', {}), {
             command: './gradlew',
-            args: ['-q', 'runXtc', '--mode=ATTACHED', '--module=App', '--method=check', '--args=one,two',
+            args: ['-q', 'runXtc', '--mode=attached', '--module=App', '--method=check', '--args=one,two',
                 '-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t'],
         });
         const plain = gradleDebugCommand({ sessionId: 's', module: 'App', args: [], debug: 'connect:127.0.0.1:1' }, 'win32', {});
         assert.deepStrictEqual(plain, {
             command: 'gradlew.bat',
-            args: ['-q', 'runXtc', '--mode=ATTACHED', '--module=App', '-PxtcDebug=connect:127.0.0.1:1'],
+            args: ['-q', 'runXtc', '--mode=attached', '--module=App', '-PxtcDebug=connect:127.0.0.1:1'],
         });
     });
 

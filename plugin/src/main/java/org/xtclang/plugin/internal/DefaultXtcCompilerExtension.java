@@ -2,8 +2,6 @@ package org.xtclang.plugin.internal;
 
 import javax.inject.Inject;
 
-import org.gradle.api.logging.Logger;
-import org.gradle.api.logging.Logging;
 import org.gradle.api.model.ObjectFactory;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -12,12 +10,10 @@ import org.gradle.api.provider.ProviderFactory;
 import org.jetbrains.annotations.NotNull;
 
 import org.xtclang.plugin.XtcCompilerExtension;
+import org.xtclang.plugin.XtcPluginConstants;
 import org.xtclang.plugin.XtcProjectDelegate;
 
 public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTaskExtension implements XtcCompilerExtension {
-    private static final Logger LOGGER = Logging.getLogger(DefaultXtcCompilerExtension.class);
-    private static final String REBUILD_FLAG_DEFAULT_PROPERTY = "xtcDefaultRebuild";
-
     protected final Property<@NotNull Boolean> disableWarnings;
     protected final Property<@NotNull Boolean> strict;
     protected final Property<@NotNull Boolean> hasQualifiedOutputName;
@@ -30,11 +26,8 @@ public abstract class DefaultXtcCompilerExtension extends DefaultXtcLauncherTask
     @SuppressWarnings("ConstructorNotProtectedInAbstractClass")
     public DefaultXtcCompilerExtension(final ObjectFactory objects, final ProviderFactory providers) {
         super(objects, providers);
-        final Provider<@NotNull String> rebuildDefaultProperty = providers.gradleProperty(REBUILD_FLAG_DEFAULT_PROPERTY);
+        final Provider<@NotNull String> rebuildDefaultProperty = providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_REBUILD);
         final boolean rebuildDefaultValue = !rebuildDefaultProperty.isPresent() || Boolean.parseBoolean(rebuildDefaultProperty.get());
-        if (!rebuildDefaultValue) {
-            LOGGER.info("[plugin] Project has global override for default value of rebuild flag: false");
-        }
         this.rebuild = objects.property(Boolean.class).convention(rebuildDefaultValue);
         this.disableWarnings = objects.property(Boolean.class).convention(false);
         this.strict = objects.property(Boolean.class).convention(false);
