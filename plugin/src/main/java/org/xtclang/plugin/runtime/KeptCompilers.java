@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -13,9 +14,10 @@ import java.util.function.Supplier;
  *
  * <p>Compiles whose compiler has the same key share one, also those of builds that are nested in one another. The end of
  * a build leaves the one used last, and closes the others, so a changed javatools takes the place of the one before it.
- * One that no compile has used for a while is closed too, and so is one in which a compile threw or hit an internal error,
- * as a class whose static initializer failed stays failed for as long as its process runs. Whatever closes a compiler,
- * it is closed only once no compile uses it.
+ * One that no compile has used for a while is closed too, and so is one in which a compile failed with an exception or an
+ * internal error of the compiler, as a class whose static initializer failed stays failed for as long as its process
+ * runs. This closes a compiler only once no compile uses it. A process can also end by itself, or be ended by a cancelled
+ * compile that does not stop, which fails the other compiles in it; the next lease then makes another.
  *
  * <p>Gradle keeps a plugin's class loader for as long as builds in the daemon use the same plugin, and this belongs to
  * the class loader: two versions of the plugin in one daemon keep a process each.
@@ -30,14 +32,18 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     static final int MAX_COMPILERS = 1;
     static final int MAX_CORES = 4;
 
-    private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(IDLE);
+    private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(
+        CompletableFuture.delayedExecutor(IDLE.toMillis(), TimeUnit.MILLISECONDS));
 
     // the one used last is the last
     private final LinkedHashMap<Object, Entry<C>> entries = new LinkedHashMap<>(4, 0.75f, true);
-    private final Duration idle;
+    private final Executor afterIdle;
 
-    KeptCompilers(final Duration idle) {
-        this.idle = idle;
+    /**
+     * @param afterIdle runs what it is given once a compiler may have been unused for long enough
+     */
+    KeptCompilers(final Executor afterIdle) {
+        this.afterIdle = afterIdle;
     }
 
     /**
@@ -130,8 +136,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
             drop(entry);
         } else if (entry.uses == 0) {
             final long last = entry.leases;
-            CompletableFuture.delayedExecutor(idle.toMillis(), TimeUnit.MILLISECONDS)
-                .execute(() -> dropUnused(entry, last));
+            afterIdle.execute(() -> dropUnused(entry, last));
         }
     }
 

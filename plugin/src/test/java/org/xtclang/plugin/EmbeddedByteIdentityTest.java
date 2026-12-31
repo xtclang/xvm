@@ -11,8 +11,8 @@ import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -92,12 +92,16 @@ class EmbeddedByteIdentityTest {
             assertTrue(output.contains("Reusing configuration cache"), output);
             final Set<String> used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
             assertFalse(used.isEmpty(), output);
+            assertFalse(output.contains("run ATTACHED instead"), output);
             processes.add(used);
             final Map<String, byte[]> modules = modules();
             assertEquals(forked.keySet(), modules.keySet());
             forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
         }
-        assertFalse(Collections.disjoint(processes.getFirst(), processes.getLast()), processes::toString);
+        // each build uses one for the tasks with assertions and one for delta, and its end leaves the one used last
+        final Set<String> shared = new HashSet<>(processes.getFirst());
+        shared.retainAll(processes.getLast());
+        assertEquals(1, shared.size(), processes::toString);
     }
 
     private BuildResult build(final String mode, final String... more) {

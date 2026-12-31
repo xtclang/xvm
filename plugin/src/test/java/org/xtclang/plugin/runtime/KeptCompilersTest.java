@@ -5,20 +5,18 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 
 /**
- * Which compilers stay between builds, by counts of trims and closes. The timeout is only against a hang.
+ * Which compilers stay between builds, by counts of trims and closes.
  */
-@Timeout(120)
 class KeptCompilersTest {
-    private KeptCompilers<FakeCompiler> kept = new KeptCompilers<>(Duration.ofHours(1));
+    private final List<Runnable> waits = new ArrayList<>();
+    private final KeptCompilers<FakeCompiler> kept = new KeptCompilers<>(waits::add);
 
     @Test
     void aKeyKeepsOneCompilerFromBuildToBuild() {
@@ -81,16 +79,17 @@ class KeptCompilersTest {
     }
 
     @Test
-    void anUnusedCompilerIsClosedAfterAWhileButNotWhileACompileUsesIt() throws Exception {
-        kept = new KeptCompilers<>(Duration.ZERO);
+    void anUnusedCompilerIsClosedOnceNoCompileHasUsedItSinceTheWaitBegan() {
+        final FakeCompiler a = compile("a");
         final var used = lease("a");
-        // starts a wait for the end of its use, while the first compile goes on
-        lease("a").close();
-        final FakeCompiler other = compile("b");
-        other.closed.await();
-        assertEquals(0, used.compiler().closes);
+        // the first wait ends during a later use, and again after it
+        waits.getFirst().run();
+        assertEquals(Set.of("a"), kept.compilers().keySet());
         used.close();
-        used.compiler().closed.await();
+        waits.getFirst().run();
+        assertEquals(0, a.closes);
+        waits.getLast().run();
+        assertEquals(1, a.closes);
         assertTrue(kept.compilers().isEmpty());
     }
 
@@ -105,9 +104,8 @@ class KeptCompilersTest {
     }
 
     private static final class FakeCompiler implements KeptCompilers.Kept {
-        private final CountDownLatch closed = new CountDownLatch(1);
-        private volatile boolean usable = true;
-        private volatile int closes;
+        private boolean usable = true;
+        private int closes;
         private int trims;
         private int maxCores;
 
@@ -125,7 +123,6 @@ class KeptCompilersTest {
         @Override
         public void close() {
             closes++;
-            closed.countDown();
         }
     }
 }

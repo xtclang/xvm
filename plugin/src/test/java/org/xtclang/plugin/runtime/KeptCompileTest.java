@@ -97,8 +97,9 @@ class KeptCompileTest {
             new ObjectOutputStream(process.getOutputStream()).close();
             final var header = new ByteArrayOutputStream();
             new ObjectOutputStream(header).close();
-            assertArrayEquals(header.toByteArray(), process.getInputStream().readAllBytes());
+            // first, as the timeout cannot interrupt a read
             assertEquals(0, process.waitFor());
+            assertArrayEquals(header.toByteArray(), process.getInputStream().readAllBytes());
             assertFalse(Files.exists(copies));
         } finally {
             process.destroyForcibly();
