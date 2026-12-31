@@ -32,7 +32,6 @@ import org.gradle.language.base.plugins.LifecycleBasePlugin;
 
 import org.jetbrains.annotations.NotNull;
 
-import org.xtclang.plugin.internal.DefaultXtcTestExtension;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
 import org.xtclang.plugin.tasks.XtcTestTask;
