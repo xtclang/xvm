@@ -49,6 +49,9 @@ public class DirRepositoryStoreTest {
         for (String copy : List.of("test.first.org.xtc", "a.xtc", "z.xtc")) {
             Path other = Files.copy(file, dir.resolve(copy));
             for (String version : List.of("1.0", "2.0")) {
+                // as old as each other, and older than what is stored now
+                Files.setLastModifiedTime(file, FileTime.fromMillis(1_000));
+                Files.setLastModifiedTime(other, FileTime.fromMillis(1_000));
                 repository().storeModule(module("test.first.org", version));
 
                 assertEquals(new Version(version), repository().loadModule("test.first.org").getVersion(), copy);
