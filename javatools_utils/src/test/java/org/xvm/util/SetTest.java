@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,28 +72,6 @@ public class SetTest {
             }
         } else {
             replayTest(sTest);
-        }
-    }
-
-    @Test @Disabled
-    public void sizeTestHashSet() {
-        sizeTest(new HashSet<>());
-    }
-
-    @Test @Disabled
-    public void sizeTestListSet() {
-        sizeTest(new ListSet<>());
-    }
-
-    static void sizeTest(final Set<Integer> set) {
-        int  c     = 0;
-        long start = System.currentTimeMillis();
-        while (true) {
-            set.add(++c);
-            if (c % 1000000 == 0) {
-                out((c / 1000000) + "m in " + (System.currentTimeMillis() - start) + "ms");
-                break;
-            }
         }
     }
 

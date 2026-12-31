@@ -3,8 +3,11 @@ package org.xvm.compiler;
 import java.io.File;
 import java.io.IOException;
 
-import org.junit.jupiter.api.Disabled;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -12,6 +15,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Unit tests for the Source class.
  */
 public class SourceTest {
+    @TempDir
+    Path dir;
+
+    /**
+     * @return a source file with Unicode escapes of both lengths
+     */
+    private File file()
+            throws IOException {
+        return Files.writeString(dir.resolve("Source_1.x"), "this\\u0020is a test\nof\\U00000020Unicode\n").toFile();
+    }
+
     @Test
     public void testSimple() {
         String sCode = "hello world!";
@@ -23,11 +37,10 @@ public class SourceTest {
         assertEquals(sCode, builder.toString());
     }
 
-    @Test @Disabled
+    @Test
     public void testFile1()
             throws IOException {
-        Source source = new Source(
-                new File(SourceTest.class.getResource("Source_1.x").getPath()));
+        Source source = new Source(file());
         assertEquals(0, source.getLine());
         assertEquals(0, source.getOffset());
 
@@ -42,11 +55,10 @@ public class SourceTest {
         assertEquals(0, source.getOffset());
     }
 
-    @Test @Disabled
+    @Test
     public void testFile1Rewind()
             throws IOException {
-        Source source = new Source(
-                new File(SourceTest.class.getResource("Source_1.x").getPath()));
+        Source source = new Source(file());
         assertEquals(0, source.getLine());
         assertEquals(0, source.getOffset());
 
@@ -76,11 +88,10 @@ public class SourceTest {
         assertEquals(0, source.getOffset());
     }
 
-    @Test @Disabled
+    @Test
     public void testFile1Reset()
             throws IOException {
-        Source source = new Source(
-                new File(SourceTest.class.getResource("Source_1.x").getPath()));
+        Source source = new Source(file());
 
         int iLinePre1     = source.getLine();
         int iOffsetPre1   = source.getOffset();

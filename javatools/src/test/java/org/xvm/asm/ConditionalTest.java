@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.util.Map;
 import java.util.Set;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.constants.AllCondition;
@@ -14,6 +13,7 @@ import org.xvm.asm.constants.ConditionalConstant.Influence;
 import org.xvm.asm.constants.NamedCondition;
 import org.xvm.asm.constants.VersionConstant;
 import org.xvm.asm.constants.VersionedCondition;
+import org.xvm.asm.op.Return_0;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Tests for ConditionalConstant and related structures.
  */
 public class ConditionalTest {
-    @Test @Disabled
+    @Test
     public void testSimple() {
         FileStructure  file  = new FileStructure("test");
         ConstantPool   pool  = file.getConstantPool();
@@ -68,7 +68,7 @@ public class ConditionalTest {
         assertEquals(mapE.get(condY), Influence.OR);
     }
 
-    @Test @Disabled
+    @Test
     public void testDiamond()
             throws IOException {
         FileStructure      file   = new FileStructure("test");
@@ -79,19 +79,15 @@ public class ConditionalTest {
         VersionedCondition condV2 = pool.ensureVersionedCondition(v2);
         AnyCondition       condVB = pool.ensureAnyCondition(condV1, condV2);
         ModuleStructure    module = file.getModule();
-        ClassStructure     clz    = module.createClass(Constants.Access.PUBLIC, Component.Format.CLASS, "Util", null);
-        PackageStructure   pkg    = module.createPackage(Constants.Access.PUBLIC, "Util", null);
-        MethodStructure    method = clz.createMethod(false, Constants.Access.PUBLIC, null,
+        // class is v1, package is v2
+        ClassStructure   clz    = module.createClass(Constants.Access.PUBLIC, Component.Format.CLASS, "Util", condV1);
+        PackageStructure pkg    = module.createPackage(Constants.Access.PUBLIC, "Util", condV2);
+        MethodStructure  method = clz.createMethod(false, Constants.Access.PUBLIC, null,
                                         Parameter.NO_PARAMS, "foo", Parameter.NO_PARAMS, true, true);
+        method.createCode().add(new Return_0());
 
         // module is both v1 and v2
         module.setCondition(condVB);
-
-        // class is v1
-        clz.setCondition(condV1);
-
-        // package is v2
-        pkg.setCondition(condV2);
 
         // method is both
         method.setCondition(condVB);

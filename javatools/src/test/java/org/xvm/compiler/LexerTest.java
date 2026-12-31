@@ -1,10 +1,10 @@
 package org.xvm.compiler;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import org.xvm.asm.ErrorList;
@@ -58,9 +58,18 @@ public class LexerTest {
         lexit("{1e10, .123e43, -2.5E-99}");
     }
 
-    @Test @Disabled
-    public void testUnsupportedForNowNums() {
-        lexit("{1p10, .123p43, -2.5P-99 0x123.ABC 0b001.1001 0o713.415}");
+    @Test
+    public void testBinaryExponentsAndFractions() {
+        ErrorList errlist = new ErrorList(5);
+        Lexer lexer = new Lexer(new Source("{1p10, 0.123p43, -2.5P-99 0x123.ABC 0b001.1001 0o713.415}"), errlist);
+        List<Token.Id> ids = new ArrayList<>();
+        while (lexer.hasNext()) {
+            ids.add(lexer.next().getId());
+        }
+        assertEquals(List.of(), errlist.getErrors());
+        assertEquals(List.of(Token.Id.L_CURLY, Token.Id.LIT_FLOAT, Token.Id.COMMA, Token.Id.LIT_FLOAT, Token.Id.COMMA,
+                Token.Id.SUB, Token.Id.LIT_FLOAT, Token.Id.LIT_FLOAT, Token.Id.LIT_FLOAT, Token.Id.LIT_FLOAT,
+                Token.Id.R_CURLY), ids);
     }
 
     @Test
