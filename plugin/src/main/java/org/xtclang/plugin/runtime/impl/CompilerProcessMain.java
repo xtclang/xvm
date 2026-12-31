@@ -93,7 +93,11 @@ public final class CompilerProcessMain {
             switch ((Request) in.readObject()) {
                 case Compile compile -> {
                     final var thread = new Thread(() -> compile(compile), "xtc-compile-" + compile.id());
-                    thread.setUncaughtExceptionHandler((_, _) -> Runtime.getRuntime().halt(1));
+                    thread.setUncaughtExceptionHandler((_, e) -> {
+                        // which the daemon quotes
+                        e.printStackTrace();
+                        Runtime.getRuntime().halt(1);
+                    });
                     compiles.put(compile.id(), thread);
                     thread.start();
                 }

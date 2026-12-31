@@ -44,6 +44,7 @@ class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");
 
+    private static final Pattern DAEMON = Pattern.compile("Gradle daemon (\\d+)");
     private static final Pattern PROCESS = Pattern.compile("Using compiler process (\\d+) after");
 
     @TempDir
@@ -84,6 +85,7 @@ class EmbeddedByteIdentityTest {
         // two builds that keep, the default, both with the configuration that the build before them cached, which does not
         // hold the property: the second compiles in a process that the first one started, and both write the same modules
         final var processes = new ArrayList<Set<String>>();
+        final var daemons = new HashSet<String>();
         for (int i = 0; i < 2; i++) {
             for (final String dir : PROJECTS) {
                 deleteTree(project.resolve(dir).resolve("build/xtc/main/lib"));
@@ -92,6 +94,7 @@ class EmbeddedByteIdentityTest {
             assertTrue(output.contains("Reusing configuration cache"), output);
             final var used = PROCESS.matcher(output).results().map(match -> match.group(1)).collect(Collectors.toSet());
             assertFalse(used.isEmpty(), output);
+            DAEMON.matcher(output).results().map(match -> match.group(1)).forEach(daemons::add);
             assertFalse(output.contains("run ATTACHED instead"), output);
             processes.add(used);
             final Map<String, byte[]> modules = modules();
@@ -100,6 +103,7 @@ class EmbeddedByteIdentityTest {
         }
         // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its
         // end leaves the one used last
+        assertEquals(1, daemons.size(), "Gradle replaced the daemon between builds");
         final var shared = new HashSet<>(processes.getFirst());
         shared.retainAll(processes.getLast());
         assertEquals(1, shared.size(), processes::toString);
@@ -108,7 +112,8 @@ class EmbeddedByteIdentityTest {
         deleteTree(project.resolve("gamma/build/xtc/main/lib"));
         final String output = build("embedded", "-PxtcEmbeddedMaxHeap=1k").getOutput();
         // gamma and broken compile, and the build says once why both run forked
-        final var instead = "EMBEDDED compiles run ATTACHED instead: The compiler process ended with exit value 1";
+        final var instead = "EMBEDDED compiles run ATTACHED instead, where embeddedMaxHeap does not apply: The compiler process" +
+            " ended with exit value 1";
         assertEquals(1, output.split(Pattern.quote(instead), -1).length - 1, output);
         assertArrayEquals(forked.get("gamma/Gamma.xtc"), modules().get("gamma/Gamma.xtc"));
         final String switched = build("attached").getOutput();
@@ -155,7 +160,13 @@ class EmbeddedByteIdentityTest {
             PROJECTS.stream().map(name -> '"' + name + '"').toList()) + ")\n");
         // more than Gradle's default heap, as large builds want for EMBEDDED compiles; every mode gets the same daemon
         write("gradle.properties", "org.gradle.jvmargs=-Xmx1g -Dfile.encoding=UTF-8\n");
-        write("build.gradle.kts", "");
+        write("build.gradle.kts", """
+            subprojects {
+                tasks.matching { it.name == "compileXtc" }.configureEach {
+                    doFirst { println("Gradle daemon " + ProcessHandle.current().pid()) }
+                }
+            }
+            """);
 
         project("ecstasy", javatools, List.of(), """
             sourceSets {

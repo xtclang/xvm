@@ -94,20 +94,6 @@ class LauncherArgumentsTest {
     }
 
     @Test
-    void theCompilerProcessHasTheHeapThatTheExtensionOrTheTaskSets() {
-        final var project = ProjectBuilder.builder().build();
-        project.setVersion("1.0");
-        project.getPluginManager().apply(XtcPlugin.class);
-        final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
-        assertFalse(task.getEmbeddedMaxHeap().isPresent());
-
-        project.getExtensions().getByType(XtcCompilerExtension.class).getEmbeddedMaxHeap().set("2g");
-        assertEquals("2g", task.getEmbeddedMaxHeap().get());
-        task.getEmbeddedMaxHeap().set("3g");
-        assertEquals("3g", task.getEmbeddedMaxHeap().get());
-    }
-
-    @Test
     void selectedModuleMethodReachesTheLauncher() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");

@@ -91,6 +91,7 @@ final class LibraryModules {
                 structure = files.get(file);
                 log.accept((files.reuses() > reuses ? "Reused " : "Read ") + file);
             } catch (final IOException | RuntimeException e) {
+                log.accept("Cannot read " + file + " apart from its directory: " + e);
                 return repository(entry, errs);
             }
             if (structure.children().stream().filter(module -> !module.isFingerprint()).count() != 1) {

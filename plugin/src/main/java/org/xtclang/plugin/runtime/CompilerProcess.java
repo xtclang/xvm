@@ -52,20 +52,41 @@ import org.xtclang.plugin.runtime.CompileMessage.Trim;
  */
 final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     /**
-     * How long a cancelled compile gets to stop at the compiler's next check before the process is ended. Gradle ends its
-     * daemon 10 seconds after a cancel that has not stopped the build, so this has to be well below that.
+     * How long a process may take to say that it can take a compile. One that fails to start ends, which is noticed at
+     * once, so this is only against a hang, and well above what a busy machine needs.
      */
-    static final Duration CANCEL = Duration.ofSeconds(5);
-    static final Duration STARTUP = Duration.ofSeconds(30);
+    static final Duration STARTUP = Duration.ofMinutes(5);
+
+    /**
+     * How long to wait for a killed process, and for the last of what it printed, which is only against a hang.
+     */
+    private static final Duration END = Duration.ofMinutes(1);
+
+    /**
+     * How long this waits for a process.
+     *
+     * @param cancel how long a cancelled compile gets to stop at the compiler's next check before the process is ended.
+     *               Gradle ends its daemon 10 seconds after a cancel that has not stopped the build, so this has to be
+     *               well below that
+     * @param quiet  how long a compile may log nothing before the process is asked whether it still runs
+     * @param reply  how long the process then gets to answer, which only one that hangs should reach
+     */
+    record Limits(Duration cancel, Duration quiet, Duration reply) {
+        static final Limits DEFAULT = new Limits(Duration.ofSeconds(5), Duration.ofMinutes(1), Duration.ofMinutes(5));
+    }
+
     private static final int QUEUE_CAPACITY = 256;
     private static final int STDERR_LINE_LIMIT = 4096;
+
+    // the exit value of a process that a SIGKILL ended
+    private static final int KILLED = 137;
+    private static final String KILLED_HINT = " (the system killed it, often for want of memory)";
 
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;
 
     private final Path directory;
-    private final Duration cancel;
-    private final Duration checkInterval;
+    private final Limits limits;
     private final Runnable cleanup;
     private final CompileLog log;
     private final Process process;
@@ -92,21 +113,15 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      *
      * @param command   the command that starts it
      * @param directory its working directory, which should not be a build's, as the process may outlive the build
-     * @param cancel    how long a cancelled compile gets to stop
+     * @param limits    how long to wait for the process
      * @param cleanup   runs once the process has ended
      * @param log       the log for what is not a compile's, which has to outlive a task
      * @throws CompilerProcessStartException if it cannot start; the cleanup does not run then
      */
-    CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
+    CompilerProcess(final List<String> command, final Path directory, final Limits limits, final Runnable cleanup,
             final CompileLog log) {
-        this(command, directory, cancel, cleanup, log, Duration.ofMinutes(1));
-    }
-
-    CompilerProcess(final List<String> command, final Path directory, final Duration cancel, final Runnable cleanup,
-            final CompileLog log, final Duration checkInterval) {
         this.directory = directory;
-        this.cancel = cancel;
-        this.checkInterval = checkInterval;
+        this.limits = limits;
         this.cleanup = cleanup;
         this.log = log;
         try {
@@ -126,7 +141,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             // such as no thread to be had: nobody would use the process, or end it
             process.destroyForcibly();
             // Windows deletes no file that it has open
-            process.onExit().completeOnTimeout(process, cancel.toMillis(), TimeUnit.MILLISECONDS).join();
+            process.onExit().completeOnTimeout(process, limits.cancel().toMillis(), TimeUnit.MILLISECONDS).join();
             throw new CompilerProcessStartException("Cannot talk to the compiler process: " + e, e);
         }
     }
@@ -135,8 +150,9 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     void awaitReady(final Duration timeout) {
         try {
             if (!ready.await(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-                end("startup timed out");
-                throw new CompilerProcessStartException("The compiler process did not start within " + timeout, null);
+                stopAndWait("startup timed out");
+                throw new CompilerProcessStartException("The compiler process did not start within " +
+                    timeout.toSeconds() + " s" + lastPrinted(), null);
             }
             if (!started) {
                 throw new CompilerProcessStartException("The compiler process" + ended, null);
@@ -208,11 +224,11 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 try {
                     final long remaining = deadline - System.nanoTime();
                     final Answer answer = interrupted && remaining <= 0 ? null :
-                        own.poll(interrupted ? remaining : checkInterval.toNanos(), TimeUnit.NANOSECONDS);
+                        own.poll(interrupted ? remaining : (checking ? limits.reply() : limits.quiet()).toNanos(),
+                            TimeUnit.NANOSECONDS);
                     if (answer == null && !interrupted) {
                         if (checking) {
-                            stopAndWait("the compiler process stopped responding");
-                            throw new CompilerProcessException("The compiler process stopped responding", null);
+                            throw stopped("it stopped responding");
                         }
                         checking = true;
                         send(new Check(id));
@@ -222,9 +238,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                     switch (answer) {
                         case Running _ -> {}
                         case null -> {
-                            stopAndWait("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
-                            throw new CompilerProcessException("The compiler process " + pid() + " was ended: " +
-                                reason, null);
+                            throw stopped("a cancelled compile did not stop within " + limits.cancel().toMillis() + " ms");
                         }
                         case Line line -> {
                             if (!interrupted) {
@@ -243,7 +257,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 } catch (final InterruptedException _) {
                     if (!interrupted) {
                         interrupted = true;
-                        deadline = System.nanoTime() + cancel.toNanos();
+                        deadline = System.nanoTime() + limits.cancel().toNanos();
                         send(new Cancel(id));
                     }
                 }
@@ -255,10 +269,21 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
         }
     }
 
+    // ends the process for a compile, which fails with the first reason that the process was ended for
+    private CompilerProcessException stopped(final String why) {
+        stopAndWait(why);
+        return new CompilerProcessException("The compiler process " + pid() + " was ended: " + reason + lastPrinted(), null);
+    }
+
     private void stopAndWait(final String why) {
         end(why);
-        // Wait for the operating system, independently of the answer and logging threads.
-        process.toHandle().onExit().join();
+        // Wait for the operating system, independently of the answer and logging threads. A process that the system cannot
+        // end, as one that waits for a dead network drive, must not hold the build.
+        final var handle = process.toHandle();
+        handle.onExit().completeOnTimeout(handle, END.toMillis(), TimeUnit.MILLISECONDS).join();
+        if (handle.isAlive()) {
+            log.log(CompileLog.Level.WARN, "[plugin] [EMBEDDED] Compiler process " + pid() + " was killed and still runs", null);
+        }
     }
 
     private List<String> result(final Done done) {
@@ -324,7 +349,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             out.reset();
             out.flush();
         } catch (final ObjectStreamException | RuntimeException | Error e) {
-            end("a request to it could not be written: " + e);
+            end("a request to it could not be written: " + e, e);
         } catch (final IOException e) {
             // it has ended, or reads no more; its end says why
             log.debug("[plugin] [EMBEDDED] Cannot write to compiler process {}", pid(), e);
@@ -348,7 +373,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             }
         } catch (final Throwable e) {
             // nothing else reads it, and the process stops once the pipe is full
-            end("what it prints cannot be read: " + e);
+            end("what it prints cannot be read: " + e, e);
         }
     }
 
@@ -385,14 +410,19 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             process.toHandle().destroyForcibly();
         } catch (final Throwable e) {
             // an Error too, as each compile waits for this thread
-            end("what it wrote is no answer: " + e);
+            end("what it wrote is no answer: " + e, e);
         }
         final int exit = process.onExit().join().exitValue();
-        ended = (reason == null ? " ended with exit value " + exit : " was ended: " + reason) + lastPrinted();
+        ended = (reason == null ? " ended with exit value " + exit + (exit == KILLED ? KILLED_HINT : "") : " was ended: " + reason) + lastPrinted();
         ready.countDown();
         answers.keySet().forEach(this::tellEnded);
         writer.shutdownNow();
         cleanup.run();
+    }
+
+    private void end(final String why, final Throwable cause) {
+        end(why);
+        log.debug("[plugin] [EMBEDDED] Ended compiler process {}", pid(), cause);
     }
 
     // by its handle: destroying the Process closes its streams, and what it printed last would be lost
@@ -411,7 +441,8 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
 
     private String lastPrinted() {
         try {
-            printed.join(Duration.ofSeconds(1));
+            // at the end of its output, so at once
+            printed.join(END);
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
         }

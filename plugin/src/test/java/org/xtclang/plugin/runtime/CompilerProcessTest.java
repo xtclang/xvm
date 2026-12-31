@@ -20,36 +20,54 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import org.xtclang.plugin.runtime.CompilerProcess.CompilerProcessException;
+import org.xtclang.plugin.runtime.CompilerProcess.Limits;
+
+import org.xvm.testing.Await;
 
 /**
  * What a compiler process does for its compiles when they are cancelled and when it ends, with a process that compiles
  * nothing ({@link FakeCompilerProcess}). The timeouts are only against a hang, on
  * a thread of their own, as a compile takes an interrupt for a cancel.
  */
-@Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+@Timeout(value = Await.LIVELOCK_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class CompilerProcessTest {
     private static final CompileLog NO_LOG = (_, _, _) -> {};
+    // longer than any test, so that only what the test does ends a wait
     private static final Duration LONG = Duration.ofHours(1);
+    private static final Limits PATIENT = new Limits(LONG, LONG, LONG);
+    private static final Limits CANCELS_AT_ONCE = new Limits(Duration.ZERO, LONG, LONG);
 
     private final CountDownLatch cleaned = new CountDownLatch(1);
-    private CompilerProcess process = process(LONG, cleaned::countDown);
+    private CompilerProcess process;
 
     @AfterEach
     void close() {
-        process.close();
+        if (process != null) {
+            process.close();
+        }
     }
 
     @Test
     void startupHasADeadlineBeforeAnyCompileIsAdmitted() {
-        process.close();
-        process = process(Duration.ZERO, () -> {}, "silent");
-        assertThrows(CompilerProcessStartException.class, () -> process.awaitReady(Duration.ofMillis(100)));
+        start(PATIENT, "silent");
+        final var thrown = assertThrows(CompilerProcessStartException.class, () -> process.awaitReady(Duration.ZERO));
+        assertTrue(thrown.getMessage().startsWith("The compiler process did not start within 0 s"), thrown.getMessage());
         assertFalse(process.isUsable());
         assertEquals(0, process.compiles());
     }
 
     @Test
+    void aProcessThatEndsWhileItStartsSaysWhatItPrinted() {
+        start(PATIENT, "fails");
+        final var thrown = assertThrows(CompilerProcessStartException.class, () -> process.awaitReady(LONG));
+        assertTrue(thrown.getMessage().startsWith("The compiler process ended with exit value 7, having printed last:\n"),
+            thrown.getMessage());
+        assertTrue(thrown.getMessage().endsWith("\n    last words"), thrown.getMessage());
+    }
+
+    @Test
     void aBrokenLogWaitsForTheProcessToStopBeforeRethrowing() {
+        start(PATIENT);
         final var handle = ProcessHandle.of(process.pid()).orElseThrow();
         final var failure = new IllegalStateException("task logger failed");
         final var thrown = assertThrows(IllegalStateException.class, () ->
@@ -63,17 +81,22 @@ class CompilerProcessTest {
 
     @Test
     void aLiveProcessThatLosesARequestCannotStallTheBuild() {
-        process.close();
-        process = process(LONG, () -> {}, Duration.ofMillis(200));
-        process.awaitReady(CompilerProcess.STARTUP);
+        start(new Limits(LONG, Duration.ofMillis(1), Duration.ofMillis(1)));
         final var thrown = assertThrows(CompilerProcessException.class, () -> compile(FakeCompilerProcess.IGNORE_CANCEL));
         assertTrue(thrown.getMessage().contains("stopped responding"), thrown.getMessage());
         assertFalse(process.isUsable());
     }
 
     @Test
+    void aSilentCompileThatAnswersThatItRunsIsNotEnded() {
+        start(new Limits(LONG, Duration.ofMillis(1), LONG));
+        assertEquals(List.of("checked"), compile(FakeCompilerProcess.DONE_AFTER_CHECKS));
+        assertTrue(process.isUsable());
+    }
+
+    @Test
     void aFloodOfLogLinesCannotExtendCancellation() throws Exception {
-        restart(Duration.ofMillis(50));
+        start(new Limits(Duration.ofMillis(50), LONG, LONG));
         final var thrown = new Cancellable(FakeCompilerProcess.FLOOD).cancel();
         assertTrue(thrown.getMessage().contains("cancelled compile did not stop"), thrown.getMessage());
         assertFalse(process.isUsable());
@@ -81,6 +104,7 @@ class CompilerProcessTest {
 
     @Test
     void compilesShareTheProcessWhichIsCleanedUpAfterOnceItIsClosed() throws Exception {
+        start(PATIENT);
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         assertEquals(2, process.compiles());
@@ -96,6 +120,7 @@ class CompilerProcessTest {
 
     @Test
     void aCancelledCompileIsWaitedForAndTheProcessServesOthersMeanwhileAndAfter() throws Exception {
+        start(PATIENT);
         final var waiting = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         final var thrown = waiting.cancel();
@@ -107,6 +132,7 @@ class CompilerProcessTest {
 
     @Test
     void aCancelledCompileFailsThoughItWasDone() throws Exception {
+        start(PATIENT);
         final var thrown = new Cancellable(FakeCompilerProcess.SUCCEED_ON_CANCEL).cancel();
         assertEquals("Interrupted while compiling: the compile was cancelled", thrown.getMessage());
         assertTrue(process.isUsable());
@@ -114,7 +140,7 @@ class CompilerProcessTest {
 
     @Test
     void aCancelledCompileThatDoesNotStopEndsWithItsProcess() throws Exception {
-        restart(Duration.ZERO);
+        start(CANCELS_AT_ONCE);
         final var thrown = new Cancellable(FakeCompilerProcess.IGNORE_CANCEL).cancel();
         assertTrue(thrown.getMessage().startsWith("The compiler process " + process.pid() +
             " was ended: a cancelled compile did not stop within 0 ms"), thrown.getMessage());
@@ -123,7 +149,7 @@ class CompilerProcessTest {
 
     @Test
     void aCompileThatTheProcessDoesNotReadCanBeCancelled() throws Exception {
-        restart(Duration.ZERO);
+        start(CANCELS_AT_ONCE);
         final var stalled = new Cancellable(FakeCompilerProcess.READ_NO_MORE);
         // more than any pipe holds
         final var unread = new Cancellable(request(FakeCompilerProcess.ANSWER,
@@ -135,6 +161,7 @@ class CompilerProcessTest {
 
     @Test
     void anInterruptedThreadStartsNoCompile() {
+        start(PATIENT);
         Thread.currentThread().interrupt();
         assertThrows(CompilerProcessException.class, () -> compile(FakeCompilerProcess.ANSWER));
         assertTrue(Thread.interrupted());
@@ -143,6 +170,7 @@ class CompilerProcessTest {
 
     @Test
     void aProcessThatEndsFailsItsCompilesWithWhatItPrintedLast() throws Exception {
+        start(PATIENT);
         final var other = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
         final var thrown = assertThrows(CompilerProcessException.class, () -> compile(FakeCompilerProcess.EXIT));
         // the JVM may print a line of its own before
@@ -156,6 +184,7 @@ class CompilerProcessTest {
 
     @Test
     void aProcessWhoseOutputIsNoMessageIsEnded() {
+        start(PATIENT);
         final var thrown = assertThrows(CompilerProcessException.class,
             () -> compile(FakeCompilerProcess.PRINT_TO_ANSWERS));
         assertTrue(thrown.getMessage().contains("was ended: what it wrote is no answer: "), thrown.getMessage());
@@ -164,6 +193,7 @@ class CompilerProcessTest {
 
     @Test
     void anInternalErrorMakesTheProcessUnusableThoughItRuns() {
+        start(PATIENT);
         assertEquals(List.of("internal error"), compile(FakeCompilerProcess.INTERNAL_ERROR));
         assertFalse(process.isUsable());
         assertTrue(ProcessHandle.of(process.pid()).orElseThrow().isAlive());
@@ -171,6 +201,7 @@ class CompilerProcessTest {
 
     @Test
     void trimmingReachesTheProcess() {
+        start(PATIENT);
         process.trim();
         assertEquals(List.of("trims 1"), compile(FakeCompilerProcess.COUNT_TRIMS));
     }
@@ -178,7 +209,7 @@ class CompilerProcessTest {
     @Test
     void aProcessThatCannotStartSaysWhy() {
         final var thrown = assertThrows(CompilerProcessStartException.class, () -> new CompilerProcess(List.of("no-such-java"),
-            directory(), LONG, () -> {}, NO_LOG));
+            directory(), PATIENT, () -> {}, NO_LOG));
         assertTrue(thrown.getMessage().startsWith("Cannot start the compiler process: Cannot run program \"no-such-java\": "),
             thrown.getMessage());
     }
@@ -226,24 +257,15 @@ class CompilerProcessTest {
         }
     }
 
-    private void restart(final Duration cancel) {
-        process.close();
-        process = process(cancel, () -> {});
+    // with an argument, one that never says that it can take a compile
+    private void start(final Limits limits, final String... args) {
+        final var command = Stream.concat(Stream.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+            "-cp", System.getProperty("java.class.path"), FakeCompilerProcess.class.getName()), Stream.of(args)).toList();
+        process = new CompilerProcess(command, directory(), limits, cleaned::countDown, NO_LOG);
     }
 
     private List<String> compile(final String what) {
         return process.compile(request(what, List.of()), NO_LOG);
-    }
-
-    private static CompilerProcess process(final Duration cancel, final Runnable cleanup, final String... args) {
-        return process(cancel, cleanup, LONG, args);
-    }
-
-    private static CompilerProcess process(final Duration cancel, final Runnable cleanup, final Duration checkInterval,
-            final String... args) {
-        final var command = Stream.concat(Stream.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            "-cp", System.getProperty("java.class.path"), FakeCompilerProcess.class.getName()), Stream.of(args)).toList();
-        return new CompilerProcess(command, directory(), cancel, cleanup, NO_LOG, checkInterval);
     }
 
     private static Path directory() {

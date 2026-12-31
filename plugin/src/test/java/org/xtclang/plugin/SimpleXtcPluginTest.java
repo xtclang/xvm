@@ -104,6 +104,7 @@ public class SimpleXtcPluginTest {
         final var main = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         final var test = project.getTasks().named("compileTestXtc", XtcCompileTask.class).get();
         final var defaults = XtcProjectDelegate.resolveXtcCompileExtension(project);
+        assertFalse(main.getEmbeddedMaxHeap().isPresent());
         defaults.getEmbeddedKeepBetweenBuilds().set(true);
         defaults.getEmbeddedMaxKeptProcesses().set(2);
         defaults.getEmbeddedMaxHeap().set("768m");

@@ -109,8 +109,14 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     private List<String> compileRequest(final EmbeddedCompileRequest request, final CompileLog logger) {
         final long start = System.nanoTime();
-        final var split = new ModulePathSplitter(copies, logger, compilers)
-            .split(request.modulePath(), request.outputDir());
+        final ModulePathSplit split;
+        try {
+            split = new ModulePathSplitter(copies, logger, compilers).split(request.modulePath(), request.outputDir());
+        } catch (final RuntimeException e) {
+            // such as a damaged private copy that cannot be made again, which would fail each later compile too
+            compilers.failed();
+            throw e;
+        }
         try (EmbeddedCompilers.Lease lease = compilers.lease(split)) {
             // before the compile starts, so that one that never ends has said what it compiles, and with what
             logger.info("[plugin] [EMBEDDED] Compiling {} module(s) to {}, after {} ms reading the module path and" +

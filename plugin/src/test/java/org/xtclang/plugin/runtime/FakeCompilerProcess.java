@@ -12,6 +12,7 @@ import org.xtclang.plugin.runtime.CompileMessage.Check;
 import org.xtclang.plugin.runtime.CompileMessage.Compile;
 import org.xtclang.plugin.runtime.CompileMessage.Done;
 import org.xtclang.plugin.runtime.CompileMessage.Line;
+import org.xtclang.plugin.runtime.CompileMessage.Running;
 import org.xtclang.plugin.runtime.CompileMessage.Thrown;
 import org.xtclang.plugin.runtime.CompileMessage.Trim;
 
@@ -29,14 +30,18 @@ final class FakeCompilerProcess {
     static final String EXIT = "exit";
     static final String PRINT_TO_ANSWERS = "print";
     static final String COUNT_TRIMS = "trims";
+    static final String DONE_AFTER_CHECKS = "checks";
 
     private FakeCompilerProcess() {
     }
 
     /**
-     * @param args none, or any for a process that never says that it can take a compile
+     * @param args none, or for a process that never says that it can take a compile, "silent" or "fails", which ends
      */
     public static void main(final String[] args) throws Exception {
+        if (List.of(args).contains("fails")) {
+            fail();
+        }
         if (args.length > 0) {
             new CountDownLatch(1).await();
         }
@@ -45,6 +50,7 @@ final class FakeCompilerProcess {
         out.flush();
         String waiting = "";
         int trims = 0;
+        int checks = 0;
         final var in = new ObjectInputStream(System.in);
         while (true) {
             switch (in.readObject()) {
@@ -63,10 +69,7 @@ final class FakeCompilerProcess {
                                 out.flush();
                             }
                         }
-                        case EXIT -> {
-                            System.err.println("last words");
-                            Runtime.getRuntime().halt(7);
-                        }
+                        case EXIT -> fail();
                         case PRINT_TO_ANSWERS -> raw.println("no message");
                         case READ_NO_MORE -> {
                             out.flush();
@@ -75,7 +78,12 @@ final class FakeCompilerProcess {
                         default -> waiting = what;
                     }
                 }
-                case Check _ -> {}
+                case Check check -> {
+                    if (waiting.equals(DONE_AFTER_CHECKS)) {
+                        out.writeObject(++checks < 3 ? new Running(check.id())
+                            : new Done(check.id(), List.of("checked"), null, false));
+                    }
+                }
                 case Cancel cancel -> {
                     switch (waiting) {
                         case WAIT_FOR_CANCEL ->
@@ -90,5 +98,10 @@ final class FakeCompilerProcess {
             }
             out.flush();
         }
+    }
+
+    private static void fail() {
+        System.err.println("last words");
+        Runtime.getRuntime().halt(7);
     }
 }

@@ -53,6 +53,8 @@ public abstract class EmbeddedRuntimeBuildService
     private static final String COMPILER_PROCESS_CLASS = "org.xtclang.plugin.runtime.impl.CompilerProcessMain";
     // DirRepository of javatools reads it when its class is loaded
     private static final String CACHE_DIRECTORY = "XTC_CACHE_DIR";
+    // of an OutOfMemoryError that a larger heap helps against, unlike one for metaspace or threads
+    private static final List<String> HEAP_EXHAUSTED = List.of("Java heap space", "GC overhead limit exceeded");
     // the name of each javatools jar's private copy
     private static final String COPIED_JAR = "javatools.jar";
 
@@ -128,7 +130,7 @@ public abstract class EmbeddedRuntimeBuildService
                 compiler.compiles());
             return compile(compiler, request, logger);
         } catch (final GradleException e) {
-            if (e.getMessage().contains("OutOfMemoryError")) {
+            if (HEAP_EXHAUSTED.stream().anyMatch(e.getMessage()::contains)) {
                 final String hint = process.maxHeap() == null
                     ? "The task's jvmArgs size the heap of the compiler process"
                     : "The compiler process has a maximum heap of " + process.maxHeap() +
@@ -178,7 +180,7 @@ public abstract class EmbeddedRuntimeBuildService
                 .collect(Collectors.joining(File.pathSeparator));
             final Path directory = copies.root();
             final var command = processCommand(key.process(), key.runtime().assertions(), classPath, directory);
-            return new CompilerProcess(command, directory, CompilerProcess.CANCEL, () -> copies.close(log), log);
+            return new CompilerProcess(command, directory, CompilerProcess.Limits.DEFAULT, () -> copies.close(log), log);
         } catch (final CompilerProcessStartException e) {
             copies.close(log);
             throw e;
@@ -262,13 +264,26 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
+     * Warns that a compiler process did not start, once per build for each reason. Unlike the other reasons to compile
+     * ATTACHED, nothing of the build's settings says that it would not.
+     */
+    public void logStartFailure(final CompilerProcessStartException e, final Logger logger) {
+        logOnce(LogLevel.WARN, "EMBEDDED compiles run ATTACHED instead, where embeddedMaxHeap does not apply: " +
+            e.getMessage(), logger);
+    }
+
+    /**
      * Logs a line about EMBEDDED compiles once per build.
      *
      * @param line what to say
      */
     public void logOnce(final String line, final Logger logger) {
+        logOnce(LogLevel.LIFECYCLE, line, logger);
+    }
+
+    private void logOnce(final LogLevel level, final String line, final Logger logger) {
         if (notes.add(line)) {
-            logger.lifecycle("[plugin] {}", line);
+            logger.log(level, "[plugin] {}", line);
         }
     }
 
