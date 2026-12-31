@@ -109,6 +109,11 @@ public class Decimal64
     }
 
     @Override
+    public Decimal64 neg() {
+        return new Decimal64(m_nBits ^ SIGN_BIT);
+    }
+
+    @Override
     public void writeBytes(DataOutput out)
             throws IOException {
         out.writeLong(m_nBits);

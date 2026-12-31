@@ -102,6 +102,11 @@ public class Decimal32
     }
 
     @Override
+    public Decimal32 neg() {
+        return new Decimal32(m_nBits ^ SIGN_BIT);
+    }
+
+    @Override
     public void writeBytes(DataOutput out) throws IOException {
         out.writeInt(m_nBits);
     }

@@ -124,6 +124,11 @@ public class Decimal128
     }
 
     @Override
+    public Decimal128 neg() {
+        return new Decimal128(m_nHBits ^ SIGN_BIT, m_nLBits);
+    }
+
+    @Override
     public void writeBytes(DataOutput out) throws IOException {
         out.writeLong(m_nHBits);
         out.writeLong(m_nLBits);

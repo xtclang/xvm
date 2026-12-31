@@ -351,18 +351,10 @@ public abstract class Decimal {
     }
 
     public Decimal abs() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().abs());
-        }
-        return isSigned() ? infinity(false) : this;
+        return isSigned() ? neg() : this;
     }
 
-    public Decimal neg() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().negate());
-        }
-        return infinity(!isSigned());
-    }
+    public abstract Decimal neg();
 
     public Decimal floor() {
         if (isFinite()) {
