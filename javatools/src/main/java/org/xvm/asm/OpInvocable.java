@@ -345,10 +345,7 @@ public abstract class OpInvocable extends Op {
         if (m_nTarget == A_THIS || m_nTarget == A_STRUCT) {
             // apply branch narrowing to the resolved receiver, not the declaration's formal type;
             // e.g. List<Char>.SubList must retain its Char parent parameter
-            TypeConstant typeNarrow = tmx.augmentPropertyType(bctx.thisType.removeAccess(), getAddress());
-
-            typeTarget = typeTarget.removeAccess().combine(pool, typeNarrow).
-                    ensureAccess(typeTarget.getAccess()); // PRIVATE or STRUCT
+            typeTarget = tmx.augmentPropertyType(typeTarget, getAddress());
         }
 
         MethodInfo        infoMethod = computeMethodInfo(bctx, typeTarget);
@@ -580,6 +577,9 @@ public abstract class OpInvocable extends Op {
         }
     }
 
+    /**
+     * Resolve the invoked method.
+     */
     protected MethodInfo computeMethodInfo(BuildContext bctx, TypeConstant typeTarget) {
         if (typeTarget.containsFormalType(true)) {
             for (TypeConstant typeParam : typeTarget.getParamTypesArray()) {
@@ -593,14 +593,13 @@ public abstract class OpInvocable extends Op {
             }
         }
 
-        TypeInfo       infoTarget = bctx.getTypeInfo(typeTarget);
-        MethodConstant idMethod   = bctx.getConstant(m_nMethodId, MethodConstant.class);
-
+        MethodConstant idMethod = bctx.getConstant(m_nMethodId, MethodConstant.class);
         if (bctx.getPropertyHosting(typeTarget) instanceof PropertyHosting hosting &&
                 hosting.findMethod(idMethod) instanceof MethodInfo method) {
             return method;
         }
 
+        TypeInfo   infoTarget = bctx.getTypeInfo(typeTarget);
         MethodInfo infoMethod = infoTarget.getMethodById(idMethod, true); // runtime hack
         if (infoMethod == null) {
             SignatureConstant sig    = idMethod.getSignature();

@@ -8,6 +8,7 @@ package longArmTests {
         // testPartialSpecialization();
         // testDependentWidening();
         testConditionalMixin();
+        testFormalReturnType();
         testClasses();
     }
 
@@ -88,6 +89,23 @@ package longArmTests {
         Simple simple = new Simple("hello");
         HBag<Simple> bagSimple = new HBag(simple);
         assert bagSimple.get() == simple;
+    }
+
+    void testFormalReturnType() {
+        Index<String> index = new Index(["one", "two"]);
+        assert index.first() == "one";
+
+        class Index<Key>(Key[] keys)
+                incorporates conditional Hasher<Key extends immutable Hashable> {
+            Key[] allKeys() = keys;
+
+            Key first() {
+                List<Key> list = allKeys();
+                return list[0];
+            }
+        }
+
+        mixin Hasher<Key extends immutable Hashable> into Index<Key> {}
     }
 
     void testClasses() {

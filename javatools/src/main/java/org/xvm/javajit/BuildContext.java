@@ -806,7 +806,7 @@ public class BuildContext {
             registerInfos.put(Op.A_THIS,
                     new SingleSlot(Op.A_THIS, implicitCount - 1, Specific,
                             structType, CD_this, "thi$"));
-            typeMatrix.declare(-1, Op.A_THIS, structType);
+            declareThis(structType);
         } else if (isStatic) {
             typeMatrix.ensureMutableView(0);
         } else if (!thisType.isJitPrimitive()) {
@@ -823,7 +823,7 @@ public class BuildContext {
             }
 
             registerInfos.put(Op.A_THIS, regThis);
-            typeMatrix.declare(-1, Op.A_THIS, thisType);
+            declareThis(thisType);
         }
 
         for (int i = 0, c = params.length; i < c; i++) {
@@ -1046,6 +1046,36 @@ public class BuildContext {
 
             registerFinalizer(code, name, desc, implicitCount, params);
         }
+    }
+
+    /**
+     * Declare the type of {@code this} in the {@link TypeMatrix} at method entry.
+     *
+     * <p>Preserve the formal type parameters of {@code this} so that property reads and method
+     * calls retain the same formal types as the method's parameters and local variables.
+     *
+     * <p>In a mixin body, {@code this} must satisfy the mixin's constraints and provide access to
+     * the incorporating class's members.
+     *
+     * @param thisType  the type of {@code this} with {@code PRIVATE} or {@code STRUCT} access
+     */
+    private void declareThis(TypeConstant thisType) {
+        if (propertyHosting == null && !isL2Primitive && builder.isSpecialized()) {
+            // for example, when embedding ListMapIndex.buildIndex() in ListMap, combine
+            // ListMapIndex<Key, Value> and ListMap<Key, Value> to compile:
+            //
+            //     for (Key key : keyArray) {
+            //         Int hash = Key.hashCode(key);
+            //     }
+            //
+            // ListMap declares the "Key[] keyArray" property, while ListMapIndex
+            // constrains Key to Hashable
+            TypeConstant declaringType = methodStruct.getContainingClass().getFormalType();
+            TypeConstant hostingType   = typeInfo.getIdentity().getFormalType();
+
+            thisType = declaringType.combine(pool(), hostingType).ensureAccess(thisType.getAccess());
+        }
+        typeMatrix.declare(-1, Op.A_THIS, thisType);
     }
 
     /**
@@ -1399,19 +1429,10 @@ public class BuildContext {
             } else if (constant instanceof PropertyConstant propId) {
                 int addr = isReturn ? currOpAddr + 1 : currOpAddr;
 
-                TypeConstant target = thisType;
+                TypeConstant target = isStatic ? thisType : typeMatrix.getType(Op.A_THIS, 0);
                 PropertyInfo prop   = propertyHosting == null ? null : propertyHosting.getField(propId);
                 if (prop == null) {
-                    TypeInfo lookupInfo = typeInfo;
-                    if (builder.isSpecialized() && !isL2Primitive &&
-                            propId.getType().containsFormalType(true)) {
-                        // a shared specialization only knows the constraint; e.g. in ListMap.putAll(),
-                        // both sides of "Key[] oldKeys = keyArray" must have type Key[], even when
-                        // the specialization declares keyArray as (immutable Hashable)[]
-                        lookupInfo = methodStruct.getContainingClass().getFormalType()
-                                .ensureAccess(Access.PRIVATE).ensureTypeInfo();
-                    }
-                    prop = lookupInfo.findProperty(propId);
+                    prop = getTypeInfo(target).findProperty(propId);
                 }
                 if (prop == null) {
                     // the property may only be visible on a narrowed "this"
@@ -1478,7 +1499,11 @@ public class BuildContext {
 
         // obtain the semantic type for this register at the current op
         TypeConstant mtxType = typeMatrix.getType(reg.regId(), currOpAddr);
-        if (mtxType == null) {
+
+        // declareThis() deliberately preserves the formal type for type inference; keep the
+        // original register unless its type has been narrowed
+        if (mtxType == null ||
+                reg.regId() == Op.A_THIS && mtxType.equals(typeMatrix.getType(Op.A_THIS, 0))) {
             return reg;
         }
 
@@ -3026,10 +3051,10 @@ public class BuildContext {
      */
     public void buildSetProperty(CodeBuilder code, int targetId, int propId, int argId) {
         PropertyConstant prop = getConstant(propId, PropertyConstant.class);
-        TypeConstant     type = getArgumentType(targetId);
+        RegisterInfo     reg  = ensureRegister(code, targetId);
 
         buildSetProperty(code,
-                type, () -> loadArgument(code, targetId),
+                reg.type(), () -> reg.load(code),
                 prop, () -> loadArgument(code, argId));
     }
 
