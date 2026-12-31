@@ -22,6 +22,7 @@ import org.gradle.api.tasks.options.Option;
 import org.gradle.api.tasks.options.OptionValues;
 import org.gradle.jvm.toolchain.JavaToolchainService;
 import org.jetbrains.annotations.NotNull;
+import org.xtclang.plugin.XtcConfigurations;
 import org.xtclang.plugin.XtcJavaToolsRuntime;
 import org.xtclang.plugin.XtcLauncherRuntime;
 import org.xtclang.plugin.XtcLauncherTaskExtension;
@@ -93,7 +94,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         // Capture at configuration time
         this.projectDirectory = objects.directoryProperty().value(project.getLayout().getProjectDirectory());
         this.buildDirectory = objects.directoryProperty().value(project.getLayout().getBuildDirectory());
-        this.xdkContentsDir = XtcProjectDelegate.getXdkContentsDir(project);
+        this.xdkContentsDir = XtcConfigurations.getXdkContentsDir(project);
         this.xdkFileTree = xdkContentsDir.map(dir -> objects.fileTree().setDir(dir));
 
         final var sourceSets = XtcSourceSets.getSourceSets(project);
@@ -131,7 +132,7 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
             final var result = objects.fileCollection();
             sourceSetNames.stream()
                 .map(sourceSetName -> {
-                    final String configName = XtcProjectDelegate.incomingXtcModuleDependencies(sourceSetName);
+                    final String configName = XtcConfigurations.incomingXtcModuleDependencies(sourceSetName);
                     requireNonNull(configName, "Incoming configuration not found: " + configName + " (source set: " + sourceSetName + ")");
                     return configurations.getByName(configName);
                 })

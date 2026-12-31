@@ -72,7 +72,7 @@ final class XtcLspModelIntegration {
             task.getSourceFiles().from(compilation.getSource());
             final var configurations = sourceSet.getName().equals(SourceSet.TEST_SOURCE_SET_NAME)
                 ? List.of(project.getConfigurations().getByName("xtcModule"), project.getConfigurations().getByName("xtcModuleTest"))
-                : List.of(project.getConfigurations().getByName(XtcProjectDelegate.incomingXtcModuleDependencies(sourceSet)));
+                : List.of(project.getConfigurations().getByName(XtcConfigurations.incomingXtcModuleDependencies(sourceSet)));
             final var buildPath = root.getBuildTreePath();
             final var buildDirectories = Stream.concat(
                 Stream.of(Map.entry(buildPath, root.getProjectDir().toURI().toString())),
@@ -115,7 +115,7 @@ final class XtcLspModelIntegration {
             // nor is the directory that an earlier build extracted an XDK into; one that does not resolve says why. No
             // failure to resolve or fetch it fails the export.
             final var xdk = selectedXdk(project);
-            final var libraries = XtcProjectDelegate.getXdkContentsDir(project);
+            final var libraries = XtcConfigurations.getXdkContentsDir(project);
             task.getXdkVersion().set(xdk.map(SelectedXdk::version));
             task.getXdkLibraries().set(xdk.flatMap(selected -> libraries.map(directory -> directoryUri(directory.getAsFile()))));
             task.getXdkProject().set(xdk.map(SelectedXdk::project));
