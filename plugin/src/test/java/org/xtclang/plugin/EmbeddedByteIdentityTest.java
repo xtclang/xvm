@@ -34,8 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
  * and the same file names for every module: ecstasy and mack from this repository's sources, then an import chain of
  * three modules, one with a resource directory and a stamped version, one whose task asks for a qualified output name,
  * which both modes give, as the command line's --qualify does, a module compiled with assertions off, a module whose
- * task gives the compiler's JVM a stack size and a system property, which EMBEDDED does not take, two modules of one
- * task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
+ * task gives the compiler's JVM a stack size and a system property, which a compile in the daemon does not take, two
+ * modules of one task, one importing the other, which a forked compile compiles in one pass and EMBEDDED one after the other, and a
  * module that does not compile with its importer, which both modes refuse alike.
  */
 @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
@@ -98,7 +98,8 @@ class EmbeddedByteIdentityTest {
             assertEquals(forked.keySet(), modules.keySet());
             forked.forEach((module, bytes) -> assertArrayEquals(bytes, modules.get(module), module));
         }
-        // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its end leaves the one used last
+        // each build uses one for most tasks, one for delta, without assertions, and one for epsilon's jvmArgs, and its
+        // end leaves the one used last
         final Set<String> shared = new HashSet<>(processes.getFirst());
         shared.retainAll(processes.getLast());
         assertEquals(1, shared.size(), processes::toString);

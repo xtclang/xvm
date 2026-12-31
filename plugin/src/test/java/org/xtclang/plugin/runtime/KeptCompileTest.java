@@ -91,10 +91,31 @@ class KeptCompileTest {
     }
 
     @Test
-    void aTasksJvmArgumentsComeAfterTheMaximumHeap() {
-        final var options = new CompilerProcessOptions("java", List.of("-Xmx3g"), "2g");
-        assertEquals(List.of("-Xmx2g", "-Xmx3g"), EmbeddedRuntimeBuildService.processCommand(options, true, "classes", dir)
-            .stream().filter(arg -> arg.startsWith("-Xmx")).toList());
+    void aTasksJvmArgumentsThatSizeTheHeapTakePrecedence() {
+        assertEquals(List.of("-Xmx3g"), heap(List.of("-Xmx3g"), "2g"));
+        assertEquals(List.of(), heap(List.of("-XX:MaxRAMPercentage=50"), "2g"));
+        assertEquals(List.of(), heap(List.of("-Xms5g"), null));
+        assertEquals(List.of("-Xmx8g"), heap(List.of("-Xms5g"), "8g"));
+        assertEquals(1, heap(List.of("-Xss4m"), null).size());
+    }
+
+    private List<String> heap(final List<String> jvmArgs, final String maxHeap) {
+        return EmbeddedRuntimeBuildService.processCommand(new CompilerProcessOptions("java", jvmArgs, maxHeap), true,
+            "classes", dir).stream().filter(arg -> arg.startsWith("-Xmx")).toList();
+    }
+
+    @Test
+    void aCompileThatRunsOutOfTheHeapOfItsJvmArgumentsNamesThem() throws IOException {
+        final var options = new CompilerProcessOptions(java(), List.of("-Xmx8m"), "1g");
+        final EmbeddedRuntimeBuildService service = EmbeddedCompileRuntimeTest.newService();
+        try {
+            final var failure = assertThrows(GradleException.class, () -> service.compileKept(
+                EmbeddedCompileRuntimeTest.runtime(), request("out"), true, options, LOG));
+            assertTrue(failure.getMessage().contains("The task's jvmArgs size the heap"), failure.getMessage());
+            assertFalse(failure.getMessage().contains("embeddedMaxHeap"), failure.getMessage());
+        } finally {
+            service.close();
+        }
     }
 
     @Test
@@ -169,7 +190,10 @@ class KeptCompileTest {
     }
 
     private static CompilerProcessOptions process(final String maxHeap) {
-        return new CompilerProcessOptions(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-            List.of("-Xss4m"), maxHeap);
+        return new CompilerProcessOptions(java(), List.of("-Xss4m"), maxHeap);
+    }
+
+    private static String java() {
+        return Path.of(System.getProperty("java.home"), "bin", "java").toString();
     }
 }

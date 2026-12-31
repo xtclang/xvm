@@ -93,10 +93,11 @@ The property and `--mode` take a mode in lower or upper case:
      compile links (ecstasy, mack and `_native`) loaded, so a build that compiles one small module is faster too. The
      first build starts the process and loads them
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
-     it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each. A task whose `jvmArgs` ask for a
-     debugger, an agent or a flight recording compiles `ATTACHED`, in a JVM of its own. It does not take
-     `rebuild = false`: it compiles every module of a task
-     that runs, and a task runs if its inputs changed, the compiler among them. Nor does it print the compiler's version
+     it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each, and paths in them should be
+     absolute, as the process does not run in the project's directory. A task whose `jvmArgs` ask for a debugger, an
+     agent, a flight recording, a JVM log or a heap dump compiles `ATTACHED`, in a JVM of its own. It does not take
+     `rebuild = false`: it compiles every module of a task that runs, and a task runs if its inputs changed, the compiler
+     among them. Nor does it print the compiler's version
      and progress, which `showVersion` and `verbose` make a forked compile print, or write to `stdoutPath` and
      `stderrPath`. The build says each once
    - A compiler that runs out of memory or crashes fails the compiles that use its process, and not the daemon. The next
@@ -104,7 +105,7 @@ The property and `--mode` take a mode in lower or upper case:
      compiler
    - The process runs the toolchain's Java, as a forked compile does, so neither the daemon's Java nor its heap matters.
      Its own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`, or else a
-     quarter of the memory, but no more than 4 GB. Between builds it holds less, 0.5 to 1 GB after a build of the XDK
+     quarter of the memory, but no more than 4 GB. A task's `jvmArgs` that size the heap take precedence. Between builds it holds less, 0.5 to 1 GB after a build of the XDK
    - The process ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the
      one used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
      have one each

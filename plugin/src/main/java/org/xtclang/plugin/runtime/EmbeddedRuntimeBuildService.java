@@ -105,6 +105,10 @@ public abstract class EmbeddedRuntimeBuildService
             throw e;
         } catch (final GradleException e) {
             if (e.getMessage().contains("OutOfMemoryError")) {
+                if (process.maxHeap() == null) {
+                    throw failure(e.getCause(), "{}\nThe task's jvmArgs size the heap of the compiler process",
+                        e.getMessage());
+                }
                 throw failure(e.getCause(), "{}\nThe compiler process has a maximum heap of {}: embeddedMaxHeap on" +
                     " xtcCompile, or the Gradle property {}, sets it", e.getMessage(), process.maxHeap(),
                     XtcPluginConstants.PROPERTY_EMBEDDED_MAX_HEAP);
@@ -167,7 +171,9 @@ public abstract class EmbeddedRuntimeBuildService
         final List<String> command = new ArrayList<>();
         command.add(process.javaExecutable());
         command.addAll(XtcLauncherDefaults.allJvmArgs(enableAssertions, List.of()));
-        command.add("-Xmx" + process.maxHeap());
+        if (process.maxHeap() != null) {
+            command.add("-Xmx" + process.maxHeap());
+        }
         command.addAll(process.jvmArgs());
         // after running out of memory no compile in it can be trusted
         command.add("-XX:+ExitOnOutOfMemoryError");
