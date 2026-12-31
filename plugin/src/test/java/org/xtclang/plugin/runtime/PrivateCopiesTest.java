@@ -61,6 +61,19 @@ class PrivateCopiesTest {
     }
 
     @Test
+    void otherContentIsCopiedAfterTheDirectoryWasDeleted(@TempDir final Path dir) throws IOException {
+        copy("a");
+        PrivateCopies.delete(copies.root(), LOG);
+        assertEquals("b", Files.readString(copy("b").resolve("file")));
+
+        final Path parent = dir.resolve("deleted");
+        final var inParent = new PrivateCopies(parent);
+        final Path c = inParent.copy("c", target -> write(target, "c"), PrivateCopiesTest::read, LOG);
+        assertTrue(c.startsWith(parent));
+        inParent.close(LOG);
+    }
+
+    @Test
     void aCopyThatCannotBeMadeSaysWhy() {
         final var thrown = assertThrows(UncheckedIOException.class, () -> copies.copy("a", _ -> {
             throw new IOException("No space left on device");

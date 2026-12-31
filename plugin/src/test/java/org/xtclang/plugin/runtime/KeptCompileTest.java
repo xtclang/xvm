@@ -130,15 +130,23 @@ class KeptCompileTest {
         final CompilerProcess process = kept();
         final Path copies = process.directory();
         // the core modules' copies, as a cleaner of the temporary directory would
-        try (Stream<Path> files = Files.walk(copies)) {
-            for (final Path file : files.filter(path -> path.toString().endsWith(".xtc")).toList()) {
-                Files.delete(file);
-            }
+        final List<Path> modules = modules(copies);
+        assertFalse(modules.isEmpty());
+        for (final Path file : modules) {
+            Files.delete(file);
         }
         assertEquals(List.of(), compileKept("second", "1g", LOG));
+        // the compiler may hold what it loaded from them before
+        assertEquals(modules, modules(copies));
         assertEquals(process.pid(), kept().pid());
         assertArrayEquals(Files.readAllBytes(dir.resolve("first/Hello.xtc")),
             Files.readAllBytes(dir.resolve("second/Hello.xtc")));
+    }
+
+    private static List<Path> modules(final Path dir) throws IOException {
+        try (Stream<Path> files = Files.walk(dir)) {
+            return files.filter(path -> path.toString().endsWith(".xtc")).sorted().toList();
+        }
     }
 
     @Test

@@ -60,8 +60,7 @@ public final class PrivateCopies {
     }
 
     /**
-     * Returns the copy of the given content, making it if there is none yet, or if its
-     * files are not the content any more.
+     * Returns the copy of the given content, making it if there is none yet, or if its files are not the content any more.
      *
      * @param key     the content's key
      * @param writer  writes the files of the copy
@@ -78,7 +77,7 @@ public final class PrivateCopies {
         final Path existing = copies.get(key);
         try {
             if (existing != null) {
-                if (holds(existing, key, checker)) {
+                if (holds(existing, key, checker, logger)) {
                     logger.debug("[plugin] [EMBEDDED] Reusing the private copy {}", existing);
                 } else {
                     // such as by a cleaner of the temporary directory; in the same place, where compilers read it
@@ -88,7 +87,13 @@ public final class PrivateCopies {
                 }
                 return existing;
             }
-            if (root == null) {
+            if (root != null) {
+                // which a cleaner of the temporary directory may have deleted
+                Files.createDirectories(root);
+            } else {
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
                 root = parent == null
                     ? Files.createTempDirectory(DIRECTORY_PREFIX)
                     : Files.createTempDirectory(parent, DIRECTORY_PREFIX);
@@ -113,10 +118,11 @@ public final class PrivateCopies {
         }
     }
 
-    private static boolean holds(final Path dir, final String key, final Checker checker) {
+    private static boolean holds(final Path dir, final String key, final Checker checker, final CompileLog logger) {
         try {
             return checker.key(dir).equals(key);
-        } catch (final IOException | RuntimeException _) {
+        } catch (final IOException | RuntimeException e) {
+            logger.info("[plugin] [EMBEDDED] Cannot read the private copy {}", dir, e);
             return false;
         }
     }
