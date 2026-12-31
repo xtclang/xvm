@@ -136,6 +136,7 @@ class ConfigurationCacheCompatibilityTest {
                 }
                 """);
             Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Example.x"), "module Example {}");
+            Files.writeString(project.resolve("src/main/x/embedded.txt"), "text");
         }
 
         final var outcomes = List.of(TaskOutcome.SUCCESS, TaskOutcome.FROM_CACHE);
@@ -145,6 +146,11 @@ class ConfigurationCacheCompatibilityTest {
             assertEquals(outcomes.get(i), build.task(":compileXtc").getOutcome());
             assertEquals("module Example {}", Files.readString(project.resolve("build/xtc/main/lib/Example.xtc")));
         }
+
+        // a file that the compiler can embed from beside the source
+        final Path changed = projects.getLast();
+        Files.writeString(changed.resolve("src/main/x/embedded.txt"), "other text");
+        assertEquals(TaskOutcome.SUCCESS, runBuild(changed, "compileXtc", "--build-cache").task(":compileXtc").getOutcome());
     }
 
     @ParameterizedTest
