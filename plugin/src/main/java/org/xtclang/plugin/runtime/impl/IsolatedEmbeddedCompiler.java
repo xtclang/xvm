@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.Semaphore;
 import java.util.function.Consumer;
 
 import org.xvm.api.ModuleCompiler;
@@ -35,6 +36,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
 
     // the module compilers that the compiles of this runtime share
     private final EmbeddedCompilers compilers;
+    private final Semaphore slots;
     private final PrivateCopies copies;
 
     /**
@@ -51,6 +53,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
                 ModuleCompiler.class.getClassLoader());
         }
         this.compilers = new EmbeddedCompilers(poolSize(maxHeap));
+        this.slots = new Semaphore(poolSize(maxHeap), true);
         this.copies = copies;
     }
 
@@ -88,11 +91,19 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             throw new IllegalStateException("Interrupted before compiling: no compile was started");
         }
         try {
+            slots.acquire();
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for a module compiler: no compile was started", e);
+        }
+        try {
             return compileRequest(request, logger);
         } catch (final Error e) {
             // also one from copying the module path or making a compiler
             compilers.failed();
             throw e;
+        } finally {
+            slots.release();
         }
     }
 

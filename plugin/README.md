@@ -95,7 +95,7 @@ The property and `--mode` take a mode in lower or upper case:
    - Takes `enableAssertions`, as a forked compile's `-ea`, so a compiler assertion that fails a forked compile fails
      it too, and a task's `jvmArgs`: tasks whose arguments differ get a process each, and paths in them should be
      absolute, as the process does not run in the project's directory. The plugin shares processes for ordinary heap
-     and stack sizes, assertions, the plugin defaults and selected compiler properties. Other options, including
+     and stack sizes, assertions, the plugin defaults and system properties. Argument order is significant. Other options, including
      agents and Java argument files, and nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`, use
      `ATTACHED` in the project directory. Gradle reruns these tasks because the arguments can refer to additional
      files and per-launch actions. A shared process does not take
@@ -109,9 +109,11 @@ The property and `--mode` take a mode in lower or upper case:
    - The process runs the toolchain's Java, as a forked compile does, so neither the daemon's Java nor its heap matters.
      Its own maximum heap is `embeddedMaxHeap` on `xtcCompile`, or the Gradle property `xtcEmbeddedMaxHeap`, or else a
      quarter of the memory, but no more than 4 GB. A task's `jvmArgs` that size the heap take precedence. Between builds it holds less, 0.5 to 1 GB after a build of the XDK
-   - The process ends with the daemon, or once no build has used it for 15 minutes. After a build one process stays, the
-     one used last, so a changed javatools takes the place of the one before it. Two versions of the plugin in one daemon
-     have one each
+   - Each plugin class loader has up to three process slots during a build. A different configuration takes an idle
+     slot or waits for a compile to finish. A process runs at most two compiles at once across all library sets.
+     After a build the last process used stays until the daemon ends or the process has been idle for 15 minutes.
+     Use `-PxtcEmbeddedMaxKeptProcesses=2` to keep two configurations warm. The range is 0 to 3 per plugin class loader.
+     Zero closes all compiler processes at build end while still sharing them during the build. Each has its own heap.
    - Reads private copies of javatools and the shared libraries, about 20 MB in the system's temporary directory, so a
      clean, or a project that extracts another XDK, never changes what the compiler reads. They are deleted when the
      process ends. On Windows, those of a process that ended because the daemon did stay in the temporary directory

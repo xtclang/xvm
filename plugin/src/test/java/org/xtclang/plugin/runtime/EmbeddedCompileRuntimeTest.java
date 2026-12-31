@@ -39,7 +39,6 @@ import java.util.stream.Stream;
 import org.gradle.api.GradleException;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
-import org.gradle.api.services.BuildServiceParameters;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -297,7 +296,7 @@ class EmbeddedCompileRuntimeTest {
                 assertTrue(holdingAll.await(1, TimeUnit.MINUTES));
                 waiter = started(service, runtime, waiting, waited);
                 final long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(1);
-                while (!waitingForACompiler()) {
+                while (waiter.getState() != Thread.State.WAITING) {
                     assertTrue(System.nanoTime() < deadline, "No compile waited for a module compiler");
                     Thread.onSpinWait();
                 }
@@ -340,14 +339,6 @@ class EmbeddedCompileRuntimeTest {
         });
         thread.start();
         return thread;
-    }
-
-    // whether a thread waits for a member of a pool, every member of which is leased
-    private static boolean waitingForACompiler() {
-        return Thread.getAllStackTraces().entrySet().stream()
-            .anyMatch(thread -> thread.getKey().getState() == Thread.State.WAITING &&
-                Stream.of(thread.getValue()).anyMatch(frame -> frame.getClassName().equals(LeasePool.class.getName()) &&
-                    frame.getMethodName().equals("acquire")));
     }
 
     private static int poolSize(final EmbeddedRuntimeBuildService.RuntimeEntry compile) throws Exception {
@@ -900,7 +891,12 @@ class EmbeddedCompileRuntimeTest {
     static EmbeddedRuntimeBuildService newService() {
         return new EmbeddedRuntimeBuildService() {
             @Override
-            public BuildServiceParameters.None getParameters() {
+            int maxKeptProcesses() {
+                return KeptCompilers.DEFAULT_KEPT;
+            }
+
+            @Override
+            public Parameters getParameters() {
                 return null;
             }
         };

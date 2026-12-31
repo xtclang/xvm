@@ -79,6 +79,7 @@ public final class XtcPluginConstants {
     public static final String PROPERTY_DEFAULT_EXECUTION_MODE = "xtcDefaultExecutionMode";
     // whether EMBEDDED compiles use a compiler process that is kept for later builds, and its maximum heap
     public static final String PROPERTY_EMBEDDED_KEEP_BETWEEN_BUILDS = "xtcEmbeddedKeepBetweenBuilds";
+    public static final String PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES = "xtcEmbeddedMaxKeptProcesses";
     public static final String PROPERTY_EMBEDDED_MAX_HEAP = "xtcEmbeddedMaxHeap";
     public static final String PROPERTY_DEFAULT_REBUILD = "xtcDefaultRebuild";
     public static final String PROPERTY_DEBUG = "xtcDebug";

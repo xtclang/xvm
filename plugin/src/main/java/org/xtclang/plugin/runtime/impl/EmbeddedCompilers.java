@@ -2,8 +2,10 @@ package org.xtclang.plugin.runtime.impl;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import org.jetbrains.annotations.NotNull;
@@ -27,6 +29,8 @@ import org.xtclang.plugin.runtime.LeasePool;
 final class EmbeddedCompilers implements AutoCloseable {
     // guarded by itself; the pool leased from last is the last
     private final LinkedHashMap<String, LeasePool<Member>> pools = new LinkedHashMap<>(4, 0.75f, true);
+    private static final int MAX_POOLS = 4;
+    private final Set<String> retired = new HashSet<>();
     private final int poolSize;
     private volatile boolean closed;
     // whether a compile threw or hit an internal error
@@ -123,6 +127,11 @@ final class EmbeddedCompilers implements AutoCloseable {
         synchronized (pools) {
             final List<File> core = split.core();
             pool = pools.computeIfAbsent(split.key(), _ -> new LeasePool<>(poolSize, () -> newMember(core), _ -> {}));
+            retired.remove(split.key());
+            if (pools.size() > MAX_POOLS) {
+                // In-flight leases keep their own references. Only delete the copies at a quiescent build boundary.
+                retired.add(pools.pollFirstEntry().getKey());
+            }
         }
         return new Lease(pool, pool.acquire());
     }
@@ -191,6 +200,8 @@ final class EmbeddedCompilers implements AutoCloseable {
     List<String> trim(final int maxCores) {
         final List<String> dropped = new ArrayList<>();
         synchronized (pools) {
+            dropped.addAll(retired);
+            retired.clear();
             while (pools.size() > maxCores) {
                 final var oldest = pools.pollFirstEntry();
                 oldest.getValue().closeAll();

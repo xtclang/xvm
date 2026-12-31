@@ -25,6 +25,7 @@ import org.gradle.api.GradleException;
 import org.gradle.api.logging.LogLevel;
 import org.gradle.api.logging.Logger;
 import org.gradle.api.logging.Logging;
+import org.gradle.api.provider.Property;
 import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 
@@ -47,7 +48,28 @@ import static org.xtclang.plugin.XtcPluginUtils.failure;
  * same XDK share one, in a loader that never runs a program.
  */
 public abstract class EmbeddedRuntimeBuildService
-        implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+        implements BuildService<EmbeddedRuntimeBuildService.Parameters>, AutoCloseable {
+
+    public interface Parameters extends BuildServiceParameters {
+        Property<Integer> getMaxKeptProcesses();
+    }
+
+    int maxKeptProcesses() {
+        return getParameters().getMaxKeptProcesses().getOrElse(KeptCompilers.DEFAULT_KEPT);
+    }
+
+    public static int parseMaxKeptProcesses(final String value) {
+        try {
+            final int count = Integer.parseInt(value.trim());
+            if (count >= 0 && count <= KeptCompilers.MAX_DURING_BUILD) {
+                return count;
+            }
+        } catch (final NumberFormatException ignored) {
+            // Include the property name and the supported range in the error.
+        }
+        throw new IllegalArgumentException(XtcPluginConstants.PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES +
+            " must be between 0 and " + KeptCompilers.MAX_DURING_BUILD + ", got '" + value + "'");
+    }
 
     private static final String EMBEDDED_COMPILER_CLASS = "org.xtclang.plugin.runtime.impl.IsolatedEmbeddedCompiler";
     private static final String COMPILER_PROCESS_CLASS = "org.xtclang.plugin.runtime.impl.CompilerProcessMain";
@@ -63,8 +85,8 @@ public abstract class EmbeddedRuntimeBuildService
     private final Set<String> notes = ConcurrentHashMap.newKeySet();
     // why each kind of compiler process that this build could not start did not, so that it tries once
     private final Map<ProcessKey, CompilerProcessStartException> notStarted = new ConcurrentHashMap<>();
-    // whether a compile of this build used a compiler that is kept
-    private volatile boolean kept;
+    // A build that never uses a compiler process leaves the warm pool alone.
+    private volatile int retention = -1;
 
     /**
      * Compiles a compile task's modules as one module set in the task's runtime, on a module compiler for its core,
@@ -89,7 +111,7 @@ public abstract class EmbeddedRuntimeBuildService
      */
     public List<String> compileKept(final XtcLauncherRuntime runtime, final EmbeddedCompileRequest request,
             final boolean enableAssertions, final CompilerProcessOptions process, final Logger logger) {
-        kept = true;
+        retention = maxKeptProcesses();
         final ProcessKey key = processKey(runtime, enableAssertions, process);
         try (var lease = KeptCompilers.processes().lease(key, () -> {
             // one lease at a time gets here, so that tasks that waited for one that failed do not try again
@@ -333,8 +355,8 @@ public abstract class EmbeddedRuntimeBuildService
         final Logger logger = Logging.getLogger(EmbeddedRuntimeBuildService.class);
         logger.info("[plugin] [EMBEDDED] Closing build-scoped runtime service with {} runtime(s)",
             runtimes.size());
-        if (kept) {
-            KeptCompilers.processes().endBuild();
+        if (retention >= 0) {
+            KeptCompilers.processes().endBuild(retention);
         }
         try {
             closeEntries(runtimes.values());

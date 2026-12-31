@@ -3,6 +3,7 @@ package org.xtclang.plugin.runtime;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -88,6 +89,17 @@ class KeptCompileTest {
         assertTrue(failure.getMessage().contains("-Xmxmuch"), failure.getMessage());
         assertFalse(Files.exists(dir.resolve("out/Hello.xtc")));
         assertEquals(Map.of(), KeptCompilers.processes().compilers());
+    }
+
+    @Test
+    void theProcessKeyIncludesTheEntireOrderedArgumentList() throws IOException {
+        final var runtime = EmbeddedCompileRuntimeTest.runtime();
+        final var one = new CompilerProcessOptions(java(), List.of("-Dname=a", "-Dname=b"), "1g");
+        final var two = new CompilerProcessOptions(java(), List.of("-Dname=b", "-Dname=a"), "1g");
+        final var same = new CompilerProcessOptions(java(), List.of("-Dname=a", "-Dname=b"), "1g");
+        final var first = EmbeddedRuntimeBuildService.processKey(runtime, true, one);
+        assertEquals(first, EmbeddedRuntimeBuildService.processKey(runtime, true, same));
+        assertNotEquals(first, EmbeddedRuntimeBuildService.processKey(runtime, true, two));
     }
 
     @Test

@@ -1,11 +1,13 @@
 package org.xtclang.plugin.runtime;
 
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -13,7 +15,7 @@ import java.util.function.Supplier;
  * {@code embeddedKeepBetweenBuilds} is off.
  *
  * <p>Compiles whose compiler has the same key share one, also those of builds that are nested in one another. The end of
- * a build leaves the one used last, and closes the others, so a changed javatools takes the place of the one before it.
+ * a build keeps the most recently used processes up to its configured limit and closes the others.
  * One that no compile has used for a while is closed too, and so is one in which a compile failed with an exception or an
  * internal error of the compiler, as a class whose static initializer failed stays failed for as long as its process
  * runs. This closes a compiler only once no compile uses it. A process can also end by itself, or be ended by a cancelled
@@ -29,20 +31,27 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * How long an unused process stays, holding its heap.
      */
     static final Duration IDLE = Duration.ofMinutes(15);
-    static final int MAX_COMPILERS = 1;
+    static final int DEFAULT_KEPT = 1;
+    static final int MAX_DURING_BUILD = 3;
     static final int MAX_CORES = 4;
 
-    private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(
-        CompletableFuture.delayedExecutor(IDLE.toMillis(), TimeUnit.MILLISECONDS));
+    private static final KeptCompilers<CompilerProcess> PROCESSES = new KeptCompilers<>(KeptCompilers::expire);
+
+    private static Runnable expire(final Runnable drop) {
+        final var timer = new CompletableFuture<Void>();
+        timer.completeOnTimeout(null, IDLE.toMillis(), TimeUnit.MILLISECONDS).thenRunAsync(drop);
+        return () -> timer.cancel(false);
+    }
 
     // the one used last is the last
     private final LinkedHashMap<Object, Entry<C>> entries = new LinkedHashMap<>(4, 0.75f, true);
-    private final Executor afterIdle;
+    private final Set<Object> starting = new HashSet<>();
+    private final Function<Runnable, Runnable> afterIdle;
 
     /**
-     * @param afterIdle runs what it is given once a compiler may have been unused for long enough
+     * @param afterIdle runs what it is given once a compiler may have been unused for long enough, returning a cancellation
      */
-    KeptCompilers(final Executor afterIdle) {
+    KeptCompilers(final Function<Runnable, Runnable> afterIdle) {
         this.afterIdle = afterIdle;
     }
 
@@ -71,6 +80,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
         private int uses;
         private long leases;
         private boolean dropped;
+        private Runnable cancelExpiry = () -> {};
 
         private Entry(final C compiler) {
             this.compiler = compiler;
@@ -111,16 +121,57 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
      * @param factory makes the compiler
      * @return the lease, which the compile closes when it is done
      */
-    synchronized Lease lease(final Object key, final Supplier<C> factory) {
-        Entry<C> entry = entries.get(key);
-        if (entry != null && !entry.compiler.isUsable()) {
-            drop(entry);
-            entry = null;
+    Lease lease(final Object key, final Supplier<C> factory) {
+        synchronized (this) {
+            while (true) {
+                final Entry<C> entry = entries.get(key);
+                if (entry != null) {
+                    if (entry.compiler.isUsable()) {
+                        if (entry.uses == 0) {
+                            entry.cancelExpiry.run();
+                            entry.cancelExpiry = () -> {};
+                        }
+                        return acquire(entry);
+                    }
+                    drop(entry);
+                }
+                if (!starting.contains(key) && reserveSlot()) {
+                    starting.add(key);
+                    break;
+                }
+                try {
+                    wait();
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("Interrupted waiting for a compiler process", e);
+                }
+            }
         }
-        if (entry == null) {
-            entry = new Entry<>(factory.get());
-            entries.put(key, entry);
+        // Startup can block. Other keys must still be able to acquire and release their compilers.
+        try {
+            final Entry<C> created = new Entry<>(factory.get());
+            synchronized (this) {
+                entries.put(key, created);
+                return acquire(created);
+            }
+        } finally {
+            synchronized (this) {
+                starting.remove(key);
+                notifyAll();
+            }
         }
+    }
+
+    private boolean reserveSlot() {
+        if (entries.size() + starting.size() < MAX_DURING_BUILD) {
+            return true;
+        }
+        final var idle = entries.values().stream().filter(entry -> entry.uses == 0).findFirst();
+        idle.ifPresent(this::drop);
+        return idle.isPresent();
+    }
+
+    private Lease acquire(final Entry<C> entry) {
         entry.uses++;
         entry.leases++;
         return new Lease(entry);
@@ -128,6 +179,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
 
     private synchronized void release(final Entry<C> entry) {
         entry.uses--;
+        notifyAll();
         if (entry.dropped) {
             if (entry.uses == 0) {
                 entry.compiler.close();
@@ -136,7 +188,7 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
             drop(entry);
         } else if (entry.uses == 0) {
             final long last = entry.leases;
-            afterIdle.execute(() -> dropUnused(entry, last));
+            entry.cancelExpiry = afterIdle.apply(() -> dropUnused(entry, last));
         }
     }
 
@@ -151,17 +203,19 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     private void drop(final Entry<C> entry) {
         entries.values().remove(entry);
         entry.dropped = true;
+        entry.cancelExpiry.run();
+        notifyAll();
         if (entry.uses == 0) {
             entry.compiler.close();
         }
     }
 
     /**
-     * Ends a build: drops the compilers used least recently, beyond {@link #MAX_COMPILERS}, and trims the others. One
+     * Ends a build: drops the compilers used least recently, beyond the retention limit, and trims the others. One
      * that a compile of an enclosing build uses is trimmed at that build's end.
      */
-    synchronized void endBuild() {
-        while (entries.size() > MAX_COMPILERS) {
+    synchronized void endBuild(final int limit) {
+        while (entries.size() > limit) {
             drop(entries.firstEntry().getValue());
         }
         entries.values().stream()

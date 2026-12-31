@@ -1,6 +1,7 @@
 package org.xtclang.plugin.runtime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
@@ -59,6 +61,24 @@ class EmbeddedCompileInputsTest {
     private static void rejected(final GradleRunner runner, final String diagnostic) {
         final String output = runner.buildAndFail().getOutput();
         assertTrue(output.contains(diagnostic), output);
+    }
+
+    @Test
+    void twoDifferentFlagSetsCanStayWarmAcrossBuilds() {
+        final String first = process("a", 2);
+        final String second = process("b", 2);
+        assertNotEquals(first, second);
+        assertEquals(first, process("a", 2));
+        assertEquals(second, process("b", 0));
+        assertNotEquals(first, process("a", 0));
+    }
+
+    private String process(final String name, final int limit) {
+        final String output = runner("-Pflag=-Dmodule.name=" + name, "-PxtcEmbeddedMaxKeptProcesses=" + limit,
+            "--rerun-tasks").build().getOutput();
+        final var pid = Pattern.compile("Using compiler process (\\d+) after").matcher(output);
+        assertTrue(pid.find(), output);
+        return pid.group(1);
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.xtclang.plugin.tasks;
 
 import static java.util.stream.Collectors.toUnmodifiableMap;
 
+import static org.xtclang.plugin.XtcPluginConstants.PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES;
 import static org.xtclang.plugin.XtcPluginConstants.XTC_COMPILER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.FileUtils.isValidXtcModuleSafe;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
@@ -138,8 +139,11 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             }
         }
 
+        final var retained = project.getProviders().gradleProperty(PROPERTY_EMBEDDED_MAX_KEPT_PROCESSES)
+            .map(EmbeddedRuntimeBuildService::parseMaxKeptProcesses);
         this.embeddedRuntimeService = project.getGradle().getSharedServices()
-            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class, _ -> {});
+            .registerIfAbsent(EMBEDDED_RUNTIME_SERVICE_NAME, EmbeddedRuntimeBuildService.class,
+                spec -> spec.getParameters().getMaxKeptProcesses().set(retained));
         // so that Gradle closes it only once no task needs it
         usesService(embeddedRuntimeService);
 

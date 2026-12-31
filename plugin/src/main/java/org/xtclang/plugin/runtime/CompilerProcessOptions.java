@@ -81,9 +81,7 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
         return setsMaximum(arg) || INITIAL.matcher(arg).matches() || STACK.matcher(arg).matches()
             || arg.equals("-ea") || arg.equals("-da") || arg.equals("--enable-preview")
             || arg.equals("--enable-native-access=ALL-UNNAMED")
-            || arg.equals("-Dfile.encoding=UTF-8")
-            || arg.equals("-Dxtc.debug=true") || arg.equals("-Dxtc.debug=false")
-            || arg.startsWith("-Dxtc.cache.directory=");
+            || arg.startsWith("-D");
     }
 
     /**

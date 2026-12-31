@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
@@ -16,12 +18,60 @@ import org.junit.jupiter.api.Test;
  */
 class KeptCompilersTest {
     private final List<Runnable> waits = new ArrayList<>();
-    private final KeptCompilers<FakeCompiler> kept = new KeptCompilers<>(waits::add);
+    private int cancelled;
+    private final KeptCompilers<FakeCompiler> kept = new KeptCompilers<>(expiry -> {
+        waits.add(expiry);
+        return () -> cancelled++;
+    });
+
+    @Test
+    void aBuildEvictsIdleKeysAndCancelsTheirTimers() {
+        try (var active = lease("active")) {
+            final var oldest = compile("oldest");
+            final var recent = compile("recent");
+            compile("new");
+            assertEquals(1, oldest.closes);
+            assertEquals(1, cancelled);
+            assertEquals(0, active.compiler().closes);
+            assertSame(recent, compile("recent"));
+            assertEquals(2, cancelled);
+            assertEquals(KeptCompilers.MAX_DURING_BUILD, kept.compilers().size());
+        }
+    }
+
+    @Test
+    void aFourthKeyWaitsForAnIdleSlotWhileAMatchingKeyCanStillRun() throws Exception {
+        try (var a = lease("a"); var b = lease("b")) {
+            final var c = lease("c");
+            final var next = new FutureTask<>(() -> compile("d"));
+            Thread.startVirtualThread(next);
+            assertSame(a.compiler(), compile("a"));
+            assertSame(b.compiler(), compile("b"));
+            c.close();
+            assertSame(next.get(5, TimeUnit.SECONDS), compile("d"));
+            assertEquals(1, c.compiler().closes);
+            assertEquals(KeptCompilers.MAX_DURING_BUILD, kept.compilers().size());
+        }
+    }
+
+    @Test
+    void twoWarmConfigurationsSurviveAnInterveningBuildWhenRequested() {
+        final var first = compile("first");
+        final var second = compile("second");
+        kept.endBuild(2);
+        assertSame(first, compile("first"));
+        kept.endBuild(2);
+        assertSame(second, compile("second"));
+        kept.endBuild(0);
+        assertTrue(kept.compilers().isEmpty());
+        assertEquals(1, first.closes);
+        assertEquals(1, second.closes);
+    }
 
     @Test
     void aKeyKeepsOneCompilerFromBuildToBuild() {
         final FakeCompiler first = compile("a");
-        kept.endBuild();
+        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
         assertSame(first, compile("a"));
         assertEquals(List.of(KeptCompilers.MAX_CORES, 1, 0), List.of(first.maxCores, first.trims, first.closes));
     }
@@ -33,7 +83,7 @@ class KeptCompilersTest {
         assertSame(a, compile("a"));
         assertEquals(List.of(0, 0), List.of(a.closes, b.closes));
 
-        kept.endBuild();
+        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
         assertEquals(List.of(0, 1), List.of(a.closes, b.closes));
         assertEquals(List.of(1, 0), List.of(a.trims, b.trims));
         assertEquals(Set.of("a"), kept.compilers().keySet());
@@ -44,7 +94,7 @@ class KeptCompilersTest {
         final var used = lease("a");
         final FakeCompiler nested = compile("b");
         // the nested build used its own last, so the enclosing build's is kept no more
-        kept.endBuild();
+        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
         assertEquals(0, used.compiler().closes);
         assertEquals(1, nested.trims);
         used.close();
@@ -52,7 +102,7 @@ class KeptCompilersTest {
 
         final var shared = lease("b");
         assertSame(nested, shared.compiler());
-        kept.endBuild();
+        kept.endBuild(KeptCompilers.DEFAULT_KEPT);
         assertEquals(1, nested.trims);
         shared.close();
         assertEquals(0, nested.closes);
