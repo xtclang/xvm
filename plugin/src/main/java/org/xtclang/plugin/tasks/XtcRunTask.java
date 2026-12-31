@@ -8,12 +8,15 @@ import static org.xtclang.plugin.XtcPluginConstants.XTC_RUNNER_CLASS_NAME;
 import static org.xtclang.plugin.XtcPluginUtils.expandTimestampPlaceholder;
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,9 +84,6 @@ import org.xtclang.plugin.launchers.ExecutionStrategy;
 // TODO: Make the module path/set pattern filterable for the module DSL.
 @DisableCachingByDefault(because = "Run tasks execute modules with side effects and are not cacheable")
 public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> implements XtcRuntimeExtension {
-    // the system's encoding, in which Java writes redirected output
-    private static final Charset OUTPUT_ENCODING = Charset.forName(System.getProperty("native.encoding"));
-
     protected final Map<XtcRunModule, Integer> executedModules; // Module -> exit code
     private final Property<@NotNull DefaultXtcRuntimeExtension> taskLocalModules;
 
@@ -532,10 +532,16 @@ public abstract class XtcRunTask extends XtcLauncherTask<XtcRuntimeExtension> im
     }
 
     private static String readTail(final File file, final int maxLines) {
-        try {
-            // a byte that isn't valid in the encoding is replaced, so that it doesn't hide the rest of the output
-            final var lines = new String(Files.readAllBytes(file.toPath()), OUTPUT_ENCODING).lines().toList();
-            return String.join(System.lineSeparator(), lines.subList(Math.max(0, lines.size() - maxLines), lines.size()));
+        // unlike Files.newBufferedReader, this replaces a byte that isn't valid UTF-8, so that it doesn't hide the output
+        try (var reader = new BufferedReader(new InputStreamReader(Files.newInputStream(file.toPath()), StandardCharsets.UTF_8))) {
+            final var lines = new ArrayDeque<String>(maxLines);
+            for (var line = reader.readLine(); line != null; line = reader.readLine()) {
+                if (lines.size() == maxLines) {
+                    lines.removeFirst();
+                }
+                lines.addLast(line);
+            }
+            return String.join(System.lineSeparator(), lines);
         } catch (final IOException e) {
             return "[plugin] Failed to read redirected log '" + file.getAbsolutePath() + "': " + e.getMessage();
         }
