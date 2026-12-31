@@ -123,6 +123,7 @@ class ConfigurationCacheCompatibilityTest {
                 }
                 version = "1.0"
                 tasks.named("extractXdk") { enabled = false }
+                sourceSets.main { xtc { srcDir("src/main/more") } }
                 tasks.named<XtcCompileTask>("compileXtc") {
                     // Write the source's text without bootstrapping a compiler in this TestKit fixture.
                     actions.clear()
@@ -150,6 +151,11 @@ class ConfigurationCacheCompatibilityTest {
         // a file that the compiler can embed from beside the source
         final Path changed = projects.getLast();
         Files.writeString(changed.resolve("src/main/x/embedded.txt"), "other text");
+        assertEquals(TaskOutcome.SUCCESS, runBuild(changed, "compileXtc", "--build-cache").task(":compileXtc").getOutcome());
+
+        // the module in another source root, away from the files that were beside it
+        Files.move(changed.resolve("src/main/x/Example.x"),
+            Files.createDirectories(changed.resolve("src/main/more")).resolve("Example.x"));
         assertEquals(TaskOutcome.SUCCESS, runBuild(changed, "compileXtc", "--build-cache").task(":compileXtc").getOutcome());
     }
 

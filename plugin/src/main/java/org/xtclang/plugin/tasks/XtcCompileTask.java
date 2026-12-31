@@ -247,16 +247,24 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return resolvedSources;
     }
 
-    /**
-     * Module boundaries are inputs too: adding a nested source root can turn an existing
-     * source file into a module without changing the files in the complete source tree.
-     * A compiled module does not record where its source was, so one compiled in another
-     * checkout can be reused.
-     */
-    @InputFiles
-    @PathSensitive(PathSensitivity.RELATIVE)
+    @Internal
     public FileCollection getModuleSources() {
         return getSource().filter(this::isTopLevelXtcSourceFile);
+    }
+
+    /**
+     * Module boundaries are inputs too: adding a nested source root can turn an existing source file
+     * into a module without changing the files in the complete source tree, and the compiler finds the
+     * rest of a module beside its source, whichever source root that is in. The paths are relative to
+     * the project, so that a module compiled in another checkout can be reused.
+     */
+    @Input
+    public List<String> getModuleSourcePaths() {
+        final var project = getProjectDirectory().get().getAsFile().toPath();
+        return getModuleSources().getFiles().stream().map(File::toPath)
+            // a source on another drive has no relative path
+            .map(file -> Objects.equals(file.getRoot(), project.getRoot()) ? project.relativize(file) : file)
+            .map(file -> file.toString().replace(File.separatorChar, '/')).sorted().toList();
     }
 
     @Internal
