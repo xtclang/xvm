@@ -21,9 +21,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcPlugin;
-import org.xtclang.plugin.XtcProjectDelegate;
 import org.xtclang.plugin.XtcSourceDirectorySet;
 import org.xtclang.plugin.XtcSourceSets;
+import org.xtclang.plugin.XtcTasks;
 
 class SourceSetWiringTest {
     // ProjectBuilder keeps cache files under the project directory open until the JVM exits,
@@ -38,7 +38,7 @@ class SourceSetWiringTest {
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var sourceSet = XtcSourceSets.getSourceSets(project).maybeCreate(sourceSetName);
-        final var compile = project.getTasks().named(XtcProjectDelegate.getCompileTaskName(sourceSet), XtcCompileTask.class).get();
+        final var compile = project.getTasks().named(XtcTasks.getCompileTaskName(sourceSet), XtcCompileTask.class).get();
         final var resources = project.getTasks().named(sourceSet.getTaskName("process", "XtcResources"), Copy.class).get();
         final var original = resources.getDestinationDir();
         assertEquals(original, compile.getResourceDirectoryInternal().getAsFile());
