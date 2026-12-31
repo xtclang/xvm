@@ -49,9 +49,10 @@ import org.xtclang.plugin.runtime.CompileMessage.Trim;
  */
 final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     /**
-     * How long a cancelled compile gets to stop at the compiler's next check before the process is ended.
+     * How long a cancelled compile gets to stop at the compiler's next check before the process is ended. Gradle ends its
+     * daemon 10 seconds after a cancel that has not stopped the build, so this has to be well below that.
      */
-    static final Duration CANCEL = Duration.ofSeconds(10);
+    static final Duration CANCEL = Duration.ofSeconds(5);
 
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;
@@ -159,7 +160,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                         : own.take();
                     switch (answer) {
                         case null -> {
-                            end("a cancelled compile did not stop within " + cancel);
+                            end("a cancelled compile did not stop within " + cancel.toMillis() + " ms");
                             // the next answer is that it has
                             ending = true;
                         }
@@ -297,7 +298,9 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     private synchronized void end(final String why) {
         if (reason == null) {
             reason = why;
-            log.info("[plugin] [EMBEDDED] Ending compiler process {}: {}", pid(), why);
+            if (process.isAlive()) {
+                log.info("[plugin] [EMBEDDED] Ending compiler process {}: {}", pid(), why);
+            }
         }
         process.toHandle().destroyForcibly();
     }

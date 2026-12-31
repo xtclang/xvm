@@ -155,7 +155,8 @@ dependencies {
   the pools read, and deletes them when the build is done.
 - With `embeddedKeepBetweenBuilds`, the same `IsolatedEmbeddedCompiler` runs in a process (`CompilerProcessMain`), which
   `CompilerProcess` starts and talks to through its standard input and output, with the messages of `CompileMessage`.
-  `KeptCompilers` keeps it for later builds. A cancelled compile gets 10 seconds to stop before its process is ended.
+  `KeptCompilers` keeps it for later builds. A cancelled compile gets 5 seconds to stop; after that its process is
+  ended, with any other compile in it.
 
 **Configuration:**
 ```kotlin

@@ -21,9 +21,10 @@ import org.xtclang.plugin.runtime.CompilerProcess.CompilerProcessException;
 
 /**
  * What a compiler process does for its compiles when they are cancelled and when it ends, with a process that compiles
- * nothing ({@link FakeCompilerProcess}). The timeouts are only against a hang.
+ * nothing ({@link FakeCompilerProcess}). The timeouts are only against a hang, on
+ * a thread of their own, as a compile takes an interrupt for a cancel.
  */
-@Timeout(120)
+@Timeout(value = 120, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 class CompilerProcessTest {
     private static final CompileLog NO_LOG = (_, _, _) -> {};
     private static final Duration LONG = Duration.ofHours(1);
@@ -74,7 +75,7 @@ class CompilerProcessTest {
         restart(Duration.ZERO);
         final var thrown = new Cancellable(FakeCompilerProcess.IGNORE_CANCEL).cancel();
         assertTrue(thrown.getMessage().startsWith("The compiler process " + process.pid() +
-            " was ended: a cancelled compile did not stop within PT0S"), thrown.getMessage());
+            " was ended: a cancelled compile did not stop within 0 ms"), thrown.getMessage());
         assertFalse(process.isUsable());
     }
 
