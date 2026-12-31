@@ -44,9 +44,6 @@ class EmbeddedByteIdentityTest {
     private static final List<String> PROJECTS = List.of("ecstasy", "alpha", "beta", "gamma", "delta", "epsilon", "zeta",
         "broken");
 
-    // a Gradle home of its own: these tests expect Gradle to use the same daemon again, which no other class may occupy
-    private static final File GRADLE_HOME = new File("build/tmp/testkit/byte-identity").getAbsoluteFile();
-
     private static final Pattern DAEMON = Pattern.compile("Gradle daemon (\\d+)");
     private static final Pattern PROCESS = Pattern.compile("Using compiler process (\\d+) after");
 
@@ -128,7 +125,6 @@ class EmbeddedByteIdentityTest {
     private BuildResult build(final String mode, final String... more) {
         return GradleRunner.create()
             .withProjectDir(project.toFile())
-            .withTestKitDir(GRADLE_HOME)
             .withPluginClasspath()
             .withArguments(Stream.concat(Stream.of("compileXtc", "--continue", "-PxtcDefaultExecutionMode=" + mode,
                 "--configuration-cache", "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace"),

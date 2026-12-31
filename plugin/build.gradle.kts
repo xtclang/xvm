@@ -204,8 +204,6 @@ val embeddedIdentityTestInputs = objects.newInstance<EmbeddedIdentityTestInputs>
 
 tasks.withType<Test>().configureEach {
     jvmArgumentProviders.add(embeddedIdentityTestInputs)
-    // two classes at a time: most of the time goes to the Gradle builds that they start, and more than two gain little
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 2)
 }
 
 tasks.named<ProcessResources>("processTestResources") {
