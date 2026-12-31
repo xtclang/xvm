@@ -10,6 +10,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.gradle.api.logging.Logging;
+
 /**
  * The compilers that stay between builds, each a process ({@link CompilerProcess}), unless
  * {@code embeddedKeepBetweenBuilds} is off.
@@ -36,7 +38,14 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
 
     private static Runnable expire(final Runnable drop) {
         final var timer = new CompletableFuture<Void>();
-        timer.completeOnTimeout(null, IDLE.toMillis(), TimeUnit.MILLISECONDS).thenRunAsync(drop);
+        timer.completeOnTimeout(null, IDLE.toMillis(), TimeUnit.MILLISECONDS).thenRunAsync(() -> {
+            try {
+                drop.run();
+            } catch (final RuntimeException | Error e) {
+                // no build waits for it, or logs it
+                Logging.getLogger(KeptCompilers.class).debug("[plugin] [EMBEDDED] Cannot end an unused compiler process", e);
+            }
+        });
         return () -> timer.cancel(false);
     }
 
@@ -211,13 +220,19 @@ final class KeptCompilers<C extends KeptCompilers.Kept> {
     }
 
     /**
-     * Ends a build: drops the compilers used least recently, beyond the retention limit, and trims the others. One
-     * that a compile of an enclosing build uses is trimmed at that build's end.
+     * Ends a build: drops the unused compilers used least recently, beyond the retention limit, and trims the others. One
+     * that a compile of an enclosing build uses is left to that build's end, and counts against the limit.
+     *
+     * @param limit how many to keep
+     * @param trim  whether to trim them
+     * @return how many are left
      */
     synchronized int endBuild(final int limit, final boolean trim) {
-        while (entries.size() > limit) {
-            drop(entries.firstEntry().getValue());
-        }
+        entries.values().stream()
+            .filter(entry -> entry.uses == 0)
+            .limit(Math.max(0, entries.size() - limit))
+            .toList()
+            .forEach(this::drop);
         if (trim) {
             entries.values().stream()
                 .filter(entry -> entry.uses == 0)

@@ -46,11 +46,7 @@ class KeptCompilersTest {
         try (var a = lease("a"); var b = lease("b")) {
             final var c = lease("c");
             final var next = new FutureTask<>(() -> compile("d"));
-            final var waiting = new Thread(next);
-            waiting.start();
-            // until it waits for a slot, or has ended, as it does in a pool that does not wait
-            Await.until(() -> waiting.getState() == Thread.State.WAITING || !waiting.isAlive());
-            assertFalse(next.isDone());
+            waitForASlot(next);
             assertSame(a.compiler(), compile("a"));
             assertSame(b.compiler(), compile("b"));
             c.close();
@@ -96,22 +92,37 @@ class KeptCompilersTest {
     }
 
     @Test
-    void theEndOfANestedBuildClosesAndTrimsNothingThatACompileUses() {
+    void theEndOfANestedBuildLeavesWhatTheEnclosingOneUses() {
         final var used = lease("a");
         final FakeCompiler nested = compile("b");
-        // the nested build used its own last, so the enclosing build's is kept no more
-        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
-        assertEquals(0, used.compiler().closes);
-        assertEquals(1, nested.trims);
+        // though the nested build used its own last
+        assertEquals(1, kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true));
+        assertEquals(List.of(1, 0), List.of(nested.closes, nested.trims));
+        assertEquals(1, kept.endBuild(0, true));
         used.close();
-        assertEquals(1, used.compiler().closes);
+        assertSame(used.compiler(), compile("a"));
+        assertEquals(List.of(0, 0), List.of(used.compiler().closes, used.compiler().trims));
 
-        final var shared = lease("b");
-        assertSame(nested, shared.compiler());
-        kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true);
-        assertEquals(1, nested.trims);
-        shared.close();
-        assertEquals(0, nested.closes);
+        assertEquals(1, kept.endBuild(EmbeddedCompilerSettings.DEFAULT_KEPT, true));
+        assertEquals(List.of(0, 1), List.of(used.compiler().closes, used.compiler().trims));
+    }
+
+    @Test
+    void aBrokenProcessTakesASlotUntilItsLastCompileEnds() throws Exception {
+        final var broken = lease("a");
+        broken.compiler().usable = false;
+        try (var a = lease("a"); var _ = lease("b")) {
+            assertNotSame(broken.compiler(), a.compiler());
+            final var next = new FutureTask<>(() -> compile("c"));
+            waitForASlot(next);
+            broken.close();
+            assertEquals(1, broken.compiler().closes);
+            assertSame(Await.get(next), compile("c"));
+        }
+        // and gives it back
+        try (var _ = lease("a"); var _ = lease("b"); var _ = lease("c")) {
+            assertEquals(EmbeddedCompilerSettings.MAX_PROCESSES, kept.compilers().size());
+        }
     }
 
     @Test
@@ -147,6 +158,14 @@ class KeptCompilersTest {
         waits.getLast().run();
         assertEquals(1, a.closes);
         assertTrue(kept.compilers().isEmpty());
+    }
+
+    // until it waits, or has ended, as it does in a pool that does not wait
+    private static void waitForASlot(final FutureTask<FakeCompiler> compile) {
+        final var waiting = new Thread(compile);
+        waiting.start();
+        Await.until(() -> waiting.getState() == Thread.State.WAITING || !waiting.isAlive());
+        assertFalse(compile.isDone());
     }
 
     private FakeCompiler compile(final String key) {
