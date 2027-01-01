@@ -25,7 +25,8 @@ public interface XtcLauncherTaskExtension extends Named {
 
     /**
      * Execution mode for the launcher task.
-     * Default is ATTACHED (forked JVM with inherited I/O).
+     * Default is EMBEDDED (a compiler process that is kept) for compiles, and ATTACHED (forked JVM with inherited I/O) for
+     * runs and tests.
      *
      * @return the execution mode property
      */

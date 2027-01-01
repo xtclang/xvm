@@ -49,16 +49,17 @@ plugins {
 
 ### Launcher Configuration
 
-By default, Gradle starts a JVM for each task and waits for it to finish. Change `executionMode` on `xtcCompile`,
+By default, Gradle compiles in a JVM that it keeps for later compiles, and starts a JVM for each run or test task and
+waits for it to finish. Change `executionMode` on `xtcCompile`,
 `xtcRun` or `xtcTest` to set a project convention, or use `--mode` on an individual task.
 
 | Mode | Tasks | What Gradle does |
 | --- | --- | --- |
-| `ATTACHED` (default) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
-| `EMBEDDED` | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
+| `ATTACHED` (default of run and test) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
+| `EMBEDDED` (default of compile) | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
 | `DETACHED` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
 
-The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. Choosing `embedded`
+The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. `embedded`
 as the build default leaves run and test tasks in `ATTACHED` mode. Explicitly asking a run or test
 task to execute `EMBEDDED` fails, as does asking a compile task to run `DETACHED`.
 
@@ -93,16 +94,14 @@ and, by default, `-ea`. Set `enableAssertions = false` to omit `-ea`.
 
 The first compile starts a separate JVM and loads the compiler and shared libraries. Later compiles
 can reuse them, even on the next build. This saves the most time when you compile several projects
-or repeatedly rebuild a small module. Try it for one build.
+or repeatedly rebuild a small module.
 
-```bash
-./gradlew compileXtc -PxtcDefaultExecutionMode=embedded --info
-```
-
-To enable it for every project in the build, add one line to `gradle.properties`.
+It needs the XDK of the plugin's version. With an older XDK, whose compiler lacks the call that it
+uses, the compile fails and says so. To start a compiler JVM for each task instead, as older plugins
+do, add one line to `gradle.properties`, or pass it with `-P` for one build.
 
 ```properties
-xtcDefaultExecutionMode=embedded
+xtcDefaultExecutionMode=attached
 ```
 
 An included build in a composite reads its own `gradle.properties`. Use `-P` to pass a setting across
@@ -124,10 +123,7 @@ For example, this `build.gradle.kts` block keeps two configurations warm with up
 each. Put it in a convention plugin to share the settings across projects.
 
 ```kotlin
-import org.xtclang.plugin.launchers.ExecutionMode
-
 xtcCompile {
-    executionMode = ExecutionMode.EMBEDDED
     embeddedMaxHeap = "1g"
     embeddedMaxKeptProcesses = 2
 }
@@ -135,7 +131,7 @@ xtcCompile {
 
 | `xtcCompile` setting | Gradle property | Default |
 | --- | --- | --- |
-| `executionMode` | `xtcDefaultExecutionMode` | `attached` |
+| `executionMode` | `xtcDefaultExecutionMode` | `embedded` |
 | `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
 | `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB |
 | `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` (range `0` to `3`) |
@@ -151,7 +147,7 @@ and an increasing count show reuse. An `UP-TO-DATE` or `FROM-CACHE` task needs n
 To exercise the compiler twice with unchanged sources, run this command twice in the same project.
 
 ```bash
-./gradlew compileXtc --rerun --no-build-cache -PxtcDefaultExecutionMode=embedded --info
+./gradlew compileXtc --rerun --no-build-cache --info
 ```
 
 Changing the toolchain, XDK or JVM arguments can start a new process. If the build reports
@@ -464,7 +460,7 @@ Run a single compile inside the Gradle daemon and attach your Java debugger to `
 Gradle waits for the connection before starting the build.
 
 ```bash
-./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -PxtcEmbeddedKeepBetweenBuilds=false \
+./gradlew compileXtc --rerun -PxtcEmbeddedKeepBetweenBuilds=false \
     -Dorg.gradle.debug=true
 ```
 
@@ -528,7 +524,6 @@ does not apply to a forked command-line compile.
 
 | Reason | What to check |
 | --- | --- |
-| The XDK lacks the module-set API or javatools cannot be read | Check which XDK and javatools JAR the task resolved with `--info`. |
 | A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, any other option that is not listed under [Selection](#compiler-process-lifecycle), or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
 | The compiler process could not start | Inspect the startup error, heap setting, toolchain and temporary directory. The plugin remembers a failed startup for that configuration until the build ends. |
 | Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. Large builds need 1 GiB or more. |

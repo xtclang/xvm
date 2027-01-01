@@ -60,33 +60,30 @@ class EmbeddedFallbackTest {
     }
 
     @Test
-    void aJavatoolsWithoutTheModuleSetCallForks() throws IOException {
-        final String reason = EmbeddedFallback.reason(javatools(25, false, false), DAEMON, 25).orElseThrow();
-        assertTrue(reason.contains("has no module-set compile API"), reason);
-    }
-
-    @Test
-    void aCompilerProcessNeedsOnlyTheModuleSetCall() throws IOException {
-        // whatever Java it was built for, as the toolchain's runs it
-        assertEquals(Optional.empty(), EmbeddedFallback.processReason(javatools(99, true, true),
-            List.of("-Xss4m", "-Dsecret=1", "-Xmx1g", "-Xms64m",
-                "-XX:MaxMetaspaceSize=256m", "-XX:ReservedCodeCacheSize=128M")));
-        final String reason = EmbeddedFallback.processReason(javatools(25, false, false), List.of()).orElseThrow();
-        assertTrue(reason.contains("has no module-set compile API"), reason);
-        final String unreadable = EmbeddedFallback.processReason(dir.resolve("none.jar").toFile(), List.of()).orElseThrow();
+    void aJavatoolsWithoutTheModuleSetCallIsUnusable() throws IOException {
+        // whatever Java it was built for
+        assertEquals(Optional.empty(), EmbeddedFallback.unusable(javatools(99, true, true)));
+        final String older = EmbeddedFallback.unusable(javatools(25, false, false)).orElseThrow();
+        assertTrue(older.contains("older than the Gradle plugin") && older.contains("=attached"), older);
+        final String unreadable = EmbeddedFallback.unusable(dir.resolve("none.jar").toFile()).orElseThrow();
         assertTrue(unreadable.contains("cannot be read"), unreadable);
     }
 
     @Test
-    void aTaskThatAsksForADebuggerAnAgentARecordingALogOrADumpForks() throws IOException {
+    void aCompilerProcessTakesReusableJvmOptions() {
+        assertEquals(Optional.empty(), EmbeddedFallback.processReason(List.of("-Xss4m", "-Dsecret=1", "-Xmx1g", "-Xms64m",
+            "-XX:MaxMetaspaceSize=256m", "-XX:ReservedCodeCacheSize=128M")));
+    }
+
+    @Test
+    void aTaskThatAsksForADebuggerAnAgentARecordingALogOrADumpForks() {
         for (final String arg : List.of("-agentlib:jdwp=secret", "-agentpath:secret", "-javaagent:secret.jar",
                 "-Xrunsecret", "-XX:StartFlightRecording=filename=secret", "-Xlog:gc*:file=secret", "-verbose:gc",
                 "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=secret", "-XX:ErrorFile=secret",
                 "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile=secret", "@secret",
                 "--patch-module=secret", "-XX:MaxMetaspaceSize=secret", "-XX:ReservedCodeCacheSize=32msecret",
                 "-XX:MaxRAMPercentage=secret", "-XX:Flags=secret", "-Xmx1gsecret")) {
-            final String reason = EmbeddedFallback.processReason(javatools(25, false, true), List.of("-Xss4m", arg))
-                .orElseThrow();
+            final String reason = EmbeddedFallback.processReason(List.of("-Xss4m", arg)).orElseThrow();
             assertTrue(reason.contains("needs a JVM of the task's own"), reason);
             assertFalse(reason.contains("secret"), reason);
         }
@@ -106,8 +103,7 @@ class EmbeddedFallbackTest {
     @Test
     void theRealJavatoolsHasWhatTheChecksReadAndCompilesInThisJvm() throws IOException, URISyntaxException {
         final File javatools = realJavatools();
-        // a renamed class would otherwise send every EMBEDDED compile ATTACHED, as if the XDK were older than the
-        // plugin
+        // a renamed class would otherwise fail every EMBEDDED compile, as if the XDK were older than the plugin
         try (var jar = new ZipFile(javatools)) {
             assertNotNull(jar.getEntry(EmbeddedFallback.API_ENTRY), EmbeddedFallback.API_ENTRY);
             assertNotNull(jar.getEntry(EmbeddedFallback.CLASS_ENTRY), EmbeddedFallback.CLASS_ENTRY);

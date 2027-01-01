@@ -84,7 +84,8 @@ public final class XtcPluginConstants {
     public static final String PROPERTY_DEFAULT_REBUILD = "xtcDefaultRebuild";
     public static final String PROPERTY_DEBUG = "xtcDebug";
     public static final String PROPERTY_DEBUG_AGENT = "xtcDebugAgent";
-    public static final ExecutionMode DEFAULT_EXECUTION_MODE = ExecutionMode.ATTACHED;
+    // of compiles; runs and tests, which have no EMBEDDED, are ATTACHED where this is the default
+    public static final ExecutionMode DEFAULT_EXECUTION_MODE = ExecutionMode.EMBEDDED;
 
     public static final String UNSPECIFIED = Project.DEFAULT_VERSION;
 

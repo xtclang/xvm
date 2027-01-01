@@ -255,6 +255,8 @@ public class SimpleXtcPluginTest {
             "compileXtc should track launcher runtime candidates while rebuild is enabled"
         );
 
+        // which only a forked compile honors
+        compileXtc.getExecutionMode().set(ExecutionMode.ATTACHED);
         compileXtc.getRebuild().set(false);
 
         assertTrue(

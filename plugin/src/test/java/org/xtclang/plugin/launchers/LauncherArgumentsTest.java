@@ -74,6 +74,7 @@ class LauncherArgumentsTest {
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         task.getRebuild().set(false);
+        task.getExecutionMode().set(ExecutionMode.ATTACHED);
         assertFalse(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
         task.getExecutionMode().set(ExecutionMode.EMBEDDED);
         assertTrue(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));

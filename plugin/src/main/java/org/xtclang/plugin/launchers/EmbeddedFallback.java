@@ -8,18 +8,20 @@ import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
+import org.xtclang.plugin.XtcPluginConstants;
 import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.DaemonHeap;
 
 /**
  * The check that a compile task set to EMBEDDED makes before it compiles. {@link #processReason} says why a compiler
  * process cannot run the compile, and {@link #reason}, with {@code embeddedKeepBetweenBuilds} off, why the daemon
- * cannot. The task then compiles ATTACHED.
+ * cannot. The task then compiles ATTACHED. {@link #unusable} says why the XDK cannot compile EMBEDDED at all, which fails
+ * the task.
  *
  * <p>The daemon cannot run the compile only where its Java is older than the one javatools was built for, or javatools
- * uses preview features, which only the Java it was built for runs, and only with them enabled; the javatools jar predates
- * the module-set call, as an older XDK's does; or the daemon's heap is smaller than a compile needs. A compile in a
- * compiler process needs the module-set call, reusable JVM options, and no JVM options in the environment.
+ * uses preview features, which only the Java it was built for runs, and only with them enabled; or the daemon's heap is
+ * smaller than a compile needs. A compile in a compiler process needs reusable JVM options, and no JVM options in the
+ * environment.
  *
  * <p>Nothing of a task makes a compile in the daemon fork. Its {@code jvmArgs} configure a forked compile's JVM, which
  * that compile does not have, and none of them changes what the compiler writes: no system property that it reads does,
@@ -67,7 +69,23 @@ public final class EmbeddedFallback {
     }
 
     /**
-     * @param javatoolsJar  the javatools jar of the compile
+     * @param javatoolsJar the javatools jar of the compile
+     * @return why no EMBEDDED compile can use the jar, if none can: it cannot be read, or it has no module-set call, as
+     *         the XDK is older than the plugin
+     */
+    public static Optional<String> unusable(final File javatoolsJar) {
+        try (var jar = new ZipFile(javatoolsJar)) {
+            return jar.getEntry(API_ENTRY) != null ? Optional.empty() :
+                Optional.of("The XDK is older than the Gradle plugin: its " + javatoolsJar.getName() + " has no module-set" +
+                    " compile API, which embedded compiles need. Use the XDK of the plugin's version, or compile with " +
+                    XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached");
+        } catch (final IOException e) {
+            return Optional.of(unreadable(javatoolsJar, e));
+        }
+    }
+
+    /**
+     * @param javatoolsJar  the javatools jar of the compile, which is not {@link #unusable}
      * @param daemon        the daemon's JVM
      * @param toolchainJava the feature version of the toolchain's Java, which a forked compile runs; 0 if unknown
      * @return why the compile cannot run in the daemon, if it cannot
@@ -75,9 +93,6 @@ public final class EmbeddedFallback {
     public static Optional<String> reason(final File javatoolsJar, final Daemon daemon, final int toolchainJava) {
         final String forked = toolchainJava > 0 ? "; the toolchain's Java " + toolchainJava + " runs it forked" : "";
         try (var jar = new ZipFile(javatoolsJar)) {
-            if (jar.getEntry(API_ENTRY) == null) {
-                return Optional.of(noCall(javatoolsJar));
-            }
             final ZipEntry entry = jar.getEntry(CLASS_ENTRY);
             final byte[] header = entry == null ? new byte[0] : jar.getInputStream(entry).readNBytes(8);
             final int needed = classFileJava(header);
@@ -105,32 +120,18 @@ public final class EmbeddedFallback {
     }
 
     /**
-     * Check the runtime API and whether Java can run these options in a shared process.
+     * Check whether Java can run these options in a shared process.
      * Only the Java launcher interprets argument files and inherited JVM options.
      *
-     * @param javatoolsJar the javatools jar of the compile
-     * @param jvmArgs      the task's JVM arguments
+     * @param jvmArgs the task's JVM arguments
      * @return why the compile cannot run in a compiler process, if it cannot
      */
-    public static Optional<String> processReason(final File javatoolsJar, final List<String> jvmArgs) {
-        final var reason = CompilerProcessOptions.freshJvmReason(jvmArgs);
-        if (reason.isPresent()) {
-            return reason;
-        }
-        try (var jar = new ZipFile(javatoolsJar)) {
-            return jar.getEntry(API_ENTRY) == null ? Optional.of(noCall(javatoolsJar)) : Optional.empty();
-        } catch (final IOException e) {
-            return Optional.of(unreadable(javatoolsJar, e));
-        }
-    }
-
-    private static String noCall(final File javatoolsJar) {
-        return "its javatools jar (" + javatoolsJar.getName() + ") has no module-set compile API, as an XDK older than" +
-            " the plugin has";
+    public static Optional<String> processReason(final List<String> jvmArgs) {
+        return CompilerProcessOptions.freshJvmReason(jvmArgs);
     }
 
     private static String unreadable(final File javatoolsJar, final IOException e) {
-        return "its javatools jar (" + javatoolsJar + ") cannot be read: " + e.getMessage();
+        return "The XDK's javatools jar (" + javatoolsJar + ") cannot be read: " + e.getMessage();
     }
 
     // the Java feature version of a class file's major version, which follows its magic number and minor version

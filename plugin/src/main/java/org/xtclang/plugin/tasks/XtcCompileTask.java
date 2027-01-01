@@ -592,11 +592,15 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
+        final var unusable = EmbeddedFallback.unusable(runtime.launcherJar());
+        if (unusable.isPresent()) {
+            throw failure("{}", unusable.get());
+        }
         final var settings = EmbeddedCompilerSettings.from(this);
         final boolean keep = settings.keepBetweenBuilds();
         service.configureRetention(settings);
         final var reason = keep
-            ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
+            ? EmbeddedFallback.processReason(getAllJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
                 toolchainJavaVersion.getOrElse(0));
         final String java = resolveJavaExecutable();
