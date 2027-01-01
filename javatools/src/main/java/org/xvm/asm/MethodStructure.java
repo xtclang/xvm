@@ -743,13 +743,15 @@ public class MethodStructure
      * Drop the code of this method and the source text of its body, which the API of its module
      * leaves out.
      *
-     * @return whether the method was abstract (bit 0), native (bit 1) and had code (bit 2)
+     * @return whether the method was abstract (bit 0), native (bit 1), had code (bit 2) and called
+     *         its super (bit 3), which decides whether a property has a field and can be assigned
      *
      * @see FileStructure#writeApi
      */
     int stripToApi() {
         boolean fAbstract = isAbstract();
-        int     nFlags    = (fAbstract ? 1 : 0) | (isNative() ? 2 : 0) | (hasCode() ? 4 : 0);
+        int     nFlags    = (fAbstract ? 1 : 0) | (isNative() ? 2 : 0) | (hasCode() ? 4 : 0) |
+                            (usesSuper() ? 8 : 0);
 
         // marking a method abstract drops its code; it is then marked as it was
         setAbstract(true);

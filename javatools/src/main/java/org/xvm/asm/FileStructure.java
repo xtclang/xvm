@@ -349,13 +349,13 @@ public final class FileStructure
      * Write the API of a module file to another file. The API is what a module that imports a
      * compiled module compiles against: the module file without its methods' code, the source
      * text of their bodies, the time it was built and the directory it was compiled from,
-     * together with whether each method is abstract, native or has code.
+     * together with whether each method is abstract, native, has code or calls its super.
      *
-     * <p>The compiler reads no method's code or source text from the modules it compiles against,
-     * so two module files with the same API compile every module that imports them to the same
-     * bytes. A build can then skip compiling the importers again after a change that leaves the
-     * API the same, such as one inside a method body. The API is only compared, never loaded; it
-     * is not a valid module file.
+     * <p>The compiler reads nothing else of a method's code or source text from the modules it
+     * compiles against, so two module files with the same API compile every module that imports
+     * them to the same bytes. A build can then skip compiling the importers again after a change
+     * that leaves the API the same, such as one inside a method body. The API is only compared,
+     * never loaded; it is not a valid module file.
      *
      * @param module  a module file, as the compiler writes it
      * @param api     the file to write the API to
@@ -393,8 +393,8 @@ public final class FileStructure
      * flags as the method is stripped.
      *
      * @param out          the stream to write to
-     * @param methodFlags  receives each method and whether it was abstract, native and had code,
-     *                     as {@link MethodStructure#stripToApi} returns them
+     * @param methodFlags  receives each method and whether it was abstract, native, had code and
+     *                     called its super, as {@link MethodStructure#stripToApi} returns them
      *
      * @throws IOException  if an IOException occurs while writing the API
      */
@@ -410,8 +410,9 @@ public final class FileStructure
     /**
      * Remove what the API leaves out from each module in this FileStructure.
      *
-     * @return for each method, whether it is abstract, native or has code, in the order the file
-     *         holds the methods, which is the same for two files whose other contents are the same
+     * @return for each method, whether it is abstract, native, has code or calls its super, in the
+     *         order the file holds the methods, which is the same for two files whose other contents
+     *         are the same
      */
     byte[] stripToApi() {
         return stripToApi((method, flags) -> {});
@@ -421,10 +422,12 @@ public final class FileStructure
      * Remove what the API leaves out from each module in this FileStructure, telling the provided
      * consumer of each method's flags as the method is stripped.
      *
-     * @param methodFlags  receives each method and whether it was abstract, native and had code
+     * @param methodFlags  receives each method and whether it was abstract, native, had code and
+     *                     called its super
      *
-     * @return for each method, whether it is abstract, native or has code, in the order the file
-     *         holds the methods, which is the same for two files whose other contents are the same
+     * @return for each method, whether it is abstract, native, has code or calls its super, in the
+     *         order the file holds the methods, which is the same for two files whose other contents
+     *         are the same
      */
     byte[] stripToApi(ObjIntConsumer<MethodStructure> methodFlags) {
         ByteArrayOutputStream outFlags = new ByteArrayOutputStream();

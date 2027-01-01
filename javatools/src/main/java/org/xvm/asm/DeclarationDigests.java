@@ -45,9 +45,9 @@ import org.xvm.asm.constants.VersionConstant;
  * those. Each part of a digest goes in after its length, so that no two sequences of parts give a
  * digest the same bytes.
  *
- * <p>A method's digest holds whether it was abstract, native and had code, which the API keeps
- * apart from the module ({@link MethodStructure#stripToApi}). No digest holds a component's
- * children, each of which has its own, nor their order, which the file's API holds.
+ * <p>A method's digest holds whether it was abstract, native, had code and called its super, which
+ * the API keeps apart from the module ({@link MethodStructure#stripToApi}). No digest holds a
+ * component's children, each of which has its own, nor their order, which the file's API holds.
  */
 public final class DeclarationDigests {
     /**
