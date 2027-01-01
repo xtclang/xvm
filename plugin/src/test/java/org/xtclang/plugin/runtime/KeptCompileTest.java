@@ -113,7 +113,7 @@ class KeptCompileTest {
         assertEquals(List.of(), heap(List.of("-XX:MaxRAMPercentage=50"), "2g"));
         assertEquals(1, heap(List.of("-Xms64m"), null).size());
         assertEquals(1, heap(List.of("-XX:InitialHeapSize=64M"), null).size());
-        assertThrows(IllegalArgumentException.class, () -> heap(List.of("-Xms5g"), null));
+        assertEquals(List.of("-Xmx900g"), heap(List.of("-Xms900g"), null));
         assertThrows(IllegalArgumentException.class, () -> heap(List.of("-Xms64m"), "32m"));
         assertEquals(List.of("-Xmx8g"), heap(List.of("-Xms5g"), "8g"));
         assertEquals(1, heap(List.of("-Xss4m"), null).size());

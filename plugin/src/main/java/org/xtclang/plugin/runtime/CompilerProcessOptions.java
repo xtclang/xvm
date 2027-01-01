@@ -1,9 +1,11 @@
 package org.xtclang.plugin.runtime;
 
 import java.lang.management.ManagementFactory;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -20,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * @param maxHeap        the maximum heap, as {@code -Xmx} takes it; null for the default, a quarter of the memory, as a
  *                       forked compile's, but no more than 4 GiB, as an idle process holds more memory the larger its
  *                       heap can be. It is null afterwards if {@code jvmArgs} set the maximum heap, which takes
- *                       precedence
+ *                       precedence, and the initial heap that they set if that is more than the default
  */
 public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs, @Nullable String maxHeap) {
     private static final long LARGEST_DEFAULT_HEAP = 4L << 30;
@@ -47,8 +49,14 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
         if (jvmArgs.stream().anyMatch(CompilerProcessOptions::setsMaximum)) {
             return null;
         }
-        final String maximum = requested == null ? defaultMaxHeap(
-            ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class).getTotalMemorySize()) : requested.trim();
+        if (requested == null) {
+            final String byDefault = defaultMaxHeap(
+                ManagementFactory.getPlatformMXBean(OperatingSystemMXBean.class).getTotalMemorySize());
+            // as Java raises its own default to an initial heap above it
+            return Stream.concat(Stream.of(byDefault), initialHeaps(jvmArgs))
+                .max(Comparator.comparingLong(CompilerProcessOptions::bytes)).orElseThrow();
+        }
+        final String maximum = requested.trim();
         final long limit;
         try {
             limit = maximum.matches(SIZE) ? bytes(maximum) : 0;
@@ -58,14 +66,15 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
         if (limit <= 0) {
             throw new IllegalArgumentException("Invalid embeddedMaxHeap: " + maximum + ". Use a size such as 512m or 1g.");
         }
-        for (final String arg : jvmArgs) {
-            final var initial = INITIAL.matcher(arg);
-            if (initial.matches() && bytes(initial.group(1)) > limit) {
-                throw new IllegalArgumentException(arg + " exceeds the compiler process maximum heap " + maximum +
-                    ". Set embeddedMaxHeap or -Xmx to a compatible size.");
-            }
-        }
+        initialHeaps(jvmArgs).filter(initial -> bytes(initial) > limit).findFirst().ifPresent(initial -> {
+            throw new IllegalArgumentException("An initial heap of " + initial + " exceeds the compiler process maximum heap " +
+                maximum + ". Set embeddedMaxHeap or -Xmx to a compatible size.");
+        });
         return maximum;
+    }
+
+    private static Stream<String> initialHeaps(final List<String> jvmArgs) {
+        return jvmArgs.stream().map(INITIAL::matcher).filter(Matcher::matches).map(initial -> initial.group(1));
     }
 
     private static long bytes(final String size) {
