@@ -148,8 +148,10 @@ private class Testing(
             val ended = exit ?: server.stopRun(StopRunParams(run.id)).let { run.exit.within(workspace.stopLimit) }
             val result = TestRun(tests, run.events(), ended, wait.takeIf { exit == null })
             val report = result.report(roots, room - OUTPUT_ROOM)
-            return response.build.notes.joinToString("") { "$it.\n" } + report +
-                output(run, result.brokeOff || (output && report.length <= room - OUTPUT_ROOM))
+            val shown = result.brokeOff || (output && report.length <= room - OUTPUT_ROOM)
+            // the run's output starts with the build's notes
+            val notes = if (shown) "" else response.build.notes.joinToString("") { "$it.\n" }
+            return notes + report + output(run, shown)
         } catch (interrupted: InterruptedException) {
             // a cancelled call stops its run, which ends before its program starts if it still builds
             server.stopRun(StopRunParams(run.id))

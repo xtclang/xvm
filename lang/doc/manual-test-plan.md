@@ -107,7 +107,7 @@ A selected run reports the cases it leaves out (VS Code `not-selected`, IntelliJ
 can't accept the whole catalog. `not-run` is also a case that an earlier failure stopped: a timeout
 or a failed workspace cleanup ends the run, and the cases after it stay not run. A fixture changed
 during a case fails it, a mutation, completed or timed out, is never replayed, and an unexpected IDE
-error fails acceptance. IntelliJ covers 365 cases fully and 1 in part, X314, with its limitation in
+error fails acceptance. IntelliJ covers 366 cases fully and 1 in part, X314, with its limitation in
 the catalog. A partial case never counts as a full pass.
 
 Cases may carry `tags` from the catalog's `tagDefinitions`, which the reports copy. `slow` marks

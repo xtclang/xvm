@@ -19,8 +19,9 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Has Gradle make what modules are compiled from and no one edits, such as a bundled web interface or the build's copy of
  * their resources, before the server compiles them. The imported build model says which task makes each module's
- * ([tasks]); a module that has no such inputs ([XdkBuildModel.InputTask.needed]) needs none, and then no Gradle runs. The editor runs the tasks (`xtc/makeInputs`), as only it knows
- * whether the user trusts the workspace and can show and stop them. Gradle itself finds which of them have work to do.
+ * ([tasks]); a module that has no such inputs ([XdkBuildModel.InputTask.needed]) needs none, and then no Gradle runs. The
+ * editor runs the tasks (`xtc/makeInputs`), as only it knows whether the user trusts the workspace and can show and stop
+ * them. Gradle itself finds which of them have work to do.
  */
 internal class GradleInputs(
     private val client: () -> LanguageClient?,
