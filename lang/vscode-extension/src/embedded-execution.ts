@@ -23,42 +23,47 @@ export function hasGradleBuild(folder: vscode.WorkspaceFolder | undefined): bool
 }
 
 /**
- * What the language server says of the workspace folders that build and run with Gradle whatever their mode, as the
- * server builds and runs only with the bundled XDK: the bundled libraries that the workspace's own modules replace, as
- * the XVM repository's replace them all; the folders, as file URIs, none meaning every folder where libraries are
+ * What the language server says of the workspace folders that run with Gradle whatever their mode, as the server runs
+ * only with the bundled XDK: the bundled libraries that the workspace's own modules replace, as the XVM repository's replace them all; the folders, as file URIs, none meaning every folder where libraries are
  * replaced; and, by folder URI, why, as the server says it after the folder's name, such as `builds with XDK 0.5.0, not
  * the bundled XDK 0.4.4`: the folder builds with another XDK than the bundled one, or replaces bundled libraries with
- * its own modules. Neither reaches the other folders of the window. Each server says it again.
+ * its own modules. Neither reaches the other folders of the window. `buildReasons` has, by folder URI, why those of the
+ * folders that the server does not build either build with Gradle too. Each server says it again.
  */
 export interface ReplacedLibraries {
     readonly libraries: readonly string[];
     readonly folders: readonly string[];
     readonly reasons: Readonly<Record<string, string>>;
+    readonly buildReasons?: Readonly<Record<string, string>>;
 }
+
+/** Whom the notice told of, a folder by its real path and the workspace as `''`, each with whether builds use Gradle too. */
+export type Told = Map<string, boolean>;
 
 let replaced: ReplacedLibraries = { libraries: [], folders: [], reasons: {} };
 /**
- * What the notice told the user builds and runs with Gradle ([gradleNotice]): each folder once a session while it is in
- * the window, so that one that comes into the window again is told of again ([watchNoticedFolders]), as is one whose
- * reason comes after another folder's, and the workspace once a session.
+ * What the notice told the user runs with Gradle ([gradleNotice]), and whether it said that builds use Gradle too: each
+ * folder once a session while it is in the window, and again once it builds with Gradle too, so that one that comes into
+ * the window again is told of again ([watchNoticedFolders]), as is one whose reason comes after another folder's, and the
+ * workspace once a session.
  */
-const told = new Set<string>();
+const told: Told = new Map();
 const replacedChanges = new vscode.EventEmitter<ReplacedLibraries>();
 
-/** Fires when the folders that build and run with Gradle whatever their mode, or why, change. */
+/** Fires when the folders that run with Gradle whatever their mode, or build with it too, or why, change. */
 export const onDidChangeReplacedLibraries = replacedChanges.event;
 
-/** Why [folder] builds and runs with Gradle whatever its mode, as the server says it after its name; undefined when it does not. */
+/** Why [folder] runs with Gradle whatever its mode, as the server says it after its name; undefined when it does not. */
 export function gradleReason(folder: vscode.WorkspaceFolder | undefined): string | undefined {
     return gradleReasonIn(folder?.uri.fsPath, replaced);
 }
 
 /**
- * Why, by [scope], the folder at [folder], a file system path, builds and runs with Gradle: for every folder when
+ * Why, by [scope], the folder at [folder], a file system path, runs with Gradle: for every folder when
  * [scope] names none, that the workspace's own modules replace its libraries, if any; else, for one of its folders, the
  * reason it gives that folder, or else that, and nothing for another folder. Without a folder, as for a launch
  * configuration of a multi-root workspace's own, the reason of the first folder it names: with one folder, that
- * folder's, and with several, Gradle as soon as one of them builds with it. A folder it names always has a reason.
+ * folder's, and with several, Gradle as soon as one of them runs with it. A folder it names always has a reason.
  */
 export function gradleReasonIn(folder: string | undefined, scope: ReplacedLibraries): string | undefined {
     const libraries = scope.libraries.length === 0 ? undefined
@@ -66,7 +71,17 @@ export function gradleReasonIn(folder: string | undefined, scope: ReplacedLibrar
     if (scope.folders.length === 0) return libraries;
     const own = folder === undefined ? undefined : realPath(folder);
     const named = scope.folders.find(uri => own === undefined || realPath(vscode.Uri.parse(uri).fsPath) === own);
-    return named === undefined ? undefined : scope.reasons[named] ?? libraries ?? 'is not built or run by the language server';
+    return named === undefined ? undefined : scope.reasons[named] ?? libraries ?? 'is not run by the language server';
+}
+
+/** Why [folder] builds with Gradle whatever its mode, too; undefined when the server builds it ([gradleReason] is of its runs). */
+export function gradleBuildReason(folder: vscode.WorkspaceFolder | undefined): string | undefined {
+    return gradleBuildReasonIn(folder?.uri.fsPath, replaced);
+}
+
+function gradleBuildReasonIn(folder: string | undefined, scope: ReplacedLibraries): string | undefined {
+    const reasons = scope.buildReasons ?? {};
+    return gradleReasonIn(folder, { libraries: [], folders: Object.keys(reasons), reasons });
 }
 
 /** The real path of [file], without a trailing separator: the server's folders are canonical, as /private/tmp for macOS's /tmp. */
@@ -79,7 +94,7 @@ export function realPath(file: string): string {
     }
 }
 
-/** A stopped language server builds no folder with Gradle any more; the next server says again which it does. */
+/** A stopped language server sends no folder to Gradle any more; the next server says again which it does. */
 export function forgetReplacedLibraries(): void {
     replace({ libraries: [], folders: [], reasons: {} });
 }
@@ -94,27 +109,35 @@ function replace(scope: ReplacedLibraries): void {
 }
 
 /**
- * The notice of what [scope] says builds and runs with Gradle, as far as [told] has not had it: [told] takes the folders
- * it tells of, by their real paths, and `''` for the workspace, whose reason the server gives for it as a whole, and
- * forgets each folder that is not of [open], the real paths of the window's folders, any more, as one whose directory
+ * The notice of what [scope] says runs with Gradle, or builds and runs with it, as far as [told] has not had it: [told]
+ * takes the folders it tells of, and the workspace, whose reason the server gives for it as a whole, and forgets each folder that is not of [open], the real paths of the window's folders, any more, as one whose directory
  * went before it left the window ([forgetFolders]). None when it has had all.
  */
-export function gradleNotice(scope: ReplacedLibraries, told: Set<string>, open: ReadonlySet<string>): string | undefined {
-    for (const whom of told) if (whom !== '' && !open.has(whom)) told.delete(whom);
-    const reasons: [whom: string, text: string][] = scope.folders.length === 0
-        ? [gradleReasonIn(undefined, scope)].filter(reason => reason !== undefined).map(reason => ['', `This workspace ${reason}`])
+export function gradleNotice(scope: ReplacedLibraries, told: Told, open: ReadonlySet<string>): string | undefined {
+    for (const whom of told.keys()) if (whom !== '' && !open.has(whom)) told.delete(whom);
+    const reasons: [whom: string, text: string, gradleBuilds: boolean][] = scope.folders.length === 0
+        ? [gradleReasonIn(undefined, scope)].filter(reason => reason !== undefined).map(reason => ['', `This workspace ${reason}`, false])
         : scope.folders.map(uri => {
             const folder = vscode.Uri.parse(uri).fsPath;
-            return [realPath(folder), `The folder ${path.basename(folder)} ${gradleReasonIn(folder, scope) ?? ''}`];
+            const buildReason = gradleBuildReasonIn(folder, scope);
+            return [realPath(folder), `The folder ${path.basename(folder)} ${buildReason ?? gradleReasonIn(folder, scope) ?? ''}`,
+                buildReason !== undefined];
         });
-    const untold = reasons.filter(([whom]) => !told.has(whom));
-    untold.forEach(([whom]) => told.add(whom));
-    return untold.length === 0 ? undefined : `${untold.map(([, text]) => text).join('; ')}, and the language server builds and runs `
-        + 'only with the bundled XDK, so Ecstasy builds, runs and debug sessions there use Gradle.';
+    const untold = reasons.filter(([whom, , gradleBuilds]) => !told.has(whom) || (gradleBuilds && !told.get(whom)));
+    untold.forEach(([whom, , gradleBuilds]) => told.set(whom, gradleBuilds));
+    const notice = (gradleBuilds: boolean, rest: string) => {
+        const texts = untold.filter(reason => reason[2] === gradleBuilds).map(([, text]) => text);
+        return texts.length === 0 ? [] : [`${texts.join('; ')}, and the language server ${rest}`];
+    };
+    const notices = [
+        ...notice(true, 'builds and runs only with the bundled XDK, so Ecstasy builds, runs, tests and debug sessions there use Gradle.'),
+        ...notice(false, 'runs only with the bundled XDK, so Ecstasy runs, tests and debug sessions there use Gradle.'),
+    ];
+    return notices.length === 0 ? undefined : notices.join(' ');
 }
 
 /** Forgets, in [told], the [folders] that leave the window, so that the notice tells of each again when it comes back. */
-export function forgetFolders(told: Set<string>, folders: readonly vscode.WorkspaceFolder[]): void {
+export function forgetFolders(told: Told, folders: readonly vscode.WorkspaceFolder[]): void {
     folders.forEach(folder => told.delete(realPath(folder.uri.fsPath)));
 }
 
@@ -127,15 +150,24 @@ export function watchNoticedFolders(): vscode.Disposable {
 }
 
 /**
- * The effective mode for a folder: Gradle while the server says it builds and runs with Gradle ([gradleReason]), as it
+ * The effective mode of a folder's runs, tests and debug sessions: Gradle while the server says so ([gradleReason]), as it
  * builds with another XDK than the bundled one or its modules are built against libraries that the workspace's own
  * modules replace; else the setting, embedded by default even with a Gradle build, or with `auto`, Gradle exactly when
  * the folder has a Gradle build.
  */
 export function buildMode(folder: vscode.WorkspaceFolder | undefined): BuildMode {
-    if (gradleReason(folder) !== undefined) {
-        return 'gradle';
-    }
+    return gradleReason(folder) !== undefined ? 'gradle' : chosenMode(folder);
+}
+
+/**
+ * The effective mode of a folder's Build and Rebuild: Gradle while the server says that it does not build the folder
+ * ([gradleBuildReason]), else the setting, as for [buildMode].
+ */
+export function compileMode(folder: vscode.WorkspaceFolder | undefined): BuildMode {
+    return gradleBuildReason(folder) !== undefined ? 'gradle' : chosenMode(folder);
+}
+
+function chosenMode(folder: vscode.WorkspaceFolder | undefined): BuildMode {
     const setting = vscode.workspace.getConfiguration('xtc', folder).get<string>('build.mode', 'embedded');
     if (setting === 'embedded' || setting === 'gradle') {
         return setting;
@@ -152,6 +184,12 @@ export const GRADLE_NOT_USED =
     'not the build\'s. Of the build\'s settings, only xtcRun\'s method, arguments and JVM options and xtcTest\'s JVM ' +
     'options apply, once its Gradle model is imported. ' +
     'Choose Gradle with "Ecstasy: Select Build Mode" or the build mode in the status bar to use Gradle.';
+
+/** Shown instead by an embedded build in a folder that the server builds and does not run, as its modules replace bundled libraries. */
+export const EMBEDDED_BUILDS_ONLY =
+    'The language server\'s own compiler builds this folder, against the folder\'s own libraries. Changes of the compiler ' +
+    'itself, as in the XVM repository\'s javatools, are not used: choose Gradle with "Ecstasy: Select Build Mode" to build ' +
+    'with them. Runs, tests and debug sessions use Gradle.';
 
 interface LspDiagnostic {
     range: { start: { line: number; character: number } };
@@ -225,8 +263,11 @@ export function attachEmbeddedExecution(client: LanguageClient): vscode.Disposab
         (params: { runId: string; exitCode?: number | null; error?: string | null }) =>
             sessions.get(params.runId)?.exited(params.exitCode ?? undefined, params.error ?? undefined));
     const libraries = client.onNotification('xtc/replacedLibraries',
-        (params: { libraries?: string[]; folders?: string[]; reasons?: Record<string, string> }) =>
-            replace({ libraries: params.libraries ?? [], folders: params.folders ?? [], reasons: params.reasons ?? {} }));
+        (params: { libraries?: string[]; folders?: string[]; reasons?: Record<string, string>; buildReasons?: Record<string, string> }) =>
+            replace({
+                libraries: params.libraries ?? [], folders: params.folders ?? [], reasons: params.reasons ?? {},
+                buildReasons: params.buildReasons ?? {},
+            }));
     return vscode.Disposable.from(output, tested, exited, libraries);
 }
 
@@ -369,7 +410,9 @@ class BuildTerminal extends ExecutionTerminal {
             return;
         }
         this.line(`${this.rebuild ? 'Rebuilding' : 'Building'} ${this.module ?? 'all Ecstasy modules'} with the embedded compiler...`);
-        if (hasGradleBuild(this.folder)) {
+        if (gradleReason(this.folder) !== undefined && gradleBuildReason(this.folder) === undefined) {
+            this.line(EMBEDDED_BUILDS_ONLY);
+        } else if (hasGradleBuild(this.folder)) {
             this.line(GRADLE_NOT_USED);
         }
         try {

@@ -2653,7 +2653,7 @@ object TourUi {
                     val ecstasy = FileTypeIndex.containsFileOfType(XtcFileType, module.moduleContentScope)
                     "${module.name} roots=[$roots] ecstasy=$ecstasy"
                 }
-            "mode=${XtcBuildSettings.effective(project())} $modules"
+            "mode=${XtcBuildSettings.building(project())} $modules"
         }
 
     /** Removes every line breakpoint. */

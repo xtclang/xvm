@@ -33,8 +33,9 @@ interface XtcClientProtocol : LanguageClient {
 
     /**
      * The bundled libraries that the workspace's own modules replace, and the workspace folders whose modules build with
-     * another XDK than the bundled one or against those libraries, each with why, each time they change: the client builds
-     * and runs those folders with Gradle, as the server builds and runs only with the bundled XDK.
+     * another XDK than the bundled one or against those libraries, each with why, each time they change: the client runs
+     * those folders with Gradle, as the server runs only with the bundled XDK, and builds with Gradle those that
+     * [ReplacedLibrariesParams.buildReasons] names.
      */
     @JsonNotification("xtc/replacedLibraries")
     fun replacedLibraries(params: ReplacedLibrariesParams) {}

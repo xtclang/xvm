@@ -54,7 +54,7 @@ class XtcProjectTaskRunner : ProjectTaskRunner() {
         context: ProjectTaskContext?,
     ): Boolean =
         task is ModuleBuildTask &&
-            XtcBuildSettings.effective(project) == XtcBuildMode.EMBEDDED &&
+            XtcBuildSettings.building(project) == XtcBuildMode.EMBEDDED &&
             ReadAction.computeBlocking<Boolean, RuntimeException> { builds(task.module) }
 
     override fun run(
@@ -140,7 +140,7 @@ internal class EmbeddedBuild(
         // the previous build's errors leave Project Errors as this one starts, as a build view's leave the Build window
         ProjectErrors.getInstance(project).buildStarted()
         window.output("${if (rebuild) "Rebuilding" else "Building"} with the embedded compiler...\n", ProcessOutputType.STDOUT)
-        XtcBuildSettings.gradleNotUsed(project.basePath?.let(Path::of))?.let { window.output("$it\n", ProcessOutputType.STDOUT) }
+        XtcBuildSettings.buildNotice(project)?.let { window.output("$it\n", ProcessOutputType.STDOUT) }
         return build()
             .handle { response, failure ->
                 val result =

@@ -6,6 +6,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.xvm.api.EmbeddingSupport
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import org.xvm.asm.ErrorList
 import org.xvm.compiler.Source
 import org.xvm.lsp.adapter.xdk.CompilerRenameFacts
@@ -14,7 +15,9 @@ import org.xvm.lsp.adapter.xdk.XdkAutoImports
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkLibraries
 import org.xvm.lsp.adapter.xdk.XdkLibraryReplacement
+import org.xvm.lsp.adapter.xdk.XdkProject
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
+import org.xvm.lsp.adapter.xdk.XdkTypeMembers
 import org.xvm.lsp.adapter.xdk.toDependency
 import org.xvm.lsp.model.Diagnostic
 import org.xvm.testing.awaited
@@ -107,7 +110,9 @@ class XdkReplacedLibraryTest {
             assertThat(errors).isEmpty()
             assertThat(adapter.replacedLibraries()).containsExactly(JSON)
             assertThat(adapter.replacedFolders()).containsExactly(uri(xdk))
-            // the other folder builds with the embedded compiler, by module or as a folder; the XVM repository's does not
+            assertThat(adapter.gradleFolders().keys).containsExactly(uri(xdk))
+            assertThat(adapter.gradleFolders(run = false)).isEmpty()
+            // both folders build with the embedded compiler, by module or as a folder; a run of a module of the XVM repository is refused
             assertThat(adapter.buildAsync("Tool", rebuild = false).awaited().succeeded).isTrue()
             assertThat(
                 adapter
@@ -116,14 +121,21 @@ class XdkReplacedLibraryTest {
                     .modules
                     .map { it.name },
             ).containsExactly("Tool")
-            for (refused in listOf(
-                { adapter.buildAsync("App", rebuild = false) },
-                { adapter.buildAsync(null, false, folder = uri(xdk)) },
-            )) {
-                assertThatThrownBy { refused().get() }
-                    .isInstanceOf(ExecutionException::class.java)
-                    .hasMessageContaining(XdkLibraryReplacement.NO_EMBEDDED_RUNS)
-            }
+            assertThat(
+                adapter
+                    .buildAsync(null, rebuild = false, folder = uri(xdk))
+                    .awaited()
+                    .modules
+                    .filter { it.succeeded }
+                    .map { it.name },
+            ).containsExactlyInAnyOrder(JSON, "App")
+            // and the members of a type are those of the workspace's library
+            assertThat(adapter.typeMembersAsync("json:WorkspaceOnly", uri("xdk") + "json.x", private = false).awaited())
+                .isInstanceOf(XdkTypeMembers.Members::class.java)
+            assertThat(adapter.buildAsync("Tool", rebuild = false, run = true).awaited().succeeded).isTrue()
+            assertThatThrownBy { adapter.buildAsync("App", rebuild = false, run = true).get() }
+                .isInstanceOf(ExecutionException::class.java)
+                .hasMessageContaining(XdkLibraryReplacement.NO_EMBEDDED_RUNS)
         }
     }
 
@@ -169,16 +181,67 @@ class XdkReplacedLibraryTest {
         XdkAdapter().use { adapter ->
             adapter.initializeWorkspace(listOf(directory.toString()))
             adapter.replaceBuildInputs(model.resolve())
-            // the folder's reason, and that of a build of it, is the replaced library, as the editors and the manual plan say
+            // the folder's reason, and that of a run in it, is the replaced library, as the editors and the manual plan say
             assertThat(adapter.gradleFolders()).isEqualTo(mapOf(root to "replaces the bundled libraries $JSON with its own modules"))
-            assertThatThrownBy { adapter.buildAsync(null, false, folder = root).get() }
+            assertThatThrownBy { adapter.buildAsync(JSON, false, run = true).get() }
                 .hasMessageContaining(XdkLibraryReplacement.NO_EMBEDDED_RUNS)
             val own = "builds with XDK ${XdkLibraries.version} that the build's own project :xdk makes"
             assertThatThrownBy { adapter.buildAsync("ManualTest", false).get() }.hasMessageContaining("The module ManualTest $own")
+            // the folder builds with Gradle for that XDK, as the workspace has no ecstasy of its own to build against
+            assertThat(adapter.gradleFolders(run = false).getValue(root)).startsWith(own)
             // with every library bundled, manualTests alone keeps the folder on Gradle, for the repository's own XDK
             adapter.replaceBuildInputs(model.resolve(replaceLibraries = false))
             assertThat(adapter.replacedLibraries()).isEmpty()
             assertThat(adapter.gradleFolders().getValue(root)).startsWith(own)
+        }
+    }
+
+    @Test
+    fun `a module on the XDK that the workspace's own ecstasy makes builds embedded, and one on a published XDK does not`() {
+        val modules =
+            listOf(ECSTASY_MODULE to emptySet(), "ManualTest" to setOf(ECSTASY_MODULE), "Tool" to setOf(ECSTASY_MODULE))
+                .map { (name, dependencies) -> XdkSourceModule(name, directory.source(name, "module $name {}"), dependencies) }
+        val project =
+            XdkProject(
+                modules,
+                mapOf(
+                    "ManualTest" to XdkBuildModel.Xdk("9.9.9", null, project = ":xdk"),
+                    "Tool" to XdkBuildModel.Xdk("9.9.9", null),
+                ),
+            )
+        assertThat(project.gradleBuilds.keys).containsExactly("Tool")
+        assertThat(project.gradleOnly.keys).containsExactlyInAnyOrder(ECSTASY_MODULE, "ManualTest", "Tool")
+    }
+
+    @Test
+    fun `the editors hear when a replacing module's Gradle build has another XDK, which changes only the reason of its builds`() {
+        val json = directory.source("json", "module json.xtclang.org {}")
+        val xdk = mapOf("version" to "9.9.9", "libraries" to "${uri(".")}build/xtc/xdk/lib/")
+        val entry =
+            mapOf(
+                "projectId" to ":",
+                "sourceSet" to "main",
+                "sourceFiles" to listOf(json),
+                "moduleRoots" to listOf(json),
+                "resourceRoots" to emptyList<String>(),
+                "projectDependencies" to emptyList<String>(),
+                "modulePath" to emptyList<String>(),
+            )
+
+        fun model(entry: Map<String, Any>) =
+            XdkBuildModel
+                .read(listOf(Gson().toJsonTree(mapOf("schemaVersion" to 1, "sourceSets" to listOf(entry))).asJsonObject))
+                .resolve()
+        XdkAdapter().use { adapter ->
+            adapter.initializeWorkspace(listOf(directory.toString()))
+            adapter.replaceBuildInputs(model(entry))
+            assertThat(adapter.gradleFolders(run = false)).isEmpty()
+            val heard = mutableListOf<Map<String, String>>()
+            adapter.onReplacedLibraries { heard += adapter.gradleFolders(run = false) }
+            adapter.replaceBuildInputs(model(entry + ("xdk" to xdk)))
+            assertThat(heard.last().getValue(uri("."))).contains("XDK 9.9.9")
+            adapter.replaceBuildInputs(model(entry))
+            assertThat(heard.last()).isEmpty()
         }
     }
 

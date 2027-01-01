@@ -128,15 +128,15 @@ class XdkAdapter
             }.map { it.toURI().toString() }
 
         /**
-         * The workspace folders that hold a module the server does not build or run ([XdkProject.gradleOnly]), by file URI,
+         * The workspace folders that hold a module the server does not run, or with [run] off does not build, by file URI,
          * each with why, as the editors say it after the folder's name ([XdkProject.noEmbedded]).
          */
-        internal fun gradleFolders(): Map<String, String> =
+        internal fun gradleFolders(run: Boolean = true): Map<String, String> =
             synchronized(lifecycle) {
                 val graph = project
                 discovery.get().folders.mapNotNull { folder ->
                     val held = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
-                    graph.noEmbedded(held.map { it.name })?.let { folder.toURI().toString() to it.reason }
+                    graph.noEmbedded(held.map { it.name }, run)?.let { folder.toURI().toString() to it.reason }
                 }
             }.toMap()
 
@@ -633,7 +633,7 @@ class XdkAdapter
         }
 
         /**
-         * Tells the listener of [replacedLibraries] that the folders changed while a module builds and runs with Gradle,
+         * Tells the listener of [replacedLibraries] that the folders changed while a module runs with Gradle,
          * as [gradleFolders] then changes: a build model applied at initialize comes before the workspace's folders.
          */
         private fun gradleFoldersMoved() {
@@ -718,8 +718,9 @@ class XdkAdapter
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
          * one, into memory, where a run takes the modules from ([XdkBuildResult.artifacts]), and with [write] into the
          * embedded build directory of the owning workspace folder too. Shares the compiler worker with editor analysis, so
-         * it never runs concurrently with another compilation. Refused when a module it builds is built against a
-         * replaced library ([XdkLibraryReplacement]) or with another XDK ([XdkProject.gradleOnly]).
+         * it never runs concurrently with another compilation. Refused when a module it builds has a Gradle build with
+         * another XDK, unless the workspace makes that XDK itself, and for a [run] also when a module is built against a
+         * replaced library ([XdkLibraryReplacement]), as the run would be on the bundled one ([XdkProject.noEmbedded]).
          */
         fun buildAsync(
             target: String?,
@@ -727,6 +728,7 @@ class XdkAdapter
             fallback: String? = null,
             folder: String? = null,
             write: Boolean = false,
+            run: Boolean = false,
         ): CompletableFuture<XdkBuildResult> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
@@ -761,7 +763,7 @@ class XdkAdapter
                                 .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
                                 .map { it.name }
                         }
-                graph.noEmbedded(asked ?: order.map { it.name })?.let { refused ->
+                graph.noEmbedded(asked ?: order.map { it.name }, run)?.let { refused ->
                     return CompletableFuture.failedFuture(requestFailed(refused.refusal))
                 }
                 val output = within ?: buildFolder(module ?: order.firstOrNull())
@@ -2008,7 +2010,9 @@ class XdkAdapter
                             replacement.buildOrder(request.scope).any { it.name in changed } ||
                             request.overlays.keys.any { project.scope(it) != replacement.scope(it) }
                     }.mapTo(linkedSetOf()) { it.scope }
-            val replaced = project.replaced != replacement.replaced || project.gradleOnly != replacement.gradleOnly
+            val replaced =
+                project.replaced != replacement.replaced || project.gradleOnly != replacement.gradleOnly ||
+                    project.gradleBuilds != replacement.gradleBuilds
             project = replacement
             dependencies = artifacts
             if (replaced) replacedLibrariesChanged()

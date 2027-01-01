@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import {
-    buildMode, gradleReason, hasGradleBuild, onDidChangeReplacedLibraries, type BuildMode,
+    compileMode, gradleBuildReason, gradleReason, hasGradleBuild, onDidChangeReplacedLibraries, type BuildMode,
 } from './embedded-execution';
 
 type BuildModeSetting = BuildMode | 'auto';
@@ -16,14 +16,17 @@ const choices: ReadonlyArray<vscode.QuickPickItem & { mode: BuildModeSetting }> 
 ];
 
 /**
- * The picker's choices for a folder that builds and runs with Gradle for [reason] ([gradleReason]): the embedded
- * compiler says it is not available there, and why, as VS Code cannot disable a choice.
+ * The picker's choices for a folder that runs with Gradle for [reason] ([gradleReason]), and builds with it for
+ * [buildReason] ([gradleBuildReason]): the embedded compiler says it is not available there, or only for builds, and
+ * why, as VS Code cannot disable a choice.
  */
-export function buildModeChoices(current: string, reason: string | undefined): (vscode.QuickPickItem & { mode: BuildModeSetting })[] {
+export function buildModeChoices(current: string, reason: string | undefined, buildReason: string | undefined): (vscode.QuickPickItem & { mode: BuildModeSetting })[] {
     return choices.map(choice => ({
         ...choice,
+        ...(choice.mode === 'embedded' && reason !== undefined && buildReason === undefined
+            ? { detail: "Build and rebuild with the language server's compiler; runs, tests and debug sessions use Gradle." } : {}),
         description: choice.mode === 'embedded' && reason !== undefined
-            ? `Not available: this folder ${reason}${choice.mode === current ? '; selected' : ''}`
+            ? `${buildReason === undefined ? 'Builds only' : 'Not available'}: this folder ${buildReason ?? reason}${choice.mode === current ? '; selected' : ''}`
             : choice.mode === current ? 'Selected' : undefined,
     }));
 }
@@ -54,7 +57,7 @@ export async function selectBuildMode(requested?: unknown, folder?: vscode.Uri):
     const settings = vscode.workspace.getConfiguration('xtc', target.uri);
     const current = settings.get<string>('build.mode', 'embedded');
     const selected = requested as BuildModeSetting | undefined
-        ?? (await vscode.window.showQuickPick(buildModeChoices(current, gradleReason(target)),
+        ?? (await vscode.window.showQuickPick(buildModeChoices(current, gradleReason(target), gradleBuildReason(target)),
             { title: 'Ecstasy: Select Build Mode', placeHolder: `How Build, Run and Rebuild work in ${target.name}` }))?.mode;
     if (selected === undefined || selected === current) return;
     const scope = (vscode.workspace.workspaceFolders?.length ?? 0) > 1
@@ -62,23 +65,31 @@ export async function selectBuildMode(requested?: unknown, folder?: vscode.Uri):
     await settings.update('build.mode', selected, scope);
 }
 
-/** Why [folder] keeps Gradle after a choice of the embedded compiler while it builds and runs with Gradle for [reason]. */
-export function embeddedUnavailable(folder: string, reason: string): string {
+/**
+ * Why [folder] keeps Gradle, or with [builds] keeps it for what it runs, after a choice of the embedded compiler while
+ * it does so for [reason].
+ */
+export function embeddedUnavailable(folder: string, reason: string, builds: boolean): string {
+    if (builds) {
+        return `The embedded compiler builds ${folder} but cannot run it, which ${reason}: the language server runs only with the `
+            + `bundled XDK. Runs, tests and debug sessions of ${folder} keep using Gradle until that changes.`;
+    }
     return `The embedded compiler cannot build or run ${folder}, which ${reason}: the language server builds and runs only `
         + `with the bundled XDK. ${folder} keeps using Gradle; the choice is kept, and applies once that changes.`;
 }
 
 /**
  * Warns when a folder's build mode becomes the embedded compiler, by the picker or by an edit of xtc.build.mode in
- * the settings, while it builds and runs with Gradle whatever its mode ([gradleReason]).
+ * the settings, while it runs, or builds and runs, with Gradle whatever its mode ([gradleReason]).
  */
 export function watchEmbeddedChoice(): vscode.Disposable {
     return vscode.workspace.onDidChangeConfiguration(event => {
         for (const folder of vscode.workspace.workspaceFolders ?? []) {
-            const reason = gradleReason(folder);
+            const buildReason = gradleBuildReason(folder);
+            const reason = buildReason ?? gradleReason(folder);
             if (reason !== undefined && event.affectsConfiguration('xtc.build.mode', folder.uri)
                 && vscode.workspace.getConfiguration('xtc', folder.uri).get<string>('build.mode') === 'embedded') {
-                void vscode.window.showWarningMessage(embeddedUnavailable(folder.name, reason));
+                void vscode.window.showWarningMessage(embeddedUnavailable(folder.name, reason, buildReason === undefined));
             }
         }
     });
@@ -116,11 +127,17 @@ export function createBuildModeStatus(): vscode.Disposable {
             shown = undefined;
             return;
         }
-        const mode = buildMode(folder);
+        const mode = compileMode(folder);
         item.text = buildModeStatusText(mode);
-        const reason = gradleReason(folder);
-        const tooltip = reason !== undefined
-            ? `Ecstasy builds and runs ${folder.name} through its Gradle build, as it ${reason}.`
+        const buildReason = gradleBuildReason(folder);
+        const runReason = gradleReason(folder);
+        const tooltip = buildReason !== undefined
+            ? `Ecstasy builds and runs ${folder.name} through its Gradle build, as it ${buildReason}.`
+            : runReason !== undefined && mode === 'embedded'
+            ? `Ecstasy builds ${folder.name} with the embedded compiler, and runs it through its Gradle build, as it ${runReason}.`
+            : runReason !== undefined
+            ? `Ecstasy builds ${folder.name} through its Gradle build, as chosen, and runs it there, as it ${runReason}. `
+                + 'Click to choose the embedded compiler for builds.'
             : mode === 'gradle'
             ? `Ecstasy builds and runs ${folder.name} through its Gradle build. Click to choose the embedded compiler.`
             : `Ecstasy builds and runs ${folder.name} with the embedded compiler; of its Gradle build's settings, only the run `

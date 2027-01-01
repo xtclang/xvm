@@ -6,8 +6,8 @@ import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 import { buildModeChoices, buildModeStatusText, embeddedUnavailable } from '../../build-mode-selection';
 import {
-    attachEmbeddedExecution, buildMode, forgetFolders, forgetReplacedLibraries, gradleNotice, gradleReason, gradleReasonIn, GRADLE_NOT_USED,
-    hasGradleBuild,
+    attachEmbeddedExecution, buildMode, compileMode, forgetFolders, forgetReplacedLibraries, gradleNotice, gradleReason, gradleReasonIn, GRADLE_NOT_USED,
+    hasGradleBuild, type Told,
 } from '../../embedded-execution';
 import { createXtcRunTask, runFolder } from '../../task-provider';
 
@@ -57,8 +57,9 @@ suite('Build mode', () => {
             });
             const uri = (folder: string) => `${vscode.Uri.file(folder).toString()}/`;
             const reason = 'builds with XDK 0.5.0, not the bundled XDK 0.4.4';
-            const scope = (...folders: string[]) => ({ libraries: [], folders: folders.map(uri), reasons: Object.fromEntries(folders.map(folder => [uri(folder), reason])) });
-            const told = new Set<string>();
+            const all = (folders: string[]) => Object.fromEntries(folders.map(folder => [uri(folder), reason]));
+            const scope = (...folders: string[]) => ({ libraries: [], folders: folders.map(uri), reasons: all(folders), buildReasons: all(folders) });
+            const told: Told = new Map();
             const window = new Set([first, second]);
             assert.match(gradleNotice(scope(first), told, window) ?? '', /^The folder first builds with XDK 0\.5\.0, not the bundled XDK 0\.4\.4, and .* use Gradle\.$/);
             // once, also after a server's restart, which says it again
@@ -75,6 +76,17 @@ suite('Build mode', () => {
             forgetFolders(told, [{ uri: vscode.Uri.file(path.join(root, 'first')), name: 'first', index: 0 }]);
             assert.match(gradleNotice(scope(first, second), told, window) ?? '', /^The folder first builds/);
             assert.strictEqual(gradleNotice(scope(first, second), told, window), undefined);
+            // a folder that the server builds and does not run keeps Gradle for its runs alone, beside one that it does neither for
+            const both = gradleNotice({ ...scope(first, second), buildReasons: all([second]) }, new Map(), window) ?? '';
+            assert.match(both, /^The folder second builds .* so Ecstasy builds, runs, tests and debug sessions there use Gradle\. The folder first /);
+            assert.match(both, /runs only with the bundled XDK, so Ecstasy runs, tests and debug sessions there use Gradle\.$/);
+            // told of its runs, a folder is told again once it builds with Gradle too, with the reason of its builds, and then no more
+            const runs: Told = new Map();
+            const own = { ...scope(first), reasons: { [uri(first)]: 'replaces json' }, buildReasons: {} };
+            assert.match(gradleNotice(own, runs, window) ?? '', /^The folder first replaces json, .* so Ecstasy runs, tests/);
+            assert.match(gradleNotice({ ...own, buildReasons: all([first]) }, runs, window) ?? '', /^The folder first builds with XDK 0\.5\.0.* so Ecstasy builds, /);
+            assert.strictEqual(gradleNotice(own, runs, window), undefined);
+            assert.strictEqual(gradleNotice({ ...own, buildReasons: all([first]) }, runs, window), undefined);
             // the workspace's own reason, once
             const libraries = { libraries: ['json.xtclang.org'], folders: [], reasons: {} };
             assert.match(gradleNotice(libraries, told, window) ?? '', /^This workspace replaces the bundled libraries json\.xtclang\.org/);
@@ -83,18 +95,20 @@ suite('Build mode', () => {
             fs.rmSync(root, { recursive: true, force: true });
         }
     });
-    test('the picker says the embedded compiler is not available where libraries are replaced', () => {
+    test('the picker says where the embedded compiler is not available, or for builds only', () => {
         const replaced = 'replaces the bundled libraries json.xtclang.org with its own modules';
-        const description = (reason: string | undefined, current = 'gradle') =>
-            buildModeChoices(current, reason).find(choice => choice.mode === 'embedded')?.description;
+        const description = (reason: string | undefined, current = 'gradle', buildReason = reason) =>
+            buildModeChoices(current, reason, buildReason).find(choice => choice.mode === 'embedded')?.description;
         assert.match(description(replaced) ?? '', /^Not available: this folder replaces .*json\.xtclang\.org with its own modules$/);
         assert.match(description(replaced, 'embedded') ?? '', /; selected$/);
         assert.strictEqual(description(undefined), undefined);
+        assert.match(buildModeChoices('embedded', replaced, undefined)[0].description ?? '', /^Builds only: this folder replaces .*; selected$/);
         assert.strictEqual(description(undefined, 'embedded'), 'Selected');
-        assert.strictEqual(buildModeChoices('gradle', replaced).find(choice => choice.mode === 'gradle')?.description, 'Selected');
+        assert.strictEqual(buildModeChoices('gradle', replaced, replaced).find(choice => choice.mode === 'gradle')?.description, 'Selected');
         // a choice of it there, by the picker or the settings, warns that the folder keeps using Gradle
-        assert.match(embeddedUnavailable('xvm', 'replaces the bundled libraries ecstasy.xtclang.org with its own modules'),
-            /cannot build or run xvm, which replaces .*ecstasy\.xtclang\.org.*keeps using Gradle/);
+        const own = 'replaces the bundled libraries ecstasy.xtclang.org with its own modules';
+        assert.match(embeddedUnavailable('xvm', own, false), /cannot build or run xvm, which replaces .*ecstasy\.xtclang\.org.*keeps using Gradle/);
+        assert.match(embeddedUnavailable('xvm', own, true), /builds xvm but cannot run it, which replaces .*ecstasy\.xtclang\.org.*keep using Gradle/);
     });
     test('a folder on another XDK than the bundled one builds with Gradle beside one on the bundled XDK, saying which', () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xtc-other-xdk-'));
@@ -114,15 +128,16 @@ suite('Build mode', () => {
             });
             const uri = `${vscode.Uri.file(fs.realpathSync.native(foreign.uri.fsPath)).toString()}/`;
             const reason = 'builds with XDK 0.5.0, not the bundled XDK 0.4.4';
-            handlers.get('xtc/replacedLibraries')?.({ libraries: [], folders: [uri], reasons: { [uri]: reason } });
+            handlers.get('xtc/replacedLibraries')?.({ libraries: [], folders: [uri], reasons: { [uri]: reason }, buildReasons: { [uri]: reason } });
+            assert.strictEqual(compileMode(foreign), 'gradle');
             assert.strictEqual(gradleReason(foreign), reason);
             assert.strictEqual(buildMode(foreign), 'gradle');
             assert.strictEqual(gradleReason(bundled), undefined);
             assert.strictEqual(buildMode(bundled), 'embedded');
             // the picker, the warning on a choice of the embedded compiler and the status bar say which XDK
-            assert.strictEqual(buildModeChoices('embedded', gradleReason(foreign)).find(choice => choice.mode === 'embedded')?.description,
+            assert.strictEqual(buildModeChoices('embedded', gradleReason(foreign), reason).find(choice => choice.mode === 'embedded')?.description,
                 `Not available: this folder ${reason}; selected`);
-            assert.match(embeddedUnavailable('foreign', reason), /cannot build or run foreign, which builds with XDK 0\.5\.0, not the bundled XDK 0\.4\.4:/);
+            assert.match(embeddedUnavailable('foreign', reason, false), /cannot build or run foreign, which builds with XDK 0\.5\.0, not the bundled XDK 0\.4\.4:/);
             // a run without a folder, as a multi-root workspace's own launch configuration, uses Gradle where one does
             assert.strictEqual(gradleReason(undefined), reason);
             assert.strictEqual(buildMode(undefined), 'gradle');
@@ -135,6 +150,10 @@ suite('Build mode', () => {
             const open = vscode.workspace.workspaceFolders ?? [];
             assert.strictEqual(runFolder(undefined), open.length === 1 ? open[0] : undefined);
             assert.strictEqual(gradleReasonIn(undefined, { libraries: [], folders: [], reasons: {} }), undefined);
+            // a folder whose modules replace libraries: the server builds it, and Gradle runs it
+            handlers.get('xtc/replacedLibraries')?.({ libraries: ['json.xtclang.org'], folders: [uri], reasons: { [uri]: 'replaces json' } });
+            assert.strictEqual(compileMode(foreign), 'embedded');
+            assert.strictEqual(buildMode(foreign), 'gradle');
             // a stopped server builds no folder with Gradle any more
             forgetReplacedLibraries();
             assert.strictEqual(buildMode(undefined), 'embedded');

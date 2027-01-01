@@ -9,6 +9,7 @@ import com.intellij.openapi.ui.popup.PopupStep
 import com.intellij.openapi.ui.popup.util.BaseListPopupStep
 import org.xtclang.idea.XtcProjectAction
 import org.xtclang.idea.lsp.XtcFileOperations
+import java.nio.file.Path
 
 /**
  * Chooses how the project's Ecstasy Build, Rebuild and Run work, as Languages & Frameworks › Ecstasy › Build and Run does. The
@@ -23,13 +24,18 @@ class SelectBuildModeAction : XtcProjectAction() {
     /** The popup's choices for [project], of which the one chosen applies at once. */
     internal fun step(project: Project): BaseListPopupStep<XtcBuildMode> {
         val settings = XtcBuildSettings.getInstance(project)
-        val reasons = settings.gradleReasons
+        val reasons = settings.buildReasons
+        val runReasons = settings.gradleReasons
         return object : BaseListPopupStep<XtcBuildMode>("Ecstasy Build Mode", XtcBuildMode.entries) {
             // the embedded compiler, shown unavailable, saying why, while the project builds and runs with Gradle
             override fun isSelectable(value: XtcBuildMode) = XtcBuildSettings.available(value, reasons)
 
             override fun getTextFor(value: XtcBuildMode) =
-                if (isSelectable(value)) value.label else "${value.label} (not available: this project ${reasons.joinToString(" and ")})"
+                when {
+                    !isSelectable(value) -> "${value.label} (not available: this project ${reasons.joinToString(" and ")})"
+                    value == XtcBuildMode.EMBEDDED && runReasons.isNotEmpty() -> "${value.label} (builds only)"
+                    else -> value.label
+                }
 
             override fun getDefaultOptionIndex() = XtcBuildMode.entries.indexOf(settings.mode)
 
@@ -47,15 +53,21 @@ class SelectBuildModeAction : XtcProjectAction() {
     ) {
         if (project.isDisposed || settings.mode == mode) return
         settings.mode = mode
-        val effective = if (XtcBuildSettings.effective(project) == XtcBuildMode.GRADLE) "Gradle" else "the embedded compiler"
-        val reasons = settings.gradleReasons
+        val effective = if (XtcBuildSettings.building(project) == XtcBuildMode.GRADLE) "Gradle" else "the embedded compiler"
+        val reasons = settings.buildReasons.ifEmpty { settings.gradleReasons }
         Notification(
             XtcFileOperations.NOTIFICATIONS,
             "Ecstasy build mode: $mode",
-            if (reasons.isEmpty() || mode == XtcBuildMode.GRADLE) {
-                "Build, Rebuild and Run now use $effective."
-            } else {
-                "Build, Rebuild and Run still use Gradle while this project ${reasons.joinToString(" and ")}."
+            when {
+                reasons.isEmpty() || XtcBuildSettings.resolve(mode, project.basePath?.let(Path::of)) == XtcBuildMode.GRADLE ->
+                    "Build, Rebuild and Run now use $effective."
+
+                settings.buildReasons.isEmpty() ->
+                    "Build and Rebuild now use $effective. Run, tests and Debug still use Gradle while this project ${reasons.joinToString(
+                        " and ",
+                    )}."
+
+                else -> "Build, Rebuild and Run still use Gradle while this project ${reasons.joinToString(" and ")}."
             },
             NotificationType.INFORMATION,
         ).notify(project)

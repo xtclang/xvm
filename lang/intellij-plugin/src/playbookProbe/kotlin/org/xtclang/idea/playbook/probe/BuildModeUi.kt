@@ -16,11 +16,11 @@ import javax.swing.JEditorPane
 import javax.swing.JRadioButton
 
 /**
- * What the project's build mode says, while the language server builds and runs some of it with Gradle whatever the mode:
+ * What the project's build mode says, while the language server has some of it run with Gradle whatever the mode:
  * the reasons the server gave, the notices, and the Build and Run page as it shows.
  */
 object BuildModeUi {
-    /** Why the project builds and runs with Gradle, as the server says it, as a JSON array; empty while it does not. */
+    /** Why the project runs with Gradle, as the server says it, as a JSON array; empty while it does not. */
     @JvmStatic
     fun reasons(project: Project): String =
         JsonArray().apply { XtcBuildSettings.getInstance(project).gradleReasons.forEach(::add) }.toString()
@@ -33,7 +33,7 @@ object BuildModeUi {
         return running.size
     }
 
-    /** The mode that builds and runs use, `EMBEDDED` or `GRADLE`. */
+    /** The mode that runs use, `EMBEDDED` or `GRADLE`. */
     @JvmStatic
     fun effective(project: Project): String = XtcBuildSettings.effective(project).name
 

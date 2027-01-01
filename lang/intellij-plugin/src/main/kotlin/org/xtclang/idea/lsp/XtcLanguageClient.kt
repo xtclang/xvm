@@ -123,10 +123,10 @@ class XtcLanguageClient(
             project.getServiceIfCreated(DebugSessions::class.java)?.endAll("The Ecstasy language server stopped, ending the debug session")
             // as LSP4IJ takes the server's errors out of Project Errors
             project.getServiceIfCreated(ProjectErrors::class.java)?.disconnected()
-            // the next server says again which libraries the project's modules replace, why the project builds with
-            // Gradle, and its modules' Gradle projects
+            // the next server says again which libraries the project's modules replace, why the project runs, or
+            // builds, with Gradle, and its modules' Gradle projects
             project.getServiceIfCreated(XtcBuildSettings::class.java)?.let {
-                it.replaced(project, emptyList(), emptyList())
+                it.replaced(project, emptyList(), emptyList(), emptyList())
                 it.gradleProjects = emptyMap()
             }
         }
@@ -144,11 +144,16 @@ class XtcLanguageClient(
     }
 
     /**
-     * The bundled libraries this project's own modules replace, and why its folders build and run with Gradle, as one of
-     * them builds with another XDK than the bundled one: either makes the project's builds and runs use Gradle.
+     * The bundled libraries this project's own modules replace, why its folders run with Gradle, and why those that build with
+     * another XDK than the bundled one build with it too: the first makes the project's runs use Gradle, the second its
+     * builds.
      */
     override fun replacedLibraries(params: ReplacedLibrariesParams) {
-        if (!project.isDisposed) XtcBuildSettings.getInstance(project).replaced(project, params.libraries, params.reasons.values)
+        if (!project.isDisposed) {
+            XtcBuildSettings
+                .getInstance(project)
+                .replaced(project, params.libraries, params.reasons.values, params.buildReasons.values)
+        }
     }
 
     /** The Gradle project of each of this project's source modules, from its imported Gradle model, where runs run its tasks. */

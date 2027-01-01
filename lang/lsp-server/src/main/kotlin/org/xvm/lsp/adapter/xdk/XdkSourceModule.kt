@@ -1,5 +1,6 @@
 package org.xvm.lsp.adapter.xdk
 
+import org.xvm.asm.Constants.ECSTASY_MODULE
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -68,12 +69,19 @@ internal class XdkProject(
     private val xdks: Map<String, XdkBuildModel.Xdk> = immutableMap(xdks.filterKeys { name -> modules.any { it.name == name } })
 
     /**
-     * Why the server does not build or run each module that it does not, by name, which builds and runs with Gradle: one
-     * built against a replaced library ([onReplaced]), a module that its Gradle build compiles with another XDK ([xdks]),
-     * and every module that depends on one of them, which is built with it; a replaced library's reason before another
-     * XDK's ([noEmbedded]).
+     * Why the server does not run each module that it does not, by name, which runs with Gradle: one built against a
+     * replaced library ([onReplaced]), a module that its Gradle build compiles with another XDK ([xdks]), and every
+     * module that depends on one of them, which is built with it; a replaced library's reason before another XDK's
+     * ([noEmbedded]).
      */
     val gradleOnly: Map<String, NoEmbeddedBuild>
+
+    /**
+     * Why the server does not build either some of the [gradleOnly] modules, by name: one that its Gradle build compiles
+     * with another XDK, and every module that depends on one. A module built against a replaced library is built from the
+     * workspace's sources, and so is one whose XDK the workspace makes itself ([madeHere]): only their runs need Gradle.
+     */
+    val gradleBuilds: Map<String, NoEmbeddedBuild>
 
     private val configuration =
         modules.map { Configuration(it.name, it.uri, it.dependencies, it.resourceRoots) }.toSet()
@@ -131,28 +139,48 @@ internal class XdkProject(
             )
         // a replaced library, then the module's own XDK, then what a dependency it is built with has, ranked alike: of
         // another XDK, that the module depends on the module whose build has it, as its own build may not
-        val library = XdkLibraryReplacement.noEmbedded(replaced)
-        gradleOnly =
-            Collections.unmodifiableMap(
-                ordered.fold(LinkedHashMap<String, NoEmbeddedBuild>()) { found, module ->
-                    val inherited =
-                        ranked(module.dependencies.sorted().mapNotNull(found::get))?.let { dependency ->
-                            dependency.xdk?.noEmbedded(module.name, dependency.owner ?: module.name) ?: dependency
-                        }
-                    (library.takeIf { module.name in replaced } ?: this.xdks[module.name]?.noEmbedded(module.name) ?: inherited)
-                        ?.let { found[module.name] = it }
-                    found
-                },
-            )
+        gradleOnly = reasons(replaced, this.xdks)
+        gradleBuilds = reasons(emptySet(), this.xdks.filterNot { (name, xdk) -> madeHere(name, xdk) })
+    }
+
+    /** Whether [xdk], which the module [name] builds with, is the one that the workspace's own modules make. */
+    private fun madeHere(
+        name: String,
+        xdk: XdkBuildModel.Xdk,
+    ): Boolean = xdk.project != null && ECSTASY_MODULE in replaced && name in onReplaced
+
+    /** Each module's reason, in build order, where the [libraries] replace bundled ones and [xdks] are other XDKs. */
+    private fun reasons(
+        libraries: Set<String>,
+        xdks: Map<String, XdkBuildModel.Xdk>,
+    ): Map<String, NoEmbeddedBuild> {
+        val library = XdkLibraryReplacement.noEmbedded(libraries)
+        return Collections.unmodifiableMap(
+            ordered.fold(LinkedHashMap<String, NoEmbeddedBuild>()) { found, module ->
+                val inherited =
+                    ranked(module.dependencies.sorted().mapNotNull(found::get))?.let { dependency ->
+                        dependency.xdk?.noEmbedded(module.name, dependency.owner ?: module.name) ?: dependency
+                    }
+                (library.takeIf { module.name in libraries } ?: xdks[module.name]?.noEmbedded(module.name) ?: inherited)
+                    ?.let { found[module.name] = it }
+                found
+            },
+        )
     }
 
     /**
-     * Why the server does not build or run [names], those of them that it does not, as the editors say it of a folder and
-     * a refused build of them says it: a replaced library's reason, as the whole folder that holds the replacing module
-     * has it, before another XDK's, and of each kind the first module's in build order; null when it builds them all.
+     * Why the server does not run [names], or with [run] off does not build them, as the editors say it of a folder and a
+     * refused request says it; null when it does all of them. For a run, a replaced library's reason comes before another
+     * XDK's, as the whole folder that holds the replacing module has it. Of each kind, it is the first module's in build
+     * order.
      */
-    fun noEmbedded(names: Collection<String>): NoEmbeddedBuild? =
-        ranked(ordered.filter { it.name in names }.mapNotNull { gradleOnly[it.name] })
+    fun noEmbedded(
+        names: Collection<String>,
+        run: Boolean,
+    ): NoEmbeddedBuild? {
+        val reasons = if (run) gradleOnly else gradleBuilds
+        return ranked(ordered.filter { it.name in names }.mapNotNull { reasons[it.name] })
+    }
 
     private fun ranked(reasons: List<NoEmbeddedBuild>): NoEmbeddedBuild? = reasons.firstOrNull { !it.otherXdk } ?: reasons.firstOrNull()
 

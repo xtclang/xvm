@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import * as vscode from 'vscode';
 import { buildModeStatus, buildModeTooltip } from '../../build-mode-selection';
 import { refreshCompilerBuild } from '../../compiler-paths';
-import { buildMode, gradleReason, onDidUpdateExecution, type ExecutionUpdate } from '../../embedded-execution';
+import { buildMode, compileMode, gradleReason, onDidUpdateExecution, type ExecutionUpdate } from '../../embedded-execution';
 import { gradleProjects } from '../../gradle-projects';
 import { getClient, updateCompilerConfiguration } from '../../lsp-client';
 import { createXtcRunTask } from '../../task-provider';
@@ -2080,4 +2080,36 @@ export function otherXdkCases(): void {
                 value => value !== undefined && value.length === 0 && gradleReason(primary) === undefined, 'No folder builds with Gradle after the case')],
         ]));
     });
+}
+
+/**
+ * X367, registered after X366 in catalog order: a folder whose own module has a bundled library's name builds embedded,
+ * against that module, which has a class that the bundled library lacks, and its runs use Gradle.
+ */
+export function ownLibraryCases(): void {
+    playbook('X367', (workspace, data) => withGradleWrapper(data, async (folder, invocations) => {
+        await workspace.write(data.libraryFile, data.librarySource);
+        await workspace.write(data.appFile, data.appSource);
+        await configureModules(workspace, [
+            { name: data.libraryModule, file: data.libraryFile },
+            { name: data.appModule, file: data.appFile, dependencies: [data.libraryModule] }
+        ]);
+        const app = await workspace.open(data.appFile);
+        await noErrors(app.uri);
+        await embedded(async executions => {
+            await eventually(async () => gradleReason(folder), reason => reason === data.reason, 'The language server says why runs use Gradle');
+            assert.deepStrictEqual([compileMode(folder), buildMode(folder)], ['embedded', 'gradle']);
+            await eventually(async () => ({ text: buildModeStatus(), tooltip: buildModeTooltip() }),
+                status => status.text === data.statusEmbedded && !!status.tooltip?.includes(data.tooltip),
+                'The status bar says that the folder builds embedded and runs with Gradle, and why');
+            const built = await executions.build('Embedded build finishes');
+            assert.strictEqual(built.exitCode, 0, built.text);
+            for (const artifact of data.artifacts) assert.ok(portable(built.text).includes(artifact), `${artifact} in ${built.text}`);
+            assert.deepStrictEqual(await invocations(), [], 'Build does not call Gradle');
+            assert.strictEqual(await shellTaskExit(`Run ${data.appModule}`,
+                () => vscode.commands.executeCommand('xtc.runModule', app.uri.toString(), data.appModule)), 0, 'Gradle run exit code');
+            const calls = await invocations();
+            assert.ok(calls.length === 1 && calls[0].includes(data.gradleRun), `Run calls the Gradle wrapper: ${calls.join('\n')}`);
+        });
+    }));
 }

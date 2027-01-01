@@ -17,6 +17,7 @@ import org.xtclang.idea.lsp.XtcFileOperations
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * How the project builds and runs Ecstasy modules, like IntelliJ's "Build and run using" for Gradle projects.
@@ -62,36 +63,49 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
         }
 
     /**
-     * Why the language server says this project builds and runs with Gradle, whatever the chosen mode, as the server
-     * builds and runs only with the bundled XDK: what each of its folders that does so does, such as `builds with XDK
+     * Why the language server says this project runs with Gradle, whatever the chosen mode, as the server runs only with
+     * the bundled XDK: what each of its folders that does so does, such as `builds with XDK
      * 0.5.0, not the bundled XDK 0.4.4` or `replaces the bundled libraries json.xtclang.org with its own modules`. None
-     * while the server builds and runs the project's modules. Not saved: each server says it again.
+     * while the server runs the project's modules. Not saved: each server says it again.
      */
     @Volatile
     var gradleReasons: List<String> = emptyList()
         private set
 
-    /** Whether this project was told that it builds and runs with Gradle. */
-    private val told = AtomicBoolean()
+    /** Why this project builds with Gradle too, as [gradleReasons]: none while the server builds the project's modules. */
+    @Volatile
+    var buildReasons: List<String> = emptyList()
+        private set
+
+    /** What this project was told uses Gradle: nothing, 0; runs, [RUNS_TOLD]; or builds too, [BUILDS_TOLD]. */
+    private val told = AtomicInteger()
 
     /**
      * Takes what the server says: the bundled [libraries] that the project's own modules replace, as the XVM repository's
-     * replace them all, and, by folder, why folders build and run with Gradle, its [reasons]; the first time they make
-     * builds use Gradle instead of the chosen mode, says why.
+     * replace them all, and, by folder, why folders run with Gradle, its [reasons], and why folders build with it,
+     * [buildReasons]; the first time they make runs use Gradle instead of the chosen mode, and the first time they make
+     * builds use it too, says why.
      */
     fun replaced(
         project: Project,
         libraries: List<String>,
         reasons: Collection<String>,
+        buildReasons: Collection<String>,
     ) {
         gradleReasons = gradleReasons(libraries, reasons)
+        this.buildReasons = buildReasons.distinct()
+        val builds = buildReasons.isEmpty()
+        val level = if (builds) RUNS_TOLD else BUILDS_TOLD
         if (gradleReasons.isNotEmpty() && resolve(mode, project.basePath?.let(Path::of)) != XtcBuildMode.GRADLE &&
-            told.compareAndSet(false, true)
+            told.getAndAccumulate(level, ::maxOf) < level
         ) {
             Notification(
                 XtcFileOperations.NOTIFICATIONS,
-                "Ecstasy builds and runs use Gradle",
-                "${gradleOnly(gradleReasons)}, so Build, Run and Debug use Gradle.",
+                if (builds) "Ecstasy runs use Gradle" else "Ecstasy builds and runs use Gradle",
+                "${gradleOnly(
+                    this.buildReasons.ifEmpty { gradleReasons },
+                    builds,
+                )}, so ${if (builds) "" else "Build, "}Run, tests and Debug use Gradle.",
                 NotificationType.INFORMATION,
             ).notify(project)
         }
@@ -134,6 +148,9 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
     )
 
     companion object {
+        private const val RUNS_TOLD = 1
+        private const val BUILDS_TOLD = 2
+
         private val GRADLE_BUILD_FILES = listOf("build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle")
 
         /** Where the mode is chosen; consoles link it to the page ([BuildSettingsLink]). */
@@ -175,12 +192,16 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
 
         fun getInstance(project: Project): XtcBuildSettings = project.getService(XtcBuildSettings::class.java)
 
-        /** The mode builds and runs use: [XtcBuildMode.EMBEDDED] or [XtcBuildMode.GRADLE], never automatic. */
+        /** The mode Build and Rebuild use, as [effective] is that of runs. */
+        fun building(project: Project): XtcBuildMode =
+            getInstance(project).let { resolve(it.mode, project.basePath?.let(Path::of), it.buildReasons) }
+
+        /** The mode runs, tests and debug sessions use: [XtcBuildMode.EMBEDDED] or [XtcBuildMode.GRADLE], never automatic. */
         fun effective(project: Project): XtcBuildMode =
             getInstance(project).let { resolve(it.mode, project.basePath?.let(Path::of), it.gradleReasons) }
 
         /**
-         * Gradle while the server says the project builds and runs with it, for [reasons] ([gradleReasons]); else
+         * Gradle while the server says the project uses it, for [reasons] ([gradleReasons] or [buildReasons]); else
          * automatic means Gradle exactly when [root] has a Gradle build, as in the VS Code extension.
          */
         internal fun resolve(
@@ -196,7 +217,7 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
             }
 
         /**
-         * Why the project builds and runs with Gradle, from what the server says: its [reasons], one for each folder that
+         * Why the project runs with Gradle, from what the server says: its [reasons], one for each folder that
          * does, or else, from a server that names no folder, that the project's own modules replace the bundled
          * [libraries]; none while there is neither.
          */
@@ -210,9 +231,16 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
                 )
             }
 
-        /** That the project does what [reasons] say, and that the server builds and runs only with the bundled XDK. */
-        internal fun gradleOnly(reasons: List<String>): String =
-            "This project ${reasons.joinToString(" and ")}, and the language server builds and runs only with the bundled XDK"
+        /**
+         * That the project does what [reasons] say, and that the server runs only with the bundled XDK, or, unless it
+         * [builds] the project, builds and runs only with it.
+         */
+        internal fun gradleOnly(
+            reasons: List<String>,
+            builds: Boolean,
+        ): String =
+            "This project ${reasons.joinToString(" and ")}, and the language server ${if (builds) "runs" else "builds and runs"} " +
+                "only with the bundled XDK"
 
         /** Whether [mode] can apply while the project builds and runs with Gradle for [reasons]: embedded cannot. */
         internal fun available(
@@ -225,6 +253,12 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
             "Not available while this project ${reasons.joinToString(" and ")}: the language server builds and runs only " +
                 "with the bundled XDK, so builds and runs use Gradle. A choice of the embedded compiler is kept, and applies " +
                 "again once that changes."
+
+        /** That the embedded compiler builds the project and Gradle runs it, for [reasons]. */
+        internal fun buildsOnly(reasons: List<String>): String =
+            "Builds only while this project ${reasons.joinToString(" and ")}: the language server runs only with the bundled " +
+                "XDK, so runs, tests and debug sessions use Gradle. Changes of the compiler itself, as in the XVM repository's " +
+                "javatools, show only in a Gradle build."
 
         /** Whether [root] has its own Gradle build. */
         private fun hasGradleBuild(root: Path?): Boolean = root != null && GRADLE_BUILD_FILES.any { Files.isRegularFile(root.resolve(it)) }
@@ -240,6 +274,16 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
                     "xtcTest's JVM options apply, once its Gradle model is imported. Choose Gradle in $SETTINGS_PAGE to use Gradle."
             } else {
                 null
+            }
+
+        /** What an embedded build in [project] says of Gradle: what it does not take from it, or what still uses it. */
+        internal fun buildNotice(project: Project): String? =
+            if (getInstance(project).gradleReasons.isNotEmpty()) {
+                "The language server's own compiler builds this project, against the project's own libraries. Changes of the " +
+                    "compiler itself, as in the XVM repository's javatools, are not used: choose Gradle in $SETTINGS_PAGE to " +
+                    "build with them. Runs, tests and debug sessions use Gradle."
+            } else {
+                gradleNotUsed(project.basePath?.let(Path::of))
             }
     }
 }

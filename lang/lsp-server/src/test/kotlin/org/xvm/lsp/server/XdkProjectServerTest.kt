@@ -585,7 +585,7 @@ class XdkProjectServerTest {
     }
 
     @Test
-    fun `a workspace's own json replaces the bundled one, the client hears so each time that changes, and builds refuse`() {
+    fun `a workspace's own json replaces the bundled one, the client hears so each time that changes, and runs refuse`() {
         val workspace =
             directory
                 .toRealPath()
@@ -594,7 +594,7 @@ class XdkProjectServerTest {
                 .also { it.mkdirs() }
         val json = workspace.resolve("json.x").also { it.writeText("module json.xtclang.org {}") }
         val app = workspace.resolve("App.x").also { it.writeText("module App { package json import json.xtclang.org; }") }
-        val heard = CopyOnWriteArrayList<List<String>>()
+        val heard = CopyOnWriteArrayList<ReplacedLibrariesParams>()
         val client =
             object : XtcClientProtocol, LanguageClient by mock(LanguageClient::class.java) {
                 override fun runOutput(params: RunOutputParams) {}
@@ -602,7 +602,7 @@ class XdkProjectServerTest {
                 override fun runExited(params: RunExitedParams) {}
 
                 override fun replacedLibraries(params: ReplacedLibrariesParams) {
-                    heard += params.libraries
+                    heard += params
                 }
             }
         XtcLanguageServer(XdkAdapter()).use { server ->
@@ -614,9 +614,15 @@ class XdkProjectServerTest {
             server.textDocumentService.didOpen(
                 DidOpenTextDocumentParams(TextDocumentItem(app.toURI().toString(), "ecstasy", 1, app.readText())),
             )
-            awaitAsserted { assertThat(heard.lastOrNull()).isEqualTo(listOf("json.xtclang.org")) }
-            // refused as a request that failed, with the reason, which the editors show: not as an internal error
-            val refused = server.build(BuildParams())
+            awaitAsserted { assertThat(heard.lastOrNull()?.libraries).isEqualTo(listOf("json.xtclang.org")) }
+            // the folder runs with Gradle, and does not build with it
+            assertThat(heard.last().reasons).hasSize(1)
+            assertThat(heard.last().buildReasons).isEmpty()
+            assertThat(server.languageServiceStatus().awaited()["gradleBuildFolders"]).isEqualTo(emptyMap<String, String>())
+            // it builds, against the workspace's json; a run is refused as a request that failed, with the reason, which
+            // the editors show: not as an internal error
+            assertThat(server.build(BuildParams()).awaited().succeeded).isTrue()
+            val refused = server.run(RunParams(module = "App"))
             awaitUntil { refused.isDone }
             assertThat(refused)
                 .failsWithin(0, SECONDS)
@@ -630,7 +636,7 @@ class XdkProjectServerTest {
             server.workspaceService.didChangeWatchedFiles(
                 DidChangeWatchedFilesParams(listOf(FileEvent(json.toURI().toString(), FileChangeType.Deleted))),
             )
-            awaitAsserted { assertThat(heard.lastOrNull()).isEmpty() }
+            awaitAsserted { assertThat(heard.lastOrNull()).isEqualTo(ReplacedLibrariesParams()) }
         }
         // with replaceLibraries off in the client's initialization options, the bundled json stays, and the build goes ahead
         json.writeText("module json.xtclang.org {}")
@@ -650,7 +656,7 @@ class XdkProjectServerTest {
             val built = server.build(BuildParams())
             awaitUntil { built.isDone }
             assertThat(built).succeedsWithin(0, SECONDS)
-            assertThat(heard.flatten()).isEmpty()
+            assertThat(heard).allMatch { it.libraries.isEmpty() }
         }
     }
 
@@ -723,7 +729,9 @@ class XdkProjectServerTest {
             awaitAsserted {
                 assertThat(
                     heard.lastOrNull(),
-                ).isEqualTo(ReplacedLibrariesParams(emptyList(), listOf(foreignUri), mapOf(foreignUri to reason)))
+                ).isEqualTo(
+                    ReplacedLibrariesParams(emptyList(), listOf(foreignUri), mapOf(foreignUri to reason), mapOf(foreignUri to reason)),
+                )
             }
             assertThat(server.languageServiceStatus().awaited()["gradleFolders"]).isEqualTo(mapOf(foreignUri to reason))
             // its module has no embedded build, by module or as its folder, and no embedded run, which builds it first

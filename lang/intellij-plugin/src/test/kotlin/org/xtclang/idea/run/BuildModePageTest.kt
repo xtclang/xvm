@@ -25,7 +25,7 @@ class BuildModePageTest {
         val settings = XtcBuildSettings.getInstance(project)
         val reason = "builds with XDK 0.5.0, not the bundled XDK 0.4.4"
         try {
-            settings.replaced(project, emptyList(), listOf(reason))
+            settings.replaced(project, emptyList(), listOf(reason), listOf(reason))
             assertThat(settings.gradleReasons).containsExactly(reason)
             assertThat(XtcBuildSettings.effective(project)).isEqualTo(XtcBuildMode.GRADLE)
 
@@ -46,11 +46,19 @@ class BuildModePageTest {
             ).isEqualTo("${XtcBuildMode.EMBEDDED.label} (not available: this project $reason)")
             assertThat(step.getTextFor(XtcBuildMode.GRADLE)).isEqualTo(XtcBuildMode.GRADLE.label)
 
+            // a project whose own modules replace bundled libraries builds embedded, and runs with Gradle
+            settings.replaced(project, listOf("json.xtclang.org"), listOf("replaces json"), emptyList())
+            settings.mode = XtcBuildMode.EMBEDDED
+            assertThat(XtcBuildSettings.building(project)).isEqualTo(XtcBuildMode.EMBEDDED)
+            assertThat(XtcBuildSettings.effective(project)).isEqualTo(XtcBuildMode.GRADLE)
+            assertThat(SelectBuildModeAction().step(project).getTextFor(XtcBuildMode.EMBEDDED))
+                .isEqualTo("${XtcBuildMode.EMBEDDED.label} (builds only)")
+
             // once the server builds and runs the project's modules again, so does the chosen mode
-            settings.replaced(project, emptyList(), emptyList())
+            settings.replaced(project, emptyList(), emptyList(), emptyList())
             assertThat(XtcBuildMode.entries.filter(SelectBuildModeAction().step(project)::isSelectable)).isEqualTo(XtcBuildMode.entries)
         } finally {
-            settings.replaced(project, emptyList(), emptyList())
+            settings.replaced(project, emptyList(), emptyList(), emptyList())
         }
     }
 }

@@ -2,7 +2,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient, Location, Position } from 'vscode-languageclient/node';
 
-import { buildMode, createEmbeddedBuildTask } from './embedded-execution';
+import { buildMode, compileMode, createEmbeddedBuildTask } from './embedded-execution';
 import { gradleBuildTask, moduleRunFolder, runModuleTask } from './task-provider';
 
 const MODULE_NAME_REGEX = /^[a-zA-Z_]\w*$/;
@@ -35,7 +35,7 @@ async function runBuild(client: () => LanguageClient | undefined, rebuild: boole
         void vscode.window.showInformationMessage('Open a folder to build Ecstasy modules.');
         return;
     }
-    if (buildMode(folder) === 'embedded') {
+    if (compileMode(folder) === 'embedded') {
         await vscode.tasks.executeTask(createEmbeddedBuildTask(client, folder, rebuild));
         return;
     }

@@ -140,8 +140,9 @@ private const val DESCRIPTION =
         "editor's Build does, for use outside the server, and names each file. `module` builds a module, as $XTC_STATUS " +
         "lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose " +
         "sources and dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they are " +
-        "on disk. A module of a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is " +
-        "refused, with the reason, and so is a build that includes one: build it with Gradle."
+        "on disk. A module whose Gradle build has another XDK is refused, with the reason, and so is a build that " +
+        "includes one: build it with Gradle. A module of a folder whose modules replace the XDK's own is built, but " +
+        "$XTC_RUN, $XTC_TEST and $XTC_DEBUG refuse it: run it with Gradle."
 
 private object BuildArguments : ToolArguments() {
     val module by text("A module's name, as $XTC_STATUS lists it: it and the modules that it depends on are built.").optional()

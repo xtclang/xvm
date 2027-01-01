@@ -115,8 +115,9 @@ embedded builds and runs in such a project say so in the Build tool window
 and Run console, with a link to the settings page, and a run's console says which of Gradle's
 settings it took. Choose **Gradle**
 to use Gradle. Modules without Ecstasy sources keep building with Gradle or the IDE's builder. A
-project whose Gradle build has another XDK than the bundled one, or whose modules replace bundled
-libraries, builds and runs with Gradle whatever the choice, and the settings page says why. For a
+project whose Gradle build has another XDK than the bundled one builds and runs with Gradle whatever
+the choice, and one whose modules replace bundled libraries, such as the XVM repository, builds
+embedded and runs with Gradle; the settings page says why. For a
 project without a Gradle build, **XDK of folders without a Gradle build** on the **Server Runtime and
 Logs** page names the XDK it builds with, and the server says when that is not the bundled one; it
 still builds and runs embedded, with the bundled XDK.

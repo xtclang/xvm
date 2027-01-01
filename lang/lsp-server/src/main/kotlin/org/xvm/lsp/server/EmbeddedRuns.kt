@@ -83,7 +83,8 @@ import kotlin.time.Duration.Companion.seconds
  * not read, and that it is on the interpreter where the project asks for the JIT, which no embedded run uses. The
  * server builds and runs only with its own XDK: a module whose Gradle build compiles it with another one, as the model
  * names it, has no embedded build, run or debug session, which [XdkAdapter.buildAsync] refuses, and its workspace folder
- * builds and runs with Gradle ([XdkAdapter.gradleFolders]).
+ * builds and runs with Gradle ([XdkAdapter.gradleFolders]). A module built against a library that the workspace's own
+ * modules replace is built, and has no embedded run or debug session.
  */
 internal class EmbeddedRuns(
     /** The language service, whose compiler builds; none for the debug adapter's stdio mode, which only attaches. */
@@ -212,7 +213,7 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        val building = compiler.buildAsync(module, false, params.moduleName)
+        val building = compiler.buildAsync(module, false, params.moduleName, run = true)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
         val stopped =

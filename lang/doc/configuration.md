@@ -146,10 +146,13 @@ it compiles against them, and Go to Definition opens them. The XVM repository's 
 library. `mack.xtclang.org` and `_native.xtclang.org` are never replaced.
 
 - A replacement reaches only the modules of the workspace folder that holds it.
-- Modules built against a replaced library have no embedded builds or runs, since those run the bundled XDK. The
-  editors build, run and debug those folders with Gradle, whatever the build mode, and say why.
+- Modules built against a replaced library build embedded, unless their Gradle build has another XDK, with the
+  server's own compiler: a change of the compiler in
+  the XVM repository's `javatools` shows only in a Gradle build. They have no embedded runs, since those run the bundled
+  XDK. The editors run, test and debug those folders with Gradle, whatever the build mode, and say why.
 - The server sends `xtc/replacedLibraries` with the libraries, the folders and the reasons, and lists them in
-  `xtc/languageServiceStatus` as `replacedLibraries`, `replacedFolders` and `gradleFolders`.
+  `xtc/languageServiceStatus` as `replacedLibraries`, `replacedFolders`, `gradleFolders`, and `gradleBuildFolders` for
+  those that build with Gradle too.
 
 With the option off, or a maximum heap under 1 GB less 64 MB in a workspace with `ecstasy.xtclang.org`'s sources,
 every library stays bundled.

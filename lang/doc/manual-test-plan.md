@@ -2,7 +2,7 @@
 
 This plan lists the scenarios that test the compiler-backed language server and its IntelliJ and
 VS Code integrations, in the order to run them, and says how to run each one by hand. The
-[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 366 scenarios: X1–X366
+[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 367 scenarios: X1–X367
 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9. A case there holds its sources,
 its values and its `manual` notes; its row here says what to do and what to expect.
 
@@ -15,7 +15,7 @@ interactive memory soak.
 
 1. [Run the playbooks](#run-the-playbooks)
 2. [Prepare a manual session](#prepare-a-manual-session)
-3. [Scenarios](#scenarios): X1–X366, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
+3. [Scenarios](#scenarios): X1–X367, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
 4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
 5. [VS Code extension playbook](#vs-code-extension-playbook)
 6. [Coding agents](#coding-agents): the MCP server's tools
@@ -1934,6 +1934,16 @@ Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run
 |---|---|---|
 | X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the Ecstasy Gradle plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle Model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
 
+### A library of the workspace's own (X367)
+
+A workspace whose own module has a bundled library's name, as the XVM repository's modules have, builds embedded against
+that module, and runs with Gradle, as the server runs only with the bundled XDK. Row 18a.20 in
+[section 18a](#18a-embedded-build-and-run) does the same by hand in the XVM repository.
+
+| ID | Actions | Expected result |
+|---|---|---|
+| X367 | Write `json.x`, a module `json.xtclang.org` with a class `WorkspaceOnly`, which the bundled library of that name lacks, and `OwnLibrary.x`, a module that imports it and names the class. With the embedded compiler chosen, Build. VS Code: the folder has a Gradle build, whose stub wrapper records its calls; Run `OwnLibrary` too. | `OwnLibrary.x` has no errors. The editor says that the workspace replaces the bundled `json.xtclang.org`, so runs use Gradle; in VS Code the status bar shows **Embedded build**, and its tooltip says the same. Build uses the embedded compiler, succeeds, and writes `json.xtc` and `OwnLibrary.xtc` to `build/xtc/embedded/lib`. In VS Code it does not call Gradle, and Run calls its `runXtc`. |
+
 ### 7a. Compiler Adapter Specifics
 
 These checks need the compiler adapter.
@@ -2630,7 +2640,7 @@ module Hello {
 | 18a.17 | Arguments a run method does not take | Run a module whose `run` has no parameters with the argument `ignored` | A warning that the method does not take any parameters and the arguments are ignored, then the program's output; it exits with code 0 (automated in X294) |
 | 18a.18 | Debug (IntelliJ) | Set a breakpoint in `Hello.x` and Debug its Ecstasy Application configuration (Shift+F9; macOS Ctrl+D) | The program stops at the breakpoint, with its call stack in the Debug tool window, and Resume Program runs it to its exit (automated in X304) |
 | 18a.19 | Tests | Add a `@Test` method to a module; run and debug it from VS Code's Test Explorer or IntelliJ's gutter icon, with a breakpoint in it | The test is marked passed or failed, with a failure's message, and under Debug the breakpoint stops it (automated in X339; in Gradle mode, with `testXtc`, in X340) |
-| 18a.20 | A workspace that replaces bundled libraries | With the embedded build mode chosen, open a folder (VS Code) or project (IntelliJ) with a Gradle build and a module `json.xtclang.org`, or the XVM repository; Build, then open **Ecstasy: Select Build Mode** (Ctrl+Alt+X, then B) and choose the embedded compiler | One notice says that builds, runs and debug sessions use Gradle and names the replaced libraries; Build uses Gradle; VS Code's status bar shows **Gradle build**, its tooltip naming the libraries; choosing the embedded compiler says Gradle still applies while they are replaced. In the XVM repository, once the Gradle model is imported (IntelliJ: **Refresh Gradle Model** on the Ecstasy Compiler page; VS Code: **Ecstasy: Refresh Gradle Compiler Model**), Run, Debug and tests of an XDK module run its own project's task, such as `:xdk:lib-json:testXtc`; before that, Gradle answers "Task 'testXtc' not found in root project 'xvm'" and the editor says once to import the build (VS Code: for tests) |
+| 18a.20 | A workspace that replaces bundled libraries | With the embedded build mode chosen, open a folder (VS Code) or project (IntelliJ) with a Gradle build and a module `json.xtclang.org`, or the XVM repository; Build, then open **Ecstasy: Select Build Mode** (Ctrl+Alt+X, then B) and choose the embedded compiler | One notice says that runs, tests and debug sessions use Gradle and names the replaced libraries; Build uses the embedded compiler, and writes to `build/xtc/embedded`; VS Code's status bar shows **Embedded build**, its tooltip saying that runs use Gradle and naming the libraries; the embedded compiler is offered for builds only. In the XVM repository, once the Gradle model is imported (IntelliJ: **Refresh Gradle Model** on the Ecstasy Compiler page; VS Code: **Ecstasy: Refresh Gradle Compiler Model**), Run, Debug and tests of an XDK module run its own project's task, such as `:xdk:lib-json:testXtc`; before that, Gradle answers "Task 'testXtc' not found in root project 'xvm'" and the editor says once to import the build (VS Code: for tests) |
 
 A project whose Gradle build has another XDK than the bundled one builds and runs with Gradle, whatever the mode, once
 its Gradle model is imported, and the editors say which XDK: X366, in *A folder on another XDK* below.
@@ -3283,7 +3293,7 @@ has more detail.
 | Workspace symbols | X21, X356 | The source graph, unopened modules and the XDK included | The workspace index | — |
 | Comment toggling and templates | 16, 17 | The editor's own | The same | The same |
 | Code lenses | 18, X279 | A module's Run, and reference counts | A module's Run | — |
-| Build, run, test and debug | 18a, X280–X366 | Embedded, with Gradle or with the command line | — | — |
+| Build, run, test and debug | 18a, X280–X367 | Embedded, with Gradle or with the command line | — | — |
 | Semantic tokens | 19, X41, X276, X277 | Resolved names, with modifiers | Syntax-based | — |
 | Linked editing | 20, X133 | A local's declaration and uses | Every name in the file spelled the same | — |
 | Type definition and implementations | X33–X38, X64–X68, X350 | Source types and override chains, also from a library's source | — | — |

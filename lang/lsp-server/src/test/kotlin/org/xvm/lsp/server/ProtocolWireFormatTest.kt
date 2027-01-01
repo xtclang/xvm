@@ -48,8 +48,8 @@ import org.xvm.lsp.protocol.TestSelector
  * classes (EmbeddedRuns.kt, DebugSessions.kt, RenameProposal.kt, XdkBuild.kt, XdkTests.kt, and dap-server's DebugRuns.kt
  * and TestEvent.kt), serialized with lsp4j's Gson as the server's connection writes them. Each value here is the same
  * value made from the protocol's types the way the server makes it now: a build's modules and diagnostics and a
- * module's tests through ProtocolConversions. Since the capture, ReplacedLibrariesParams has gained `reasons`, which
- * its captured cases now write as the empty map they have, beside a case of its own, and RenameProposal `textHashes`,
+ * module's tests through ProtocolConversions. Since the capture, ReplacedLibrariesParams has gained `reasons` and
+ * `buildReasons`, which its captured cases now write as the empty maps they have, beside a case of `reasons` of its own, and RenameProposal `textHashes`,
  * which its captured cases leave out as the null they have, beside a case of its own; the fields they had are as captured.
  */
 class ProtocolWireFormatTest {

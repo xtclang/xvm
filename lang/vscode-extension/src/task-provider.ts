@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, type BuildMode } from './embedded-execution';
+import { buildMode, compileMode, createEmbeddedBuildTask, createEmbeddedRunTask, type BuildMode } from './embedded-execution';
 import { gradleProjects, gradleTask, gradleTasks } from './gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot, within, type GradleBuild } from './gradle-root';
 
@@ -39,7 +39,7 @@ export class XtcTaskProvider implements vscode.TaskProvider {
     folderTasks(folder: vscode.WorkspaceFolder,
         build = fs.existsSync(path.join(folder.uri.fsPath, 'build.gradle.kts')) ? gradleBuild(folder) : undefined): vscode.Task[] {
         const tasks: vscode.Task[] = [];
-        if (buildMode(folder) === 'embedded') {
+        if (compileMode(folder) === 'embedded') {
             tasks.push(
                 createEmbeddedBuildTask(this.client, folder, false),
                 createEmbeddedBuildTask(this.client, folder, true)
@@ -97,7 +97,7 @@ function lifecycleTask(name: string, tasks: readonly string[], folder: vscode.Wo
 /**
  * The folder that a run of the module at [moduleUri] takes its build mode from: the folder that holds the module, or
  * else [scope], the folder that the run's task belongs to, or else the only folder open. None in a window of several
- * folders, where [buildMode] takes Gradle as soon as one of them builds and runs with it, rather than the first folder's
+ * folders, where [buildMode] takes Gradle as soon as one of them runs with it, rather than the first folder's
  * mode.
  */
 export function runFolder(moduleUri: string | undefined, scope?: vscode.WorkspaceFolder): vscode.WorkspaceFolder | undefined {

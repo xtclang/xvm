@@ -90,6 +90,7 @@ type RenameScope boundary: String
 type RenameScope modules: List<SourceModuleConfiguration>
 type RenameScope revision: String
 type RenameScope sourceUris: List<String>
+type ReplacedLibrariesParams buildReasons: Map<String, String>
 type ReplacedLibrariesParams folders: List<String>
 type ReplacedLibrariesParams libraries: List<String>
 type ReplacedLibrariesParams reasons: Map<String, String>

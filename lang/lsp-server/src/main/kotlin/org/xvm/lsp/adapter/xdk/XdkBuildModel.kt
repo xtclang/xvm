@@ -161,8 +161,8 @@ internal class XdkBuildModel private constructor(
         val runs: Map<String, XdkRunSettings> = emptyMap(),
         /**
          * The XDK that the Gradle project that owns each source module compiles and runs it with, by module name, where the
-         * model names one that is not the bundled XDK, which the server builds and runs with: such a module builds and runs
-         * with Gradle ([XdkProject.gradleOnly]).
+         * model names one that is not the bundled XDK, which the server builds and runs with: such a module runs with
+         * Gradle, and builds with it unless the workspace makes that XDK itself ([XdkProject.noEmbedded]).
          */
         val xdks: Map<String, Xdk> = emptyMap(),
     )

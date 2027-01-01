@@ -1486,6 +1486,36 @@ internal fun ParityScenarios.otherXdkCases() {
 }
 
 /**
+ * X367, registered after X366 in catalog order: a project whose own module has a bundled library's name builds embedded,
+ * against that module, which has a class that the bundled library lacks, and its runs use Gradle.
+ */
+internal fun ParityScenarios.ownLibraryCases() {
+    case("X367") { data ->
+        write(data.string("libraryFile"), data.string("librarySource"))
+        write(data.string("appFile"), data.string("appSource"))
+        configure(
+            listOf(
+                SharedScenarios.SourceModule(data.string("libraryModule"), uri(data.string("libraryFile")), emptyList()),
+                SharedScenarios.SourceModule(data.string("appModule"), uri(data.string("appFile")), listOf(data.string("libraryModule"))),
+            ),
+        )
+        clean(open(data.string("appFile")))
+        embedded { execution, project ->
+            check(
+                withinOrFail(HANG_LIMIT, "$id: the server says why the project runs with Gradle") {
+                    gradleReasons(project) == listOf(data.string("reason"))
+                },
+            ) { "The reasons to run with Gradle: ${gradleReasons(project)}; ${Quiescence.stuck}" }
+            check(with(driver) { utility(BuildModeProbe::class) }.effective(project) == "GRADLE") { "Runs use Gradle" }
+            val built = execution.build(project)
+            checkBuilt(built)
+            val text = built.string("text").replace('\\', '/')
+            (data.strings("artifacts") + EMBEDDED_BUILD).forEach { check(it in text) { "$it in $text" } }
+        }
+    }
+}
+
+/**
  * Runs each of [steps], a cleanup's, on its own, so that one that fails leaves the next to run, and answers what failed,
  * each as its step names it, as one [PlaybookCleanupFailure], or null when nothing did.
  */
@@ -1744,14 +1774,14 @@ private class XdkBuilds(
 /** The URI of [file] under the project root. */
 private fun ParityWorkspace.rootUri(file: String): String = projectRoot.resolve(file).toUri().toString()
 
-/** Why the server says [project] builds and runs with Gradle, as the plugin keeps it. */
+/** Why the server says [project] runs with Gradle, as the plugin keeps it. */
 private fun ParityWorkspace.gradleReasons(project: Project): List<String> =
     with(driver) {
         JsonParser.parseString(utility(BuildModeProbe::class).reasons(project)).asJsonArray.map { it.asString }
     }
 
 /**
- * The reasons of the folders that the server of [protocol] builds and runs with Gradle, as its status says: none when the
+ * The reasons of the folders that the server of [protocol] runs with Gradle, as its status says: none when the
  * project has no server, as LSP4IJ stops it once the project's last Ecstasy file has closed, which reads the model again
  * as it starts; null while the server starts or stops, or gives no status, which a check takes as not known.
  */

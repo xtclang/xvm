@@ -20,18 +20,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  * XVM repository and another project, the other project's modules import the bundled libraries, as they would alone.
  *
  * The server's `replaceLibraries` option, off, keeps every library bundled and leaves such modules out, as a heap too small to
- * compile ecstasy from source does in a workspace that has ecstasy's sources. Embedded builds and runs do not run in a
- * workspace that replaces a library: the server's runtime and libraries are the bundled XDK's, not the workspace's. They
- * do not run for a module that its Gradle build compiles with another XDK either ([XdkBuildModel.Xdk]): the folders of
- * either kind of module build and run with Gradle, and the editors hear which, and why ([XdkProject.gradleOnly]).
+ * compile ecstasy from source does in a workspace that has ecstasy's sources. A workspace that replaces a library builds
+ * embedded, with the server's compiler, and runs with Gradle: the server's runtime and libraries are the bundled XDK's,
+ * not the workspace's. A module that its Gradle build compiles with another XDK ([XdkBuildModel.Xdk]) builds and runs with
+ * Gradle. The editors hear which folders hold either kind of module, and why ([XdkProject.noEmbedded]).
  */
 internal object XdkLibraryReplacement {
-    /** Why a workspace that replaces bundled libraries has no embedded builds or runs. */
+    /** Why a workspace that replaces bundled libraries has no embedded runs. */
     const val NO_EMBEDDED_RUNS =
-        "This workspace's own modules replace bundled libraries: the server builds and runs with the bundled XDK's " +
-            "runtime and libraries, not these, so build and run them with Gradle (Ecstasy build mode: Gradle)"
+        "This workspace's own modules replace bundled libraries: the server runs with the bundled XDK's runtime and " +
+            "libraries, not these, so they run with Gradle, as the editors run them unless a run configuration or task of its " +
+            "own asks for the embedded compiler"
 
-    /** Why the server does not build or run a module built against the replaced [libraries]. */
+    /** Why the server does not run a module built against the replaced [libraries]. */
     fun noEmbedded(libraries: Collection<String>): NoEmbeddedBuild =
         NoEmbeddedBuild("replaces the bundled libraries ${libraries.sorted().joinToString()} with its own modules", NO_EMBEDDED_RUNS)
 
@@ -97,11 +98,11 @@ internal object XdkLibraryReplacement {
 }
 
 /**
- * Why the server does not build or run a module, which then builds and runs with Gradle: what the module's workspace
+ * Why the server does not run a module, or does not build it either, which Gradle then does: what the module's workspace
  * folder does, as the editors say it after the folder's name, its [reason], such as `builds with XDK 0.5.0, not the
- * bundled XDK 0.4.4`; what a build of the module that the server refuses says, its [refusal]; and, for a module that
+ * bundled XDK 0.4.4`; what a refused build or run of the module says, its [refusal]; and, for a module that
  * builds with another XDK than the bundled one, or depends on one that does, that [xdk] and its [owner], the module
- * whose Gradle build has it. The editors and a refused build name another XDK after a replaced library.
+ * whose Gradle build has it. The editors and a refused run name another XDK after a replaced library.
  */
 internal data class NoEmbeddedBuild(
     val reason: String,

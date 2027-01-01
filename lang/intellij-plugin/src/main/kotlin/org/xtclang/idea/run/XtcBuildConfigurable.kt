@@ -8,15 +8,16 @@ import com.intellij.ui.dsl.builder.panel
 
 /**
  * Settings | Languages & Frameworks | Ecstasy | Build and Run: what Build, Rebuild and Ecstasy run configurations use. The
- * embedded compiler is shown unavailable, saying why, while the language server says the project builds and runs with
- * Gradle: it builds with another XDK than the bundled one, or its own modules replace bundled libraries.
+ * embedded compiler is shown unavailable while the language server says the project builds and runs with Gradle, as it
+ * builds with another XDK than the bundled one; where the project's own modules replace bundled libraries, it is shown as
+ * for builds only. Each says why.
  */
 class XtcBuildConfigurable(
     private val project: Project,
 ) : BoundConfigurable("Build and Run") {
     override fun createPanel(): DialogPanel {
         val settings = XtcBuildSettings.getInstance(project)
-        val reasons = settings.gradleReasons
+        val reasons = settings.buildReasons
         return panel {
             buttonsGroup("Build and run using:") {
                 XtcBuildMode.entries.forEach { mode ->
@@ -24,6 +25,8 @@ class XtcBuildConfigurable(
                         val choice = radioButton(mode.label, mode)
                         if (!XtcBuildSettings.available(mode, reasons)) {
                             choice.enabled(false).comment(XtcBuildSettings.unavailable(reasons))
+                        } else if (mode == XtcBuildMode.EMBEDDED && settings.gradleReasons.isNotEmpty()) {
+                            choice.comment(XtcBuildSettings.buildsOnly(settings.gradleReasons))
                         }
                     }
                 }

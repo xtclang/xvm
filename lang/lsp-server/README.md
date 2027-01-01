@@ -113,7 +113,7 @@ incompatible change to an `xtc/` message; a new message or an optional new field
 | `xtc/debugMessage` | both ways | One DAP message of such a session |
 | `xtc/runOutput`, `xtc/runExited` | to the client | A run's output and its single final outcome |
 | `xtc/testEvent` | to the client | xunit's events for a test run |
-| `xtc/replacedLibraries` | to the client | Bundled libraries the workspace replaces, and folders that must build with Gradle |
+| `xtc/replacedLibraries` | to the client | Bundled libraries the workspace replaces, and the folders that run with Gradle, or build with it too, with why |
 | `xtc/gradleProjects` | to the client | The Gradle project of each source module |
 | `xtc/debugTask` | request to the client | Run a module's Gradle task or `xtc run` under the debugger |
 

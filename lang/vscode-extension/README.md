@@ -197,9 +197,9 @@ Embedded is the default also in a folder with a Gradle build. It builds with the
 compiler and bundled XDK, so of the Gradle build's own settings only `xtcRun`'s method, arguments
 and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported; embedded
 builds and runs in such a folder say so in their terminal, and a run's terminal says which of
-Gradle's settings it took. A folder whose Gradle build has another XDK than the bundled one, or whose
-modules replace bundled libraries, builds and runs with Gradle whatever the mode; the picker and the
-status bar say why. For folders without a Gradle build, the machine-scoped `xtc.server.folderXdk`
+Gradle's settings it took. A folder whose Gradle build has another XDK than the bundled one builds and
+runs with Gradle whatever the mode, and one whose modules replace bundled libraries, such as the XVM
+repository, builds embedded and runs with Gradle; the picker and the status bar say why. For folders without a Gradle build, the machine-scoped `xtc.server.folderXdk`
 names the XDK they build with, and the server says when that is not the bundled one; they still
 build and run embedded, with the bundled XDK.
 Choose **Gradle** with **Ecstasy: Select Build Mode** or the status bar, or set `xtc.build.mode` to
@@ -590,7 +590,7 @@ or use a comma-separated group such as `X94,X95`. After assembly, `npm run test:
 same editor selection. Unknown/empty/duplicate IDs fail before launch. Reports of a focused run
 mark excluded cases `not-selected`.
 
-All 366 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
+All 367 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
 [shared data](../test-fixtures/compiler-playbook/scenarios.json), also consumed by IntelliJ.
 A type-only JSON import checks those values during compilation; the data is not bundled into the
 production extension. The catalog is a declared compilation/test input. Reports include its

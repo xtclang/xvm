@@ -122,7 +122,7 @@ The build mode applies to tests as to runs:
 
 | Build mode | How tests run |
 |------------|---------------|
-| Embedded | With xunit in a process of the language server's own, against the XDK and xunit that the server comes with. A project whose Gradle build chooses another XDK runs its tests with Gradle instead ([When builds and runs use Gradle whatever the mode](building-and-running.md#when-builds-and-runs-use-gradle-whatever-the-mode)). Its compiled test modules are under `build/xtc/embedded/xunit`, or `xunit-2` and so on beside it while another test run has that folder. |
+| Embedded | With xunit in a process of the language server's own, against the XDK and xunit that the server comes with. A project whose Gradle build chooses another XDK, or whose own modules replace bundled libraries, runs its tests with Gradle instead ([When builds and runs use Gradle whatever the mode](building-and-running.md#when-builds-and-runs-use-gradle-whatever-the-mode)). Its compiled test modules are under `build/xtc/embedded/xunit`, or `xunit-2` and so on beside it while another test run has that folder. |
 | Gradle | The Ecstasy plugin's `testXtc` for the chosen tests, with the build's own XDK and xunit; xunit's results come back to the same views. |
 | Command line (IntelliJ) | `xtc test`, for the module's tests. |
 
@@ -144,8 +144,8 @@ The build mode applies to tests as to runs:
   Problems view (a type error alone still lists its tests); or its tests are where xunit can't run
   them, in a non-static inner class or a special class such as an enum.
 - **`Dependencies unavailable` on a test module**: the module it tests has errors; fix those first.
-- **The XVM repository's own tests** run with Gradle, as builds and runs do there, since its modules
-  replace the bundled libraries.
+- **The XVM repository's own tests** run with Gradle, as its runs do, since its modules replace the
+  bundled libraries; its builds use the embedded compiler.
 
 ---
 

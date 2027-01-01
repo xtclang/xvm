@@ -44,7 +44,7 @@ class EmbeddedExecutionTest {
     }
 
     @Test
-    fun `a project whose own modules replace bundled libraries builds with Gradle whatever the mode`(
+    fun `a project with reasons to use Gradle does whatever the mode`(
         @TempDir root: Path,
     ) {
         // from a server that names no folder, the replaced libraries are the reason
@@ -73,7 +73,7 @@ class EmbeddedExecutionTest {
             assertThat(XtcBuildSettings.resolve(it, root, reasons)).describedAs(it.name).isEqualTo(XtcBuildMode.GRADLE)
         }
         assertThat(XtcBuildSettings.unavailable(reasons)).startsWith("Not available while this project $xdk:").contains("is kept")
-        assertThat(XtcBuildSettings.gradleOnly(reasons))
+        assertThat(XtcBuildSettings.gradleOnly(reasons, builds = false))
             .isEqualTo("This project $xdk, and the language server builds and runs only with the bundled XDK")
         // a folder's reason comes before the replaced libraries of a server that names no folder
         assertThat(XtcBuildSettings.gradleReasons(listOf("json.xtclang.org"), listOf(xdk))).containsExactly(xdk)

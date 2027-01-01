@@ -38,7 +38,7 @@ class ServerRuntimeConfigurable : Configurable {
             name = "xtcServer.replaceLibraries"
             toolTipText =
                 "As in the XVM repository: a workspace module named as an XDK library, such as json.xtclang.org, " +
-                "replaces the bundled one, so code is checked against the workspace's version, and builds and runs " +
+                "replaces the bundled one, so code is checked and built against the workspace's version, and runs " +
                 "use Gradle. Off: the bundled libraries stay, and such modules are not compiled."
         }
     private val folderXdk =

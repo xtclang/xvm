@@ -617,7 +617,13 @@ class XtcLanguageServer internal constructor(
                 CompletableFuture.runAsync {
                     synchronized(connectedClient) {
                         val folders = xdk.gradleFolders()
-                        val params = ReplacedLibrariesParams(xdk.replacedLibraries().sorted(), folders.keys.toList(), folders)
+                        val params =
+                            ReplacedLibrariesParams(
+                                xdk.replacedLibraries().sorted(),
+                                folders.keys.toList(),
+                                folders,
+                                xdk.gradleFolders(run = false),
+                            )
                         (this.client as? XtcClientProtocol)?.replacedLibraries(params)
                     }
                 }
@@ -1813,8 +1819,10 @@ class XtcLanguageServer internal constructor(
                 // the bundled libraries that the workspace's own modules replace, as the XVM repository's replace them all
                 "replacedLibraries" to (adapter as? XdkAdapter)?.replacedLibraries().orEmpty().sorted(),
                 "replacedFolders" to (adapter as? XdkAdapter)?.replacedFolders().orEmpty(),
-                // the folders that build and run with Gradle, as the server builds and runs only with the bundled XDK, and why
+                // the folders that run with Gradle, as the server runs only with the bundled XDK, and those that build with it
+                // too, each with why
                 "gradleFolders" to (adapter as? XdkAdapter)?.gradleFolders().orEmpty(),
+                "gradleBuildFolders" to (adapter as? XdkAdapter)?.gradleFolders(run = false).orEmpty(),
                 // the XDK of the folders without a Gradle build, and those that build with it while it is not the bundled one
                 "folderXdk" to (adapter as? XdkAdapter)?.let { folderXdk.get().status(compilerSettings.get().folders) },
                 // the Gradle project of each source module, which the client runs its tasks in, from the build model

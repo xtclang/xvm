@@ -34,18 +34,21 @@ The next build or run uses the new mode; nothing restarts.
 ### When builds and runs use Gradle whatever the mode
 
 The embedded compiler builds and runs with the XDK that the language server comes with. Where that
-XDK cannot stand in for the project's own, Build, Run, Debug and the tests use Gradle whatever the
-mode, and the editors say why: a notice the first time, and the embedded compiler shown as not
-available, with the reason, on IntelliJ's **Build and Run** page and in **Select Ecstasy Build
-Mode**, and in VS Code's picker and the tooltip of its status bar item. That is so in two cases:
+XDK cannot stand in for the project's own, Run, Debug and the tests use Gradle whatever the mode, and
+in the first case below Build and Rebuild do too. The editors say why: in a notice the first time, on
+IntelliJ's **Build and Run** page and in **Select Ecstasy Build Mode**, and in VS Code's picker and
+the tooltip of its status bar item. They show the embedded compiler as not available, or as for
+builds only. There are two cases:
 
 - **The project builds with another XDK.** Its Gradle build compiles and runs it with another XDK
   than the bundled one, as its `xdkDistribution` or `xdk` dependency selects it: another version, or
   another build of the same snapshot version. The language server tells XDKs apart by their module
   files and compiler, which the Ecstasy Gradle plugin reads from the XDK's distribution when the Gradle model
   is imported, not by their version or commit. An XDK that a project of the build tree makes, as a
-  composite build's included XDK, which the import does not build, counts as another XDK, as does
-  one that the import could not resolve or download; the next import tries again. The reason names
+  composite build's included XDK, which the import does not build, counts as another XDK, unless the
+  workspace's own modules replace `ecstasy.xtclang.org`, as the XVM repository's do: then only runs
+  use Gradle. An XDK that the import could not resolve or
+  download counts as another XDK; the next import tries again. The reason names
   both XDKs, each with the first ten digits of the commit and the branch it was built at, where its
   build says them, as in *builds with XDK 0.5.0 (9ef548a066, master), not the bundled XDK 0.4.4
   (c459577e98, master)*, or, for another build of the same snapshot, *another build of XDK
@@ -54,9 +57,11 @@ Mode**, and in VS Code's picker and the tooltip of its status bar item. That is 
   the build changes its XDK. Without an imported model, or with one from an older Ecstasy Gradle plugin, the
   server does not know the build's XDK, and embedded builds and runs use the bundled one.
 - **The project's own modules replace bundled XDK libraries**, as in the XVM repository, whose
-  `lib_*` modules replace them all. That is the reason given for a folder that has both causes. The
-  XVM repository's `manualTests` builds with the repository's own XDK, so the repository builds with
-  Gradle also with library replacement turned off.
+  `lib_*` modules replace them all. Build and Rebuild use the embedded compiler, against the
+  project's own modules; Run, Debug and the tests use Gradle. The compiler is the language server's,
+  so a change of the compiler in the repository's `javatools` shows only in a Gradle build. The
+  repository's `manualTests`, which builds with the repository's own XDK, builds embedded too, but
+  with library replacement turned off it makes the repository build and run with Gradle.
 
 In VS Code this applies per folder: the window's other folders keep their mode, and a task of a
 folder's `tasks.json` takes its folder's. A run that belongs to no folder, as a multi-root

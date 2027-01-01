@@ -1,7 +1,6 @@
 package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.CodeActionContext
 import org.eclipse.lsp4j.CodeActionKind
 import org.eclipse.lsp4j.CodeActionParams
@@ -30,7 +29,6 @@ import org.mockito.Mockito.mock
 import org.xvm.lsp.Heavy
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.logged
-import org.xvm.lsp.protocol.BuildParams
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.io.File
@@ -41,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * A workspace that holds the XDK's own sources, over copies of the repository's lib_ecstasy and lib_json: json compiles
  * against the workspace's ecstasy, unsaved edits included, its definitions go to the workspace's sources rather than
- * the bundled copies, the status names the libraries the workspace replaces, and embedded builds are refused; and a
+ * the bundled copies, and the status names the libraries the workspace replaces; and a
  * rename of a method of the workspace's ecstasy is proven over both and a module that depends on json, edits json's
  * call too, one of json's compiles json alone, as what depends on json uses none of what the rename changes
  * ([org.xvm.lsp.adapter.xdk.XdkMemberUseTracker]), and an edit that leaves json's API as it was compiles json alone.
@@ -111,7 +109,6 @@ class XdkRepositoryWorkspaceTest {
             assertThat(server.languageServiceStatus().awaited()["replacedLibraries"] as List<*>)
                 .contains("ecstasy.xtclang.org", "json.xtclang.org")
                 .doesNotContain("mack.xtclang.org")
-            assertThatThrownBy { server.build(BuildParams()).awaited() }.hasStackTraceContaining("own modules replace bundled libraries")
         }
     }
 
