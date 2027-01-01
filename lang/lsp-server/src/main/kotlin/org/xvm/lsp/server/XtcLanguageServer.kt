@@ -818,6 +818,7 @@ class XtcLanguageServer internal constructor(
 
         readOnlyDocuments.configure(params.capabilities?.workspace?.textDocumentContent != null)
         val capabilities = buildServerCapabilities()
+        logSemanticTokens(capabilities)
 
         val workspace = params.capabilities?.workspace
         refresh.configure(
@@ -1244,6 +1245,24 @@ class XtcLanguageServer internal constructor(
         }
     }
 
+    /** Logs whether the client has semantic tokens, and which setting says so. */
+    private fun logSemanticTokens(capabilities: ServerCapabilities) {
+        val setting =
+            System.getProperty(ServerProperties.SEMANTIC_TOKENS)?.let { "system property ${ServerProperties.SEMANTIC_TOKENS}=$it" }
+                ?: System.getenv(SEMANTIC_TOKENS_ENV)?.let { "environment $SEMANTIC_TOKENS_ENV=$it" }
+                ?: "build property lsp.semanticTokens=${buildInfo.getProperty("lsp.semanticTokens", "true")}"
+        if (capabilities.semanticTokensProvider != null) {
+            logger.info(
+                "semantic tokens ENABLED via {} ({} types, {} modifiers)",
+                setting,
+                SemanticTokenLegend.tokenTypes.size,
+                SemanticTokenLegend.tokenModifiers.size,
+            )
+        } else {
+            logger.warn("semantic tokens DISABLED via {}", setting)
+        }
+    }
+
     /**
      * Build the server capabilities that we advertise to the client.
      *
@@ -1352,19 +1371,9 @@ class XtcLanguageServer internal constructor(
 
             // Semantic tokens: enabled by default. Disable with -Plsp.semanticTokens=false if
             // needed.
-            val semanticTokensSetting =
-                System.getProperty(ServerProperties.SEMANTIC_TOKENS)?.let { "system property ${ServerProperties.SEMANTIC_TOKENS}=$it" }
-                    ?: System.getenv(SEMANTIC_TOKENS_ENV)?.let { "environment $SEMANTIC_TOKENS_ENV=$it" }
-                    ?: "build property lsp.semanticTokens=${buildInfo.getProperty("lsp.semanticTokens", "true")}"
             if (
                 semanticTokensEnabled && AdapterCapability.SEMANTIC_TOKENS in adapter.capabilities
             ) {
-                logger.info(
-                    "semantic tokens ENABLED via {} ({} types, {} modifiers)",
-                    semanticTokensSetting,
-                    SemanticTokenLegend.tokenTypes.size,
-                    SemanticTokenLegend.tokenModifiers.size,
-                )
                 semanticTokensProvider =
                     SemanticTokensWithRegistrationOptions().apply {
                         legend =
@@ -1380,8 +1389,6 @@ class XtcLanguageServer internal constructor(
                             }
                         if (tokenCapabilities.get().range) range = Either.forLeft(true)
                     }
-            } else {
-                logger.warn("semantic tokens DISABLED via {}", semanticTokensSetting)
             }
 
             // --- Workspace features ---
