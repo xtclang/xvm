@@ -102,27 +102,12 @@ internal object DebugTasks {
         params.tests?.let { XtcRunConfiguration.xtcTestCommandLine(params.module, it, params.debug) }
             ?: XtcRunConfiguration.xtcCommandLine(params.module, params.method, params.args, params.debug)
 
-    /**
-     * Gradle's arguments for a launch: the module's run, or its chosen tests, with the debug property, in the module's
-     * project from [projects], the imported model's, by its path in the build tree.
-     */
+    /** Gradle's arguments for a launch: those of its Run, or of its chosen tests, in a JVM of its own, with the debug property. */
     internal fun gradleArguments(
         params: DebugTaskParams,
         projects: Map<String, String> = emptyMap(),
-    ): List<String> {
-        val tests = params.tests
-        return buildList {
-            add("-q")
-            add(XtcBuildSettings.gradleTask(projects, params.module, if (tests == null) "runXtc" else "testXtc"))
-            add("--mode=attached")
-            add("--module=${params.module}")
-            if (tests == null) {
-                params.method?.let { add("--method=$it") }
-                params.args.takeIf { it.isNotEmpty() }?.let { add("--args=${it.joinToString(",")}") }
-            } else {
-                addAll(XtcRunConfiguration.gradleTestOptions(tests))
-            }
-            add("-PxtcDebug=${params.debug}")
-        }
-    }
+    ): List<String> =
+        listOf("-q") +
+            XtcRunConfiguration.gradleArguments(projects, params.module, params.method, params.args.joinToString(","), params.tests) +
+            listOf("--mode=attached", "-PxtcDebug=${params.debug}")
 }

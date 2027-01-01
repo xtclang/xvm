@@ -84,7 +84,7 @@ internal object EmbeddedExecution {
 
     /**
      * A run of Gradle with [arguments], its tasks and options, in [project]'s directory, as a process, by the language
-     * server. Once Gradle finds no task of the run, it tells the project to import its Gradle build.
+     * server. When Gradle finds no such task, a notice tells the user to import the Gradle build.
      */
     fun gradleHandler(
         project: Project,
@@ -178,7 +178,7 @@ class EmbeddedRunSessions {
         sessions.remove(runId)
     }
 
-    /** Whether a run runs in the language server's execution worker. */
+    /** Whether the language server runs a program or Gradle, which would end with it. */
     val active: Boolean get() = sessions.isNotEmpty()
 
     fun output(params: RunOutputParams) {

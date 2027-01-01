@@ -26,15 +26,15 @@ class DebugTasksTest {
         assertThat(DebugTasks.gradleArguments(params)).containsExactly(
             "-q",
             "runXtc",
-            "--mode=attached",
             "--module=App",
             "--method=check",
             "--args=one,two",
+            "--mode=attached",
             "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
         )
 
         assertThat(DebugTasks.gradleArguments(params.copy(method = null, args = emptyList())))
-            .containsExactly("-q", "runXtc", "--mode=attached", "--module=App", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
+            .containsExactly("-q", "runXtc", "--module=App", "--mode=attached", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
     }
 
     @Test
@@ -52,12 +52,12 @@ class DebugTasksTest {
             .containsExactly(
                 "-q",
                 ":xdk:lib-json:runXtc",
-                "--mode=attached",
                 "--module=json.xtclang.org",
+                "--mode=attached",
                 "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
             )
         assertThat(DebugTasks.gradleArguments(params.copy(tests = emptyList()), projects))
-            .startsWith("-q", ":xdk:lib-json:testXtc", "--mode=attached", "--module=json.xtclang.org")
+            .startsWith("-q", ":xdk:lib-json:testXtc", "--module=json.xtclang.org")
         // a root project's task, and the bare name for a module that no model names
         assertThat(DebugTasks.gradleArguments(params.copy(module = "App"), projects)).contains(":runXtc")
         assertThat(DebugTasks.gradleArguments(params.copy(module = "Other"), projects)).contains("runXtc")
@@ -114,11 +114,11 @@ class DebugTasksTest {
         assertThat(DebugTasks.gradleArguments(params)).containsExactly(
             "-q",
             "testXtc",
-            "--mode=attached",
             "--module=MathyTest",
             "--test-class=Inner",
             "--test-method=Inner.works",
             "--test-report=json",
+            "--mode=attached",
             "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
         )
         val commandLine = DebugTasks.commandLine(params.copy(buildMode = DebugTasks.COMMAND_LINE))

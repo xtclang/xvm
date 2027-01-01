@@ -123,6 +123,7 @@ class XtcLanguageClient(
             project.getServiceIfCreated(EmbeddedRunSessions::class.java)?.endAll("The Ecstasy language server stopped")
             // a project that never debugged has no sessions, and its service is not created while it closes
             project.getServiceIfCreated(DebugSessions::class.java)?.endAll("The Ecstasy language server stopped, ending the debug session")
+            project.getServiceIfCreated(CompilerImportService::class.java)?.endAll("The Ecstasy language server stopped")
             // as LSP4IJ takes the server's errors out of Project Errors
             project.getServiceIfCreated(ProjectErrors::class.java)?.disconnected()
             // the next server says again which libraries the project's modules replace, why the project builds with

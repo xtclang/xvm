@@ -135,7 +135,7 @@ class XtcRunConfiguration(
                     object : CommandLineState(environment) {
                         override fun startProcess() =
                             if (mode == XtcRunMode.GRADLE) {
-                                EmbeddedExecution.gradleHandler(project, gradleRunArguments())
+                                gradle(gradleArguments(gradleProjects(), moduleName, methodName, moduleArguments))
                             } else {
                                 OSProcessHandler(createXtcCommandLine())
                             }
@@ -167,20 +167,10 @@ class XtcRunConfiguration(
     internal fun rerun(tests: Map<String, List<TestSelector>>): ((ExecutionEnvironment) -> RunProfileState)? =
         if (effectiveRunMode() == XtcRunMode.GRADLE) {
             gradleRerunTasks(gradleProjects(), tests)?.let { tasks ->
-                { environment -> TestCommandLineState(this, environment) { gradleTestTasks(tasks) } }
+                { environment -> TestCommandLineState(this, environment) { gradle(tasks) } }
             }
         } else {
             { environment -> AllTestModulesState(this, environment, tests) }
-        }
-
-    /** Gradle's arguments that run the module, its configuration as the options of `runXtc`. */
-    private fun gradleRunArguments() =
-        buildList {
-            if (quietMode) add("-q")
-            add(XtcBuildSettings.gradleTask(gradleProjects(), moduleName.ifBlank { null }, "runXtc"))
-            moduleName.takeIf { it.isNotBlank() }?.let { add("--module=$it") }
-            methodName.takeIf { it.isNotBlank() }?.let { add("--method=$it") }
-            moduleArguments.takeIf { it.isNotBlank() }?.let { add("--args=$it") }
         }
 
     /** The Gradle project of each of the project's source modules, from its imported Gradle model. */
@@ -188,22 +178,17 @@ class XtcRunConfiguration(
 
     /** `testXtc` for [tests] of the module, with xunit's `json` report, whose events the test console reads. */
     private fun gradleTests(tests: List<TestSelector>) =
-        gradleTestTasks(
+        gradle(
             if (allTestModules) {
                 // a task's options are its own, so each project's testXtc has them
                 XtcBuildSettings.gradleTasks(gradleProjects(), "testXtc").flatMap { listOf(it) + gradleTestOptions(tests) }
             } else {
-                buildList {
-                    add(XtcBuildSettings.gradleTask(gradleProjects(), moduleName.ifBlank { null }, "testXtc"))
-                    moduleName.takeIf { it.isNotBlank() }?.let { add("--module=$it") }
-                    addAll(gradleTestOptions(tests))
-                }
+                gradleArguments(gradleProjects(), moduleName, tests = tests)
             },
         )
 
-    /** Gradle's `testXtc` [tasks], each followed by its options, as a process. */
-    private fun gradleTestTasks(tasks: List<String>) =
-        EmbeddedExecution.gradleHandler(project, if (quietMode) listOf("-q") + tasks else tasks)
+    /** Gradle's [tasks], each followed by its options, as a process. */
+    private fun gradle(tasks: List<String>) = EmbeddedExecution.gradleHandler(project, if (quietMode) listOf("-q") + tasks else tasks)
 
     private fun createXtcTestCommandLine(tests: List<TestSelector>) =
         xtcTestCommandLine(moduleName, tests).apply {
@@ -334,6 +319,33 @@ class XtcRunConfiguration(
                     }
                 }
         }
+
+        /**
+         * Gradle's `runXtc` of [module], its [method] with the comma-separated [args], or with [tests] its `testXtc` of
+         * those ([gradleTestOptions]), each in the module's project from [projects], the imported model's. What is blank
+         * is left to the task's configuration.
+         */
+        fun gradleArguments(
+            projects: Map<String, String>,
+            module: String,
+            method: String? = null,
+            args: String? = null,
+            tests: List<TestSelector>? = null,
+        ): List<String> =
+            buildList {
+                fun option(
+                    name: String,
+                    value: String?,
+                ) = value?.takeIf { it.isNotBlank() }?.let { add("--$name=$it") }
+                add(XtcBuildSettings.gradleTask(projects, module.ifBlank { null }, if (tests == null) "runXtc" else "testXtc"))
+                option("module", module)
+                if (tests == null) {
+                    option("method", method)
+                    option("args", args)
+                } else {
+                    addAll(gradleTestOptions(tests))
+                }
+            }
 
         /** `testXtc`'s options that run [tests], every test for none or a whole module, with xunit's `json` report. */
         fun gradleTestOptions(tests: List<TestSelector>): List<String> =

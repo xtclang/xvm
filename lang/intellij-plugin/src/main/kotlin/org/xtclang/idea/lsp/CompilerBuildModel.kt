@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.Task
@@ -18,6 +19,7 @@ import org.xvm.lsp.protocol.unwrapped
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 
 /** Portable evaluated Gradle contract. Uses only Community platform APIs. */
 object CompilerBuildModel {
@@ -167,7 +169,8 @@ object CompilerBuildModel {
 
     /**
      * Has the language server import the project's Gradle builds, which write the model that [publish] then gives it, and
-     * says to [finished] what failed, or null. A failed or canceled import leaves the last model.
+     * says to [finished] what failed, or null. A build without the Ecstasy plugin has nothing to import. A failed or
+     * canceled import leaves the last model.
      */
     fun refresh(
         project: Project,
@@ -186,18 +189,31 @@ object CompilerBuildModel {
             override fun run(indicator: ProgressIndicator) {
                 val builds = CompilerWorkspaceModels.gradleBuilds(CompilerWorkspaceModels.roots(project))
                 check(builds.isNotEmpty()) { "No Gradle build here; configure manual paths instead" }
-                val server = ProgressIndicatorUtils.awaitWithCheckCanceled(EmbeddedExecution.server(project))
-                builds.forEach { root ->
-                    indicator.text2 = root.toString()
-                    val request = server.importGradle(ImportGradleParams(root.toUri().toString(), prepare))
-                    try {
-                        val _ = ProgressIndicatorUtils.awaitWithCheckCanceled(request)
-                    } catch (canceled: ProcessCanceledException) {
-                        request.cancel(true)
-                        throw canceled
+                val server = await(EmbeddedExecution.server(project))
+                val imported =
+                    builds.mapNotNull { root ->
+                        indicator.text2 = root.toString()
+                        val request = server.importGradle(ImportGradleParams(root.toUri().toString(), prepare))
+                        project.service<CompilerImportService>().started(request)
+                        try {
+                            await(request)
+                        } catch (canceled: ProcessCanceledException) {
+                            request.cancel(true)
+                            throw canceled
+                        }
                     }
-                }
+                check(imported.isNotEmpty()) { "No Gradle build here uses the Ecstasy plugin" }
             }
+
+            /** What [future] answers; fails as it does, without the platform's exception around its failure. */
+            private fun <T> await(future: CompletableFuture<T>): T =
+                try {
+                    ProgressIndicatorUtils.awaitWithCheckCanceled(future)
+                } catch (canceled: ProcessCanceledException) {
+                    throw canceled
+                } catch (failure: RuntimeException) {
+                    throw (failure.cause ?: failure).unwrapped()
+                }
 
             override fun onSuccess() {
                 publish(project)
@@ -205,12 +221,13 @@ object CompilerBuildModel {
             }
 
             override fun onCancel() {
-                val message = "Import cancelled; previous compiler configuration retained."
+                val message = "Import canceled; previous compiler configuration retained."
                 ended(message, message)
             }
 
             override fun onThrowable(error: Throwable) {
-                val message = "Import failed; previous compiler configuration retained.\n${error.unwrapped().message}"
+                logger<CompilerImportService>().warn("The Gradle import failed", error)
+                val message = "Import failed; previous compiler configuration retained.\n${error.message ?: error}"
                 ended(message, message)
             }
 

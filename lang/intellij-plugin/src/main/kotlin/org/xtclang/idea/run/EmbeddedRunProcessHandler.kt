@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * A run of the language server's as a process: its output and its exit arrive as notifications for the run ID chosen
- * here. Stop asks the server to stop the run, which still reports the exit, once; a stop before the request is sent is
- * asked of the server as soon as it is. Lines typed into the console go to the program, also before it starts; Send EOF
+ * here. Stop asks the server to stop the run, which still reports the exit; a stop before the request is sent is asked of
+ * the server as soon as it is, and one before the server is there starts nothing. Lines typed into the console go to the program, also before it starts; Send EOF
  * ends its input.
  */
 internal abstract class ServerRunProcessHandler(
@@ -47,9 +47,6 @@ internal abstract class ServerRunProcessHandler(
     private val stopping = AtomicBoolean()
     private val finished = AtomicBoolean()
 
-    /** Whether the server was asked to stop the run, which it is once. */
-    private val stopAsked = AtomicBoolean()
-
     /** Completes once the run request is sent, so no input can reach the server before its run. */
     private val runRequested = CompletableFuture<XtcServerProtocol>()
     private val inputLock = Any()
@@ -70,16 +67,13 @@ internal abstract class ServerRunProcessHandler(
         introduce()
         server()
             .thenCompose { connected ->
+                // before the check, so that a stop that comes after it finds the connection, and asks the server
                 connection.set(connected)
-                // stopped while connecting: never start the run
-                if (finished.get()) {
-                    CompletableFuture.completedFuture(null)
+                // stopped or detached while connecting: never start the run
+                if (stopping.get() || finished.get()) {
+                    CompletableFuture.completedFuture(STOPPED)
                 } else {
-                    request(connected, runId).also {
-                        runRequested.complete(connected)
-                        // stopped while the request went out
-                        if (stopping.get()) stop()
-                    }
+                    request(connected, runId).also { runRequested.complete(connected) }
                 }
             }.whenComplete { reason: String?, failure ->
                 (failure?.let { "Run failed: ${it.unwrapped().message}" } ?: reason)?.let { exited(null, it) }
@@ -109,19 +103,16 @@ internal abstract class ServerRunProcessHandler(
         }
     }
 
-    /** Without a connection or an active run there is nothing left to wait for. */
-    private fun stop() {
-        if (!stopAsked.compareAndSet(false, true)) return
-        val connected = connection.get() ?: return exited(null, "Stopped.")
-        connected
-            .stopRun(StopRunParams(runId))
-            .whenComplete { active, failure -> if (failure != null || active != true) exited(null, "Stopped.") }
-    }
-
-    /** A stop while the run request is about to go out waits for it, which then stops the run ([begin]). */
+    /**
+     * Asks the server once the run request is sent. Without a connection or an active run there is nothing left to wait
+     * for; while the connection is there but no request yet, [begin] sees the stop, or sends the request that this awaits.
+     */
     override fun destroyProcessImpl() {
         stopping.set(true)
-        if (runRequested.isDone || connection.get() == null) stop()
+        if (connection.get() == null) return exited(null, STOPPED)
+        runRequested
+            .thenCompose { it.stopRun(StopRunParams(runId)) }
+            .whenComplete { active, failure -> if (failure != null || active != true) exited(null, STOPPED) }
     }
 
     /** The run continues in the server; this console just stops following it. */
@@ -152,6 +143,10 @@ internal abstract class ServerRunProcessHandler(
 
     /** Shows a [line] that is the run's, not the program's. */
     protected fun system(line: String) = notifyTextAvailable("$line\n", ProcessOutputTypes.SYSTEM)
+
+    private companion object {
+        const val STOPPED = "Stopped."
+    }
 }
 
 /**

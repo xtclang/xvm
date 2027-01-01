@@ -1284,6 +1284,10 @@ internal fun ParityScenarios.attachCases() {
     }
 }
 
+/** The processes that run [module], which the Ecstasy Gradle plugin starts with the module's name as an argument. */
+private fun programs(module: String): List<ProcessHandle> =
+    ProcessHandle.allProcesses().filter { module in it.info().arguments().orElse(emptyArray()) }.toList()
+
 /**
  * X337: Debug of an Ecstasy Application configuration in Gradle mode, in a project made as X303 makes it, runs the
  * module's Gradle task under the debugger, whose program connects to the debug session.
@@ -1324,6 +1328,16 @@ internal fun ParityScenarios.gradleDebugCases() {
 
                 resumeToExit(data.int("exitCode"))
                 awaitConsole("the rest of the program's output reaches the Debug console", data.string("after"))
+            }
+
+            open(file, data.string("moduleFile"))
+            debugRun(project, module) {
+                debugger.debug(project, module, file.toUri().toString(), data.int("breakpointLine"))
+                awaitStop("the program of the second session stops at the breakpoint")
+                val programs = programs(module)
+                check(programs.isNotEmpty()) { "No process runs $module" }
+                debugger.stopSession(project, module)
+                awaitUi("Stop ends the program that Gradle runs", HANG_LIMIT) { programs.none(ProcessHandle::isAlive) }
             }
         }
     }
@@ -1603,7 +1617,8 @@ internal fun ParityScenarios.gradleInteractionCases() {
                 answer(data.string("wait"), "the run goes on after its line") { data.string("waiting") in execution.output(module) }
                 execution.stop(module)
                 awaitUi("Stop ends the run", HANG_LIMIT, condition = ::ended)
-                check(execution.exitCode(module) != 0) { execution.output(module) }
+                // the run's own end, not that the server knew no such run
+                check(execution.exitCode(module) != 0 && "Stopped." !in execution.output(module)) { execution.output(module) }
 
                 val previous = protocol.server().getCurrentProcessId()
                 protocol.server().restart()

@@ -5,6 +5,8 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
 /** A project's imported Gradle model, and what came of its last import. */
@@ -23,6 +25,20 @@ internal class CompilerImportService(
             logger<CompilerImportService>().warn("Cannot read Gradle compiler inputs; retaining previous import", failure)
             accepted.get()
         }
+
+    /** The requests of the imports that run, which the language server answers. */
+    private val requests = ConcurrentHashMap.newKeySet<CompletableFuture<*>>()
+
+    /** Whether an import runs, which would end with the language server. */
+    val active: Boolean get() = requests.isNotEmpty()
+
+    fun started(request: CompletableFuture<*>) {
+        requests += request
+        request.whenComplete { _, _ -> requests -= request }
+    }
+
+    /** Fails the imports that run, for [reason], as a server that is gone answers no more. */
+    fun endAll(reason: String) = requests.toList().forEach { it.completeExceptionally(IllegalStateException(reason)) }
 
     fun ended(message: String) = outcome.set("$message\nLast import: ${Instant.now()}")
 
