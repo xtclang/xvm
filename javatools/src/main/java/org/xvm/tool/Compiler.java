@@ -331,8 +331,8 @@ public class Compiler extends Launcher<CompilerOptions> {
         var     verStamp = opts.getVersion();
         log(INFO, "Output-path={}, force-rebuild={}", outputLoc, fRebuild);
 
-        var     mapTargets = new LinkedHashMap<File, Node>();
-        boolean fTurtle    = false;
+        var mapTargets     = new LinkedHashMap<File, Node>();
+        int cSystemModules = 0;
         for (ModuleInfo moduleInfo : targets) {
             log(INFO, "Loading and parsing sources for module: {}",
                     moduleInfo.getQualifiedModuleName());
@@ -340,7 +340,9 @@ public class Compiler extends Launcher<CompilerOptions> {
             // short-circuit the compilation of any up-to-date modules
             if (fRebuild || !moduleInfo.isUpToDate()) {
                 mapTargets.put(moduleInfo.getSourceFile(), node);
-                fTurtle |= moduleInfo.getQualifiedModuleName().equals(Constants.TURTLE_MODULE);
+                if (moduleInfo.isSystemModule()) {
+                    ++cSystemModules;
+                }
             } else if (verStamp.isPresent() && !verStamp.get().equals(moduleInfo.getModuleVersion())) {
                 // recompile is not required, but the version stamp needs to be added
                 log(INFO, "Stamping version {} onto module: {}", verStamp.get(),
@@ -362,9 +364,7 @@ public class Compiler extends Launcher<CompilerOptions> {
         ensureLibraryRepo();
         checkErrors("repository setup");
 
-        // targets that include the turtle link the system modules as they compile; any others link
-        // the library's first, and an ecstasy that they compile then replaces the library's
-        if (!fTurtle) {
+        if (cSystemModules == 0) {
             log(INFO, "Pre-loading and linking system libraries");
             prelinkSystemLibraries(repoLib);
         }
@@ -467,22 +467,27 @@ public class Compiler extends Launcher<CompilerOptions> {
 
     /**
      * The compiler depends on the NakedRef type from the prototype module being available to each
-     * ConstantPool in the modules being compiled. This method injects that turtle.
+     * ConstantPool in the modules being compiled. This method injects that turtle: the one being
+     * compiled, if it is among the modules, and otherwise the library's.
      *
      * @param repoLib  the library repository being used for compilation
      */
     protected void injectNativeTurtle(ModuleRepository repoLib) {
         ModuleRepository repoBuild    = extractBuildRepo(repoLib);
         ModuleStructure  moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
-        if (moduleTurtle != null) {
-            try (var _ = ConstantPool.withPool(moduleTurtle.getConstantPool())) {
-                ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
-                TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
+        if (moduleTurtle == null) {
+            // no module imports the turtle, so linking the modules did not bring it in
+            linkSystemLibrary(repoLib, Constants.TURTLE_MODULE);
+            moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
+        }
 
-                for (String sModule : repoBuild.getModuleNames()) {
-                    ModuleStructure module = repoBuild.loadModule(sModule);
-                    module.getConstantPool().setNakedRefType(typeNakedRef);
-                }
+        try (var _ = ConstantPool.withPool(moduleTurtle.getConstantPool())) {
+            ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
+            TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
+
+            for (String sModule : repoBuild.getModuleNames()) {
+                ModuleStructure module = repoBuild.loadModule(sModule);
+                module.getConstantPool().setNakedRefType(typeNakedRef);
             }
         }
     }
