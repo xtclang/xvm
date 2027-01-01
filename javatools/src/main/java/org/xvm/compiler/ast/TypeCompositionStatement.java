@@ -1,6 +1,7 @@
 package org.xvm.compiler.ast;
 
 import java.io.File;
+import java.io.IOException;
 
 import java.lang.reflect.Field;
 
@@ -28,6 +29,7 @@ import org.xvm.asm.Constants;
 import org.xvm.asm.Constants.Access;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.FileStructure;
+import org.xvm.asm.ImplicitImports;
 import org.xvm.asm.MethodStructure;
 import org.xvm.asm.MethodStructure.Code;
 import org.xvm.asm.ModuleStructure;
@@ -64,6 +66,7 @@ import org.xvm.asm.op.Return_0;
 
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.Compiler.Stage;
+import org.xvm.compiler.Parser;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
 import org.xvm.compiler.Token.Id;
@@ -224,6 +227,28 @@ public class TypeCompositionStatement
         introduceParentage();
         setComponent(module);
         setStage(Stage.Emitted);
+    }
+
+    /**
+     * Read the names that modules import automatically from the Ecstasy core module, which this is.
+     * Its own sources use them too, before the constant that holds them has a value.
+     *
+     * @param errs  the listener to report a missing or malformed "implicit.x" to
+     *
+     * @return the names, which are none if they cannot be read
+     */
+    private ImplicitImports readImplicitImports(ErrorListener errs) {
+        Source imports = null;
+        try {
+            imports = getSource().includeString("/implicit.x");
+        } catch (IOException _) {
+            // reported below
+        }
+        if (imports == null) {
+            log(errs, Severity.ERROR, Parser.INVALID_PATH, "/implicit.x");
+            return new ImplicitImports(Map.of(), Map.of());
+        }
+        return ImplicitImports.parse(imports, errs);
     }
 
     // ----- accessors -----------------------------------------------------------------------------
@@ -509,6 +534,7 @@ public class TypeCompositionStatement
                     // yes, the Ecstasy core module imports itself, so by the law of turtles,
                     // there exists a class named ecstasy.ecstasy.ecstasy.ecstasy.ecstasy.Object
                     modX = (ModuleStructure) component;
+                    modX.setImplicitImports(readImplicitImports(errs));
                 } else {
                     modX = struct.ensureModule(ECSTASY_MODULE);
                     modX.fingerprintRequired();

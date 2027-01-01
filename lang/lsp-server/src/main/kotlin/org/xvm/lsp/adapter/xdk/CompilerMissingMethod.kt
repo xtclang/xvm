@@ -503,7 +503,7 @@ private fun XdkMissingMethods.Destination.render(
     val required =
         resolved
             .memberClasses()
-            .filter { it.constantPool.getImplicitlyImportedIdentity(it.name) != it }
+            .filter { it.constantPool.getImplicitImport(it.name) != it }
             .mapNotNull { imports[it.moduleConstant.name] }
             .distinct()
     return XdkMissingMethods.TypeSource(source, required)

@@ -3,7 +3,6 @@ package org.xvm.asm;
 import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.PrintWriter;
 
 import java.nio.file.attribute.FileTime;
@@ -26,16 +25,11 @@ import java.util.Vector;
 
 import java.util.concurrent.ConcurrentHashMap;
 
-import java.util.stream.Collectors;
-
 import org.xvm.asm.Constant.Format;
 
 import org.xvm.asm.constants.*;
 import org.xvm.asm.constants.TypeConstant.Relation;
 import org.xvm.asm.constants.TypeInfo.Progress;
-
-import org.xvm.compiler.Parser;
-import org.xvm.compiler.Source;
 
 import org.xvm.javajit.JitTypeDesc.JitPrimitives;
 
@@ -1204,9 +1198,9 @@ public class ConstantPool
     }
 
     /**
-     * This is the implementation of the "automatically imported" names that constitute the default
-     * set of known names in the language. This implementation should correspond to the source file
-     * "implicit.x".
+     * Look up a class of the Ecstasy core module that the compiler or the runtime itself refers to,
+     * by its name in the "implicit.x" that these tools were built with. The names in the code that
+     * is compiled are those of {@link #getImplicitImport}.
      *
      * @param sName  the unqualified name to look up
      *
@@ -1217,7 +1211,7 @@ public class ConstantPool
         IdentityConstant id = f_implicits.get(sName);
 
         if (id == null) {
-            String[] asParts = IMPLICITS.byName().get(sName);
+            String[] asParts = ImplicitImports.BUNDLED.byName().get(sName);
             if (asParts == null) {
                 return null;
             }
@@ -1256,16 +1250,31 @@ public class ConstantPool
     }
 
     /**
-     * This is the implementation of the "automatically imported" names that constitute the default
-     * set of known names in the language. This implementation should correspond to the source file
-     * "implicit.x".
+     * Look up a name that the code that is compiled uses without an import. The names are those of
+     * the Ecstasy core module that it is compiled against.
+     *
+     * @param sName  the unqualified name to look up
+     *
+     * @return the IdentityConstant for the specified name, or null if the name is not implicitly
+     *         imported
+     */
+    public IdentityConstant getImplicitImport(String sName) {
+        String[] asParts = getImplicitImports().byName().get(sName);
+        return asParts == null
+                ? null
+                : ensureEcstasyClassConstant(
+                        String.join(".", Arrays.copyOfRange(asParts, 1, asParts.length)));
+    }
+
+    /**
+     * Look up a name as {@link #getImplicitImport} does.
      *
      * @param sName  the unqualified name to look up
      *
      * @return the Component for the specified name, or null if the name is not implicitly imported
      */
     public Component getImplicitlyImportedComponent(String sName) {
-        IdentityConstant constId = getImplicitlyImportedIdentity(sName);
+        IdentityConstant constId = getImplicitImport(sName);
         if (constId == null) {
             return null;
         }
@@ -1274,23 +1283,10 @@ public class ConstantPool
     }
 
     /**
-     * Look up the simple name by which the specified name is implicitly imported.
-     *
-     * @param sPath  the fully qualified identity path
-     *
-     * @return the "import as" name, or null
+     * @return the names that this pool's module imports automatically
      */
-    public static String getImplicitImportName(String sPath) {
-        return IMPLICITS.byPath().get(sPath);
-    }
-
-    /**
-     * The language's implicit import names, without resolving or loading their components.
-     *
-     * @return the names available through implicit imports
-     */
-    public static Set<String> getImplicitImportNames() {
-        return IMPLICITS.byName().keySet();
+    public ImplicitImports getImplicitImports() {
+        return ImplicitImports.of(modEcstasy());
     }
 
     /**
@@ -2472,7 +2468,7 @@ public class ConstantPool
     }
 
     private SignatureConstant getSignature(String sClass, String sMethod, int cParams) {
-        return register(((ClassStructure) getImplicitlyImportedComponent(sClass)).
+        return register(((ClassStructure) getImplicitlyImportedIdentity(sClass).getComponent()).
                 findMethod(sMethod, cParams).getIdentityConstant().getSignature());
     }
 
@@ -3670,55 +3666,6 @@ public class ConstantPool
         m_mapConstants.clear();
         m_mapLocators.clear();
         f_implicits.clear();
-    }
-
-    /**
-     * A pre-parsed image of the "implicit.x" file, indexed both ways.
-     *
-     * @param byName  each implicitly imported name, mapped to the parts of its qualified path
-     * @param byPath  each dotted path, mapped to the name that first declared it
-     */
-    private record Implicits(Map<String, String[]> byName, Map<String, String> byPath) {}
-
-    /**
-     * A cached and pre-parsed image of the "implicit.x" file.
-     */
-    private static final Implicits IMPLICITS = parseImplicits();
-
-    /**
-     * @return the contents of the "implicit.x" resource
-     */
-    private static Implicits parseImplicits() {
-        var errs = new ErrorList(1);
-        var mapByName = new Parser(readImplicitSource(), errs).parseImplicits();
-        errs.getErrors().forEach(System.err::println);
-        if (errs.hasSeriousErrors()) {
-            throw new IllegalStateException("unable to parse implicit.x");
-        }
-
-        var mapByPath = mapByName.entrySet().stream()
-                .collect(Collectors.toUnmodifiableMap(
-                        entry -> String.join(".", entry.getValue()),
-                        Map.Entry::getKey,
-                        (sFirst, _) -> sFirst));
-
-        return new Implicits(Map.copyOf(mapByName), mapByPath);
-    }
-
-    /**
-     * @return the "implicit.x" resource as a {@link Source}
-     */
-    private static Source readImplicitSource() {
-        // Class.getResourceAsStream falls back to the system resources when this class was loaded
-        // by the bootstrap loader, which is the only case where getClassLoader() returns null
-        try (InputStream in = ConstantPool.class.getResourceAsStream("/implicit.x")) {
-            if (in == null) {
-                throw new IllegalStateException("implicit.x is missing from the classpath");
-            }
-            return new Source(in);
-        } catch (IOException e) {
-            throw new IllegalStateException("unable to read implicit.x", e);
-        }
     }
 
     // ----- fields --------------------------------------------------------------------------------

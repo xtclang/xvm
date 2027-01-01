@@ -257,7 +257,7 @@ internal sealed interface XdkTypeMembers {
              */
             private fun name(identity: ClassConstant): String =
                 when {
-                    identity.constantPool.getImplicitlyImportedIdentity(identity.name) == identity -> identity.name
+                    identity.constantPool.getImplicitImport(identity.name) == identity -> identity.name
                     identity.moduleConstant == module -> identity.pathString
                     else -> qualified(identity)
                 }

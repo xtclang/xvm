@@ -21,7 +21,9 @@ import org.xvm.asm.constants.ConditionalConstant;
 import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.ModuleConstant;
 import org.xvm.asm.constants.NamedCondition;
+import org.xvm.asm.constants.StringConstant;
 import org.xvm.asm.constants.VersionConstant;
+import org.xvm.compiler.Source;
 
 import org.xvm.util.Handy;
 import org.xvm.util.ListMap;
@@ -471,6 +473,33 @@ public class ModuleStructure
             verifyMutable();
             m_moduleActual = moduleActual;
         }
+    }
+
+    /**
+     * Obtain the names that modules import automatically from this module, which is the Ecstasy core
+     * module. While it is compiled from source they are the ones that were set; otherwise they are
+     * the value of its constant {@code reflect.TypeSystem.ImplicitImports}.
+     *
+     * @return the names, or null if this module has no such constant
+     */
+    ImplicitImports getImplicitImports() {
+        ImplicitImports imports = m_implicitImports;
+        if (imports == null
+                && getChild("reflect") instanceof PackageStructure pkg
+                && pkg.getChild("TypeSystem") instanceof ClassStructure clz
+                && clz.getChild("ImplicitImports") instanceof PropertyStructure prop
+                && prop.getInitialValue() instanceof StringConstant text) {
+            m_implicitImports = imports = ImplicitImports.parse(
+                    new Source(text.getValue()), "the implicit imports of " + getName());
+        }
+        return imports;
+    }
+
+    /**
+     * @param imports  the names that modules import automatically from this module
+     */
+    public void setImplicitImports(ImplicitImports imports) {
+        m_implicitImports = imports;
     }
 
     /**
@@ -1078,6 +1107,11 @@ public class ModuleStructure
      * this module.
      */
     private transient PackageStructure m_pkgImport;
+
+    /**
+     * @see {@link #getImplicitImports()}
+     */
+    private transient volatile ImplicitImports m_implicitImports;
 
     /**
      * Cached crypto-digest of this module structure.

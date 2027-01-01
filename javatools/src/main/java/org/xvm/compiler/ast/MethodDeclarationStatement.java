@@ -1097,7 +1097,7 @@ public class MethodDeclarationStatement
         if (annotations != null) {
             for (AnnotationExpression annotation : annotations) {
                 String        sAnnotation = annotation.toTypeExpression().getName();
-                ClassConstant constClass  = (ClassConstant) pool.getImplicitlyImportedIdentity(sAnnotation);
+                ClassConstant constClass  = (ClassConstant) pool.getImplicitImport(sAnnotation);
                 if (constClass == null) {
                     // not well-known annotation; continue with others
                     continue;

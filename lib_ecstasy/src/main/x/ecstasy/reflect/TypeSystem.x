@@ -85,6 +85,12 @@ const TypeSystem {
     static String MackPackage = "ecstasy";
 
     /**
+     * The import statements for the names that every module can use without an import. The compiler
+     * reads them from this constant of the compiled module.
+     */
+    static String ImplicitImports = $/implicit.x;
+
+    /**
      * The implicitly-imported types from the Ecstasy core library.
      */
     static immutable Map<String, Type> implicitTypes = {
@@ -92,7 +98,7 @@ const TypeSystem {
         import lang.src.Parser;
         import lang.src.ast.ImportStatement;
 
-        String                source     = $/implicit.x;
+        String                source     = ImplicitImports;
         Parser                parser     = new Parser(source);
         Module                mackModule = this:module;
         ListMap<String, Type> implicits  = new ListMap();

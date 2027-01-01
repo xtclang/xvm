@@ -163,7 +163,7 @@ internal fun TypeConstant.memberSourceType(
 
                 is ClassConstant -> {
                     when {
-                        constantPool.getImplicitlyImportedIdentity(identity.name) == identity -> identity.name
+                        constantPool.getImplicitImport(identity.name) == identity -> identity.name
 
                         identity.moduleConstant == owner.moduleConstant -> identity.pathString
 

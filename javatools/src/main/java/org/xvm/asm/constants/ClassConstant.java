@@ -6,6 +6,7 @@ import java.io.IOException;
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
+import org.xvm.asm.ImplicitImports;
 
 /**
  * Represent a Class constant, which identifies a specific class structure.
@@ -275,7 +276,7 @@ public class ClassConstant
      */
     public String getImplicitImportName() {
         return getModuleConstant().isEcstasyModule()
-                ? ConstantPool.getImplicitImportName("ecstasy." + getPathString())
+                ? ImplicitImports.of(getModuleConstant()).byPath().get("ecstasy." + getPathString())
                 : null;
     }
 

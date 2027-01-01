@@ -152,7 +152,7 @@ internal fun compilerMemberActions(
                     (method.signature.params + method.signature.returns)
                         .asSequence()
                         .flatMap { it.memberClasses() }
-                        .filter { it.constantPool.getImplicitlyImportedIdentity(it.name) != it }
+                        .filter { it.constantPool.getImplicitImport(it.name) != it }
                         .map { it.moduleConstant.name }
                         .distinct()
                         .filter {
