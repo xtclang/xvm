@@ -230,17 +230,19 @@ module.exports = grammar({
         // Module declaration
         // Note: doc_comment is optional prefix, not in extras, to avoid keyword recognition issues
         // Modules can have delegates clause: module json.xtclang.org delegates TextFormat(Schema.DEFAULT) { ... }
-        module_declaration: $ => seq(
+        // prec.right: a `(` after the name starts the parameters, not the next member of an enclosing module
+        module_declaration: $ => prec.right(seq(
             optional($.doc_comment),
             repeat($.annotation),
             'module',
             field('name', $.qualified_name),
+            optional($.constructor_parameters),
             // The type compositions a module can have (the reference parser uses the same parseCompositions()
             // as for classes), e.g. `module PeopleTest incorporates TerminalApp.Mixin("People DB Test") {`.
             // Not `extends`: a module cannot extend a class, and with the optional body `extends T (` is ambiguous.
             repeat(choice($.implements_clause, $.incorporates_clause, $.delegates_clause)),
             optional(field('body', $.module_body)),
-        ),
+        )),
 
         // Module body can contain definitions and also properties/methods at module level
         // Example: @Inject Console console; at module level

@@ -493,6 +493,7 @@ val testModuleNames = listOf(
     "TestProps",
     "TestMaps",
     "TestMisc",
+    "TestModuleParams",
     "TestQueues",
     "TestServices",
     "TestReflection",
