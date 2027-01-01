@@ -128,6 +128,10 @@ class XtcLspConnectionProvider(
     private val adapter = LanguageAdapter.fromSetting(LanguageServiceSettings.validated(project).adapter)
     private val adapterName = if (adapter == LanguageAdapter.DEFAULT) LspBuildProperties.adapter else adapter.setting
 
+    /** Whether the server was told to stop, so that its end is no crash. */
+    @Volatile
+    private var stopping = false
+
     companion object {
         internal const val LSP_SERVER_JAR = "xtc-lsp-server.jar"
         private const val LANGUAGE_SERVER_ID = "xtcLanguageServer"
@@ -268,9 +272,21 @@ class XtcLspConnectionProvider(
         }
     }
 
+    override fun addUnexpectedServerStopHandler(handler: Runnable) = super.addUnexpectedServerStopHandler { if (!stopping) handler.run() }
+
+    /**
+     * Ends the server's own process first, as LSP4IJ's stop ends it with every process under it: one of them is Gradle's
+     * daemon, when the server's Gradle run started it, in which a terminal or another window may be building. The server's
+     * workers end by themselves once their input does.
+     */
     override fun stop() {
         logger.info("Stopping Ecstasy LSP Server")
-        super.stop()
+        stopping = true
+        try {
+            processHandler?.process?.destroyForcibly()?.waitFor()
+        } finally {
+            super.stop()
+        }
         support.append(launch, "\nConnection stopped.\n")
         logger.info("Ecstasy LSP Server stopped")
     }
