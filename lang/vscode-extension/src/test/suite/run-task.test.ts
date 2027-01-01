@@ -3,23 +3,42 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
+import type { LanguageClient } from 'vscode-languageclient/node';
 import type { BuildModel, BuildSourceSet } from '../../build-model';
+import { endAllRuns } from '../../embedded-execution';
 import { gradleTasks } from '../../gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot } from '../../gradle-root';
+import type { GradleCommand } from '../../gradle-run';
 import { createXtcRunTask, gradleBuildTask, moduleRunFolder, runModuleTask, XtcTaskProvider, type XtcTaskDefinition } from '../../task-provider';
 
-/** The command line a shell task runs, its command and its arguments, as the terminal shows it. */
+/** The command line that a command-line run's shell task runs, its command and its arguments, as the terminal shows it. */
 function commandLine(definition: XtcTaskDefinition): string {
     const execution = createXtcRunTask(definition, () => undefined).execution;
-    assert.ok(execution instanceof vscode.ShellExecution, 'A Gradle or command-line run is a shell task');
+    assert.ok(execution instanceof vscode.ShellExecution, 'A command-line run is a shell task');
     const value = (part: string | vscode.ShellQuotedString) => typeof part === 'string' ? part : part.value;
     return execution.commandLine ?? [execution.command!, ...(execution.args ?? [])].map(value).join(' ');
 }
 
-/** The shell execution's options of [task], a Gradle or command-line run. */
-function shellOptions(task: vscode.Task): vscode.ShellExecutionOptions | undefined {
-    assert.ok(task.execution instanceof vscode.ShellExecution, 'A Gradle or command-line run is a shell task');
-    return task.execution.options;
+/**
+ * What the Gradle task that [make] makes with a client asks the language server to run, once its terminal opens, as VS Code
+ * opens it when it runs the task, through the callback that the task's execution was made with.
+ */
+async function gradleCommand(make: (client: () => LanguageClient) => vscode.Task | undefined): Promise<GradleCommand> {
+    let asked: (command: GradleCommand) => void;
+    const command = new Promise<GradleCommand>(resolve => { asked = resolve; });
+    const sendRequest = async (method: string, params: { root: string; arguments: string[] }) => {
+        assert.strictEqual(method, 'xtc/runGradle');
+        asked({ root: vscode.Uri.parse(params.root).fsPath, args: params.arguments });
+    };
+    const execution = make(() => ({ isRunning: () => true, sendRequest }) as unknown as LanguageClient)?.execution;
+    assert.ok(execution instanceof vscode.CustomExecution, 'A Gradle task runs in the language server');
+    const terminal = await (execution as unknown as { callback: () => Promise<vscode.Pseudoterminal> }).callback();
+    terminal.open(undefined);
+    try {
+        return await command;
+    } finally {
+        endAllRuns('The test asks no server');
+    }
 }
 
 /**
@@ -62,11 +81,12 @@ function buildModel(builds: readonly vscode.Uri[], sourceSets: BuildSourceSet[])
 }
 
 suite('Run tasks', () => {
-    test("a Gradle run task passes its args to runXtc, comma-separated, as it does its moduleArguments", () => {
-        assert.strictEqual(commandLine({ type: 'xtc', moduleName: 'App', args: ['Erin', 'Frank'], mode: 'gradle' }),
-            `${process.platform === 'win32' ? 'gradlew.bat' : './gradlew'} -q runXtc --module=App --args=Erin,Frank`);
-        assert.ok(commandLine({ type: 'xtc', moduleName: 'App', moduleArguments: 'one,two', mode: 'gradle' }).endsWith(' --args=one,two'));
-        assert.ok(commandLine({ type: 'xtc', moduleName: 'App', mode: 'gradle' }).endsWith(' runXtc --module=App'));
+    test("a Gradle run task passes its args to runXtc, comma-separated, as it does its moduleArguments", async () => {
+        const args = async (definition: Partial<XtcTaskDefinition>) =>
+            (await gradleCommand(client => createXtcRunTask({ type: 'xtc', moduleName: 'App', mode: 'gradle', ...definition }, client))).args;
+        assert.deepStrictEqual(await args({ args: ['Erin Smith', 'Frank'] }), ['-q', 'runXtc', '--module=App', '--args=Erin Smith,Frank']);
+        assert.deepStrictEqual(await args({ moduleArguments: 'one,two' }), ['-q', 'runXtc', '--module=App', '--args=one,two']);
+        assert.deepStrictEqual(await args({ quietMode: false }), ['runXtc', '--module=App']);
     });
 
     test("a command-line run task passes its args to xtc run as they are", () => {
@@ -78,15 +98,16 @@ suite('Run tasks', () => {
         const window = vscode.workspace.workspaceFolders?.[0];
         assert.ok(window, 'The suite opens a folder');
         await withFolders(async ({ outer, sub, lone }) => {
-            const cwd = (definition: XtcTaskDefinition, scope?: vscode.WorkspaceFolder) => shellOptions(createXtcRunTask(definition, () => undefined, scope))?.cwd;
+            const root = async (definition: XtcTaskDefinition, scope?: vscode.WorkspaceFolder) =>
+                (await gradleCommand(client => createXtcRunTask(definition, client, scope))).root;
             // a folder inside another folder's Gradle build runs there, where the wrapper is
-            assert.strictEqual(cwd({ type: 'xtc', moduleName: 'App', mode: 'gradle' }, sub), outer.uri.fsPath);
+            assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', mode: 'gradle' }, sub), outer.uri.fsPath);
             // a module in no folder of the window runs in its task's folder, a second one beside the window's
             const outside = vscode.Uri.joinPath(lone.uri, 'App.x').toString();
-            assert.strictEqual(cwd({ type: 'xtc', moduleName: 'App', moduleUri: outside, mode: 'gradle' }, lone), lone.uri.fsPath);
+            assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', moduleUri: outside, mode: 'gradle' }, lone), lone.uri.fsPath);
             // a module in the window's folder runs there, whatever folder its task is of
             const inside = vscode.Uri.joinPath(window.uri, 'App.x').toString();
-            assert.strictEqual(cwd({ type: 'xtc', moduleName: 'App', moduleUri: inside, mode: 'gradle' }, lone), gradleRoot(window));
+            assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', moduleUri: inside, mode: 'gradle' }, lone), gradleRoot(window));
             assert.notStrictEqual(gradleRoot(window), lone.uri.fsPath);
         });
     });
@@ -96,9 +117,9 @@ suite('Run tasks', () => {
         assert.ok(window, 'The suite opens a folder');
         await withFolders(async ({ outer, sub }) => {
             const source = vscode.Uri.joinPath(sub.uri, 'App.x').toString();
-            assert.strictEqual(shellOptions(runModuleTask(() => undefined, source, 'App', 'gradle', sub))?.cwd, outer.uri.fsPath);
+            assert.strictEqual((await gradleCommand(client => runModuleTask(client, source, 'App', 'gradle', sub))).root, outer.uri.fsPath);
             // a source in no folder takes the window's only folder, as the suite's window has one
-            assert.strictEqual(shellOptions(runModuleTask(() => undefined, source, 'App', 'gradle'))?.cwd, gradleRoot(window));
+            assert.strictEqual((await gradleCommand(client => runModuleTask(client, source, 'App', 'gradle'))).root, gradleRoot(window));
         });
     });
 
@@ -127,7 +148,7 @@ suite('Run tasks', () => {
             assert.strictEqual(await chosen(vscode.Uri.joinPath(window.uri, 'App.x').toString(), [outer, lone]), undefined);
             assert.deepStrictEqual(asked, ['lone', 'canceled']);
             // and a module name typed in runs in the picked folder's build
-            assert.strictEqual(shellOptions(runModuleTask(() => undefined, undefined, 'App', 'gradle', lone))?.cwd, lone.uri.fsPath);
+            assert.strictEqual((await gradleCommand(client => runModuleTask(client, undefined, 'App', 'gradle', lone))).root, lone.uri.fsPath);
         });
     });
 
@@ -177,33 +198,21 @@ suite('Run tasks', () => {
 
     test("a folder's Build, Rebuild, Test and Clean run where its Gradle build does, an included build's addressed to its projects", async () => {
         await withFolders(async ({ outer, included }) => {
-            const gradlew = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
             const build = gradleBuild(included, [buildModel([outer.uri, included.uri],
                 [sourceSet(included.uri, ':', ':included'), sourceSet(included.uri, ':app', ':included:app')])]);
-            const shell = (task: vscode.Task | undefined) => {
-                assert.ok(task?.execution instanceof vscode.ShellExecution, 'A Gradle task of the folder is a shell task');
-                return { line: task.execution.commandLine, cwd: task.execution.options?.cwd };
-            };
             // Ecstasy: Build and Rebuild in Gradle mode, which run the task that the folder's Build is
-            const at = outer.uri.fsPath;
-            assert.deepStrictEqual(shell(gradleBuildTask(included, false, build)), { line: `${gradlew} :included:build :included:app:build`, cwd: at });
-            assert.deepStrictEqual(shell(gradleBuildTask(included, true, build)),
-                { line: `${gradlew} :included:clean :included:app:clean :included:build :included:app:build`, cwd: at });
+            const root = outer.uri.fsPath;
+            assert.deepStrictEqual(await gradleCommand(client => gradleBuildTask(client, included, false, build)),
+                { root, args: [':included:build', ':included:app:build'] });
+            assert.deepStrictEqual(await gradleCommand(client => gradleBuildTask(client, included, true, build)),
+                { root, args: [':included:clean', ':included:app:clean', ':included:build', ':included:app:build'] });
             // the folder's Test and Clean, which a folder with a Gradle build has in either mode, and a folder without one has not
-            const tasks = (gradle: typeof build | undefined) => new XtcTaskProvider(() => undefined).folderTasks(included, gradle)
-                .filter(task => task.execution instanceof vscode.ShellExecution);
-            const named = (name: string) => tasks(build).find(task => task.name === name);
-            assert.deepStrictEqual(shell(named('Test')), { line: `${gradlew} ${gradleTasks('testXtc').join(' ')}`, cwd: at });
-            assert.deepStrictEqual(shell(named('Clean')), { line: `${gradlew} :included:clean :included:app:clean`, cwd: at });
-            assert.deepStrictEqual(tasks(undefined), []);
+            const tasks = (client: () => LanguageClient | undefined, gradle: typeof build | undefined) =>
+                new XtcTaskProvider(client).folderTasks(included, gradle).filter(task => task.name === 'Test' || task.name === 'Clean');
+            const named = (name: string) => gradleCommand(client => tasks(client, build).find(task => task.name === name));
+            assert.deepStrictEqual(await named('Test'), { root, args: gradleTasks('testXtc') });
+            assert.deepStrictEqual(await named('Clean'), { root, args: [':included:clean', ':included:app:clean'] });
+            assert.deepStrictEqual(tasks(() => undefined, undefined), []);
         });
-    });
-
-    test('an argument with a space stays one argument', () => {
-        const execution = createXtcRunTask({ type: 'xtc', moduleName: 'App', args: ['Erin Smith', 'Frank'], mode: 'gradle' }, () => undefined).execution;
-        assert.ok(execution instanceof vscode.ShellExecution);
-        // the shell quotes an argument of a command with arguments; a command line is the shell's to split
-        assert.strictEqual(execution.commandLine, undefined);
-        assert.ok(execution.args?.includes('--args=Erin Smith,Frank'), JSON.stringify(execution.args));
     });
 });

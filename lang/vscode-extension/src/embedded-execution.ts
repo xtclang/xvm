@@ -178,7 +178,8 @@ export interface RunResponse {
 
 /** Where a run's events go; the server reports by the run ID the client chose. */
 export interface RunSession {
-    output(text: string): void;
+    /** What the run printed, to its standard error for an [error], which only Gradle's output tells apart. */
+    output(text: string, error?: boolean): void;
     /** An event of the tests a run with `tests` runs, which the server sends apart from the output. */
     tested?(event: TestEvent): void;
     exited(exitCode: number | undefined, error: string | undefined): void;
@@ -208,7 +209,7 @@ export interface ExecutionUpdate {
 
 const updates = new vscode.EventEmitter<ExecutionUpdate>();
 
-/** Fires when an embedded build or run writes output and when it finishes. */
+/** Fires when a build or run of the language server's, embedded or Gradle's, writes output and when it finishes. */
 export const onDidUpdateExecution = updates.event;
 
 /**
@@ -216,8 +217,8 @@ export const onDidUpdateExecution = updates.event;
  * once per client rather than per run.
  */
 export function attachEmbeddedExecution(client: LanguageClient): vscode.Disposable {
-    const output = client.onNotification('xtc/runOutput', (params: { runId: string; text: string }) =>
-        sessions.get(params.runId)?.output(params.text));
+    const output = client.onNotification('xtc/runOutput', (params: { runId: string; text: string; error?: boolean }) =>
+        sessions.get(params.runId)?.output(params.text, params.error));
     const tested = client.onNotification('xtc/testEvent', (params: { runId: string; event: unknown }) => {
         if (isTestEvent(params.event)) {
             sessions.get(params.runId)?.tested?.(params.event);
@@ -406,7 +407,8 @@ export interface RunTarget {
 /** How long a stopped run may take to report its exit before the task ends anyway. */
 const STOP_TIMEOUT_MS = 10_000;
 
-class RunTerminal extends ExecutionTerminal implements RunSession {
+/** The terminal of a program that the language server runs, which has its output, takes what is typed, and stops it. */
+export abstract class ProgramTerminal extends ExecutionTerminal implements RunSession {
     private readonly runId = randomUUID();
     private readonly input = new ConsoleLineEditor();
     private running = false;
@@ -414,9 +416,11 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
     /** Whether the task was stopped, whose program's end then says so, not how the program exited. */
     private stopping = false;
 
-    constructor(client: () => LanguageClient | undefined, private readonly target: RunTarget) {
-        super(client, 'run', target.label);
-    }
+    /** Says what runs, before it starts. */
+    protected abstract introduce(): void;
+
+    /** Asks the server to start the program as the run [runId]; answers with why it did not start. */
+    protected abstract start(client: LanguageClient, runId: string): Promise<string | undefined>;
 
     open(): void {
         void this.run();
@@ -476,9 +480,14 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
         if (error) {
             this.line(`\n${error}`);
         }
-        // a stopped program did not finish: the worker reports its exit code as 143
-        this.line(this.stopping ? '\nProcess stopped' : `\nProcess finished with exit code ${exitCode ?? 1}`);
+        this.ended(exitCode ?? 1, this.stopping);
         this.finish(exitCode ?? 1);
+    }
+
+    /** Says how the program ended. */
+    protected ended(exitCode: number, stopped: boolean): void {
+        // a stopped program did not finish: the worker reports its exit code as 143
+        this.line(stopped ? '\nProcess stopped' : `\nProcess finished with exit code ${exitCode}`);
     }
 
     private async run(): Promise<void> {
@@ -486,35 +495,43 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
         if (!client) {
             return;
         }
+        this.introduce();
+        // register before sending, because output can arrive before the response
+        sessions.set(this.runId, this);
+        this.running = true;
+        const failure = await this.start(client, this.runId)
+            .catch((error: unknown) => `Run failed: ${error instanceof Error ? error.message : String(error)}`);
+        if (failure !== undefined) {
+            this.running = false;
+            sessions.delete(this.runId);
+            this.line(failure);
+            this.finish(1);
+        }
+    }
+}
+
+class RunTerminal extends ProgramTerminal {
+    constructor(client: () => LanguageClient | undefined, private readonly target: RunTarget) {
+        super(client, 'run', target.label);
+    }
+
+    protected introduce(): void {
         this.line(`Building and running ${this.target.label} with the embedded compiler...`);
         if (hasGradleBuild(this.target.folder)) {
             this.line(GRADLE_NOT_USED);
         }
-        // register before sending, because output can arrive before the response
-        sessions.set(this.runId, this);
-        this.running = true;
-        try {
-            const response = await client.sendRequest<RunResponse>('xtc/run', {
-                module: this.target.module,
-                moduleName: this.target.moduleName,
-                method: this.target.method,
-                args: this.target.args ?? [],
-                workingDirectory: this.target.workingDirectory,
-                runId: this.runId,
-            });
-            if (!response.runId) {
-                this.running = false;
-                sessions.delete(this.runId);
-                this.line(describeBuild(response.build));
-                this.line('Build failed; nothing was run.');
-                this.finish(1);
-            }
-        } catch (error) {
-            this.running = false;
-            sessions.delete(this.runId);
-            this.line(`Run failed: ${error instanceof Error ? error.message : String(error)}`);
-            this.finish(1);
-        }
+    }
+
+    protected async start(client: LanguageClient, runId: string): Promise<string | undefined> {
+        const response = await client.sendRequest<RunResponse>('xtc/run', {
+            module: this.target.module,
+            moduleName: this.target.moduleName,
+            method: this.target.method,
+            args: this.target.args ?? [],
+            workingDirectory: this.target.workingDirectory,
+            runId,
+        });
+        return response.runId ? undefined : `${describeBuild(response.build)}\nBuild failed; nothing was run.`;
     }
 }
 

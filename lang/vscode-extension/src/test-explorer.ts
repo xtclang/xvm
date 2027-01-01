@@ -3,9 +3,10 @@ import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { gradleTestArgs, gradleWrapper, runTestProcess } from './debug-adapter';
+import { gradleTestArgs } from './debug-adapter';
 import { buildMode, describeBuild, type RunResponse, trackRun } from './embedded-execution';
 import { gradleRoot } from './gradle-root';
+import { describeGradle, runGradle } from './gradle-run';
 import { failureLine, isTestEvent, LineSplitter, parseTestEvent, type TestEvent } from './test-events';
 
 /**
@@ -139,7 +140,7 @@ export function registerTestExplorer(context: vscode.ExtensionContext, client: (
                 await (debug
                     ? debugTests(selection, tests, results, testRun, token, debugged)
                     : buildMode(vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(selection.uri))) === 'gradle'
-                        ? runGradleTests(selection, tests, results, token)
+                        ? runGradleTests(client(), selection, tests, results, token)
                         : runTests(client(), selection, tests, results, token));
             });
         } finally {
@@ -276,17 +277,17 @@ function runTests(connection: LanguageClient | undefined, selection: Selection, 
 }
 
 /** Runs the module's [tests] with its folder's Gradle build, `testXtc`, whose output has their events, until it ends. */
-async function runGradleTests(selection: Selection, tests: { selector: string; kind: string }[], results: Results,
-                              token: vscode.CancellationToken): Promise<void> {
+async function runGradleTests(connection: LanguageClient | undefined, selection: Selection, tests: { selector: string; kind: string }[],
+                              results: Results, token: vscode.CancellationToken): Promise<void> {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(selection.uri));
     if (!folder) {
         results.failAll(`No workspace folder has ${selection.uri}.`);
         return;
     }
-    const args = gradleTestArgs(selection.module, tests);
-    results.note(`${gradleWrapper()} ${args.join(' ')}`);
-    const exitCode = await runTestProcess(gradleWrapper(), args, gradleRoot(folder), line => results.output(`${line}\n`), token);
-    results.note(`Tests finished with exit code ${exitCode ?? 1}`);
+    const command = { root: gradleRoot(folder), args: gradleTestArgs(selection.module, tests) };
+    results.note(describeGradle(command));
+    const exitCode = await runGradle(connection, command, line => results.output(`${line}\n`), token);
+    results.note(`Tests finished with exit code ${exitCode}`);
 }
 
 /** Debugs the module's [tests] in an `xtc` debug session of the test run, until the session ends. */

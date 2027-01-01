@@ -112,22 +112,18 @@ async function embedded(body: (executions: Executions) => Promise<void>): Promis
     }
 }
 
-/** The Gradle build that X288 and X354 write at the folder root, with a wrapper that records what it is asked to do. */
-interface GradleWrapperValues {
+/** The Gradle build that X288 and X354 write at the folder root, which records what it is asked to do. */
+interface RecordingBuild {
     gradleFile: string;
     gradleSource: string;
-    wrapper: string;
-    wrapperSource: string;
-    windowsWrapper: string;
-    windowsWrapperSource: string;
     invocations: string;
 }
 
 /**
- * Writes [data]'s Gradle build at the folder root, runs [body] with the folder and the wrapper's calls so far, and removes
+ * Writes [data]'s Gradle build at the folder root, runs [body] with the folder and the build's calls so far, and removes
  * the build again, with the folder's build mode as it was.
  */
-async function withGradleWrapper(data: GradleWrapperValues,
+async function withRecordingBuild(data: RecordingBuild,
     body: (folder: vscode.WorkspaceFolder, invocations: () => Promise<string[]>) => Promise<void>): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.[0];
     assert.ok(folder, 'The playbook opens a folder');
@@ -135,15 +131,15 @@ async function withGradleWrapper(data: GradleWrapperValues,
     const invocations = async () => (await fs.readFile(root(data.invocations), 'utf8').catch(() => '')).split('\n').filter(line => line);
     const settings = vscode.workspace.getConfiguration('xtc');
     const original = settings.inspect<string>('build.mode')?.workspaceValue;
+    // Gradle's project cache, which goes with the build where this case makes it
+    const cache = await exists(root('.gradle')) ? [] : ['.gradle'];
     try {
         await fs.writeFile(root(data.gradleFile), data.gradleSource);
-        await fs.writeFile(root(data.wrapper), data.wrapperSource, { mode: 0o755 });
-        await fs.writeFile(root(data.windowsWrapper), data.windowsWrapperSource);
         await showBuildFile(root(data.gradleFile));
         await body(folder, invocations);
     } finally {
         await settings.update('build.mode', original, vscode.ConfigurationTarget.Workspace);
-        await Promise.all([data.gradleFile, data.wrapper, data.windowsWrapper, data.invocations].map(file => fs.rm(root(file), { force: true })));
+        await Promise.all([data.gradleFile, data.invocations, ...cache].map(file => fs.rm(root(file), { recursive: true, force: true })));
     }
 }
 
@@ -1262,8 +1258,8 @@ export function executionInputCases(): void {
     });
 }
 
-/** Runs [action], which starts the shell task called [name], and returns that task process's exit code. */
-async function shellTaskExit(name: string, action: () => Thenable<unknown>): Promise<number | undefined> {
+/** Runs [action], which starts the task called [name], and returns that task process's exit code. */
+async function taskExit(name: string, action: () => Thenable<unknown>): Promise<number | undefined> {
     let ended = false;
     let exitCode: number | undefined;
     const listener = vscode.tasks.onDidEndTaskProcess(event => {
@@ -1281,12 +1277,12 @@ async function shellTaskExit(name: string, action: () => Thenable<unknown>): Pro
     }
 }
 
-/** Builds and runs [data]'s module in Gradle mode, and checks that the wrapper was asked to build, then to run it. */
+/** Builds and runs [data]'s module in Gradle mode, and checks that Gradle was asked to build, then to run it. */
 async function gradleBuildAndRun(document: vscode.TextDocument, data: { module: string; gradleBuild: string; gradleRun: string },
     invocations: () => Promise<string[]>): Promise<void> {
-    assert.strictEqual(await shellTaskExit('Build', () => vscode.commands.executeCommand('xtc.build')), 0, 'Gradle build exit code');
-    assert.deepStrictEqual(await invocations(), [data.gradleBuild], 'Build calls the Gradle wrapper');
-    assert.strictEqual(await shellTaskExit(`Run ${data.module}`,
+    assert.strictEqual(await taskExit('Build', () => vscode.commands.executeCommand('xtc.build')), 0, 'Gradle build exit code');
+    assert.deepStrictEqual(await invocations(), [data.gradleBuild], 'Build runs the Gradle build');
+    assert.strictEqual(await taskExit(`Run ${data.module}`,
         () => vscode.commands.executeCommand('xtc.runModule', document.uri.toString(), data.module)), 0, 'Gradle run exit code');
     const calls = await invocations();
     assert.strictEqual(calls.length, 2, calls.join('\n'));
@@ -1295,7 +1291,7 @@ async function gradleBuildAndRun(document: vscode.TextDocument, data: { module: 
 
 /** Build modes beside a Gradle build and repeated runs; registered after console input to keep catalog order. */
 export function buildModeCases(): void {
-    playbook('X288', (workspace, data) => withGradleWrapper(data, (folder, invocations) => executing(async executions => {
+    playbook('X288', (workspace, data) => withRecordingBuild(data, (folder, invocations) => executing(async executions => {
         await vscode.workspace.getConfiguration('xtc').update('build.mode', undefined, vscode.ConfigurationTarget.Workspace);
         const document = await workspace.module(data.file, data.source, data.module);
 
@@ -1344,7 +1340,7 @@ export function buildModeCases(): void {
 
 /** X354, registered after X353 in catalog order: Build and Run in the automatic build mode, beside a Gradle build and without one. */
 export function automaticBuildModeCases(): void {
-    playbook('X354', (workspace, data) => withGradleWrapper(data, (folder, invocations) => executing(async executions => {
+    playbook('X354', (workspace, data) => withRecordingBuild(data, (folder, invocations) => executing(async executions => {
         // automatic: Gradle while the folder has a Gradle build
         await selectBuildMode(folder, 'auto', data.statusGradle, 'Status bar shows the Gradle build');
         const document = await workspace.module(data.file, data.source, data.module);
@@ -1385,14 +1381,14 @@ async function requireMavenLocal(id: string, artifacts: readonly string[], versi
 
 /**
  * Makes a project with xtc init, which Ecstasy: Create Project runs, at the folder root, where Gradle mode runs
- * ./gradlew, runs [body] with it, and removes it again, with the folder's build mode as it was. Its build takes the
+ * Gradle, runs [body] with it, and removes it again, with the folder's build mode as it was. Its build takes the
  * Ecstasy Gradle plugin and XDK last published to mavenLocal.
  */
 async function withGradleProject(id: string, data: GradleProjectValues,
     body: (folder: vscode.WorkspaceFolder, root: (file: string) => string) => Promise<void>): Promise<void> {
     const folder = vscode.workspace.workspaceFolders?.[0];
     assert.ok(folder, 'The playbook opens a folder');
-    // Gradle mode runs ./gradlew at the folder root, so the project goes there; nothing of it may be there yet,
+    // Gradle mode runs Gradle at the folder root, so the project goes there; nothing of it may be there yet,
     // apart from the build directory, which embedded builds share
     const root = (file: string) => path.join(folder.uri.fsPath, file);
     for (const entry of data.rootEntries) assert.ok(!await exists(root(entry)), `${id} needs a folder root without ${entry}`);
@@ -1428,11 +1424,11 @@ export function gradleProjectCases(): void {
     playbook('X303', async (_workspace, data) => {
         await withGradleProject('X303', data, async (folder, root) => {
             await selectBuildMode(folder, 'gradle', data.statusGradle, 'Status bar shows the Gradle build');
-            const build = () => shellTaskExit('Build', () => vscode.commands.executeCommand('xtc.build'));
+            const build = () => taskExit('Build', () => vscode.commands.executeCommand('xtc.build'));
             assert.strictEqual(await build(), 0, 'Gradle build exit code');
             for (const artifact of data.artifacts) assert.ok(await exists(root(artifact)), `The Gradle build writes ${artifact}`);
             const module = vscode.Uri.file(root(data.moduleFile));
-            assert.strictEqual(await shellTaskExit(`Run ${data.module}`,
+            assert.strictEqual(await taskExit(`Run ${data.module}`,
                 () => vscode.commands.executeCommand('xtc.runModule', module.toString(), data.module)), 0, 'Gradle run exit code');
 
             // the build compiles the saved module: a type error fails it, and the Build task's problem matcher shows
@@ -1458,7 +1454,7 @@ export function gradleDebugCases(): void {
             await fs.writeFile(module.fsPath, data.source);
             await selectBuildMode(folder, 'gradle', data.statusGradle, 'Status bar shows the Gradle build');
             // the Gradle task ends with its program
-            const exit = await shellTaskExit(`Debug ${data.module}`, () => debugging(async debug => {
+            const exit = await taskExit(`Debug ${data.module}`, () => debugging(async debug => {
                 debug.add(lineBreakpoint(module, data.breakpointLine));
                 await debug.launch(module, data.module);
                 await debug.stopped('Gradle runs the program, which stops at the breakpoint');
@@ -2029,7 +2025,7 @@ export function otherXdkCases(): void {
                 'The status bar says that OtherXdk builds with Gradle, and why');
 
             // Gradle builds and runs OtherXdk, with the other XDK
-            assert.strictEqual(await shellTaskExit('Build', () => vscode.commands.executeCommand('xtc.build')), 0, 'Gradle build exit code');
+            assert.strictEqual(await taskExit('Build', () => vscode.commands.executeCommand('xtc.build')), 0, 'Gradle build exit code');
             const root = (file: string) => path.join(other.uri.fsPath, file);
             assert.ok(await exists(root(data.other.artifact)), `The Gradle build writes ${data.other.artifact}`);
             // unzip lists the entry, and fails when the jar has none
@@ -2040,7 +2036,7 @@ export function otherXdkCases(): void {
             const printed = (text: string) => text.lastIndexOf(ran) >= 0 && text.indexOf(data.other.output, text.lastIndexOf(ran)) >= 0;
             await clearTerminals();
             assert.ok(!(await terminalTexts()).some(printed), 'No terminal shows an earlier run of OtherXdk once cleared');
-            assert.strictEqual(await shellTaskExit(`Run ${data.other.module}`,
+            assert.strictEqual(await taskExit(`Run ${data.other.module}`,
                 () => vscode.commands.executeCommand('xtc.runModule', otherModule.uri.toString(), data.other.module)), 0, 'Gradle run exit code');
             await eventually(terminalTexts, texts => texts.some(printed), "The Gradle run's output in its task terminal");
 
