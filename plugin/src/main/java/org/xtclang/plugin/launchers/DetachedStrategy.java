@@ -29,7 +29,7 @@ public class DetachedStrategy<T extends XtcLauncherTask<?>> extends ForkedStrate
         logger.info("[plugin] [DetachedStrategy] task: {}, taskType: {}", task.getName(), taskType);
         configureStream(pb, task, buildDir, taskType, true);
         configureStream(pb, task, buildDir, taskType, false);
-        return new StreamPlan(false, false); // Streams are redirected to files, no need to manually copy
+        return new StreamPlan(false, false, false); // Streams are redirected to files, no need to manually copy
     }
 
     private void configureStream(
