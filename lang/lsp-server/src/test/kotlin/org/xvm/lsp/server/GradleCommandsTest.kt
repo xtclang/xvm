@@ -1,0 +1,134 @@
+package org.xvm.lsp.server
+
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.eclipse.lsp4j.services.LanguageClient
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import org.mockito.Mockito.mock
+import org.xvm.lsp.protocol.MayRunGradleParams
+import org.xvm.lsp.protocol.RunExitedParams
+import org.xvm.lsp.protocol.RunGradleParams
+import org.xvm.lsp.protocol.RunInputParams
+import org.xvm.lsp.protocol.RunOutputParams
+import org.xvm.lsp.protocol.StopRunParams
+import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.testing.awaitAsserted
+import org.xvm.testing.awaited
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import kotlin.io.path.writeText
+
+/** A client's own commands, run by a real Gradle whose task runs a program that asks for a name. */
+@Tag("slow")
+class GradleCommandsTest {
+    @TempDir lateinit var directory: Path
+
+    private val client = Client()
+    private val runs = GradleRuns({ client })
+    private val commands = GradleCommands(runs) { client }
+
+    @BeforeEach
+    fun build() {
+        useRepositoryGradle(directory)
+        directory.resolve("settings.gradle.kts").writeText("")
+        directory.resolve("Ask.java").writeText(
+            """
+            void main(String[] args) throws Exception {
+                System.setOut(new java.io.PrintStream(System.out, true, "UTF-8"));
+                System.err.println("pid " + ProcessHandle.current().pid());
+                System.out.print(args[0] + " åäö? ");
+                System.out.flush();
+                var name = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, "UTF-8")).readLine();
+                System.out.println("hello " + name);
+                if (args[0].equals("wait")) Thread.sleep(Long.MAX_VALUE);
+            }
+            """.trimIndent(),
+        )
+        directory.resolve("build.gradle.kts").writeText(
+            """
+            tasks.register<Exec>("ask") {
+                val java = ProcessHandle.current().info().command().get()
+                commandLine(java, "Ask.java", providers.gradleProperty("word").get())
+                standardInput = System.`in`
+            }
+            """.trimIndent(),
+        )
+    }
+
+    @AfterEach
+    fun close() = runs.close()
+
+    @Test
+    fun `a command has the client as its console and exits as Gradle does`() {
+        start("-q", "ask", "-Pword=name")
+        // the prompt ends in no new line, and comes before anything is typed
+        awaitAsserted { assertThat(client.output()).isEqualTo("name åäö? ") }
+        assertThat(commands.input(RunInputParams(RUN, "Åke\n"))).isTrue()
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 0))
+        assertThat(client.output()).isEqualTo("name åäö? hello Åke\n")
+        assertThat(client.errors()).startsWith("pid ")
+        assertThat(commands.input(RunInputParams(RUN, "late"))).isFalse()
+    }
+
+    @Test
+    fun `a command that fails says why and exits with 1`() {
+        start("nothing")
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1))
+        assertThat(client.errors()).contains("Task 'nothing' not found")
+    }
+
+    @Test
+    fun `stopping a command ends the program that it runs`() {
+        start("-q", "ask", "-Pword=wait")
+        commands.input(RunInputParams(RUN, "Åke\n"))
+        awaitAsserted { assertThat(client.output()).endsWith("hello Åke\n") }
+        val program = ProcessHandle.of(Regex("pid (\\d+)").find(client.errors())!!.groupValues[1].toLong()).get()
+        assertThat(commands.stop(StopRunParams(RUN))).isTrue()
+        assertThat(client.exited.awaited().exitCode).isEqualTo(1)
+        program.onExit().awaited()
+        assertThat(commands.stop(StopRunParams(RUN))).isFalse()
+    }
+
+    @Test
+    fun `a command does not run in a project that is not trusted`() {
+        client.trusted = false
+        assertThatThrownBy { start("ask") }.rootCause().hasMessageContaining("Trust this project")
+        assertThat(client.exited).isNotDone()
+    }
+
+    private fun start(vararg arguments: String) {
+        commands.start(RunGradleParams(directory.toUri().toString(), arguments.toList(), RUN)).awaited()
+    }
+
+    private class Client :
+        XtcClientProtocol,
+        LanguageClient by mock(LanguageClient::class.java) {
+        var trusted = true
+        val exited = CompletableFuture<RunExitedParams>()
+        private val printed = mutableListOf<RunOutputParams>()
+
+        fun output() = text(null)
+
+        fun errors() = text(true)
+
+        private fun text(error: Boolean?) = synchronized(printed) { printed.filter { it.error == error }.joinToString("") { it.text } }
+
+        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = CompletableFuture.completedFuture(trusted)
+
+        override fun runOutput(params: RunOutputParams) {
+            synchronized(printed) { printed += params }
+        }
+
+        override fun runExited(params: RunExitedParams) {
+            exited.complete(params)
+        }
+    }
+
+    private companion object {
+        const val RUN = "run-1"
+    }
+}

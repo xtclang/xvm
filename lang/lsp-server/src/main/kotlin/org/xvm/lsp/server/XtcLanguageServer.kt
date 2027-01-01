@@ -109,6 +109,7 @@ import org.xvm.lsp.protocol.ImportGradleParams
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
+import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunLens
 import org.xvm.lsp.protocol.RunParams
@@ -223,6 +224,7 @@ class XtcLanguageServer internal constructor(
     private val progress = ConnectionProgress(client = { client })
     private val gradleRuns = GradleRuns({ client }, progress)
     private val gradleImport = GradleImport(gradleRuns)
+    private val gradleCommands = GradleCommands(gradleRuns) { client }
     private val embeddedRuns =
         EmbeddedRuns(
             adapter,
@@ -1719,7 +1721,10 @@ class XtcLanguageServer internal constructor(
                 .map { it.toProtocol() }
         }
 
-    override fun stopRun(params: StopRunParams): CompletableFuture<Boolean> = CompletableFuture.completedFuture(embeddedRuns.stop(params))
+    override fun stopRun(params: StopRunParams): CompletableFuture<Boolean> =
+        CompletableFuture.completedFuture(gradleCommands.stop(params) || embeddedRuns.stop(params))
+
+    override fun runGradle(params: RunGradleParams): CompletableFuture<Void> = gradleCommands.start(params)
 
     /** The editor's text of the document at [uri] changed: the breakpoints of a debugged program built from it move with its lines. */
     internal fun sourceChanged(uri: String): CompletableFuture<Void> = embeddedRuns.sourceChanged(uri)
@@ -1732,7 +1737,7 @@ class XtcLanguageServer internal constructor(
 
     /** Console input for a run, or its end. False when no such run is building or running. */
     override fun runInput(params: RunInputParams): CompletableFuture<Boolean> =
-        CompletableFuture.completedFuture(embeddedRuns.input(params))
+        CompletableFuture.completedFuture(gradleCommands.input(params) || embeddedRuns.input(params))
 
     /**
      * Starts a Debug Adapter Protocol session carried by this connection: its messages travel as `xtc/debugMessage`

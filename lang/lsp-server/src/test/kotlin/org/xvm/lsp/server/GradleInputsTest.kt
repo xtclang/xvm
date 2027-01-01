@@ -226,6 +226,12 @@ class GradleInputsTest {
                 root: File,
                 name: String,
             ): CompletableFuture<GradleTasks> = error("no build looks for tasks")
+
+            override fun command(
+                root: File,
+                arguments: List<String>,
+                console: GradleConsole,
+            ): CompletableFuture<Unit> = error("no build runs a command")
         }
 
     private val unused = gradle { error("Gradle ran") }

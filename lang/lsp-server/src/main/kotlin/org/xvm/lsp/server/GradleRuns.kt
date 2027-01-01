@@ -52,6 +52,16 @@ internal class GradleRuns(
         name: String,
     ): CompletableFuture<GradleTasks> = waitFor(gradle.find(root, name))
 
+    /** Runs a command line's [arguments] for the build in [root], with [console] as its input and output. */
+    fun command(
+        root: File,
+        arguments: List<String>,
+        console: GradleConsole,
+    ): CompletableFuture<Unit> {
+        logger.info("running Gradle in {}: {}", root, arguments)
+        return waitFor(gradle.command(root, arguments, console))
+    }
+
     private fun <T> waitFor(result: CompletableFuture<T>): CompletableFuture<T> {
         waiting += result
         result.whenComplete { _, _ -> waiting -= result }

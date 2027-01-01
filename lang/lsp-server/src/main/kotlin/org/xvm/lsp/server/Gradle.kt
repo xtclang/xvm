@@ -11,6 +11,8 @@ import org.gradle.tooling.events.task.TaskStartEvent
 import org.xvm.lsp.gradle.ExportTasks
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
 
 /** Tasks of the same name of a build tree's builds: [tasks], by their paths, with their builds' directories, and all [builds]. */
@@ -36,7 +38,24 @@ internal interface Gradle {
         root: File,
         name: String,
     ): CompletableFuture<GradleTasks>
+
+    /**
+     * Runs Gradle with the [arguments] of a command line, tasks and options, for the build in [root], with [console] as its
+     * input and output. It fails with a [GradleFailure], and canceling it stops Gradle and what its tasks run.
+     */
+    fun command(
+        root: File,
+        arguments: List<String>,
+        console: GradleConsole,
+    ): CompletableFuture<Unit>
 }
+
+/** What a Gradle command reads and where it prints. */
+internal class GradleConsole(
+    val input: InputStream,
+    val output: OutputStream,
+    val errors: OutputStream,
+)
 
 /** A Gradle run that failed, with the end of what Gradle printed, which says what went wrong, as the message. */
 internal class GradleFailure(
@@ -73,6 +92,22 @@ internal object ToolingGradle : Gradle {
         connected(root) { connection, prepare, _ ->
             val found = connection.action(ExportTasks(name)).also(prepare).run()
             GradleTasks(found.tasks().mapValues { File(it.value) }, found.builds().map(::File))
+        }
+
+    override fun command(
+        root: File,
+        arguments: List<String>,
+        console: GradleConsole,
+    ): CompletableFuture<Unit> =
+        connected(root) { connection, prepare, _ ->
+            connection
+                .newBuild()
+                .also(prepare)
+                .withArguments(arguments)
+                .setStandardInput(console.input)
+                .setStandardOutput(console.output)
+                .setStandardError(console.errors)
+                .run()
         }
 
     /**
