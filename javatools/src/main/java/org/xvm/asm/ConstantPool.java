@@ -1283,6 +1283,19 @@ public class ConstantPool
     }
 
     /**
+     * Look up the simple name by which the specified name is implicitly imported, which is the name
+     * that the class is shown with. As with {@link #getImplicitlyImportedIdentity}, the names are
+     * those that these tools were built with.
+     *
+     * @param sPath  the fully qualified identity path
+     *
+     * @return the "import as" name, or null
+     */
+    public static String getImplicitImportName(String sPath) {
+        return ImplicitImports.BUNDLED.byPath().get(sPath);
+    }
+
+    /**
      * @return the names that this pool's module imports automatically
      */
     public ImplicitImports getImplicitImports() {
