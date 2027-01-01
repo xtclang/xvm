@@ -37,7 +37,7 @@ internal class XdkEmbeddedBuild(
      * whose sources and dependency revisions are unchanged since it was last compiled is not compiled
      * again, unless [rebuild]. Runs on the compiler worker.
      */
-    fun run(cancelled: () -> Boolean): XdkBuildResult {
+    fun run(canceled: () -> Boolean): XdkBuildResult {
         if (problem != null) {
             return XdkBuild.failed(
                 folder,
@@ -59,12 +59,12 @@ internal class XdkEmbeddedBuild(
             )
         val finish = if (write) ::written else XdkBuild::compiled
         if (order.isEmpty()) return finish(emptyList(), binaries, folder)
-        // a compile ends cancelled when its modules' files change on disk while it runs: an editor's compile runs
+        // a compile ends canceled when its modules' files change on disk while it runs: an editor's compile runs
         // again on the change's file event, but nothing runs a build again, so it compiles again itself, from the
         // files as they are then, as when the editor saves a file just as the build for a run starts
         repeat(MAX_BUILD_ATTEMPTS) { attempt ->
-            val built = compile(binaries, finish, cancelled)
-            if (built != null || cancelled()) return built ?: XdkBuild.cancelled(folder)
+            val built = compile(binaries, finish, canceled)
+            if (built != null || canceled()) return built ?: XdkBuild.canceled(folder)
             logger.info(
                 "embedded build: scope={} inputs changed while compiling, attempt {} of {}",
                 scope,
@@ -72,8 +72,8 @@ internal class XdkEmbeddedBuild(
                 MAX_BUILD_ATTEMPTS,
             )
         }
-        // the build says why it stopped, which no one cancelled, and not only the log
-        return XdkBuild.cancelled(folder).copy(
+        // the build says why it stopped, which no one canceled, and not only the log
+        return XdkBuild.canceled(folder).copy(
             diagnostics =
                 listOf(
                     Diagnostic(
@@ -89,15 +89,15 @@ internal class XdkEmbeddedBuild(
     }
 
     /**
-     * One compile of [order], as [run] describes; null when it ended cancelled, by [cancelled] or by a
+     * One compile of [order], as [run] describes; null when it ended canceled, by [canceled] or by a
      * change of its modules' files on disk while it compiled.
      */
     private fun compile(
         binaries: XdkDependencies,
         finish: (List<XdkBuildModule>, XdkDependencies, File) -> XdkBuildResult,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): XdkBuildResult? {
-        val request = CompileRequest(scope, scope, overlays, dependencies, project, null, trace, {}, buildCancelled = cancelled)
+        val request = CompileRequest(scope, scope, overlays, dependencies, project, null, trace, {}, buildCanceled = canceled)
         return try {
             val modules =
                 engine.build(request, order, { !rebuild }) { module, analysis, reused, sources ->

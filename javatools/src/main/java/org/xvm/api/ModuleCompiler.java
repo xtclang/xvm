@@ -559,10 +559,10 @@ public class ModuleCompiler {
      *
      * <p>A module's diagnostics go to its own listener; a module that does not compile has heard
      * why, including one that is skipped for a module it needs, except one that the host's plan
-     * skips, of which the host knows why, and one that is cancelled. A host cancels the call
-     * through {@link ModuleSet.Planner#cancelled()}: once it answers true, the group that compiles
+     * skips, of which the host knows why, and one that is canceled. A host cancels the call
+     * through {@link ModuleSet.Planner#canceled()}: once it answers true, the group that compiles
      * stops at its next check, and the call plans no more groups; every module that has not
-     * compiled, failed on its own or been skipped ends {@link ModuleSetBuild.Status#CANCELLED}
+     * compiled, failed on its own or been skipped ends {@link ModuleSetBuild.Status#CANCELED}
      * and hears nothing more. A listener's own {@link ErrorListener#isAbortDesired()}, such as an
      * {@link ErrorList}'s once it heard as many errors as it holds, stops its module's compile,
      * which then fails. The call runs as one of the compilations over the core repository

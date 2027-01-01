@@ -39,7 +39,7 @@ class GradleBuildUnlinks : ProjectActivity {
     }
 }
 
-/** Community Gradle sync has a public completion event; failed/cancelled syncs do not refresh. */
+/** Community Gradle sync has a public completion event; failed/canceled syncs do not refresh. */
 class CompilerGradleSync : ExternalSystemTaskNotificationListener {
     override fun onSuccess(
         projectPath: String,

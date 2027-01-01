@@ -33,7 +33,7 @@ on:
                 type: boolean
                 default: false
 
-# one nightly at a time: a second waits for the first instead of cancelling it
+# one nightly at a time: a second waits for the first instead of canceling it
 concurrency:
     group: nightly
     cancel-in-progress: false

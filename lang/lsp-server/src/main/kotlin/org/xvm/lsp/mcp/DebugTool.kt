@@ -94,7 +94,7 @@ private class Debugging(
                 }
             }
         val program = debugged.open(server, module, source, tests)
-        // the client of a cancelled call never hears of the program
+        // the client of a canceled call never hears of the program
         call.onCancel { debugged.forget(program) }
         return debugged.use(program) { launch(program, launch, places, exceptions) } + unknown
     }
@@ -111,7 +111,7 @@ private class Debugging(
             program.launch(launch, places, exceptions)
             return answer(program, program.haltWithin(wait))
         } catch (failure: Exception) {
-            // a cancelled or failed call stops its program
+            // a canceled or failed call stops its program
             debugged.forget(program)
             if ((failure as? ToolError)?.message != XtcDebugServer.BUILD_FAILED) throw failure
             return "`$module` did not run: its build failed.\n\n${program.problems.unread().trim()}\n$XTC_BUILD says more.\n"

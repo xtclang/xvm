@@ -46,12 +46,12 @@ export function librarySettingsCases(): void {
                         await ui.shows(widget.locator('.monaco-list-row').filter({ hasText: value }).first(), `The path's row ${value}`);
                     };
                     try {
-                        const cancelled = vscode.commands.executeCommand('xtc.configureCompilerLibraries');
+                        const canceled = vscode.commands.executeCommand('xtc.configureCompilerLibraries');
                         await pick('Edit binary paths');
                         await pick('Enter path…');
                         await enter(one);
                         await ui.page.locator('.quick-input-widget:visible input').first().press('Escape');
-                        await cancelled;
+                        await canceled;
                         assert.deepStrictEqual(settings.inspect('libraries')?.workspaceValue, previous);
                         const command = vscode.commands.executeCommand('xtc.configureCompilerLibraries');
                         await pick('Edit binary paths');

@@ -139,7 +139,7 @@ fi
 # --retry-delay 2 gives us exponential backoff on transient 429/5xx.
 # --connect-timeout and --max-time make a transfer that the server stops answering a timeout,
 # which --retry also counts as transient: without them one stalled PUT to GitHub Packages, after
-# a few 500s, held the job until GitHub cancelled it six hours later (2026-12-02 to 2026-12-06),
+# a few 500s, held the job until GitHub canceled it six hours later (2026-12-02 to 2026-12-06),
 # and every later snapshot publication waited behind it in the workflow's concurrency group.
 # A whole upload takes about two minutes; the XDK zip, the largest file, is about 18 MB.
 #

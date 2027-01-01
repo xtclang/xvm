@@ -264,7 +264,7 @@ three that edit write only files inside the folders, and nothing when one of the
 was made. There is no undo: a write that fails part way says what it wrote.
 
 Tests and programs run in a process of their own, with the server's rights: what they do is up to their
-code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A cancelled
+code. xunit keeps its working files for a test run under the folder's `build/xtc/embedded`. A canceled
 call ends what it started. A program that outlives the `wait` of `xtc_run` or `xtc_debug` runs on under an
 ID, by which later calls go on with it. It is stopped when no call has asked about it for 10 minutes, and
 when the server ends.
@@ -277,7 +277,7 @@ do not compile, files in no module, module files that share a name, and what a l
 One stream speaks both protocol eras: 2026-07-28, whose requests each name it, and the 2025-11-25
 handshake, `initialize`. Stdout carries only MCP. Stderr has the startup banner, warnings and errors, and
 the server log, whose path `xtc_status` gives, has everything. Keep the input open until the last answer: a
-call that still runs 10 s after its end is cancelled, with an error. The server then exits with 0, or with 2
+call that still runs 10 s after its end is canceled, with an error. The server then exits with 0, or with 2
 for an argument that is not a folder or a tool group, for input or output that fails, and, over HTTP, for a
 port or a token that can't be used.
 
@@ -306,7 +306,7 @@ Codex to every project.
   and the server log say why a request is refused.
 - **Both protocol eras**, as over stdio, with nothing to set: a request that names the 2026-07-28 revision is
   served as that has it, and a client that starts with `initialize` agrees on 2025-11-25 or 2025-06-18.
-- **Cancelling.** An answer that takes over a second, or reports progress, is an event stream, and a client that
+- **Canceling.** An answer that takes over a second, or reports progress, is an event stream, and a client that
   closes it cancels the call, as an earlier revision's `notifications/cancelled` does. The server notices within a
   few seconds, but it can miss a client that leaves just before the answer. `xtc_status` lists the programs that
   still run, with the IDs to stop them by.
@@ -524,7 +524,7 @@ MCP request: "tools/call xtc_rename" client="claude-code 2.1.358" id=7 outcome=c
 ```
 
 The outcome is `completed`, `tool-error` for an answer that tells the agent what to correct, `refused`,
-`failed`, `cancelled`, or `unanswered` when the agent had left. Over HTTP, a client of an earlier protocol revision
+`failed`, `canceled`, or `unanswered` when the agent had left. Over HTTP, a client of an earlier protocol revision
 names itself only once, so its lines have `client="session <id>"`, and a line `a legacy client, …, starts with …` says
 whose session that is. At `DEBUG`, the log also has the other requests, and what each asks for, which can
 include source text and a program's input.

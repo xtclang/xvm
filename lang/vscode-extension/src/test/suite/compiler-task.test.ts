@@ -33,7 +33,7 @@ suite('Compiler task lifetime', () => {
             f.host.executeTask = async () => { throw new Error('Must not launch'); };
             const result = runCompilerTask(f.task, f.cancel.token, () => {}, f.host);
             f.cancel.cancel();
-            assert.strictEqual((await result).outcome, 'cancelled');
+            assert.strictEqual((await result).outcome, 'canceled');
         } finally { f.dispose(); }
     });
 
@@ -50,9 +50,9 @@ suite('Compiler task lifetime', () => {
                 } };
             };
             const result = await runCompilerTask(f.task, f.cancel.token, message => reports.push(message), f.host);
-            assert.strictEqual(result.outcome, 'cancelled');
+            assert.strictEqual(result.outcome, 'canceled');
             assert.deepStrictEqual(f.terminations, ['owned']);
-            assert.deepStrictEqual(reports, ['Cancelling Gradle import…']);
+            assert.deepStrictEqual(reports, ['Canceling Gradle import…']);
         } finally { f.dispose(); }
     });
 
@@ -95,7 +95,7 @@ suite('Compiler task lifetime', () => {
             if (event.execution.task.definition.operation === task.definition.operation) cancel.cancel();
         });
         try {
-            assert.strictEqual((await runCompilerTask(task, cancel.token, () => {})).outcome, 'cancelled');
+            assert.strictEqual((await runCompilerTask(task, cancel.token, () => {})).outcome, 'canceled');
         } finally { started.dispose(); cancel.dispose(); }
     });
 

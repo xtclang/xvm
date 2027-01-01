@@ -725,7 +725,7 @@ public abstract class Utils {
             case WrapperException      we -> we.getExceptionHandle();
             case ExecutionException    _,
                  CompletionException   _ -> translate(e.getCause());
-            case CancellationException _ -> xException.makeHandle(null, "cancelled");
+            case CancellationException _ -> xException.makeHandle(null, "canceled");
             case InterruptedException  _ -> xException.makeHandle(null, "interrupted");
             default -> xException.makeHandle(null, "Unexpected native exception: " + e.getMessage());
         };

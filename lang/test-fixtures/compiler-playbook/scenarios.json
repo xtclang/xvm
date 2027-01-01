@@ -8301,7 +8301,7 @@
             "outcome": "success",
             "cancel": true,
             "duplicate": true,
-            "expected": "cancelled",
+            "expected": "canceled",
             "accepted": false
           },
           {
@@ -9666,7 +9666,7 @@
           "5"
         ],
         "loop": "spin()",
-        "cancelled": "cancelled",
+        "canceled": "cancelled",
         "limited": "spin() did not finish within 2 seconds, so it was ended.",
         "exitCode": 11,
         "output": "after 5"

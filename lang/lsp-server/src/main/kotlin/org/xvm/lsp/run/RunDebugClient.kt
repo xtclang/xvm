@@ -169,7 +169,7 @@ internal abstract class RunDebugClient {
 
     /**
      * Runs code in a stopped frame, on the fiber that waits there, for at most [limit], and with [program], the whole
-     * program meanwhile; fails with the reason when it cannot. Cancelling the answer ends the run: the program is told,
+     * program meanwhile; fails with the reason when it cannot. Canceling the answer ends the run: the program is told,
      * and its late reply is dropped.
      */
     fun runCode(

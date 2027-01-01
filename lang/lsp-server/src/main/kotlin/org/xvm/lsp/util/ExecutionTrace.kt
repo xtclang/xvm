@@ -165,7 +165,7 @@ internal object ExecutionTrace {
                 span,
                 "end",
                 mapOf(
-                    "outcome" to if (failure is CancellationException) "cancelled" else "failed",
+                    "outcome" to if (failure is CancellationException) "canceled" else "failed",
                     "failure" to failure.javaClass.name,
                 ),
                 detail,

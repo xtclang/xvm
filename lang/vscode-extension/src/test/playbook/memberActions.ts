@@ -100,7 +100,7 @@ export function localRefactoringCases(ids: readonly ('X148' | 'X156' | 'X157' | 
                 } catch (error) {
                     // Host refresh can cancel a read-only lookup. Never retry edits or history.
                     if (error instanceof Error && error.name === 'Canceled') {
-                        console.log(`[playbook] ${id}: provider lookup cancelled before any edit; retrying lookup`);
+                        console.log(`[playbook] ${id}: provider lookup canceled before any edit; retrying lookup`);
                         return undefined;
                     }
                     throw error;

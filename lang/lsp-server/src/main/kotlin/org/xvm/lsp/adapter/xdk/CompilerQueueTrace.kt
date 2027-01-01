@@ -79,7 +79,7 @@ internal class CompilerQueueTrace {
                                 mapOf(
                                     "outcome" to
                                         if (result.isCancelled) {
-                                            "cancelled-before-start"
+                                            "canceled-before-start"
                                         } else {
                                             "completed-before-start"
                                         },
@@ -154,7 +154,7 @@ internal class CompilerQueueTrace {
                         if (jobs[span.id]?.phase == Phase.RUNNING) jobs.remove(span.id)
                         val outcome =
                             when {
-                                result.isCancelled -> "cancelled"
+                                result.isCancelled -> "canceled"
                                 result.isCompletedExceptionally -> "failed"
                                 result.isDone -> "completed"
                                 else -> "incomplete"

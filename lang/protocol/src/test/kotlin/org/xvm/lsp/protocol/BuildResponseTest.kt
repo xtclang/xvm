@@ -53,8 +53,8 @@ class BuildResponseTest {
     }
 
     @Test
-    fun `a cancelled build's summary ends saying so`() {
+    fun `a canceled build's summary ends saying so`() {
         assertThat(BuildResponse(cancelled = true, modules = listOf(BuiltModule("App", "", succeeded = true))).summary())
-            .containsExactly("  ✓ App", "Build cancelled.")
+            .containsExactly("  ✓ App", "Build canceled.")
     }
 }

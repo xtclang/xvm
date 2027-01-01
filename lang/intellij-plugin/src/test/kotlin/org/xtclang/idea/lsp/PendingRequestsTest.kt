@@ -17,10 +17,10 @@ import java.io.PipedOutputStream
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
 
-/** A connection's requests that still wait when the server's messages end are cancelled, not left waiting forever. */
+/** A connection's requests that still wait when the server's messages end are canceled, not left waiting forever. */
 class PendingRequestsTest {
     @Test
-    fun `a request still waiting when the server's messages end is cancelled, through the production launcher`() {
+    fun `a request still waiting when the server's messages end is canceled, through the production launcher`() {
         val fromServer = PipedOutputStream()
         val input = PipedInputStream(fromServer)
         Executors.newCachedThreadPool().use { workers ->
@@ -48,7 +48,7 @@ class PendingRequestsTest {
     }
 
     @Test
-    fun `an answered request keeps its answer, and one sent after the end is cancelled at once`() {
+    fun `an answered request keeps its answer, and one sent after the end is canceled at once`() {
         val replies = ArrayDeque(listOf(CompletableFuture<Any?>(), CompletableFuture<Any?>()))
         val pending = PendingRequests()
         val endpoint = pending.endpoint(fakeEndpoint { replies.removeFirst() })
@@ -63,7 +63,7 @@ class PendingRequestsTest {
     }
 
     @Test
-    fun `closing the producer closes the server's stream, which stops its listening when the connection is cancelled`() {
+    fun `closing the producer closes the server's stream, which stops its listening when the connection is canceled`() {
         var closed = false
         val delegate =
             object : MessageProducer, Closeable {

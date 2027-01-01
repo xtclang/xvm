@@ -2790,7 +2790,7 @@ public class SessionDebuggerTest {
     }
 
     @Test
-    public void cancellingARunOrResumingTheProgramEndsTheRunsCode() throws Exception {
+    public void cancelingARunOrResumingTheProgramEndsTheRunsCode() throws Exception {
         var debug   = debug("Cancels", ENDS);
         var session = debug.session();
         debug.breakAt(new Line(1, 5));

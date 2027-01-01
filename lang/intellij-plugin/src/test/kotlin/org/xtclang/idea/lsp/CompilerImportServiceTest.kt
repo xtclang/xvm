@@ -20,13 +20,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 class CompilerImportServiceTest {
     /** Cancellation ownership is tested without installing an application-wide ProgressManager. */
     private class Indicator : EmptyProgressIndicatorBase(ModalityState.nonModal()) {
-        private val cancelled = AtomicBoolean()
+        private val canceled = AtomicBoolean()
 
         override fun cancel() {
-            cancelled.set(true)
+            canceled.set(true)
         }
 
-        override fun isCanceled(): Boolean = cancelled.get()
+        override fun isCanceled(): Boolean = canceled.get()
     }
 
     private fun service(): CompilerImportService {
@@ -61,7 +61,7 @@ class CompilerImportServiceTest {
             assertThat(indicator.isCanceled).isTrue()
         }
         assertThat(service.model).isNotSameAs(owner)
-        assertThat(owner.finish(operation, CompilerImport.Outcome.SUCCEEDED).outcome).isEqualTo(CompilerImport.Outcome.CANCELLED)
+        assertThat(owner.finish(operation, CompilerImport.Outcome.SUCCEEDED).outcome).isEqualTo(CompilerImport.Outcome.CANCELED)
         service.dispose()
     }
 

@@ -37,7 +37,7 @@ import kotlin.time.Duration.Companion.milliseconds
  * The MCP server speaks both eras over one stream in stdio's framing. A modern request is served by itself, with the
  * modern marks on its answer; a legacy client opens the stream with `initialize`, and its answers have the legacy shape,
  * while a modern request on the same stream is still served as modern. A request that the server can't serve gets an
- * error that says why, and the stream goes on. A cancelled call sends nothing more, and its tool sees the interrupt;
+ * error that says why, and the stream goes on. A canceled call sends nothing more, and its tool sees the interrupt;
  * progress goes out in increasing order. The end of the input answers the calls read by then, cancels those that still run
  * once their limit has passed, each with an error that says so, and waits for no client that has stopped reading.
  * Over HTTP only a request of this machine's user, with the server's token, is served, and one that is refused is told
@@ -171,7 +171,7 @@ class McpServerTest {
     }
 
     @Test
-    fun `a cancelled call sends nothing more, and its tool sees the interrupt`() {
+    fun `a canceled call sends nothing more, and its tool sees the interrupt`() {
         val tools = Tools()
         client(server(tools)).use { client ->
             client.request(7, "tools/call", """"name": "wait"""")
@@ -426,9 +426,9 @@ class McpServerTest {
                         assertThat(tools.undone.count).isOne()
                         assertThat(cancel(session)).isEqualTo(HTTP_ACCEPTED)
                         assertThat(tools.undone.count).isZero()
-                        assertThat(waiting.awaited("the end of the cancelled call").body()).isEqualTo(":\n\n")
-                        val cancelled = """MCP request: "tools/call wait" client="session $session" id=3 outcome=cancelled in """
-                        assertThat(lines).anyMatch { it.startsWith(cancelled) }
+                        assertThat(waiting.awaited("the end of the canceled call").body()).isEqualTo(":\n\n")
+                        val canceled = """MCP request: "tools/call wait" client="session $session" id=3 outcome=canceled in """
+                        assertThat(lines).anyMatch { it.startsWith(canceled) }
                     }
                 }
             }
@@ -458,9 +458,9 @@ class McpServerTest {
                     try {
                         release.await()
                         ToolResult.text("released")
-                    } catch (cancelled: InterruptedException) {
+                    } catch (canceled: InterruptedException) {
                         interrupted.countDown()
-                        throw cancelled
+                        throw canceled
                     }
                 },
                 McpTool("count", "Counts to two", schema()) { call ->

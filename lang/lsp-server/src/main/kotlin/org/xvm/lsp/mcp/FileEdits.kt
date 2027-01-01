@@ -223,7 +223,7 @@ internal fun Roots.read(file: File): String =
  * Writes [edits], while no other tool edits ([McpWorkspace.editing]): each text at once where it can ([rewrite]), then the
  * moves. First it checks that each file may be written, still has the text that the edit was made from, and is as it was
  * in [known], the look at the disk ([McpWorkspace.known]) before the language server was asked for the edit; and that
- * nothing is where a move leads. A call that is cancelled by then writes nothing, and one cancelled later is written to
+ * nothing is where a move leads. A call that is canceled by then writes nothing, and one canceled later is written to
  * its end. The language server is told of the files written before the tool answers. A step that fails is a tool error
  * that names it and lists the steps done before it.
  */

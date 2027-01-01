@@ -56,24 +56,24 @@ final class ModuleSetCompile {
     private final EmbeddedCompileRequest request;
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
-    private final CountDownLatch cancelled;
+    private final CountDownLatch canceled;
     private final List<SourceModule> modules;
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
 
     /**
-     * @param request   the compile
-     * @param split     its module path
-     * @param lease     the module compiler that it uses, which its caller gives back
-     * @param cancelled counted down when the compile is cancelled
+     * @param request  the compile
+     * @param split    its module path
+     * @param lease    the module compiler that it uses, which its caller gives back
+     * @param canceled counted down when the compile is canceled
      */
     ModuleSetCompile(final EmbeddedCompileRequest request, final ModulePathSplit split, final EmbeddedCompilers.Lease lease,
-            final CountDownLatch cancelled) {
+            final CountDownLatch canceled) {
         this.request = request;
         this.split = split;
         this.lease = lease;
-        this.cancelled = cancelled;
+        this.canceled = canceled;
         final File resourceDir = request.resourceDir();
         final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         this.modules = request.sourceFiles().stream()
@@ -90,12 +90,12 @@ final class ModuleSetCompile {
         log.replay(logger);
     }
 
-    private boolean isCancelled() {
-        return cancelled.getCount() == 0;
+    private boolean isCanceled() {
+        return canceled.getCount() == 0;
     }
 
     /**
-     * Compiles the modules, and writes their files, unless the compile is cancelled.
+     * Compiles the modules, and writes their files, unless the compile is canceled.
      *
      * @return for each module that did not compile, its name and why; empty if all compiled and were written
      */
@@ -125,8 +125,8 @@ final class ModuleSetCompile {
             }
 
             @Override
-            public boolean cancelled() {
-                return isCancelled();
+            public boolean canceled() {
+                return isCanceled();
             }
         };
         final long start = System.nanoTime();
@@ -156,7 +156,7 @@ final class ModuleSetCompile {
             (lease.inputs().reuses() - reuses) + " reused");
         final List<ErrorInfo> libraryErrors = libraryErrors();
         logErrors(libraryErrors);
-        if (request.strict() && !libraryErrors.isEmpty() && !isCancelled()) {
+        if (request.strict() && !libraryErrors.isEmpty() && !isCanceled()) {
             logDiagnostics();
             return Stream.concat(libraryErrors.stream().map(error -> "The module path: " + error.getMessage()),
                 failures(build)).toList();
@@ -193,18 +193,18 @@ final class ModuleSetCompile {
     /**
      * Writes the call's module files, and deletes the earlier file of a module that did not compile, so that no earlier
      * module is taken for it, as {@link ModuleSetBuild#write} does: it refuses two modules that the naming gives one
-     * file, names that differ only in case included, before it writes anything. A call cancelled before this
+     * file, names that differ only in case included, before it writes anything. A call canceled before this
      * writes and deletes nothing.
      *
      * @return for each module that did not compile, its name and why, and why the files could not be written, if they
      *         could not; empty if all compiled and were written
      */
     private List<String> written(final ModuleSetBuild build) {
-        if (isCancelled()) {
+        if (isCanceled()) {
             // the task has failed; how far each module came when the cancel reached the compiler
             build.outcomes().forEach(outcome -> log.add(Level.INFO, "[plugin] [EMBEDDED] After the cancel: " +
                 moduleName(outcome) + " " + status(outcome)));
-            return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": cancelled").toList();
+            return build.outcomes().stream().map(outcome -> moduleName(outcome) + ": canceled").toList();
         }
         logDiagnostics();
         // as the command line names a module's file in an output directory: after its qualified name under --qualify,
@@ -213,8 +213,8 @@ final class ModuleSetCompile {
         final File outputDir = request.outputDir();
         final var failures = failures(build).collect(Collectors.toCollection(ArrayList::new));
         try {
-            if (isCancelled()) {
-                return List.of("cancelled");
+            if (isCanceled()) {
+                return List.of("canceled");
             }
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.

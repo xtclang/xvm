@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 /**
  * What an embedded build shows in the Build tool window, the events it sends to its view: a start with the build's title
  * and its settings link, its output, its diagnostics as messages that go to their file, and a finish with its result, for
- * a build that succeeds, fails or is cancelled; and that these are the events of the platform's BuildProgress, which is
+ * a build that succeeds, fails or is canceled; and that these are the events of the platform's BuildProgress, which is
  * experimental API (#1083), for the same build.
  */
 class EmbeddedBuildTest {
@@ -133,7 +133,7 @@ class EmbeddedBuildTest {
     }
 
     @Test
-    fun `a cancelled build finishes cancelled, and Build Project hears it was aborted`() {
+    fun `a canceled build finishes canceled, and Build Project hears it was aborted`() {
         val (result, events) = build(BuildResponse(cancelled = true))
 
         assertThat(result).isEqualTo(EmbeddedBuildResult.ABORTED)
@@ -141,7 +141,7 @@ class EmbeddedBuildTest {
         assertThat(events.map { describe(it.second) }).containsExactly(
             "start running…: Build Ecstasy Modules",
             "output stdout: Building with the embedded compiler...\n",
-            "output stdout: Build cancelled.\n",
+            "output stdout: Build canceled.\n",
             "finish skipped: cancelled",
         )
     }

@@ -68,7 +68,7 @@ private class Running(
         server.checkCompiled()
         server.sourceModule(module)
         val run = runs.start(module)
-        // the client of a cancelled call never hears of the run
+        // the client of a canceled call never hears of the run
         call.onCancel { drop(run) }
         return asking(run) { start(run, method, args, input) }
     }
@@ -91,7 +91,7 @@ private class Running(
             val untaken = send(run, input)
             return answer(run, run.exit.within(wait)) + untaken
         } catch (failure: Exception) {
-            // a cancelled or failed call stops its run, which ends before its program starts if it still builds; the
+            // a canceled or failed call stops its run, which ends before its program starts if it still builds; the
             // server says false for a run it doesn't know
             drop(run)
             throw failure

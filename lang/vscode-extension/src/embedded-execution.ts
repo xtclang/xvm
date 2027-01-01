@@ -286,7 +286,7 @@ export function describeBuild(build: BuildResponse): string {
         }
     }
     if (build.cancelled) {
-        lines.push('Build cancelled.');
+        lines.push('Build canceled.');
     }
     return lines.join('\n');
 }

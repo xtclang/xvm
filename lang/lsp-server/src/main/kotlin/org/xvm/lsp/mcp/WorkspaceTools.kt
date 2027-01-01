@@ -209,7 +209,7 @@ internal fun McpWorkspace.ready(call: ToolCall): XtcLanguageServer {
 }
 
 /**
- * The answer to a request of the language server, once it comes. A cancelled call's interrupt cancels the request, as
+ * The answer to a request of the language server, once it comes. A canceled call's interrupt cancels the request, as
  * an editor's cancel does; a request that the server refuses, with its reason, is a [ToolError].
  */
 internal fun <T> CompletableFuture<T>.answer(): T =

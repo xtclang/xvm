@@ -58,7 +58,7 @@ internal class McpServer(
 
     /**
      * Serves the stream that [input] reads and [output] writes, until [input] ends. Then the tool calls read by then
-     * have [answerLimit] to send their answers; those still running are cancelled, each with an error that says so, and
+     * have [answerLimit] to send their answers; those still running are canceled, each with an error that says so, and
      * after that nothing goes out, so that the output never ends inside a message. What takes over [cancelLimit] to stop
      * or to go out, as a message to a client that has stopped reading does, is not waited for. Fails with the
      * [IOException] of input that can't be read, or of output that couldn't be written, once the stream ends.
@@ -82,7 +82,7 @@ internal class McpServer(
      * Serves [message] alone, a request of either era, and returns once its answer is out: [send] sends the answer, and any
      * progress before it. [idle] is called each [interval] until then, and tells whether the client is still there: an
      * [IOException] of either cancels the call, as nobody waits for its answer, also when it is the answer that can't go out.
-     * So does [cancelled], once it is complete; the call then has no answer. A legacy request is served as after
+     * So does [canceled], once it is complete; the call then has no answer. A legacy request is served as after
      * `initialize`, which the server can't tell of. [client] is how the log names a client that the request doesn't name.
      */
     fun exchange(
@@ -90,11 +90,11 @@ internal class McpServer(
         interval: Duration,
         send: (JsonObject) -> Unit,
         idle: () -> Unit,
-        cancelled: CompletableFuture<Unit> = CompletableFuture(),
+        canceled: CompletableFuture<Unit> = CompletableFuture(),
         client: String = UNNAMED,
     ) {
         val messages = Messages({ logger.info("the client left before its answer, which cancels its call: {}", it.message) }, send)
-        Session(messages, legacy = client).exchange(message, interval, idle, cancelled)
+        Session(messages, legacy = client).exchange(message, interval, idle, canceled)
     }
 
     /**
@@ -130,11 +130,11 @@ internal class McpServer(
             message: String,
             interval: Duration,
             idle: () -> Unit,
-            cancelled: CompletableFuture<Unit>,
+            canceled: CompletableFuture<Unit>,
         ) {
             try {
                 receive(message)
-                cancelled.thenRun(::cancelAll)
+                canceled.thenRun(::cancelAll)
                 executor.shutdown()
                 while (messages.failure == null && !executor.awaitTermination(interval)) {
                     // a call leaves [calls] before its answer goes out, so nothing follows the answer
@@ -321,11 +321,11 @@ internal class McpServer(
             try {
                 executor.shutdown()
                 if (!executor.awaitTermination(answerLimit)) {
-                    logger.warn("the input has ended, and {} tool calls still run after {}: they are cancelled", calls.size, answerLimit)
+                    logger.warn("the input has ended, and {} tool calls still run after {}: they are canceled", calls.size, answerLimit)
                     val late =
                         McpError(
                             Codes.INTERNAL_ERROR,
-                            "Cancelled: the input ended, and the call still ran $answerLimit later. Keep the input open until its answer comes.",
+                            "Canceled: the input ended, and the call still ran $answerLimit later. Keep the input open until its answer comes.",
                         )
                     // on a thread of its own, as a client that has stopped reading holds up all that is written to it
                     Thread
@@ -360,7 +360,7 @@ internal class McpServer(
 
             /** Interrupts the call, and undoes what it started, if it has its result already: it left [calls] without an answer. */
             fun cancel() {
-                log.ended("cancelled")
+                log.ended("canceled")
                 task.cancel(true)
                 made.cancel()
             }
@@ -390,7 +390,7 @@ internal class McpServer(
             }
 
             /**
-             * Sends the call's answer, unless it was cancelled: the server's own failure is an internal error. An answer
+             * Sends the call's answer, unless it was canceled: the server's own failure is an internal error. An answer
              * that can't go out cancels the call too, as only it tells the client what the call started.
              */
             private fun finish(outcome: Result<ToolResult>) {
@@ -494,7 +494,7 @@ private const val NOT_OPENED =
 /** How long the calls read by the end of the input may take to send their answers. */
 internal val ANSWER_LIMIT: Duration = 10.seconds
 
-/** How long the calls cancelled at the end of the input may take to stop, and a message to go out. */
+/** How long the calls canceled at the end of the input may take to stop, and a message to go out. */
 private val CANCEL_LIMIT: Duration = 10.seconds
 
 /** Writes a message on one line, as JSON's escapes keep a string's line breaks out of it. */

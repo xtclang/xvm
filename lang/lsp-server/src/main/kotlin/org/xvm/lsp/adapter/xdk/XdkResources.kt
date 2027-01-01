@@ -80,7 +80,7 @@ internal data class XdkResources
                 root: File,
                 configured: List<File>?,
                 source: Collection<String>,
-                cancelled: () -> Boolean,
+                canceled: () -> Boolean,
             ): XdkResources {
                 val roots = roots(root, configured)
                 // Most modules do not use embedded resources. Use the compiler lexer conservatively:
@@ -89,14 +89,14 @@ internal data class XdkResources
                     buildMap {
                         if (source.any(XdkLexical::mayUseResources)) {
                             roots.forEach { location ->
-                                if (cancelled()) throw CancellationException()
+                                if (canceled()) throw CancellationException()
                                 if (!location.exists()) {
                                     put(location.path, "missing")
                                 } else {
                                     Files.walk(location.toPath(), FOLLOW_LINKS).use { paths ->
                                         paths.forEach { path ->
-                                            if (cancelled()) throw CancellationException()
-                                            put(path.toString(), entry(path, cancelled))
+                                            if (canceled()) throw CancellationException()
+                                            put(path.toString(), entry(path, canceled))
                                         }
                                     }
                                 }
@@ -115,10 +115,10 @@ internal data class XdkResources
 
             internal fun entry(
                 path: Path,
-                cancelled: () -> Boolean,
+                canceled: () -> Boolean,
             ): String {
                 val attrs = Files.readAttributes(path, BasicFileAttributes::class.java)
-                val content = if (attrs.isDirectory) "directory" else hashes.hash(path, attrs, cancelled)
+                val content = if (attrs.isDirectory) "directory" else hashes.hash(path, attrs, canceled)
                 return "$content:${attrs.creationTime()}:${attrs.lastModifiedTime()}"
             }
 

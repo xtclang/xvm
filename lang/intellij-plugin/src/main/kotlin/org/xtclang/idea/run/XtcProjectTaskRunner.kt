@@ -239,13 +239,13 @@ internal class BuildWindow(
             .build(),
     )
 
-    /** Ends the build as BuildProgress's finish, fail and cancel do: successful, failed or cancelled. */
+    /** Ends the build as BuildProgress's finish, fail and cancel do: successful, failed or canceled. */
     fun finish(outcome: EmbeddedBuildResult) {
         val (status, result) =
             when (outcome) {
                 EmbeddedBuildResult.SUCCESS -> FINISHED to SuccessResultImpl(false)
                 EmbeddedBuildResult.FAILURE -> FAILED to FailureResultImpl()
-                EmbeddedBuildResult.ABORTED -> CANCELLED to SkippedResultImpl()
+                EmbeddedBuildResult.ABORTED -> CANCELED to SkippedResultImpl()
             }
         send(FinishBuildEvent.builder(descriptor.id, status, result).withTime(System.currentTimeMillis()).build())
     }
@@ -257,6 +257,6 @@ internal class BuildWindow(
         const val RUNNING = "running\u2026"
         const val FINISHED = "finished"
         const val FAILED = "failed"
-        const val CANCELLED = "cancelled"
+        const val CANCELED = "cancelled"
     }
 }

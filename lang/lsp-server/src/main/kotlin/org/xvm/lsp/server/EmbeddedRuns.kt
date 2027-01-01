@@ -234,7 +234,7 @@ internal class EmbeddedRuns(
                         "run not started: run={} build={} outcome={}",
                         runId,
                         result.id,
-                        if (result.cancelled) "cancelled" else "failed",
+                        if (result.canceled) "canceled" else "failed",
                     )
                     synchronized(inputLock) { waiting.remove(runId) }
                     return@thenCompose CompletableFuture.completedFuture(RunResponse(build = build))
@@ -849,7 +849,7 @@ internal class EmbeddedRuns(
 
     /**
      * Runs code in a frame of a stopped program under the debugger, for at most [limit], and with [program], the whole
-     * program meanwhile, its integer value in hexadecimal if [hex]; cancelling it ends the run.
+     * program meanwhile, its integer value in hexadecimal if [hex]; canceling it ends the run.
      */
     internal fun runCode(
         runId: String,
@@ -961,7 +961,7 @@ internal class EmbeddedRuns(
     private fun response(result: XdkBuildResult) =
         BuildResponse(
             succeeded = result.succeeded,
-            cancelled = result.cancelled,
+            cancelled = result.canceled,
             modules = result.modules.map { it.toProtocol() },
             diagnostics = result.diagnostics.toProtocol(),
             outputDirectory = result.modulePath.firstOrNull(),

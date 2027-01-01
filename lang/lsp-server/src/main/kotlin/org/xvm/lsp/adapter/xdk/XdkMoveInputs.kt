@@ -10,12 +10,12 @@ internal class XdkMoveInputs private constructor(
     private val roots: Set<File>,
     val entries: Map<String, String>,
 ) {
-    fun isCurrent(cancelled: () -> Boolean): Boolean = capture(roots, cancelled)?.entries == entries
+    fun isCurrent(canceled: () -> Boolean): Boolean = capture(roots, canceled)?.entries == entries
 
     companion object {
         fun capture(
             roots: Set<File>,
-            cancelled: () -> Boolean,
+            canceled: () -> Boolean,
         ): XdkMoveInputs? {
             val minimal = roots.filterTo(linkedSetOf()) { source -> roots.none { it != source && source.toPath().startsWith(it.toPath()) } }
             return try {
@@ -24,9 +24,9 @@ internal class XdkMoveInputs private constructor(
                         minimal.forEach { root ->
                             Files.walk(root.toPath()).use { paths ->
                                 paths.forEach { path ->
-                                    if (cancelled()) throw CancellationException()
+                                    if (canceled()) throw CancellationException()
                                     if (Files.isSymbolicLink(path)) throw IOException("Moved input contains a symbolic link")
-                                    put(path.toString(), XdkResources.entry(path, cancelled))
+                                    put(path.toString(), XdkResources.entry(path, canceled))
                                 }
                             }
                         }

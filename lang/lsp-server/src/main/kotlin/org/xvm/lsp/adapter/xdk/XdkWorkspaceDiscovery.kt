@@ -85,7 +85,7 @@ internal object XdkWorkspaceDiscovery {
                 discovery.remove()
             }
         val outcome =
-            result.exceptionOrNull()?.let { if (it is CancellationException) "cancelled" else "failed" } ?: "returned"
+            result.exceptionOrNull()?.let { if (it is CancellationException) "canceled" else "failed" } ?: "returned"
         ExecutionTrace.event(span, "discovered", mapOf("outcome" to outcome) + parses.fields())
         return result.getOrThrow()
     }
@@ -261,13 +261,13 @@ internal object XdkWorkspaceDiscovery {
         fun withSource(
             file: File,
             text: String?,
-            cancelled: () -> Boolean,
+            canceled: () -> Boolean,
         ): Catalog =
             traced("document", file.toURI().toString()) {
                 if (text == null) {
                     Catalog(files - file)
                 } else {
-                    Catalog(withoutLeftBuffers(files + (file to header(file, text, files[file], cancelled)), mapOf(file to text)))
+                    Catalog(withoutLeftBuffers(files + (file to header(file, text, files[file], canceled)), mapOf(file to text)))
                 }
             }
 
@@ -348,22 +348,22 @@ internal object XdkWorkspaceDiscovery {
             folders: List<File>,
             overlays: Map<String, String>,
             exclusions: Exclusions = Exclusions.NONE,
-            cancelled: () -> Boolean,
+            canceled: () -> Boolean,
         ): Catalog =
             traced("walk") {
                 val buffers = XdkSources.texts(overlays)
                 val sources =
                     folders
                         .flatMap { folder ->
-                            checkCurrent(cancelled)
-                            if (!folder.isDirectory) emptyList() else walk(folder, folders, exclusions, cancelled)
+                            checkCurrent(canceled)
+                            if (!folder.isDirectory) emptyList() else walk(folder, folders, exclusions, canceled)
                         }.toSet() + buffers.keys.filter { includes(folders, it, exclusions) }
                 Catalog(
                     withoutLeftBuffers(
                         sources
                             .mapNotNull { file ->
-                                checkCurrent(cancelled)
-                                read(file, buffers, files[file], cancelled)?.let { file to it }
+                                checkCurrent(canceled)
+                                read(file, buffers, files[file], canceled)?.let { file to it }
                             }.toMap(),
                         buffers,
                     ),
@@ -380,25 +380,25 @@ internal object XdkWorkspaceDiscovery {
             paths: Collection<File>,
             overlays: Map<String, String>,
             exclusions: Exclusions = Exclusions.NONE,
-            cancelled: () -> Boolean,
+            canceled: () -> Boolean,
         ): Catalog =
             traced("file-events") {
                 val buffers = XdkSources.texts(overlays)
                 val sources = files.toMutableMap()
                 val before = files.toMap()
                 for (path in paths) {
-                    checkCurrent(cancelled)
+                    checkCurrent(canceled)
                     sources.keys.removeIf { (it == path || it.toPath().startsWith(path.toPath())) && it !in buffers }
                     val found =
                         when {
                             !reachable(folders, path, exclusions) -> emptyList()
-                            Files.isDirectory(path.toPath()) -> walk(path, folders, exclusions, cancelled)
+                            Files.isDirectory(path.toPath()) -> walk(path, folders, exclusions, canceled)
                             path.isFile && source(path, folders, exclusions) && !Files.isSymbolicLink(path.toPath()) -> listOf(path)
                             else -> emptyList()
                         }
                     found.forEach { file ->
-                        checkCurrent(cancelled)
-                        read(file, buffers, files[file], cancelled)?.let { sources[file] = it }
+                        checkCurrent(canceled)
+                        read(file, buffers, files[file], canceled)?.let { sources[file] = it }
                     }
                 }
                 val current = withoutLeftBuffers(sources, buffers)
@@ -429,12 +429,12 @@ internal object XdkWorkspaceDiscovery {
         directory: File,
         folders: List<File>,
         exclusions: Exclusions,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): List<File> =
         directory
             .walkTopDown()
             .onEnter {
-                checkCurrent(cancelled)
+                checkCurrent(canceled)
                 !skipped(it, folders, exclusions)
             }.filter {
                 it.isFile &&
@@ -557,8 +557,8 @@ internal object XdkWorkspaceDiscovery {
         overlays: Map<String, String>,
         previous: Collection<XdkSourceModule>,
         replaceLibraries: Boolean = true,
-        cancelled: () -> Boolean,
-    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, cancelled = cancelled).modules(previous, folders, replaceLibraries)
+        canceled: () -> Boolean,
+    ): List<XdkSourceModule> = Catalog().rescan(folders, overlays, canceled = canceled).modules(previous, folders, replaceLibraries)
 
     /**
      * [file]'s header, from its open buffer or its text on disk; null when the file cannot be read, as one deleted
@@ -569,7 +569,7 @@ internal object XdkWorkspaceDiscovery {
         file: File,
         buffers: Map<File, String>,
         previous: Header?,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): Header? {
         val text =
             buffers[file] ?: try {
@@ -578,7 +578,7 @@ internal object XdkWorkspaceDiscovery {
                 logger.warn("Source discovery cannot read {}, which it leaves out: {}", file.toURI(), failure.toString())
                 return null
             }
-        return header(file, text, previous, cancelled)
+        return header(file, text, previous, canceled)
     }
 
     /** [file]'s header; one that fails to parse is incomplete, and so keeps the module's name and imports it had. */
@@ -586,17 +586,17 @@ internal object XdkWorkspaceDiscovery {
         file: File,
         text: String,
         previous: Header?,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): Header {
-        checkCurrent(cancelled)
+        checkCurrent(canceled)
         if (previous?.text == text) return previous
         return try {
-            parsedHeader(file, text, cancelled)
+            parsedHeader(file, text, canceled)
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: RuntimeException) {
             // a superseded read stops by aborting its tokenization; the caller reads it again
-            if (cancelled()) throw failure
+            if (canceled()) throw failure
             logger.warn("Source discovery cannot read the header of {}, which keeps what it had: {}", file.toURI(), failure.toString())
             Header(text, null, emptySet(), incomplete = true)
         }
@@ -605,11 +605,11 @@ internal object XdkWorkspaceDiscovery {
     private fun parsedHeader(
         file: File,
         text: String,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): Header {
         val start = TimeSource.Monotonic.markNow()
         val heard = ErrorList()
-        val errors = ErrorListener.cancellable(heard, cancelled)
+        val errors = ErrorListener.cancellable(heard, canceled)
         // a source without a token, as a file that an editor has just created is, stops the parser as it starts, as
         // the snapshot's own read of a root's name knows: it names no module
         val name =
@@ -632,7 +632,7 @@ internal object XdkWorkspaceDiscovery {
             } catch (_: CompilerException) {
                 null
             }
-        checkCurrent(cancelled)
+        checkCurrent(canceled)
         val imports =
             tree
                 ?.descendants()
@@ -644,7 +644,7 @@ internal object XdkWorkspaceDiscovery {
         return Header(text, name, imports, tree == null || heard.hasSeriousErrors())
     }
 
-    private fun checkCurrent(cancelled: () -> Boolean) {
-        if (cancelled()) throw CancellationException()
+    private fun checkCurrent(canceled: () -> Boolean) {
+        if (canceled()) throw CancellationException()
     }
 }

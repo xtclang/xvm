@@ -267,7 +267,7 @@ class XdkAdapter
                 source -> {
                     buildAsync(name, rebuild = false).thenCompose { built ->
                         when {
-                            built.cancelled -> CompletableFuture.failedFuture(CancellationException("The build of `$name` stopped"))
+                            built.canceled -> CompletableFuture.failedFuture(CancellationException("The build of `$name` stopped"))
                             built.succeeded -> of(built.artifacts, XdkModuleOrigin.SOURCES)
                             else -> CompletableFuture.completedFuture(notCompiled(built.diagnostics))
                         }
@@ -679,12 +679,12 @@ class XdkAdapter
 
         /**
          * Library queries share compiler serialization, cancellation, tracing and shutdown; [query] can ask whether its
-         * own was cancelled while it runs.
+         * own was canceled while it runs.
          */
         private fun <T> libraryQuery(
             name: String,
             uri: String,
-            query: (cancelled: () -> Boolean) -> T,
+            query: (canceled: () -> Boolean) -> T,
         ): CompletableFuture<T> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
@@ -795,7 +795,7 @@ class XdkAdapter
                                     built.id,
                                     scope,
                                     when {
-                                        built.cancelled -> "cancelled"
+                                        built.canceled -> "canceled"
                                         built.succeeded -> "succeeded"
                                         else -> "failed"
                                     },
@@ -1648,7 +1648,7 @@ class XdkAdapter
                                         key.uri.substringAfterLast('/'),
                                         when {
                                             yielded -> "yielded"
-                                            work.result.isCancelled -> "cancelled"
+                                            work.result.isCancelled -> "canceled"
                                             work.result.isCompletedExceptionally -> "failed"
                                             else -> "completed"
                                         },
@@ -1709,7 +1709,7 @@ class XdkAdapter
             requests[analysisScope(uri)].takeIf { discovery.get().problem == null }
 
         /**
-         * Replace the pending query for [key] with [request] and queue its compiler work; cancelling
+         * Replace the pending query for [key] with [request] and queue its compiler work; canceling
          * the request removes it again. Call while holding [lifecycle], and cancel the returned
          * previous query after releasing it.
          */
@@ -1749,7 +1749,7 @@ class XdkAdapter
                 it.task.preempted()
             }
             requests.values
-                .filter { XdkLibrarySources.isCopy(it.scope) && it.buildCancelled == null && compiles.remove(it.task) }
+                .filter { XdkLibrarySources.isCopy(it.scope) && it.buildCanceled == null && compiles.remove(it.task) }
                 .forEach { compiles.execute(it.task) }
         }
 
@@ -2266,7 +2266,7 @@ class XdkAdapter
 
         /** Whether [request] is no longer wanted: preempted only, it is wanted after the work that preempted it. */
         private fun isSuperseded(request: CompileRequest): Boolean =
-            request.buildCancelled?.invoke() ?: (requests[request.scope] !== request || request.result.isCancelled)
+            request.buildCanceled?.invoke() ?: (requests[request.scope] !== request || request.result.isCancelled)
 
         // ----- what the tree can answer --------------------------------------------------------------
 
@@ -2632,11 +2632,11 @@ class XdkAdapter
             )
         }
 
-        /** [XdkProjectQueries.foundSymbols] over the discovered graph; cancelled when it has a problem ([uncompiled]). */
+        /** [XdkProjectQueries.foundSymbols] over the discovered graph; canceled when it has a problem ([uncompiled]). */
         internal fun foundSymbolsAsync(query: String): CompletableFuture<Found<SymbolInfo>> =
             found(ProjectQueryKind.SYMBOLS, query) { it.foundSymbols(query) }
 
-        /** [XdkProjectQueries.foundUses] over the discovered graph; cancelled when it has a problem ([uncompiled]). */
+        /** [XdkProjectQueries.foundUses] over the discovered graph; canceled when it has a problem ([uncompiled]). */
         internal fun foundUsesAsync(
             uri: String,
             line: Int,

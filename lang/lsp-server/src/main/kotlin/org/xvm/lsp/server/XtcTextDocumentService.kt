@@ -2545,7 +2545,7 @@ class XtcTextDocumentService(
             params.context.only.orEmpty(),
             when {
                 cause == null -> "answered"
-                cause is CancellationException -> "cancelled"
+                cause is CancellationException -> "canceled"
                 cause is ResponseErrorException && cause.responseError.code == ResponseErrorCode.ContentModified.value -> "content-modified"
                 else -> "failed"
             },

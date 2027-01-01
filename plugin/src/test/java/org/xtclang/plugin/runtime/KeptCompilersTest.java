@@ -20,10 +20,10 @@ import org.xvm.testing.Await;
  */
 class KeptCompilersTest {
     private final List<Runnable> waits = new ArrayList<>();
-    private int cancelled;
+    private int canceled;
     private final KeptCompilers<FakeCompiler> kept = new KeptCompilers<>(expiry -> {
         waits.add(expiry);
-        return () -> cancelled++;
+        return () -> canceled++;
     });
 
     @Test
@@ -33,10 +33,10 @@ class KeptCompilersTest {
             final var recent = compile("recent");
             compile("new");
             assertEquals(1, oldest.closes);
-            assertEquals(1, cancelled);
+            assertEquals(1, canceled);
             assertEquals(0, active.compiler().closes);
             assertSame(recent, compile("recent"));
-            assertEquals(2, cancelled);
+            assertEquals(2, canceled);
             assertEquals(EmbeddedCompilerSettings.MAX_PROCESSES, kept.compilers().size());
         }
     }

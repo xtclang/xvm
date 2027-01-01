@@ -55,11 +55,11 @@ class CompilerDeclarationAnalysisTest {
     fun `declaration analysis obeys cancellation before parsing`() {
         CompilerTestSupport.configure()
         val errors = ErrorList()
-        val cancelled = ErrorListener.cancellable(errors) { true }
+        val canceled = ErrorListener.cancellable(errors) { true }
         assertThat(
             EmbeddingSupport
                 .instance()
-                .analyzeDeclarations(Source("broken", "Headers.x"), null, cancelled),
+                .analyzeDeclarations(Source("broken", "Headers.x"), null, canceled),
         ).isEmpty()
         assertThat(errors.errors).isEmpty()
     }

@@ -185,8 +185,8 @@ class XdkRetentionTest {
                         it.label
                     },
                 ).contains(expected)
-                val cancelled = adapter.getCompletionsAsync(uri, 0, column)
-                cancelled.cancel(false)
+                val canceled = adapter.getCompletionsAsync(uri, 0, column)
+                canceled.cancel(false)
                 assertThat(adapter.compile(uri, CONSUMER).success).isTrue()
                 // the rename waits behind another module's compile, so the close finds it queued however fast the
                 // worker would have run it

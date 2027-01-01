@@ -37,7 +37,7 @@ class RenameRefusedTest {
     }
 
     @Test
-    fun `a proof that a change of the project overtook, or cancelled without the client, reaches it as ContentModified`() {
+    fun `a proof that a change of the project overtook, or canceled without the client, reaches it as ContentModified`() {
         listOf<Throwable>(RenameOvertaken(), CompletionException(RenameOvertaken()), CancellationException()).forEach { failure ->
             assertThat(RenameRefused.asResponseError(failure)).isInstanceOfSatisfying(ResponseErrorException::class.java) {
                 assertThat(it.responseError.code).isEqualTo(ResponseErrorCode.ContentModified.value)

@@ -1014,7 +1014,7 @@ class XdkProjectServerTest {
                     release.countDown()
                     awaitUntil { lines.any { it.startsWith("embedded build:") } }
                     // it stops after the compile it was in, where it would go on to compile Consumer
-                    assertThat(lines.single { it.startsWith("embedded build:") }).contains("outcome=cancelled")
+                    assertThat(lines.single { it.startsWith("embedded build:") }).contains("outcome=canceled")
                 } finally {
                     release.countDown()
                 }

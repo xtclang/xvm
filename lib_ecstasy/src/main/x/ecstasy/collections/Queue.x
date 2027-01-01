@@ -120,7 +120,7 @@ interface Queue<Element>
      * will be enqueued in the future) to be routed ("piped") to the specified consumer. The
      * redirection will remain in place until canceled. If previous `take` and `pipeNext` requests
      * are still pending, then this request will take effect only after the previous requests have
-     * been satisfied. Once the `pipeAll` request has been made, and until it is cancelled, calls
+     * been satisfied. Once the `pipeAll` request has been made, and until it is canceled, calls
      * to any of the Queue methods are invalid, and will result in an exception.
      *
      * Invoking the returned #Cancellable will cancel the redirection of elements, but there are no

@@ -31,13 +31,13 @@ class AdapterFuturesTest {
     fun `cancellation during proof creation is delivered to the new future`() {
         val analysis = CompletableFuture<String>()
         val proof = CompletableFuture<Int>()
-        val cancelled = CompletableFuture<Unit>()
+        val canceled = CompletableFuture<Unit>()
         val result =
             analysis.composeCancellable {
-                cancelled.complete(Unit)
+                canceled.complete(Unit)
                 proof
             }
-        cancelled.thenRun { result.cancel(false) }
+        canceled.thenRun { result.cancel(false) }
         analysis.complete("analysis")
         assertThat(proof).isCancelled()
     }

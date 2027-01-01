@@ -22,7 +22,7 @@ carries its validation.
 | Lang job (tree-sitter, LSP stdio, VS Code, IntelliJ) | 8–8.5 min, beside the LSP parts; the plugin tasks fill about its second half |
 | `commit.yml` | 1,804 lines, 9 jobs, 12 dispatch inputs; it also decides and dispatches publishing |
 | Workflows, and their two documents | 7 workflows; `.github/github-workflows.md` and `.github/github-release-process.md`, 1,677 lines |
-| `publish-snapshot.yml` since 2026-11-24 | 49 runs; 12 of 48 main jobs failed or were cancelled; one held the lane 6 hours |
+| `publish-snapshot.yml` since 2026-11-24 | 49 runs; 12 of 48 main jobs failed or were canceled; one held the lane 6 hours |
 | Actions cache | 10.2 GB in 116 entries, at the 10 GB limit; about 1.3 GB of Gradle home per master push |
 | GitHub plan | Free: 20 concurrent standard jobs for the organization; minutes are free for a public repository |
 

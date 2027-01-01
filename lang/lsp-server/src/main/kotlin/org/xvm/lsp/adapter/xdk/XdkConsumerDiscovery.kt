@@ -22,16 +22,16 @@ internal object XdkConsumerDiscovery {
         graph: Collection<XdkSourceModule>,
         overlays: Map<String, String>,
         replaceLibraries: Boolean = true,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): Result {
         val folders = roots.map(File::getCanonicalFile)
         // The graph's own roots join the catalog only so that imports of their names count as dependencies; the walk
         // and the roots' reads are one discovery for the trace
         val catalog =
             XdkWorkspaceDiscovery.traced("consumers") {
-                graph.fold(XdkWorkspaceDiscovery.Catalog().rescan(folders, overlays, cancelled = cancelled)) { catalog, module ->
+                graph.fold(XdkWorkspaceDiscovery.Catalog().rescan(folders, overlays, canceled = canceled)) { catalog, module ->
                     val text = overlays[module.uri] ?: module.root.takeIf(File::isFile)?.let(XdkSources::read)
-                    catalog.withSource(module.root.canonicalFile, text, cancelled)
+                    catalog.withSource(module.root.canonicalFile, text, canceled)
                 }
             }
         val names = graph.mapTo(mutableSetOf()) { it.name }

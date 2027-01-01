@@ -14,9 +14,9 @@ import kotlin.io.path.writeText
 /**
  * An embedded build reads its module's files, and its resources, which for a module that may name them include the
  * files of its source directory, before it compiles, and checks them again after: a file that the editor saves on disk
- * in between, as when a run's build starts just as the editor saves, ends that compile as cancelled. An editor's compile
+ * in between, as when a run's build starts just as the editor saves, ends that compile as canceled. An editor's compile
  * runs again on the save's file event; nothing runs a build again, so the build compiles again from the files as they
- * are then, rather than end cancelled and leave its run unstarted.
+ * are then, rather than end canceled and leave its run unstarted.
  */
 class EmbeddedBuildInputsTest {
     @Test
@@ -39,7 +39,7 @@ class EmbeddedBuildInputsTest {
             it.replaceSourceModules(listOf(XdkSourceModule("App", app.toUri().toString())))
             val build = it.buildAsync("App", rebuild = false).awaited()
 
-            assertThat(build.cancelled).describedAs("the build ended cancelled").isFalse()
+            assertThat(build.canceled).describedAs("the build ended canceled").isFalse()
             assertThat(build.succeeded).describedAs(build.diagnostics.toString()).isTrue()
             assertThat(build.compiled[part.toFile().canonicalFile]).isEqualTo(SAVED)
             assertThat(compiles.get()).isEqualTo(2)
@@ -62,7 +62,7 @@ class EmbeddedBuildInputsTest {
             it.replaceSourceModules(listOf(XdkSourceModule("App", app.toUri().toString())))
             val build = it.buildAsync("App", rebuild = false).awaited()
 
-            assertThat(build.cancelled).isTrue()
+            assertThat(build.canceled).isTrue()
             assertThat(build.diagnostics.map { diagnostic -> diagnostic.code }).containsExactly(Diagnostic.Codes.BUILD_INPUTS_CHANGED)
             assertThat(compiles.get()).isEqualTo(MAX_BUILD_ATTEMPTS)
         }

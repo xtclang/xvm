@@ -348,7 +348,7 @@ class XtcDebugServer(
         val MAX_LAZY_VALUE_TIME_LIMIT: Duration = 30.seconds
 
         /** The answer to an evaluation that `cancel` ended, as DAP names it. */
-        const val CANCELLED: String = "cancelled"
+        const val CANCELED: String = "cancelled"
 
         /** Why a debug console line is not evaluated. */
         const val NO_EVALUATION: String =
@@ -1067,7 +1067,7 @@ class XtcDebugServer(
      * `point.x + 1` or `ints[i] > 0`, without running the program's code; what cannot be evaluated fails with the
      * reason. What that refuses in a console line, such as a call, runs as code on the stopped fiber, for at most
      * [Limits.console], the launch's own or the session's, and answers with its value's `toString()`; `cancel` ends it
-     * sooner, with [CANCELLED], and so does a cancel of the answer, by a client in this process. Once code has run,
+     * sooner, with [CANCELED], and so does a cancel of the answer, by a client in this process. Once code has run,
      * `invalidated` tells a client that takes it that the variables may have changed.
      * Without a frame, as while the program runs, a line typed in the debug console is the program's console input.
      */
@@ -1098,7 +1098,7 @@ class XtcDebugServer(
                 value.handle { state, failure ->
                     if (failure != null) {
                         val cause = failure.unwrapped()
-                        throw error(if (cause is CancellationException) CANCELLED else cause.message ?: cause.toString())
+                        throw error(if (cause is CancellationException) CANCELED else cause.message ?: cause.toString())
                     }
                     EvaluateResponse().apply {
                         result = state.value
@@ -1210,7 +1210,7 @@ class XtcDebugServer(
      * DAP: cancel
      *
      * Ends a console evaluation that runs code, which `requestId` names, before its time limit; it then answers with
-     * [CANCELLED]. Any other request is answered too soon to be cancelled, so its cancel does nothing.
+     * [CANCELED]. Any other request is answered too soon to be canceled, so its cancel does nothing.
      */
     override fun cancel(args: CancelArguments?): CompletableFuture<Void> {
         args?.requestId?.let(evaluations::get)?.cancel()
@@ -1652,23 +1652,23 @@ class XtcDebugServer(
      */
     private class Evaluation {
         @Volatile
-        private var cancelled = false
+        private var canceled = false
 
         @Volatile
         private var run: CompletableFuture<*>? = null
 
-        /** Starts the evaluation's run, unless it was cancelled first. */
+        /** Starts the evaluation's run, unless it was canceled first. */
         fun <T> start(run: () -> CompletableFuture<T>): CompletableFuture<T> {
-            if (cancelled) return CompletableFuture.failedFuture(CancellationException())
+            if (canceled) return CompletableFuture.failedFuture(CancellationException())
             return run().also {
                 this.run = it
                 // a cancel between the check and now has no run to end yet
-                if (cancelled) it.cancel(false)
+                if (canceled) it.cancel(false)
             }
         }
 
         fun cancel() {
-            cancelled = true
+            canceled = true
             run?.cancel(false)
         }
     }

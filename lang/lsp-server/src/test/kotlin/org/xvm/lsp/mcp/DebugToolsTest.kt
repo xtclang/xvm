@@ -123,7 +123,7 @@ class DebugToolsTest {
                 tools.text(XTC_DEBUG, """{"debugId": "$id", "action": "pause", "wait": $MAX_WAIT}"""),
             ).startsWith("`Spin` stopped as paused, in `Spin.run`, ")
 
-            // a cancelled call ends the code that it runs, which would never end, so that the next one's code can run
+            // a canceled call ends the code that it runs, which would never end, so that the next one's code can run
             val endless = call("""{"debugId": "$id", "expressions": ["forever()"], "run": true}""")
             interrupted(tools.getValue(XTC_EVALUATE), endless) {
                 awaitUntil("the code runs") { "forever" in debugged.find(id).output.unread() }

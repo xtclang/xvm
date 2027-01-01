@@ -228,7 +228,7 @@ internal class Tour(
         val ends = hovers.filter { it["event"]?.asString == "end" }.associateBy { it["id"] }
         for (start in hovers.filter { it["event"]?.asString == "start" && it["direction"]?.asString == "from-client" }) {
             val end = ends[start["id"]] ?: return null
-            if (end["errorCode"]?.asInt != REQUEST_CANCELLED) return end["outcome"]?.asString
+            if (end["errorCode"]?.asInt != REQUEST_CANCELED) return end["outcome"]?.asString
         }
         return null
     }
@@ -1642,4 +1642,4 @@ internal fun TourProbe.frameNames(): List<String> =
 private val TRACE_FILE = Regex("lsp-trace-(\\d+)-.*\\.jsonl")
 
 /** LSP's RequestCancelled: the error a request ends with when the client cancels it. */
-private const val REQUEST_CANCELLED = -32800
+private const val REQUEST_CANCELED = -32800

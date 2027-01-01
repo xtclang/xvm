@@ -195,8 +195,8 @@ object CompilerBuildModel {
                     private val result =
                         AtomicReference(
                             CompilerImport.Result(
-                                CompilerImport.Outcome.CANCELLED,
-                                "Import cancelled; previous compiler configuration retained.",
+                                CompilerImport.Outcome.CANCELED,
+                                "Import canceled; previous compiler configuration retained.",
                             ),
                         )
 
@@ -206,8 +206,8 @@ object CompilerBuildModel {
                                 service.run(indicator) {
                                     importModel(project, service.model, indicator, prepare)
                                 }
-                            } catch (cancelled: ProcessCanceledException) {
-                                throw cancelled
+                            } catch (canceled: ProcessCanceledException) {
+                                throw canceled
                             } catch (failure: Exception) {
                                 CompilerImport.Result(CompilerImport.Outcome.FAILED, failure.message ?: "Compiler import failed")
                             }
@@ -260,7 +260,7 @@ object CompilerBuildModel {
                     }
                 val output = outputs.firstOrNull { it.isCancelled || it.isTimeout || it.exitCode != 0 }
                 when {
-                    output?.isCancelled == true || indicator.isCanceled -> model.finish(operation, CompilerImport.Outcome.CANCELLED)
+                    output?.isCancelled == true || indicator.isCanceled -> model.finish(operation, CompilerImport.Outcome.CANCELED)
 
                     output != null -> {
                         model.finish(
@@ -271,15 +271,15 @@ object CompilerBuildModel {
                         )
                     }
 
-                    else -> model.finish(operation, CompilerImport.Outcome.SUCCEEDED, cancelled = { indicator.isCanceled })
+                    else -> model.finish(operation, CompilerImport.Outcome.SUCCEEDED, canceled = { indicator.isCanceled })
                 }
-            } catch (cancelled: ProcessCanceledException) {
-                model.finish(operation, CompilerImport.Outcome.CANCELLED)
-                throw cancelled
+            } catch (canceled: ProcessCanceledException) {
+                model.finish(operation, CompilerImport.Outcome.CANCELED)
+                throw canceled
             } catch (failure: Exception) {
                 model.finish(operation, CompilerImport.Outcome.FAILED, "${failure.message}; previous compiler configuration retained.")
             }
-        if (result.outcome == CompilerImport.Outcome.CANCELLED) throw ProcessCanceledException()
+        if (result.outcome == CompilerImport.Outcome.CANCELED) throw ProcessCanceledException()
         return result
     }
 

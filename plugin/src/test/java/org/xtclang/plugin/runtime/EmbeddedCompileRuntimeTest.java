@@ -184,7 +184,7 @@ class EmbeddedCompileRuntimeTest {
                 true, LOG));
             final Field hook = beforeCompile(service.findRuntime(runtime, true).orElseThrow());
             final var started = new CountDownLatch(1);
-            hook.set(null, (Consumer<CountDownLatch>) cancelled -> started.countDown());
+            hook.set(null, (Consumer<CountDownLatch>) canceled -> started.countDown());
             try {
                 final EmbeddedCompileRequest request = helloRequest(dir.resolve("interrupted"));
                 Thread.currentThread().interrupt();
@@ -202,7 +202,7 @@ class EmbeddedCompileRuntimeTest {
     }
 
     @Test
-    void aRunningCompileIsCancelledWhenItsTasksThreadIsInterruptedAndEndsFirst() throws Exception {
+    void aRunningCompileIsCanceledWhenItsTasksThreadIsInterruptedAndEndsFirst() throws Exception {
         final XtcLauncherRuntime runtime = runtime();
         final EmbeddedRuntimeBuildService service = newService();
         try {
@@ -211,13 +211,13 @@ class EmbeddedCompileRuntimeTest {
             final Field hook = beforeCompile(service.findRuntime(runtime, true).orElseThrow());
             final var started = new CountDownLatch(1);
             final var held = new AtomicBoolean();
-            // the compile, on its thread, waits until it is cancelled: the test decides by latches alone
-            hook.set(null, (Consumer<CountDownLatch>) cancelled -> {
+            // the compile, on its thread, waits until it is canceled: the test decides by latches alone
+            hook.set(null, (Consumer<CountDownLatch>) canceled -> {
                 held.set(true);
                 started.countDown();
-                awaitUninterruptibly(cancelled);
+                awaitUninterruptibly(canceled);
             });
-            final EmbeddedCompileRequest request = helloRequest(dir.resolve("cancelled"));
+            final EmbeddedCompileRequest request = helloRequest(dir.resolve("canceled"));
             final var thrown = new AtomicReference<Throwable>();
             final var logged = new CopyOnWriteArrayList<String>();
             final var task = new Thread(() -> {
@@ -237,7 +237,7 @@ class EmbeddedCompileRuntimeTest {
                     Await.join(task);
                     fail("The call ended before the hook held its compile", thrown.get());
                 }
-                // as Gradle interrupts a task's thread when the build is cancelled
+                // as Gradle interrupts a task's thread when the build is canceled
                 task.interrupt();
                 Await.join(task, "the call, whose thread was interrupted");
             } finally {
@@ -245,13 +245,13 @@ class EmbeddedCompileRuntimeTest {
             }
             // the cancel, not another failure of the call
             assertTrue(causes(thrown.get()).anyMatch(e -> String.valueOf(e.getMessage())
-                .contains("Interrupted while compiling: the compile was cancelled")), String.valueOf(thrown.get()));
+                .contains("Interrupted while compiling: the compile was canceled")), String.valueOf(thrown.get()));
             // and it reached the compiler, which did not go on to compile the module
-            assertTrue(logged.contains("INFO [plugin] [EMBEDDED] After the cancel: Hello cancelled"), logged::toString);
+            assertTrue(logged.contains("INFO [plugin] [EMBEDDED] After the cancel: Hello canceled"), logged::toString);
             // the compile ended, and gave its lease back, before the call returned, and wrote nothing
             assertFalse(Thread.getAllStackTraces().keySet().stream()
                 .anyMatch(thread -> thread.getName().equals("xtc-embedded-compile") && thread.isAlive()));
-            assertFalse(Files.exists(dir.resolve("cancelled/Hello.xtc")));
+            assertFalse(Files.exists(dir.resolve("canceled/Hello.xtc")));
             assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("after")),
                 true, LOG));
             assertEquals(1, moduleCompilers(service.findRuntime(runtime, true).orElseThrow()).size());
@@ -280,7 +280,7 @@ class EmbeddedCompileRuntimeTest {
             final var holdingAll = new CountDownLatch(members);
             final var release = new CountDownLatch(1);
             // the first compiles hold every member of the pool until the test releases them; a later one is not held
-            hook.set(null, (Consumer<CountDownLatch>) cancelled -> {
+            hook.set(null, (Consumer<CountDownLatch>) canceled -> {
                 if (entered.incrementAndGet() <= members) {
                     holdingAll.countDown();
                     awaitUninterruptibly(release);
@@ -300,7 +300,7 @@ class EmbeddedCompileRuntimeTest {
                 waiter = started(service, runtime, waiting, waited);
                 final Thread interrupted = waiter;
                 Await.until(() -> interrupted.getState() == Thread.State.WAITING, "a compile that waits for a module compiler");
-                // as Gradle interrupts a task's thread when the build is cancelled
+                // as Gradle interrupts a task's thread when the build is canceled
                 waiter.interrupt();
                 Await.join(waiter, "the call, whose thread was interrupted");
             } finally {

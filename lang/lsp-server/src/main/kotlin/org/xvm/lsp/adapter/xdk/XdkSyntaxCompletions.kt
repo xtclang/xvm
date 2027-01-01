@@ -178,16 +178,16 @@ internal object XdkSyntaxCompletions {
         text: String,
         position: Position,
         declarationNameType: DeclarationName? = null,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): List<CompletionItem> =
         ExecutionTrace.api("Parser.syntaxCompletions") {
             val cursor =
                 XdkRename.offset(text, SemanticModel.Position(position.line, position.column))
                     ?: return@api emptyList()
-            val errors = ErrorListener.cancellable(ErrorList(), cancelled)
+            val errors = ErrorListener.cancellable(ErrorList(), canceled)
 
             fun checkCancellation() {
-                if (cancelled()) throw CancellationException()
+                if (canceled()) throw CancellationException()
             }
 
             // Token positions are UTF-16 line/column pairs; index once instead of rescanning the

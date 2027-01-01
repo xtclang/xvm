@@ -87,7 +87,7 @@ final class FakeCompilerProcess {
                 case Cancel cancel -> {
                     switch (waiting) {
                         case WAIT_FOR_CANCEL ->
-                            out.writeObject(new Done(cancel.id(), List.of(), new Thrown("cancelled", "the trace"), false));
+                            out.writeObject(new Done(cancel.id(), List.of(), new Thrown("canceled", "the trace"), false));
                         case SUCCEED_ON_CANCEL -> out.writeObject(new Done(cancel.id(), List.of(), null, false));
                         default -> {
                         }

@@ -628,15 +628,15 @@ class XdkSemanticLookupTest {
     }
 
     @Test
-    fun `cancelled implementation inspection publishes no partial implementation set`() {
+    fun `canceled implementation inspection publishes no partial implementation set`() {
         CompilerTestSupport.configure()
         val source = "module Lookups { interface /*api*/Named {} class Item implements Named {} }"
         val errors = ErrorList()
         val compilation =
             EmbeddingSupport.instance().compileModule(Source(source, URI), null, errors)
         assertThat(compilation.succeeded()).isTrue()
-        val cancelled = ErrorListener.cancellable(errors) { true }
-        val model = compilation.semanticSnapshots(cancelled).single()
+        val canceled = ErrorListener.cancellable(errors) { true }
+        val model = compilation.semanticSnapshots(canceled).single()
         val at = source.markedPosition("api")
         assertThat(model.implementationLocationsAt(at.line, at.column)).isEmpty()
         assertThat(errors.errors).isEmpty()

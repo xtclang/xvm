@@ -37,7 +37,7 @@ data class XdkBuiltModule(
  */
 data class XdkBuildResult(
     val succeeded: Boolean,
-    val cancelled: Boolean,
+    val canceled: Boolean,
     val modules: List<XdkBuiltModule>,
     val diagnostics: List<Diagnostic>,
     val modulePath: List<String>,
@@ -114,7 +114,7 @@ internal object XdkBuild {
     ): XdkBuildResult =
         XdkBuildResult(
             succeeded = modules.all { it.artifact != null },
-            cancelled = false,
+            canceled = false,
             modules = modules.map { it.built(null) },
             diagnostics = modules.flatMap { it.diagnostics },
             modulePath = emptyList(),
@@ -169,11 +169,11 @@ internal object XdkBuild {
         }
     }
 
-    /** A cancelled build writes nothing. */
-    fun cancelled(folder: File): XdkBuildResult =
+    /** A canceled build writes nothing. */
+    fun canceled(folder: File): XdkBuildResult =
         XdkBuildResult(
             succeeded = false,
-            cancelled = true,
+            canceled = true,
             modules = emptyList(),
             diagnostics = emptyList(),
             modulePath = emptyList(),
@@ -184,7 +184,7 @@ internal object XdkBuild {
     fun failed(
         folder: File,
         diagnostic: Diagnostic,
-    ): XdkBuildResult = cancelled(folder).copy(cancelled = false, diagnostics = listOf(diagnostic))
+    ): XdkBuildResult = canceled(folder).copy(canceled = false, diagnostics = listOf(diagnostic))
 
     fun sha256(text: String): String =
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))

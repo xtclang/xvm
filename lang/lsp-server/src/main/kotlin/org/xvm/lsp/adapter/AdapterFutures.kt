@@ -9,7 +9,7 @@ import java.util.concurrent.CompletableFuture
  */
 internal fun <T, R> CompletableFuture<T>.mapCancellable(transform: (T) -> R): CompletableFuture<R> {
     val source = this
-    val mapped = cancellingWith<R>(source)
+    val mapped = cancelingWith<R>(source)
     thenApply(transform).whenComplete { value, failure ->
         if (failure == null) mapped.complete(value) else mapped.completeExceptionally(failure)
     }
@@ -24,7 +24,7 @@ internal fun <T, R> CompletableFuture<T>.mapCancellable(transform: (T) -> R): Co
  */
 internal fun <T> CompletableFuture<T>.mapFailureCancellable(transform: (Throwable) -> Throwable): CompletableFuture<T> {
     val source = this
-    val mapped = cancellingWith<T>(source)
+    val mapped = cancelingWith<T>(source)
     whenComplete { value, failure ->
         if (failure == null) mapped.complete(value) else mapped.completeExceptionally(runCatching { transform(failure) }.getOrElse { it })
     }
@@ -54,7 +54,7 @@ internal fun <T, R> CompletableFuture<T>.composeCancellable(transform: (T) -> Co
 }
 
 /** A future whose cancellation, asked of it, is asked of [source] too, as the owner of the query's cancellation. */
-private fun <T> cancellingWith(source: CompletableFuture<*>): CompletableFuture<T> =
+private fun <T> cancelingWith(source: CompletableFuture<*>): CompletableFuture<T> =
     object : CompletableFuture<T>() {
         // this one first: the source's cancellation completes it otherwise, with the failure it makes of that
         override fun cancel(mayInterruptIfRunning: Boolean): Boolean =

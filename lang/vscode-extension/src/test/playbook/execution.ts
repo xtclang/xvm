@@ -531,9 +531,9 @@ export function debugSessionCases(): void {
         const [watch, watched] = data.watch as string[];
         assert.strictEqual((await debug.evaluate(watch, top.id, 'watch')).result, watched, 'What the call changed stays changed');
 
-        // a run that loops ends when it is cancelled, by its request's seq, and at the console's time limit when it is not
+        // a run that loops ends when it is canceled, by its request's seq, and at the console's time limit when it is not
         // the expected rejection is attached first, since the answer can come before the cancel's own
-        const looping = assert.rejects(debug.evaluate(data.loop, top.id, 'repl'), (error: Error) => error.message.includes(data.cancelled));
+        const looping = assert.rejects(debug.evaluate(data.loop, top.id, 'repl'), (error: Error) => error.message.includes(data.canceled));
         const request = await eventually(async () => debug.requests('evaluate').find(message => message.arguments?.expression === data.loop),
             message => message !== undefined, 'VS Code sends the loop to the debug adapter');
         await debug.request('cancel', { requestId: request!.seq });

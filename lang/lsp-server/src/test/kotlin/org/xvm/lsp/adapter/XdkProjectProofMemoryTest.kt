@@ -23,7 +23,7 @@ class XdkProjectProofMemoryTest {
     enum class Outcome {
         SUCCESS,
         REJECTED,
-        CANCELLED,
+        CANCELED,
         FAILURE,
     }
 
@@ -32,7 +32,7 @@ class XdkProjectProofMemoryTest {
     fun `property rename across 24 independent roots releases proof attempts`(outcome: Outcome) {
         CompilerTestSupport.configure()
         val watched = Watched()
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val modules =
             (0 until 24).map { index ->
                 val file = directory.toRealPath().resolve("Root$index.x").toFile()
@@ -56,14 +56,14 @@ class XdkProjectProofMemoryTest {
                         compilation.sourceTrees().forEach(watched::add)
                         if (watched.size > 24 * 3) {
                             when (outcome) {
-                                Outcome.CANCELLED -> cancelled.set(true)
+                                Outcome.CANCELED -> canceled.set(true)
                                 Outcome.FAILURE -> error("proof compiler failure")
                                 else -> Unit
                             }
                         }
                     }
                 },
-                cancelled::get,
+                canceled::get,
             )
         val target = modules.first()
         val at = "module Root0 { class Box { Int ".length
@@ -78,7 +78,7 @@ class XdkProjectProofMemoryTest {
                 assertThat(query.rename(target.uri, 0, at, "read")).isNull()
             }
 
-            Outcome.CANCELLED -> {
+            Outcome.CANCELED -> {
                 assertThatThrownBy { query.rename(target.uri, 0, at, "count") }
                     .isInstanceOf(CancellationException::class.java)
             }

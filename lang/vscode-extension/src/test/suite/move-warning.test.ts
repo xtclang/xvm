@@ -26,14 +26,14 @@ suite('File moves', () => {
      * [edit], which the client converts to [converted]; [asked] counts the requests. Its handling of a failed request is
      * the language client's: a cancellation the client did not ask for fails, and ContentModified answers nothing.
      */
-    function overtaken(answers: readonly ('overtaken' | 'cancelled' | 'opened' | 'edit')[], converted: vscode.WorkspaceEdit) {
+    function overtaken(answers: readonly ('overtaken' | 'canceled' | 'opened' | 'edit')[], converted: vscode.WorkspaceEdit) {
         const edit = { documentChanges: [] };
         const asked = { count: 0 };
         const client = {
             sendRequest: async () => {
                 const answer = answers[Math.min(asked.count++, answers.length - 1)];
                 if (answer === 'overtaken') throw new ResponseError(LSPErrorCodes.ContentModified, 'The content was modified');
-                if (answer === 'cancelled') throw new ResponseError(LSPErrorCodes.RequestCancelled, 'The request was cancelled');
+                if (answer === 'canceled') throw new ResponseError(LSPErrorCodes.RequestCancelled, 'The request was canceled');
                 // a document that opens with unsaved text as the server proves the move, as an untitled one with content does
                 if (answer === 'opened') await vscode.workspace.openTextDocument({ language: 'xtc', content: 'module Opened {}' });
                 return { edit };
@@ -104,13 +104,13 @@ suite('File moves', () => {
         assert.deepStrictEqual(warnings, []);
     });
 
-    test('a move whose proof the server cancelled, as a document closed, or during which a document with unsaved text opened, asks the server again', async () => {
+    test('a move whose proof the server canceled, as a document closed, or during which a document with unsaved text opened, asks the server again', async () => {
         const hand = vscode.Uri.joinPath(folder(), 'cardGame', 'Hand.x');
         const uses = new vscode.WorkspaceEdit();
         uses.replace(vscode.Uri.joinPath(folder(), 'cardGame', 'Player.x'), new vscode.Range(0, 0, 0, 4), 'PlayerHand');
         const before = new Set(vscode.workspace.textDocuments);
         try {
-            for (const first of ['cancelled', 'opened'] as const) {
+            for (const first of ['canceled', 'opened'] as const) {
                 const { client, asked } = overtaken([first, 'edit'], uses);
                 const warnings: string[] = [];
                 // run-InIBIg's X216 and run-Oz8vjq's X335: VS Code moved the files without the server's edits, and said nothing

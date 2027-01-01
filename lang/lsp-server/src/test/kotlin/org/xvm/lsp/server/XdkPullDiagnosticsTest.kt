@@ -522,10 +522,10 @@ class XdkPullDiagnosticsTest {
             assertThat(first.single().items).isEmpty()
             val previous = first.map { PreviousResultId(it.uri, it.resultId) }
             // as LSP4IJ pulls again a second after each answer: it waits, and its cancellation ends the wait
-            val cancelled = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(previous))
-            assertThat(cancelled).isNotDone()
+            val canceled = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(previous))
+            assertThat(canceled).isNotDone()
             assertThat(session.server.workspacePulls.held).isEqualTo(1)
-            cancelled.cancel(true)
+            canceled.cancel(true)
             assertThat(session.server.workspacePulls.held).isZero()
             val held = session.server.workspaceService.diagnostic(WorkspaceDiagnosticParams(previous))
             assertThat(held).isNotDone()

@@ -11,7 +11,7 @@ internal class CompilerImport(
     private val validate: (String) -> Unit,
 ) {
     /** Terminal outcome displayed for a compiler-model import operation. */
-    enum class Outcome { SUCCEEDED, CANCELLED, FAILED }
+    enum class Outcome { SUCCEEDED, CANCELED, FAILED }
 
     /** Identity of one preparation or import attempt, used to reject superseded completions. */
     class Operation(
@@ -88,10 +88,10 @@ internal class CompilerImport(
         operation: Operation,
         outcome: Outcome,
         detail: String? = null,
-        cancelled: () -> Boolean = { false },
+        canceled: () -> Boolean = { false },
     ): Result {
         val before = state.get()
-        if (before.retired) return Result(Outcome.CANCELLED, "Compiler import owner has been retired.")
+        if (before.retired) return Result(Outcome.CANCELED, "Compiler import owner has been retired.")
         check(before.operation === operation) { "Compiler import no longer owns this result" }
         val observed = runCatching(read)
         val validation =
@@ -103,10 +103,10 @@ internal class CompilerImport(
             }
         val result =
             when {
-                outcome == Outcome.CANCELLED || cancelled() -> {
+                outcome == Outcome.CANCELED || canceled() -> {
                     Result(
-                        Outcome.CANCELLED,
-                        "Import cancelled; previous compiler configuration retained.",
+                        Outcome.CANCELED,
+                        "Import canceled; previous compiler configuration retained.",
                     )
                 }
 
@@ -129,7 +129,7 @@ internal class CompilerImport(
                 result = result,
             )
         if (!state.compareAndSet(before, after)) {
-            if (state.get().retired) return Result(Outcome.CANCELLED, "Compiler import owner has been retired.")
+            if (state.get().retired) return Result(Outcome.CANCELED, "Compiler import owner has been retired.")
             error("Compiler import ownership changed")
         }
         return result

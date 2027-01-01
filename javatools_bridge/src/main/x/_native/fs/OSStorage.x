@@ -91,8 +91,8 @@ service OSStorage {
                         : watcher.onEvent(event, fileStore.dirFor(pathStringNode));
 
                     Int index = findWatcher.count;
-                    &cancel.whenComplete((cancelled, exception) -> {
-                        if (cancelled? || exception != Null) {
+                    &cancel.whenComplete((canceled, exception) -> {
+                        if (canceled? || exception != Null) {
                             removeWatch(pathStringDir, index, watcher);
                         } else if (!isFile && event == Created) {
                             // we had a request to watch a directory that has just been created

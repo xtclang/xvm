@@ -25,7 +25,7 @@ class XdkCodeActionCancellationTest {
     private val release = CountDownLatch(1)
 
     @Test
-    fun `a request cancelled during a proof runs no further proof`() {
+    fun `a request canceled during a proof runs no further proof`() {
         session { adapter, uri ->
             val start = compiles.get()
             // the request's base compile, then its first proof, of the first of three imports
@@ -34,11 +34,11 @@ class XdkCodeActionCancellationTest {
             assertThat(entered.awaited()).isTrue()
             request.cancel(false)
             release.countDown()
-            // the queue runs one query at a time, so the cancelled one has ended once a later one answers
+            // the queue runs one query at a time, so the canceled one has ended once a later one answers
             adapter.getSignatureHelpAsync(uri, 9, 15).awaited()
             assertThat(request.isCancelled).isTrue()
             assertThat(compiles.get() - start).isEqualTo(2)
-            // uncancelled, the same request runs every proof
+            // uncanceled, the same request runs every proof
             assertThat(adapter.getCodeActionsAsync(uri, Range(Position(9, 15), Position(9, 24)), emptyList()).awaited())
                 .isNotEmpty()
             assertThat(compiles.get() - start).isGreaterThan(2 + 5)

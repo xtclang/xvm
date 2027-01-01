@@ -870,7 +870,7 @@ public class xFuture
                 return "Not completed";
             }
             if (future.isCancelled()) {
-                return "<cancelled>";
+                return "<canceled>";
             }
             return future.isCompletedExceptionally()
                     ? "<failed>"

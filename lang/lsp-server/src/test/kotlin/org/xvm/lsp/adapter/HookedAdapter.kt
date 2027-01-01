@@ -45,12 +45,12 @@ internal fun hookedSet(
             object : ModuleSet.Planner {
                 override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan =
                     planner.plan(turn).also {
-                        if (it is ModuleSet.Plan.Compile) beforeCompile(turn.sourceModule(), planner::cancelled)
+                        if (it is ModuleSet.Plan.Compile) beforeCompile(turn.sourceModule(), planner::canceled)
                     }
 
                 override fun finished(done: ModuleSet.Done) = planner.finished(done)
 
-                override fun cancelled() = planner.cancelled()
+                override fun canceled() = planner.canceled()
             },
         )
     }

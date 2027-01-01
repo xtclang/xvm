@@ -455,13 +455,13 @@ public class xNanosTimer
 
                 @Override
                 public boolean cancel() {
-                    boolean fCancelled = super.cancel();
-                    Alarm   alarm      = m_alarm;
-                    if (alarm != null && fCancelled) {
+                    boolean fCanceled = super.cancel();
+                    Alarm   alarm     = m_alarm;
+                    if (alarm != null && fCanceled) {
                         alarm.unregister();
                         m_alarm = null;
                     }
-                    return fCancelled;
+                    return fCanceled;
                 }
 
                 private Alarm m_alarm;

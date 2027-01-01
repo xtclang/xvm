@@ -648,11 +648,11 @@ class XdkPartialAnalysisTest {
         assertThat(budgeted.pool()).isNull()
         assertThat(errors.errors.map { it.code }).containsExactly(Parser.INCOMPLETE_EXPRESSION)
 
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val listener =
             ErrorListener.cancellable(
-                ErrorListener.collecting { cancelled.set(true) },
-                cancelled::get,
+                ErrorListener.collecting { canceled.set(true) },
+                canceled::get,
             )
         assertThat(
             support
@@ -664,10 +664,10 @@ class XdkPartialAnalysisTest {
                     listener,
                 ).pool(),
         ).isNull()
-        assertThat(cancelled.get()).isTrue()
+        assertThat(canceled.get()).isTrue()
         val unread =
             object : ModuleInfo(root, false) {
-                override fun readSource(file: File): CharArray = error("A cancelled attempt must not read source")
+                override fun readSource(file: File): CharArray = error("A canceled attempt must not read source")
             }
         assertThat(
             support
@@ -876,32 +876,32 @@ class XdkPartialAnalysisTest {
         assertThat(errors.errors).hasSize(1)
         assertThat(budgeted.pool()).isNull()
 
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val listener =
             ErrorListener.cancellable(
-                ErrorListener.collecting { cancelled.set(true) },
-                cancelled::get,
+                ErrorListener.collecting { canceled.set(true) },
+                canceled::get,
             )
         val interrupted =
             EmbeddingSupport.instance().analyzeIncomplete(Source(text, URI), null, listener)
-        assertThat(cancelled.get()).isTrue()
+        assertThat(canceled.get()).isTrue()
         assertThat(interrupted.pool()).isNull()
-        val alreadyCancelled =
+        val alreadyCanceled =
             EmbeddingSupport.instance().analyzeIncomplete(Source(text, URI), null, listener)
-        assertThat(alreadyCancelled.sourceTrees()).isEmpty()
+        assertThat(alreadyCanceled.sourceTrees()).isEmpty()
     }
 
     @Test
     fun `cancellation during repository loading cannot advance into another compiler phase`() {
         CompilerTestSupport.configure()
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val errors = ErrorList()
         val input =
             object : ModuleRepository {
                 override fun getModuleNames(): Set<String> = emptySet()
 
                 override fun loadModule(name: String): ModuleStructure? {
-                    cancelled.set(true)
+                    canceled.set(true)
                     return null
                 }
 
@@ -915,9 +915,9 @@ class XdkPartialAnalysisTest {
                 .analyzeIncomplete(
                     Source("module Editing { void run(String value) { value.", URI),
                     input,
-                    ErrorListener.cancellable(errors, cancelled::get),
+                    ErrorListener.cancellable(errors, canceled::get),
                 )
-        assertThat(cancelled.get()).isTrue()
+        assertThat(canceled.get()).isTrue()
         assertThat(errors.errors.map { it.code }).containsExactly(Parser.UNEXPECTED_EOF)
         assertThat(analysis.pool()).isNull()
         assertThat(

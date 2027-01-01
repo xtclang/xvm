@@ -649,14 +649,14 @@ open when the Gradle daemon dies can remain in the temporary directory.
 
 **Timeouts.** The startup handshake has a five-minute deadline, against a hang. After one minute without
 a reply, Gradle asks whether the request is still running. Five more minutes without a response end the
-process. A responsive compile has no fixed time limit. A cancelled compile has five seconds to
+process. A responsive compile has no fixed time limit. A canceled compile has five seconds to
 stop before Gradle terminates the child, which also fails other tasks using it.
 
 ### Publishing Modules
 
 `ModuleSetBuild.write` stages compiled modules in the output directory. It rejects conflicting
 filenames, including names that differ only by case. It removes stale files for modules that
-failed and replaces successful outputs one file at a time. A cancelled compile writes nothing if
+failed and replaces successful outputs one file at a time. A canceled compile writes nothing if
 the cancel arrives before staging starts. A later one fails the task after the modules are written, and
 the next compile rebuilds them.
 

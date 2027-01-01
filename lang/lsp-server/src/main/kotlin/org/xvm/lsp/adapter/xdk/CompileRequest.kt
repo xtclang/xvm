@@ -16,15 +16,15 @@ internal class CompileRequest(
     val problem: String?,
     trace: CompilerQueueTrace,
     work: (CompileRequest) -> Unit,
-    /** An embedded build's compile: ends when the build is cancelled, never superseded by an edit. */
-    val buildCancelled: (() -> Boolean)? = null,
+    /** An embedded build's compile: ends when the build is canceled, never superseded by an edit. */
+    val buildCanceled: (() -> Boolean)? = null,
     /** The roots of the other discovered modules that declare this scope's module name, of which the graph takes none. */
     val duplicateOf: List<String> = emptyList(),
 ) {
     val result = CompletableFuture<CompilationResult>()
 
     /** A build's compile runs inside the build's own queued task, so it registers no work of its own. */
-    private val queued = if (buildCancelled == null) trace.task("compile", scope, result) { work(this) } else null
+    private val queued = if (buildCanceled == null) trace.task("compile", scope, result) { work(this) } else null
 
     /** The queued work of an editor compile. */
     val task: CompilerQueueTrace.Work get() = checkNotNull(queued) { "A build compile is never queued on its own" }

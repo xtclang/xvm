@@ -3387,7 +3387,7 @@ function codeActionCost(ends: Map<number, { outcome?: string; errorCode?: number
     return {
         requests: ends.size,
         answered: answered.length,
-        cancelled: [...ends.values()].filter(end => end.errorCode === -32800).length,
+        canceled: [...ends.values()].filter(end => end.errorCode === -32800).length,
         contentModified: [...ends.values()].filter(end => end.errorCode === -32801).length,
         answeredMs: quantiles(answered.map(([, end]) => end.elapsedMs ?? 0)),
         answeredCompiles: { total: answered.reduce((sum, [id]) => sum + (perRequest.get(id) ?? 0), 0), ...quantiles(answered.map(([id]) => perRequest.get(id) ?? 0)) },

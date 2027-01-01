@@ -85,14 +85,14 @@ class DiagnosticResultMessagesTest {
 
     @Test
     fun `cancellation and errors record no report the client never consumed`() {
-        request("cancelled")
+        request("canceled")
         outgoing.consume(
             NotificationMessage().apply {
                 method = "$/cancelRequest"
-                params = CancelParams().apply { id = "cancelled" }
+                params = CancelParams().apply { id = "canceled" }
             },
         )
-        reply("cancelled", "ignored", items = 1)
+        reply("canceled", "ignored", items = 1)
         request("failed")
         incoming.consume(
             ResponseMessage().apply {

@@ -109,7 +109,7 @@ class ExecutionTraceTest {
                     .filter { it["event"].asString == "end" }
                     .first()["outcome"]
                     .asString,
-            ).isEqualTo("cancelled")
+            ).isEqualTo("canceled")
         }
     }
 

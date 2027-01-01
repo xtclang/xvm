@@ -238,15 +238,15 @@ class ModuleCompilerTest {
      * cancellation check. Request cancellation there without depending on the number of polls.
      */
     private static ErrorListener cancelAfterEmission() {
-        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicBoolean canceled = new AtomicBoolean();
         ErrorList errors = new ErrorList() {
             @Override
             public boolean hasSeriousErrors() {
-                cancelled.set(true);
+                canceled.set(true);
                 return super.hasSeriousErrors();
             }
         };
-        return ErrorListener.cancellable(errors, cancelled::get);
+        return ErrorListener.cancellable(errors, canceled::get);
     }
 
     /**

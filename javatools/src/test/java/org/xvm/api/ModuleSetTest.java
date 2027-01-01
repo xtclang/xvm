@@ -1117,7 +1117,7 @@ class ModuleSetTest {
             }
 
             @Override
-            public boolean cancelled() {
+            public boolean canceled() {
                 ++polls;
                 return false;
             }
@@ -1146,7 +1146,7 @@ class ModuleSetTest {
     }
 
     @Test
-    void whatThePlannerThrowsAsItIsAskedWhetherTheCallIsCancelledEndsTheCall() throws IOException {
+    void whatThePlannerThrowsAsItIsAskedWhetherTheCallIsCanceledEndsTheCall() throws IOException {
         class Throwing implements ModuleSet.Planner {
             final int                   at;
             final IllegalStateException thrown   = new IllegalStateException("the planner's own failure");
@@ -1170,7 +1170,7 @@ class ModuleSetTest {
             }
 
             @Override
-            public boolean cancelled() {
+            public boolean canceled() {
                 if (planned && ++asked == at) {
                     throw thrown;
                 }
@@ -1421,7 +1421,7 @@ class ModuleSetTest {
                 sourceModule("Pong", withLast(PONG, BROKEN), throwing)));
         assertSame(thrown, assertThrows(RuntimeException.class, () -> compiler.compileModuleSet(both)));
 
-        // from a listener and finished(), and from a listener and cancelled()
+        // from a listener and finished(), and from a listener and canceled()
         for (boolean asked : List.of(false, true)) {
             var heard = new AtomicInteger();
             var one   = new ModuleSet(List.of(sourceModule("Library", withLast(LIBRARY, BROKEN), ErrorListener.collecting(err -> {
@@ -1440,7 +1440,7 @@ class ModuleSetTest {
                 }
 
                 @Override
-                public boolean cancelled() {
+                public boolean canceled() {
                     if (asked && heard.get() > 0) {
                         throw thrown;
                     }
@@ -1492,7 +1492,7 @@ class ModuleSetTest {
     }
 
     @Test
-    void aModuleWhoseListenerAsksToStopForItsOwnErrorsFailedAndWasNotCancelled() throws IOException {
+    void aModuleWhoseListenerAsksToStopForItsOwnErrorsFailedAndWasNotCanceled() throws IOException {
         // an ErrorList asks to stop once it heard a fatal error, or as many errors as it holds
         var fatal  = new ErrorList(25);
         var budget = new ErrorList(1);
@@ -1506,17 +1506,17 @@ class ModuleSetTest {
     }
 
     @Test
-    void aCancelledCallPlansNothingAndItsModulesHearNothing() throws IOException {
+    void aCanceledCallPlansNothingAndItsModulesHearNothing() throws IOException {
         var heard = new ArrayList<String>();
         var errs  = new HashMap<String, ErrorList>();
         ModuleSetBuild build = compiler.compileModuleSet(new ModuleSet(List.of(
                 sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> true));
 
-        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.CANCELLED), build.outcomes()::toString);
+        assertTrue(build.outcomes().stream().allMatch(outcome -> outcome.status() == Status.CANCELED), build.outcomes()::toString);
         assertFalse(build.succeeded());
         // no plan: only the outcomes, in the order given, as modules that did not load have no imports
-        assertEquals(List.of("finished Importer CANCELLED without", "finished Library CANCELLED without"), heard);
+        assertEquals(List.of("finished Importer CANCELED without", "finished Library CANCELED without"), heard);
         assertTrue(errs.values().stream().allMatch(list -> list.getErrors().isEmpty()), errs::toString);
     }
 
@@ -1534,8 +1534,8 @@ class ModuleSetTest {
                 planner(Map.of(), new ArrayList<>(), () -> true));
 
         assertAll(
-                () -> assertEquals(List.of(Status.CANCELLED, Status.CANCELLED,
-                                Status.CANCELLED, Status.CANCELLED),
+                () -> assertEquals(List.of(Status.CANCELED, Status.CANCELED,
+                                Status.CANCELED, Status.CANCELED),
                         build.outcomes().stream().map(Outcome::status).toList()),
                 () -> assertEquals(List.of(), codes(errs)));
     }
@@ -1552,7 +1552,7 @@ class ModuleSetTest {
                 planner(Map.of(), new ArrayList<>(), first::hasSeriousErrors));
 
         assertAll(
-                () -> assertEquals(List.of(Status.FAILED, Status.CANCELLED),
+                () -> assertEquals(List.of(Status.FAILED, Status.CANCELED),
                         build.outcomes().stream().map(Outcome::status).toList()),
                 () -> assertEquals(List.of(EmbeddingSupport.ERR_DUPLICATE_MODULE), codes(first)),
                 () -> assertEquals(List.of(), codes(second)));
@@ -1576,14 +1576,14 @@ class ModuleSetTest {
                     return new ModuleInfo(source, false);
                 }, errs)));
 
-        // Ping and Pong compile together; cancelling during Ping's second load should spare
+        // Ping and Pong compile together; canceling during Ping's second load should spare
         // Pong a second load, even if its source has disappeared
         ModuleSetBuild build = compiler.compileModuleSet(set,
                 planner(Map.of(), new ArrayList<>(), () -> pingLoads.get() == 2));
 
         assertAll(
                 () -> assertEquals(1, pongLoads.get()),
-                () -> assertEquals(List.of(Status.CANCELLED, Status.CANCELLED),
+                () -> assertEquals(List.of(Status.CANCELED, Status.CANCELED),
                         build.outcomes().stream().map(Outcome::status).toList()),
                 () -> assertEquals(List.of(), codes(errs)));
     }
@@ -1598,17 +1598,17 @@ class ModuleSetTest {
                 sourceModule("Importer", IMPORTER, errs),
                 sourceModule("Library", LIBRARY, errs))), planner(Map.of(), heard, () -> {
                     // the host cancels as it hears that Library compiled
-                    boolean cancelled = cancel.get() || heard.contains("finished Library COMPILED with");
-                    cancel.set(cancelled);
-                    if (cancelled) {
+                    boolean canceled = cancel.get() || heard.contains("finished Library COMPILED with");
+                    cancel.set(canceled);
+                    if (canceled) {
                         answers.incrementAndGet();
                     }
-                    return cancelled;
+                    return canceled;
                 }));
 
         assertEquals(Status.COMPILED, build.outcome("Library").orElseThrow().status(), build.outcomes()::toString);
-        assertEquals(Status.CANCELLED, build.outcome("Importer").orElseThrow().status(), build.outcomes()::toString);
-        assertEquals(List.of("plan Library", "finished Library COMPILED with", "finished Importer CANCELLED without"), heard);
+        assertEquals(Status.CANCELED, build.outcome("Importer").orElseThrow().status(), build.outcomes()::toString);
+        assertEquals(List.of("plan Library", "finished Library COMPILED with", "finished Importer CANCELED without"), heard);
         assertTrue(errs.values().stream().allMatch(list -> list.getErrors().isEmpty()), errs::toString);
         assertEquals(1, answers.get());
     }
@@ -1743,9 +1743,9 @@ class ModuleSetTest {
 
     /**
      * A planner that says what it heard, as {@link #planner(Map, List)}, and whose host cancels
-     * the call once {@code cancelled} answers true.
+     * the call once {@code canceled} answers true.
      */
-    private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard, BooleanSupplier cancelled) {
+    private ModuleSet.Planner planner(Map<String, Plan> plans, List<String> heard, BooleanSupplier canceled) {
         return new ModuleSet.Planner() {
             @Override
             public Plan plan(ModuleSet.Turn turn) {
@@ -1760,8 +1760,8 @@ class ModuleSetTest {
             }
 
             @Override
-            public boolean cancelled() {
-                return cancelled.getAsBoolean();
+            public boolean canceled() {
+                return canceled.getAsBoolean();
             }
         };
     }

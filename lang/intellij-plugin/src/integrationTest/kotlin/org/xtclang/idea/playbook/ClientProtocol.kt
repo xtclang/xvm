@@ -91,7 +91,7 @@ class ClientProtocol(
     ): JsonElement =
         with(driver) {
             awaitUi("installed client response: $method", HANG_LIMIT) { future.isDone() }
-            if (future.isCancelled()) throw CancellationException("$method was cancelled")
+            if (future.isCancelled()) throw CancellationException("$method was canceled")
             if (future.isCompletedExceptionally()) {
                 // Throw locally: ResponseError is not Java-serializable, so throwing it through
                 // Driver's JMX transport would hide the actual protocol failure.

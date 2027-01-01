@@ -115,12 +115,12 @@ class ResourceFileWatchersTest {
             .use { watchers ->
                 val root = setOf("file:///external/a/")
                 val first = watchers.update(client, root).awaited()
-                deadlines.awaited() // completed registration's cancelled timer
+                deadlines.awaited() // completed registration's canceled timer
                 val empty = watchers.update(client, emptySet())
                 deadlines.awaited().complete(null)
                 assertThat(empty.awaited()).isEmpty()
                 val replacing = watchers.update(client, root)
-                deadlines.awaited() // replacement registration's cancelled timer
+                deadlines.awaited() // replacement registration's canceled timer
                 deadlines.awaited().complete(null) // retire the unanswered removal retry
                 val second = replacing.awaited()
                 assertThat(second.values).doesNotContainAnyElementsOf(first.values)

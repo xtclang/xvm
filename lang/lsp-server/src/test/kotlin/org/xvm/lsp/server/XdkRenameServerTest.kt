@@ -636,7 +636,7 @@ class XdkRenameServerTest {
                 val kind = if (method == "xtc/rename") "rename_proposal" else "rename"
                 awaitUntil { lines.any { it.startsWith("project query: kind=$kind ") } }
                 assertThat(lines.single { it.startsWith("project query: kind=$kind ") })
-                    .contains("outcome=cancelled")
+                    .contains("outcome=canceled")
                     .contains("compiles=1 in")
             } finally {
                 release.countDown()

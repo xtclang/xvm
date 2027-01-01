@@ -22,7 +22,7 @@ import org.gradle.api.logging.Logging;
  * closes the others that no compile uses. One that no compile has used for a while is closed too, and so is one in
  * which a compile failed with an exception or an internal error of the compiler, as a class whose static initializer
  * failed stays failed for as long as its process runs. This closes a compiler only once no compile uses it. A process
- * can also end by itself, or be ended by a cancelled compile that does not stop, which fails the other compiles in it;
+ * can also end by itself, or be ended by a canceled compile that does not stop, which fails the other compiles in it;
  * the next lease then makes another.
  *
  * <p>Gradle keeps a plugin's class loader for as long as builds in the daemon use the same plugin, and this belongs to

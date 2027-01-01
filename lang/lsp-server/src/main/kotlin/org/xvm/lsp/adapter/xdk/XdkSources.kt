@@ -99,8 +99,8 @@ internal class XdkSources
         /** ModuleInfo memoizes parsed trees. Keep graph captures free of compiler-owned state. */
         fun freshCompilationInput(): XdkSources = replay(root, inputs, text.mapKeys { it.key.path })
 
-        fun resourcesCurrent(cancelled: () -> Boolean): Boolean =
-            resources == XdkResources.capture(root, configuredResourceRoots, text.values, cancelled)
+        fun resourcesCurrent(canceled: () -> Boolean): Boolean =
+            resources == XdkResources.capture(root, configuredResourceRoots, text.values, canceled)
 
         override fun getResourceDir(): ResourceDir = resourceDirectory
 
@@ -249,7 +249,7 @@ internal class XdkSources
             fun sourceFiles(
                 root: File,
                 buffers: Collection<File>,
-                cancelled: () -> Boolean,
+                canceled: () -> Boolean,
             ): Pair<Set<File>, Set<File>> {
                 val directory = File(root.parentFile, root.nameWithoutExtension).toPath()
                 val files = linkedSetOf(root)
@@ -279,7 +279,7 @@ internal class XdkSources
                             ): FileVisitResult = exc?.let(::gone) ?: FileVisitResult.CONTINUE
 
                             private fun visit(path: Path): FileVisitResult {
-                                if (cancelled()) throw CancellationException()
+                                if (canceled()) throw CancellationException()
                                 val file = path.toFile().canonicalFile
                                 when {
                                     !file.toPath().startsWith(directory) -> Unit
@@ -308,17 +308,17 @@ internal class XdkSources
                 root: File,
                 overlays: Map<String, String>,
                 resourceRoots: List<File>? = null,
-                cancelled: () -> Boolean,
+                canceled: () -> Boolean,
             ): XdkSources {
                 val buffers =
                     overlays.entries
                         .mapNotNull { (uri, text) -> file(uri)?.let { it to Overlay(uri, text) } }
                         .toMap()
-                val (files, directories) = sourceFiles(root, buffers.keys, cancelled)
+                val (files, directories) = sourceFiles(root, buffers.keys, canceled)
                 val text =
                     files
                         .mapNotNull { file ->
-                            if (cancelled()) throw CancellationException()
+                            if (canceled()) throw CancellationException()
                             (buffers[file]?.text ?: readUnlessGone(file, root))?.let { file to it }
                         }.toMap()
                 return XdkSources(
@@ -326,7 +326,7 @@ internal class XdkSources
                     text,
                     directories,
                     buffers.filterKeys { it in files }.mapValues { it.value.uri },
-                    XdkResources.capture(root, resourceRoots, text.values, cancelled),
+                    XdkResources.capture(root, resourceRoots, text.values, canceled),
                     resourceRoots,
                 )
             }

@@ -21,7 +21,7 @@ import kotlin.time.Duration
 /**
  * The tools that build and run the workspace's code, as a model calls them: `xtc_build` compiles its modules, `xtc_test`
  * runs their xunit tests, and `xtc_run` runs a module, whose program may outlive the call. No program outlives a call
- * that is cancelled, or the workspace.
+ * that is canceled, or the workspace.
  */
 class RunToolsTest {
     @TempDir lateinit var directory: Path
@@ -65,13 +65,13 @@ class RunToolsTest {
     }
 
     @Test
-    fun `a build that stops before it has modules says why, and one that was cancelled that it was`() {
+    fun `a build that stops before it has modules says why, and one that was canceled that it was`() {
         val roots = Roots(listOf(directory.toFile()))
         val changed = BuildDiagnostic(severity = BuildDiagnostic.ERROR, code = "CHANGED", message = "CHANGED: files changed on disk")
         val stopped = BuildResponse(cancelled = true, diagnostics = listOf(DocumentDiagnostics("urn:app", listOf(changed))))
         assertThat(buildReport(stopped, roots))
             .isEqualTo("The build did not finish.\n\n1 error:\n  urn:app:1:1 error CHANGED: files changed on disk\n")
-        assertThat(buildReport(BuildResponse(cancelled = true), roots)).isEqualTo("The build was cancelled.\n")
+        assertThat(buildReport(BuildResponse(cancelled = true), roots)).isEqualTo("The build was canceled.\n")
         assertThat(buildReport(BuildResponse(succeeded = true), roots)).startsWith("Nothing was built: ")
     }
 
@@ -140,7 +140,7 @@ class RunToolsTest {
 
     @Test
     @Slow
-    fun `a cancelled xtc_run or xtc_debug ends its program, while it waits for it and once it has its answer`() {
+    fun `a canceled xtc_run or xtc_debug ends its program, while it waits for it and once it has its answer`() {
         write("Spin.x", SPIN)
         // a process ends with its program, so that its end says that the program's was
         withTools(LIVELOCK_LIMITS.copy(idle = Duration.ZERO)) { workspace, tools ->

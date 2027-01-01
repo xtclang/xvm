@@ -413,7 +413,7 @@ Lines and names are cut, with a `…`, so that one of them can't fill the answer
 | How often a client that waits is written to | every second | The server sees only then that a client left, and cancels its call. | `KEEP_ALIVE` |
 | A token that the server makes up | 32 random bytes, as 64 hex digits | | `TOKEN_BYTES` |
 | A call that a change of the files overtakes | 5 new tries | The agent is told to call again. | `OVERTAKEN_LIMIT` |
-| Calls that still run when standard input ends | 10 seconds | They are cancelled, with an error, and have 10 more to stop. | `ANSWER_LIMIT`, `CANCEL_LIMIT` |
+| Calls that still run when standard input ends | 10 seconds | They are canceled, with an error, and have 10 more to stop. | `ANSWER_LIMIT`, `CANCEL_LIMIT` |
 | A language server that still starts when the MCP server ends | 30 seconds | The process no longer waits for it. | `START_LIMIT` |
 | How long a client may keep the list of tools | 1 hour | It asks again. The list is the same while the server runs. | `CACHE_TTL` |
 

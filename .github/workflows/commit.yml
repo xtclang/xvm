@@ -1396,7 +1396,7 @@ jobs:
                   echo "lang-complete     : $LANG_COMPLETE_RESULT"
                   echo "integration-test  : $INTEGRATION_RESULT"
                   if [ "$CHANGES_RESULT" != "success" ]; then
-                    echo "❌ classifying the changes failed or was cancelled"
+                    echo "❌ classifying the changes failed or was canceled"
                     exit 1
                   fi
                   if [ "${{ github.event_name }}" != "workflow_dispatch" ] && \
@@ -1405,24 +1405,24 @@ jobs:
                     exit 0
                   fi
                   if [ "$PLAN_RESULT" != "success" ]; then
-                    echo "❌ planning the lang checks failed or was cancelled"
+                    echo "❌ planning the lang checks failed or was canceled"
                     exit 1
                   fi
                   if [ "$BUILD_RESULT" != "success" ]; then
-                    echo "❌ build-and-test failed or was cancelled"
+                    echo "❌ build-and-test failed or was canceled"
                     exit 1
                   fi
                   # skipped when the change needs no lang check, or a Windows-only run has none
                   if [ "$LANG_RESULT" != "success" ] && [ "$LANG_RESULT" != "skipped" ]; then
-                    echo "❌ the lang checks failed or were cancelled"
+                    echo "❌ the lang checks failed or were canceled"
                     exit 1
                   fi
                   if [ "$LSP_TESTS_RESULT" != "success" ] && [ "$LSP_TESTS_RESULT" != "skipped" ]; then
-                    echo "❌ the LSP server's tests failed or were cancelled"
+                    echo "❌ the LSP server's tests failed or were canceled"
                     exit 1
                   fi
                   if [ "$MCP_TESTS_RESULT" != "success" ] && [ "$MCP_TESTS_RESULT" != "skipped" ]; then
-                    echo "❌ the MCP server's tests failed or were cancelled"
+                    echo "❌ the MCP server's tests failed or were canceled"
                     exit 1
                   fi
                   if [ "$LANG_COMPLETE_RESULT" != "success" ] && [ "$LANG_COMPLETE_RESULT" != "skipped" ]; then
@@ -1432,7 +1432,7 @@ jobs:
                   if [ "$INTEGRATION_RESULT" = "skipped" ] && [ "${{ github.event.inputs.platforms }}" = "windows-latest" ]; then
                     echo "✅ integration-test skipped: it needs the Ubuntu build, which a Windows-only run does not have"
                   elif [ "$INTEGRATION_RESULT" != "success" ]; then
-                    echo "❌ integration-test failed or was cancelled"
+                    echo "❌ integration-test failed or was canceled"
                     exit 1
                   fi
                   echo "✅ All required jobs completed successfully"

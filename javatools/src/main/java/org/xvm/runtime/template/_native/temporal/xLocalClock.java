@@ -283,12 +283,12 @@ public class xLocalClock
          * Called when the alarm is canceled by the natural code.
          */
         public boolean cancel() {
-            boolean        fCancelled = m_trigger.cancel();
-            ServiceContext context    = f_refCallback.get();
-            if (context != null && fCancelled && f_Registered) {
+            boolean        fCanceled = m_trigger.cancel();
+            ServiceContext context   = f_refCallback.get();
+            if (context != null && fCanceled && f_Registered) {
                 context.f_container.unregisterNativeCallback();
             }
-            return fCancelled;
+            return fCanceled;
         }
 
         /**

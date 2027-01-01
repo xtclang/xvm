@@ -79,8 +79,8 @@ internal class DiagnosticResultMessages(
             val current = params?.textDocument?.uri?.let(snapshot)
             synchronized(lock) {
                 val close = (message as? NotificationMessage)?.params as? DidCloseTextDocumentParams
-                val cancelled = (message as? NotificationMessage)?.params as? CancelParams
-                cancelled?.let { requests.remove(it.id) }
+                val canceled = (message as? NotificationMessage)?.params as? CancelParams
+                canceled?.let { requests.remove(it.id) }
                 if (close != null) {
                     val uri = close.textDocument.uri
                     requests.values.removeIf { it.uri == uri }

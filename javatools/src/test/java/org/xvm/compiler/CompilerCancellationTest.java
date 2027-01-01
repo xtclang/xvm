@@ -13,13 +13,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * Cancelling registration is an ordinary incomplete outcome, not an internal compiler failure.
+ * Canceling registration is an ordinary incomplete outcome, not an internal compiler failure.
  */
 class CompilerCancellationTest {
     @Test
     void canceledRegistrationDoesNotThrowOrInventAnError() {
         var errors = new ErrorList();
-        var syntax = new Parser(new Source("module Cancelled {}"), errors).parseSource();
+        var syntax = new Parser(new Source("module Canceled {}"), errors).parseSource();
         var module = (TypeCompositionStatement) syntax.getStatements().getLast();
         var compiler = new Compiler(module, ErrorListener.cancellable(errors, () -> true));
         assertNull(compiler.generateInitialFileStructure());

@@ -36,11 +36,11 @@ import kotlin.time.Duration.Companion.seconds
  * of events, which the answer ends.
  *
  * - A modern request names its revision in its `_meta`, and its headers repeat what it is about. A client that is gone
- *   has cancelled its call.
+ *   has canceled its call.
  * - A legacy client starts with `initialize`, whose answer gives it an ID for its session ([SESSION]). It cancels a call
  *   by `notifications/cancelled`, for which the server finds the call by the session's ID and the request's, as every
  *   client numbers its requests alike. The server knows a session only while a call of it runs, so none has to be ended,
- *   and one outlives the server's restart. A client that is gone has cancelled its call here too: the legacy revisions
+ *   and one outlives the server's restart. A client that is gone has canceled its call here too: the legacy revisions
  *   would have it go on, for a client that asks for the rest of the answer later, but this server doesn't keep any.
  *
  * The tools write files and run programs, so the endpoint takes requests only from this machine's user: with [token] as
@@ -113,14 +113,14 @@ internal class McpHttp(
                 throw Refusal(HTTP_BAD_REQUEST, error, id.takeIf(JsonElement::isIdentifier))
             }
         val call = session?.takeIf { era == Era.Legacy }?.let { LegacyCall(it, id) }
-        val cancelled = CompletableFuture<Unit>()
-        val twin = call?.let { running.putIfAbsent(it, cancelled) }
+        val canceled = CompletableFuture<Unit>()
+        val twin = call?.let { running.putIfAbsent(it, canceled) }
         if (twin != null) throw Refusal(HTTP_BAD_REQUEST, "The request $id is still running.")
         val opened = if (initializes && era == Era.Legacy) UUID.randomUUID().toString() else null
         opened?.let { exchange.responseHeaders[SESSION] = it }
         val reply = Reply(exchange, era)
         try {
-            server.exchange(text, keepAlive, reply::send, reply::idle, cancelled, client = "session ${opened ?: session ?: "none"}")
+            server.exchange(text, keepAlive, reply::send, reply::idle, canceled, client = "session ${opened ?: session ?: "none"}")
         } finally {
             call?.let(running::remove)
         }
@@ -189,7 +189,7 @@ internal class McpHttp(
 
         fun idle() = event(":\n\n")
 
-        /** Ends the answer: a call that its client cancelled has none, and its stream ends without one. */
+        /** Ends the answer: a call that its client canceled has none, and its stream ends without one. */
         fun end() {
             if (exchange.responseCode == UNANSWERED) idle()
         }

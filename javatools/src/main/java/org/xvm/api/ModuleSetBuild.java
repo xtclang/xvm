@@ -154,11 +154,11 @@ public final class ModuleSetBuild {
          */
         SKIPPED,
         /**
-         * The host cancelled the call ({@link ModuleSet.Planner#cancelled()}) before its group
+         * The host canceled the call ({@link ModuleSet.Planner#canceled()}) before its group
          * compiled or while it did, and it heard no error of its own; it heard nothing more of the
          * call.
          */
-        CANCELLED;
+        CANCELED;
 
         /**
          * @return true if a module came out of it, whose file its outcome holds

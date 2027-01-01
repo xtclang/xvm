@@ -196,11 +196,11 @@ class XdkGenericHeaderTest {
                 .instance()
                 .analyzeIncomplete(incomplete.source.copy(), incomplete.cursor, null, ErrorList(1))
         assertThat(stopped.cursorBindings()).isEmpty()
-        val cancelled = ErrorListener.cancellable(ErrorList()) { true }
+        val canceled = ErrorListener.cancellable(ErrorList()) { true }
         assertThat(
             EmbeddingSupport
                 .instance()
-                .analyzeIncomplete(incomplete.source.copy(), incomplete.cursor, null, cancelled)
+                .analyzeIncomplete(incomplete.source.copy(), incomplete.cursor, null, canceled)
                 .cursorBindings(),
         ).isEmpty()
     }

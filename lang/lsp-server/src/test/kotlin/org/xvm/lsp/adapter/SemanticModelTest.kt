@@ -273,7 +273,7 @@ class SemanticModelTest {
             EmbeddingSupport
                 .instance()
                 .compileModule(
-                    Source("module Cancelled {}", URI),
+                    Source("module Canceled {}", URI),
                     null,
                     ErrorListener.cancellable(ErrorList()) { true },
                 )

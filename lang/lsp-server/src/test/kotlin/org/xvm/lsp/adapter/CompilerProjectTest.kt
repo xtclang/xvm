@@ -46,14 +46,14 @@ class CompilerProjectTest {
     }
 
     @Test
-    fun `a cancelled compile does not parse or invent an error`() {
+    fun `a canceled compile does not parse or invent an error`() {
         val root = fixture()
         CompilerTestSupport.configure()
         val errors = ErrorList()
         val listener = ErrorListener.cancellable(errors) { true }
         val sources =
             object : ModuleInfo(root, false) {
-                override fun readSource(file: File): CharArray = error("Cancelled source must not be read")
+                override fun readSource(file: File): CharArray = error("Canceled source must not be read")
             }
         val support = EmbeddingSupport.instance()
         val result = support.compileModule(sources, null, listener)

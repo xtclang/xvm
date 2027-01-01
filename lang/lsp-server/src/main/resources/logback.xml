@@ -93,7 +93,7 @@
         <appender-ref ref="FILE"/>
     </logger>
     <!-- Eclipse LSP4J, through java.util.logging: only errors. Its warnings are of what an editor does routinely, such as
-         cancelling a request that the server has already answered -->
+         canceling a request that the server has already answered -->
     <logger name="org.eclipse.lsp4j" level="ERROR"/>
 
     <!-- Root logger sends to both stderr (for IntelliJ) and file (for tailing) -->

@@ -45,12 +45,12 @@ internal class XdkResourceHashes(
     fun hash(
         path: Path,
         attributes: BasicFileAttributes,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): String {
         val observed = changed(path)?.let { Observed(attributes.size(), attributes.lastModifiedTime(), it, attributes.fileKey()) }
         hashes[path]?.takeIf { observed != null && it.observed == observed }?.let { return it.hash }
         val reading = now()
-        val hash = digest(path, cancelled)
+        val hash = digest(path, canceled)
         if (observed != null && observed.changed.toInstant() < reading - settled) {
             if (hashes.size >= LIMIT) hashes.clear()
             hashes[path] = Hashed(observed, hash)
@@ -62,13 +62,13 @@ internal class XdkResourceHashes(
 
     private fun digest(
         path: Path,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): String {
         val hash = MessageDigest.getInstance("SHA-256")
         read(path).use { input ->
             val buffer = ByteArray(8192)
             while (true) {
-                if (cancelled()) throw CancellationException()
+                if (canceled()) throw CancellationException()
                 val count = input.read(buffer)
                 if (count < 0) break
                 hash.update(buffer, 0, count)

@@ -46,11 +46,11 @@ public class ErrorListenerCancelTest {
     }
 
     /**
-     * Cancelling says nothing about what was reported. A host that cancels still has the
+     * Canceling says nothing about what was reported. A host that cancels still has the
      * diagnostics gathered up to that point, and may well want to publish them.
      */
     @Test
-    public void testCancellingDoesNotDiscardWhatWasAlreadyReported() {
+    public void testCancelingDoesNotDiscardWhatWasAlreadyReported() {
         ErrorList     errs  = new ErrorList(UNLIMITED);
         AtomicBoolean stop  = new AtomicBoolean();
         ErrorListener quits = cancellable(errs, stop::get);
@@ -93,11 +93,11 @@ public class ErrorListenerCancelTest {
     }
 
     /**
-     * A branch still buffers: cancelling is about stopping the work, not about changing where the
+     * A branch still buffers: canceling is about stopping the work, not about changing where the
      * work that did happen was reported.
      */
     @Test
-    public void testCancellingDoesNotChangeWhereABranchReports() {
+    public void testCancelingDoesNotChangeWhereABranchReports() {
         var seen = new ArrayList<String>();
         ErrorListener quits  = cancellable(ErrorListener.collecting(err -> seen.add(err.getCode())), () -> false);
         ErrorListener branch = quits.branch(null);

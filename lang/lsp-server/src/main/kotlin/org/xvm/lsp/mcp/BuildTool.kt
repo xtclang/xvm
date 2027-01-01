@@ -11,7 +11,7 @@ import java.io.File
  * `xtc_build`: the language server's embedded build (`xtc/build`), of the files as they are on disk: every module, a
  * workspace folder's, or one module and those it depends on, into the server's memory, and with `write` to .xtc files
  * too, as an editor's Build writes them. It says each module's outcome and the build's errors and warnings, one line
- * each, up to [PROBLEM_LINES]. A cancelled call cancels the build.
+ * each, up to [PROBLEM_LINES]. A canceled call cancels the build.
  */
 internal fun buildTool(
     workspace: McpWorkspace,
@@ -60,7 +60,7 @@ internal fun buildReport(
             // a build that stopped for a reason of its own says it as a problem
             modules.isEmpty() && build.diagnostics.isNotEmpty() -> "The build did not finish."
 
-            build.cancelled -> "The build was cancelled."
+            build.cancelled -> "The build was canceled."
 
             build.succeeded -> "The build succeeded: ${counted(modules.size, "module")}."
 

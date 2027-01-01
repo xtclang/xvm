@@ -81,13 +81,13 @@ export async function refreshCompilerBuild(prepare = false, selected?: vscode.Wo
                 return await runCompilerTask(task, cancellation.token, message => progress.report({ message }));
             } finally { cancel.dispose(); }
         });
-        const result = model.finish(claim, cancellation.token.isCancellationRequested ? 'cancelled' : outcome.outcome, outcome.message);
+        const result = model.finish(claim, cancellation.token.isCancellationRequested ? 'canceled' : outcome.outcome, outcome.message);
         if (result.outcome === 'failed') throw new Error(result.message);
         if (result.outcome === 'succeeded' && imports.get(key) === model) await updateCompilerConfiguration();
     } catch (error) {
         // finish only while this operation still owns the model; a validation failure already
         // retired it. Errors are rethrown below after recording the terminal model state.
-        if (model.isRunning(claim)) model.finish(claim, cancellation.token.isCancellationRequested ? 'cancelled' : 'failed', String(error));
+        if (model.isRunning(claim)) model.finish(claim, cancellation.token.isCancellationRequested ? 'canceled' : 'failed', String(error));
         if (!cancellation.token.isCancellationRequested) throw error;
     } finally {
         if (activeImports.get(key) === cancellation) activeImports.delete(key);

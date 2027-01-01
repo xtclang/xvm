@@ -88,18 +88,18 @@ class EmbeddingSourceSnapshotTest {
         member.parentFile.mkdirs()
         root.writeText("module Project {}")
         member.writeText("class Child {}")
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val sources =
             object : ModuleInfo(root, false) {
                 override fun readSource(file: File): CharArray =
                     super.readSource(file).also {
-                        if (file == member) cancelled.set(true)
+                        if (file == member) canceled.set(true)
                     }
             }
         CompilerTestSupport.configure()
         val errors = ErrorList()
-        val result = EmbeddingSupport.instance().compileModule(sources, null, ErrorListener.cancellable(errors, cancelled::get))
-        assertThat(cancelled.get()).isTrue()
+        val result = EmbeddingSupport.instance().compileModule(sources, null, ErrorListener.cancellable(errors, canceled::get))
+        assertThat(canceled.get()).isTrue()
         assertThat(result.succeeded()).isFalse()
         assertThat(result.parsed()).isNull()
         assertThat(errors.errors).isEmpty()

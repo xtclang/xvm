@@ -31,8 +31,8 @@ class CompilerImportTest {
     }
 
     @Test
-    fun `cancelled and failed builds cannot publish even a valid newly written report`() {
-        listOf(CompilerImport.Outcome.CANCELLED, CompilerImport.Outcome.FAILED).forEach { outcome ->
+    fun `canceled and failed builds cannot publish even a valid newly written report`() {
+        listOf(CompilerImport.Outcome.CANCELED, CompilerImport.Outcome.FAILED).forEach { outcome ->
             disk.set("original")
             imports.current()
             val operation = imports.begin(true)
@@ -66,7 +66,7 @@ class CompilerImportTest {
     fun `late completion cannot retire a newer import or replace its model`() {
         imports.current()
         val first = imports.begin(false)
-        imports.finish(first, CompilerImport.Outcome.CANCELLED)
+        imports.finish(first, CompilerImport.Outcome.CANCELED)
         val next = imports.begin(true)
         disk.set("new")
         assertThatThrownBy { imports.finish(first, CompilerImport.Outcome.SUCCEEDED) }.hasMessageContaining("no longer owns")
@@ -80,8 +80,8 @@ class CompilerImportTest {
         imports.current()
         val operation = imports.begin(false)
         disk.set("new")
-        assertThat(imports.finish(operation, CompilerImport.Outcome.SUCCEEDED, cancelled = { true }).outcome)
-            .isEqualTo(CompilerImport.Outcome.CANCELLED)
+        assertThat(imports.finish(operation, CompilerImport.Outcome.SUCCEEDED, canceled = { true }).outcome)
+            .isEqualTo(CompilerImport.Outcome.CANCELED)
         assertThat(imports.current()).isEqualTo("original")
     }
 
@@ -90,7 +90,7 @@ class CompilerImportTest {
         val owner = CompilerImport(disk::get, importId = { it.substringAfter("@", "").takeIf(String::isNotEmpty) }) {}
         owner.current()
         val first = owner.begin(true)
-        owner.finish(first, CompilerImport.Outcome.CANCELLED)
+        owner.finish(first, CompilerImport.Outcome.CANCELED)
         disk.set("late@${first.id}")
         assertThat(owner.current()).isEqualTo("original")
         val second = owner.begin(false)
@@ -108,7 +108,7 @@ class CompilerImportTest {
         val operation = imports.begin(false)
         disk.set("late report")
         imports.retire()
-        assertThat(imports.finish(operation, CompilerImport.Outcome.SUCCEEDED).outcome).isEqualTo(CompilerImport.Outcome.CANCELLED)
+        assertThat(imports.finish(operation, CompilerImport.Outcome.SUCCEEDED).outcome).isEqualTo(CompilerImport.Outcome.CANCELED)
         assertThat(imports.current()).isNull()
         assertThat(imports.retained()).isNull()
         assertThatThrownBy { imports.begin(false) }.hasMessageContaining("retired")
@@ -136,7 +136,7 @@ class CompilerImportTest {
         } finally {
             release.countDown()
         }
-        assertThat(finished.awaited().outcome).isEqualTo(CompilerImport.Outcome.CANCELLED)
+        assertThat(finished.awaited().outcome).isEqualTo(CompilerImport.Outcome.CANCELED)
         assertThat(owner.retained()).isNull()
     }
 

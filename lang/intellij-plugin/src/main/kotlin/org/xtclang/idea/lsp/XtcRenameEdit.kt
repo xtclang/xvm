@@ -373,7 +373,7 @@ class XtcRenameEdit
             /**
              * Flush [snapshot], then ask its server for a proposal: the Ecstasy server through [xtc], which
              * also reports source-graph changes, and any other server through [fallback]. [finish] turns
-             * the proposal into an edit against the source graph captured before the request. Cancelling
+             * the proposal into an edit against the source graph captured before the request. Canceling
              * the returned future cancels the server request.
              */
             private fun propose(

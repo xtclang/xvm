@@ -133,12 +133,12 @@ class XdkAdapterLifecycleTest {
                 compileSource = { source, _, errors -> compiler.compile(source, errors) },
             ),
         ).use { adapter ->
-            val cancelled = adapter.compileAsync(URI, "cancelled")
+            val canceled = adapter.compileAsync(URI, "canceled")
             try {
                 compiler.awaitStart()
-                assertThat(cancelled.cancel(false)).isTrue()
+                assertThat(canceled.cancel(false)).isTrue()
                 compiler.release.countDown()
-                // Completion of the next job proves that the cancelled worker has finished.
+                // Completion of the next job proves that the canceled worker has finished.
                 adapter.compileAsync("file:///Other.x", "next").awaited()
                 assertThat(adapter.getCachedResult(URI)).isNull()
             } finally {

@@ -836,9 +836,9 @@ class EmbeddedExecutionTest {
     ): XdkAdapter {
         val support = EmbeddingSupport.instance()
         // the editor's compile hears a cancel through its listener, and a build's module set through its planner
-        val hold = { sources: ModuleInfo, cancelled: () -> Boolean ->
+        val hold = { sources: ModuleInfo, canceled: () -> Boolean ->
             if (sources.simpleModuleName == module && compiling.complete(Unit)) {
-                awaitUntil("the stop's cancellation reaches the compile") { cancelled() }
+                awaitUntil("the stop's cancellation reaches the compile") { canceled() }
                 aborted.complete(Unit)
             }
         }
@@ -849,7 +849,7 @@ class EmbeddedExecutionTest {
                     support.compileModule(sources, repository, errors)
                 },
                 analyzeCursor = { source, _, cursor, repository, errors -> support.analyzeIncomplete(source, cursor, repository, errors) },
-                compileSet = hookedSet(support) { module, cancelled -> hold(module.sources.get(), cancelled) },
+                compileSet = hookedSet(support) { module, canceled -> hold(module.sources.get(), canceled) },
             ),
             debounce = debounce,
         )
@@ -1788,12 +1788,12 @@ class EmbeddedExecutionTest {
                     .asJsonArray,
             ).isEmpty()
 
-            // a run that loops ends when it is cancelled
+            // a run that loops ends when it is canceled
             sessions.request(id, 8, "evaluate", """{"expression": "spin()", "frameId": $frameId, "context": "repl"}""")
             sessions.request(id, 9, "cancel", """{"requestId": 8}""")
-            val cancelled = client.until(id) { it.response == "evaluate" }.last()
-            assertThat(cancelled["success"].asBoolean).isFalse()
-            assertThat(cancelled["message"].asString).isEqualTo("cancelled")
+            val canceled = client.until(id) { it.response == "evaluate" }.last()
+            assertThat(canceled["success"].asBoolean).isFalse()
+            assertThat(canceled["message"].asString).isEqualTo("cancelled")
 
             // the program goes on from its stop, with the console's change
             sessions.request(id, 11, "continue", """{"threadId": $thread}""")
@@ -2279,7 +2279,7 @@ class EmbeddedExecutionTest {
                     assertThat(client.output("stops-$round")).doesNotContain("after")
                     measured()
 
-                    // a debug session: a watch and a cancelled console run where it stops, then on to its exit
+                    // a debug session: a watch and a canceled console run where it stops, then on to its exit
                     stopped(round).let { (id, thread, frame) ->
                         sessions.request(id, 6, "evaluate", """{"expression": "n * 2 + 1", "frameId": $frame, "context": "watch"}""")
                         assertThat(

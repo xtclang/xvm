@@ -144,7 +144,7 @@ public final class DebugProtocol {
 
     /**
      * Ends the code that the {@link RunCode} with the {@code request} number runs; it then answers
-     * that it was cancelled.
+     * that it was canceled.
      */
     public record Cancel(long id, long request) implements Command {
     }

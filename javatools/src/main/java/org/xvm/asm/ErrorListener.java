@@ -267,7 +267,7 @@ public interface ErrorListener {
      * Wrap an operation listener with an independent, cooperatively polled cancellation policy.
      *
      * <p>For example, an editor can mark a completion request stale after a new edit without
-     * emitting a fake compiler error. Every abort query first polls {@code cancelled}; if it
+     * emitting a fake compiler error. Every abort query first polls {@code canceled}; if it
      * is false, the wrapped listener's abort policy is queried. Cancellation is not latched:
      * a host that requires a permanent stop must keep its predicate true.
      *
@@ -276,15 +276,15 @@ public interface ErrorListener {
      * wrapper does not interrupt a thread, discard reports, or stop work until a caller checks
      * the abort policy. Predicate and listener exceptions propagate.
      *
-     * @param errs       the operation listener
-     * @param cancelled  a predicate, cheap and safe to poll on the compiling thread
+     * @param errs      the operation listener
+     * @param canceled  a predicate, cheap and safe to poll on the compiling thread
      *
      * @return a listener requesting a stop for cancellation or the wrapped listener's policy
      */
     @NotNull
-    static ErrorListener cancellable(@NotNull ErrorListener errs, @NotNull BooleanSupplier cancelled) {
+    static ErrorListener cancellable(@NotNull ErrorListener errs, @NotNull BooleanSupplier canceled) {
         requireNonNull(errs, "errs");
-        requireNonNull(cancelled, "cancelled");
+        requireNonNull(canceled, "canceled");
         return new ErrorListener() {
             @Override
             public void log(ErrorInfo err) {
@@ -293,7 +293,7 @@ public interface ErrorListener {
 
             @Override
             public boolean isAbortDesired() {
-                return cancelled.getAsBoolean() || errs.isAbortDesired();
+                return canceled.getAsBoolean() || errs.isAbortDesired();
             }
 
             @Override
@@ -315,7 +315,7 @@ public interface ErrorListener {
             public ErrorListener branch(AstNode node) {
                 // a branch of a cancellable listener is still cancellable: work inside it is just
                 // as pointless once the answer is not wanted
-                return cancellable(errs.branch(node), cancelled);
+                return cancellable(errs.branch(node), canceled);
             }
 
             @Override
@@ -323,7 +323,7 @@ public interface ErrorListener {
                 // and it has to be mergeable, or branching it would quietly throw the branch away:
                 // the default merge() answers "this", which for a wrapper means the wrapped
                 // branch is never merged into what it branched from
-                return cancellable(errs.merge(), cancelled);
+                return cancellable(errs.merge(), canceled);
             }
 
             @Override
@@ -700,7 +700,7 @@ public interface ErrorListener {
 
         @Override
         public boolean isAbortDesired() {
-            // Suppressing reports does not make cancelled work useful again.
+            // Suppressing reports does not make canceled work useful again.
             return errs != null && errs.isAbortDesired();
         }
 

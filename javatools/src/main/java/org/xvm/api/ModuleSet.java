@@ -398,7 +398,7 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
      * @param outcome      the module's outcome
      * @param compilation  everything the attempts to load and compile it produced, as
      *                     {@link EmbeddingSupport#compileModule(ModuleInfo, ModuleRepository, ErrorListener)}
-     *                     answers it, or null when it was reused, skipped, or cancelled before its
+     *                     answers it, or null when it was reused, skipped, or canceled before its
      *                     group compiled. A module that failed before its group compiled, as one
      *                     that did not load or that imports a module it may not see, has what its
      *                     loading produced, which may be nothing
@@ -467,20 +467,20 @@ public record ModuleSet(List<SourceModule> modules, @Nullable ModuleRepository i
         void finished(Done done);
 
         /**
-         * Say whether the host has cancelled the call. The call asks as it goes, also at the
+         * Say whether the host has canceled the call. The call asks as it goes, also at the
          * compiler's checks while a group compiles, and not again once this answered true: the
-         * call is cancelled then, and the modules that have not compiled end
-         * {@link ModuleSetBuild.Status#CANCELLED}, unless they failed on their own or were
+         * call is canceled then, and the modules that have not compiled end
+         * {@link ModuleSetBuild.Status#CANCELED}, unless they failed on their own or were
          * skipped. So it must be cheap, and it runs on the call's thread, as the other methods
          * do, while a host cancels from another: it reads what that thread sets safely, such as
-         * a volatile flag or a future's state. A planner that is never cancelled answers false,
+         * a volatile flag or a future's state. A planner that is never canceled answers false,
          * which is the default. What it throws ends the call, as for the other methods, also as
          * the compiler asks from within a compile: the compile stops at its next check, no module
          * of its group is finished, and the call throws it; it is not asked again.
          *
-         * @return true once the host has cancelled the call
+         * @return true once the host has canceled the call
          */
-        default boolean cancelled() {
+        default boolean canceled() {
             return false;
         }
     }

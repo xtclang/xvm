@@ -17,7 +17,7 @@ import kotlin.time.TimeSource
  * `xtc_test`: the workspace's xunit tests, as an editor's Run Tests runs them, through the language server's embedded
  * run (`xtc/run` with tests), of the files as they are on disk: a module's, some of them by their selectors, or every
  * module's that has tests. It says how they went from xunit's events ([TestRun]). A run that `wait` leaves unfinished is
- * stopped, as a cancelled call's is.
+ * stopped, as a canceled call's is.
  */
 internal fun testTool(
     workspace: McpWorkspace,
@@ -150,7 +150,7 @@ private class Testing(
             val report = result.report(roots, room - OUTPUT_ROOM)
             return report + output(run, result.brokeOff || (output && report.length <= room - OUTPUT_ROOM))
         } catch (interrupted: InterruptedException) {
-            // a cancelled call stops its run, which ends before its program starts if it still builds
+            // a canceled call stops its run, which ends before its program starts if it still builds
             server.stopRun(StopRunParams(run.id))
             throw interrupted
         } finally {

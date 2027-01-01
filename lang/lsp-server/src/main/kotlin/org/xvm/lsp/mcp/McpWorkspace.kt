@@ -93,7 +93,7 @@ internal class McpWorkspace(
             .supplyAsync({ start(adapter) }) { Thread.ofVirtual().name("xtc-mcp-start").start(it) }
             .whenComplete { _, failure -> if (failure != null) logger.warn("the language server could not start", failure.cause) }
 
-    /** The workspace's first diagnostics pull, which does not start once [close] has cancelled it. */
+    /** The workspace's first diagnostics pull, which does not start once [close] has canceled it. */
     private val pull: CompletableFuture<WorkspaceDiagnosticReport> =
         server.thenCompose { it.workspaceDiagnostics(WorkspaceDiagnosticParams(emptyList())) }
 

@@ -131,7 +131,7 @@ final class PartialQueries {
 
     /**
      * A probe that keeps track of how serious its reports are, but publishes none of them, and
-     * that is cancelled together with the provided listener.
+     * that is canceled together with the provided listener.
      *
      * @param errs  the listener whose abort policy the probe follows
      *
@@ -142,7 +142,7 @@ final class PartialQueries {
     }
 
     /**
-     * A probe that discards its reports, and that is cancelled together with the provided listener.
+     * A probe that discards its reports, and that is canceled together with the provided listener.
      *
      * @param errs  the listener whose abort policy the probe follows
      *

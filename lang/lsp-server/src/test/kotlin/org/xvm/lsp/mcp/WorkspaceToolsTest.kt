@@ -496,7 +496,7 @@ class WorkspaceToolsTest {
     }
 
     @Test
-    fun `a cancelled call cancels the request of the language server that it waits for`() {
+    fun `a canceled call cancels the request of the language server that it waits for`() {
         val request = CompletableFuture<String>()
         val outcome = CompletableFuture<Throwable?>()
         Thread.ofVirtual().start { outcome.complete(runCatching { request.answer() }.exceptionOrNull()) }.interrupt()

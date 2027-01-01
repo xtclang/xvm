@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The requests of one connection that wait for the server's reply. LSP4J keeps a request waiting when its connection
  * ends, as when the server stops or its project closes, so anything waiting for that reply would wait forever; the
- * requests still waiting are cancelled when the server's messages end, as VS Code's client does.
+ * requests still waiting are canceled when the server's messages end, as VS Code's client does.
  */
 internal class PendingRequests {
     private val waiting = ConcurrentHashMap.newKeySet<CompletableFuture<*>>()
@@ -45,7 +45,7 @@ internal class PendingRequests {
                 }
             }
 
-            // LSP4J closes the producer to stop its listening when the connection is cancelled
+            // LSP4J closes the producer to stop its listening when the connection is canceled
             override fun close() {
                 (delegate as? Closeable)?.close()
             }
@@ -68,7 +68,7 @@ internal class PendingRequests {
     }
 
     companion object {
-        /** Why a request still waiting when its connection ended was cancelled. */
+        /** Why a request still waiting when its connection ended was canceled. */
         const val ENDED = "The Ecstasy language server's connection ended before it replied."
     }
 }

@@ -1315,7 +1315,7 @@ public final class SessionDebugger implements Debugger {
      * one, with the value: a property's value as {@link #run} shows it, or the String that
      * {@code toString()} returned, in quotes as other strings are shown. A run that throws, or that
      * does not end in time, fails the read with the reason, such as "fail threw IllegalState: no."
-     * Cancelling the answer ends the run.
+     * Canceling the answer ends the run.
      *
      * @param reference  a reference that {@link #scopes} or an earlier read returned
      *
@@ -1379,7 +1379,7 @@ public final class SessionDebugger implements Debugger {
      * Called while holding this debugger's monitor.
      *
      * @return the variable with the value, or none if its fiber no longer waits; fails, with the
-     *         reason in words, if the code throws or does not end in time. Cancelling it ends
+     *         reason in words, if the code throws or does not end in time. Canceling it ends
      *         the run.
      */
     private CompletableFuture<List<Variable>> compute(Halt current, Lazy lazy, boolean hex) {
@@ -1612,7 +1612,7 @@ public final class SessionDebugger implements Debugger {
      *         {@code toString()}, with a reference to its fields or elements; fails, with the
      *         reason in words, if the expression does not compile, it or its value's
      *         {@code toString()} throws, the frame is not one of this stop's, or the run ends
-     *         before its code does. Cancelling it ends the run.
+     *         before its code does. Canceling it ends the run.
      */
     public CompletableFuture<Variable> run(int frameId, String expression, Duration limit) {
         return run(frameId, expression, limit, false);
@@ -1675,7 +1675,7 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * @return the run's answer, whose cancelling ends the run
+     * @return the run's answer, whose canceling ends the run
      */
     private CompletableFuture<Variable> answer(Run request) {
         CompletableFuture<Variable> answer = request.answer();
@@ -2734,7 +2734,7 @@ public final class SessionDebugger implements Debugger {
                         }
                         notifyAll();
                     }
-                    // the deadline's timer is cancelled once the run is answered, so that it does
+                    // the deadline's timer is canceled once the run is answered, so that it does
                     // not hold the run, and through it the program, until the limit has passed;
                     // expire() waits for this monitor, so not on the JDK's one timer thread
                     run.run().answer().copy().orTimeout(run.limit().toNanos(), TimeUnit.NANOSECONDS)
@@ -3836,7 +3836,7 @@ public final class SessionDebugger implements Debugger {
     }
 
     /**
-     * End the run that the host cancelled, or take it out of its fiber's queue if it has not
+     * End the run that the host canceled, or take it out of its fiber's queue if it has not
      * started.
      */
     private synchronized void cancel(Run request) {
@@ -3847,7 +3847,7 @@ public final class SessionDebugger implements Debugger {
 
         Running run = running;
         if (run != null && run.run() == request) {
-            endRun(run, request.expression() + " was cancelled.");
+            endRun(run, request.expression() + " was canceled.");
         }
     }
 

@@ -167,14 +167,14 @@ class EditToolsTest {
             assertThat(read("Other.x")).isEqualTo(other.after)
             assertThat(read("New.x")).isEqualTo(newer)
 
-            // a call cancelled before it writes writes nothing
+            // a call canceled before it writes writes nothing
             val back = FileEdits(listOf(FileEdits.TextChange(roots.resolve("Other.x"), other.after, other.before)), emptyList())
-            val cancelled = CompletableFuture<Throwable?>()
+            val canceled = CompletableFuture<Throwable?>()
             Thread.ofVirtual().start {
                 Thread.currentThread().interrupt()
-                cancelled.complete(runCatching { workspace.write(back, roots, workspace.known()) }.exceptionOrNull())
+                canceled.complete(runCatching { workspace.write(back, roots, workspace.known()) }.exceptionOrNull())
             }
-            assertThat(cancelled.awaited("the cancelled call to end")).isInstanceOf(InterruptedException::class.java)
+            assertThat(canceled.awaited("the canceled call to end")).isInstanceOf(InterruptedException::class.java)
             assertThat(read("Other.x")).isEqualTo(other.after)
         }
     }

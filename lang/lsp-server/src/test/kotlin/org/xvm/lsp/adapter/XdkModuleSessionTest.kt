@@ -227,12 +227,12 @@ class XdkModuleSessionTest {
     @Test
     fun `cancellation while loading a member does not invent a parser fatal`() {
         val (root, member) = fixture()
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
         val sources =
             object : ModuleInfo(root, false) {
                 override fun readSource(file: File): CharArray {
                     val text = super.readSource(file)
-                    if (file == member) cancelled.set(true)
+                    if (file == member) canceled.set(true)
                     return text
                 }
             }
@@ -241,8 +241,8 @@ class XdkModuleSessionTest {
         val compilation =
             EmbeddingSupport
                 .instance()
-                .compileModule(sources, null, ErrorListener.cancellable(errors, cancelled::get))
-        assertThat(cancelled.get()).isTrue()
+                .compileModule(sources, null, ErrorListener.cancellable(errors, canceled::get))
+        assertThat(canceled.get()).isTrue()
         assertThat(compilation.succeeded()).isFalse()
         assertThat(compilation.parsed()).isNull()
         assertThat(errors.errors).isEmpty()

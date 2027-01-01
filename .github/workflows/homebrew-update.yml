@@ -35,7 +35,7 @@ on:
                 required: false
 
 # Concurrency settings: ensure only one Homebrew update runs at a time to avoid git conflicts
-# Queue multiple triggers instead of cancelling in-progress updates
+# Queue multiple triggers instead of canceling in-progress updates
 concurrency:
     group: update-homebrew
     cancel-in-progress: false

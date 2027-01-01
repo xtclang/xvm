@@ -474,7 +474,7 @@ interface DebugRuns {
      * Runs code, such as a call, in a stopped frame, on the fiber that waits there, for at most [limit]: the value as
      * a variable named by the expression, whose value is the value's `toString()`. What the code changes stays
      * changed, and the program stays stopped. Fails, with the reason as its message, if the code does not compile,
-     * throws, or does not end within [limit]. Cancelling the answer ends the run. With [program], the program's other
+     * throws, or does not end within [limit]. Canceling the answer ends the run. With [program], the program's other
      * fibers run meanwhile too, without stopping, and wait again at their next line once the run ends, so the stop's
      * threads, stacks and variables may have changed. With [hex], an integer value is in hexadecimal instead.
      */

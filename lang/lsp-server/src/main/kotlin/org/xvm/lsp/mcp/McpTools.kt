@@ -99,19 +99,19 @@ internal class ToolCall(
         message: String = "",
     ) = report(done, total, message)
 
-    private val cancelled = CompletableFuture<Unit>()
+    private val canceled = CompletableFuture<Unit>()
 
     /**
-     * Does [action] once the call is cancelled, even if its tool has its result by then, which goes nowhere: for what the
+     * Does [action] once the call is canceled, even if its tool has its result by then, which goes nowhere: for what the
      * call started that only its answer tells the client of. The interrupt of the call's thread comes besides.
      */
     fun onCancel(action: () -> Unit) {
-        cancelled.thenRun(action)
+        canceled.thenRun(action)
     }
 
-    /** The call is cancelled, and has no answer. */
+    /** The call is canceled, and has no answer. */
     fun cancel() {
-        cancelled.complete(Unit)
+        canceled.complete(Unit)
     }
 }
 

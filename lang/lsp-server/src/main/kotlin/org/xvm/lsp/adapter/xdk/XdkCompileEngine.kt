@@ -120,7 +120,7 @@ internal class XdkCompileEngine(
 
     fun captureSources(
         request: CompileRequest,
-        cancelled: () -> Boolean,
+        canceled: () -> Boolean,
     ): XdkSources? =
         XdkSources
             .file(request.scope)
@@ -133,7 +133,7 @@ internal class XdkCompileEngine(
                     request.project.modules.values
                         .firstOrNull { it.root == root }
                         ?.resourceFiles
-                XdkSources.capture(root, request.overlays, resources, cancelled)
+                XdkSources.capture(root, request.overlays, resources, canceled)
             }
 
     /**
@@ -284,8 +284,8 @@ internal class XdkCompileEngine(
         }
 
         // the client's cancel, or the server's close, cancels the call, whose modules that have not compiled then end
-        // CANCELLED; an edit does not
-        override fun cancelled() = control.isStale(request)
+        // CANCELED; an edit does not
+        override fun canceled() = control.isStale(request)
 
         override fun plan(turn: ModuleSet.Turn): ModuleSet.Plan {
             if (control.isStale(request)) throw CancellationException()
@@ -376,7 +376,7 @@ internal class XdkCompileEngine(
                 ) { "${turn.module.name} was reused without its earlier compile" }
 
             // its listener asks to stop only once the request is stale
-            ModuleSetBuild.Status.CANCELLED -> throw CancellationException()
+            ModuleSetBuild.Status.CANCELED -> throw CancellationException()
 
             ModuleSetBuild.Status.SKIPPED -> {
                 val failed = outcome.failedDependencies()

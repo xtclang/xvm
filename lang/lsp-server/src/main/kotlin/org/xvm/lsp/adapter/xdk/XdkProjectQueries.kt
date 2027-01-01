@@ -46,7 +46,7 @@ internal class XdkProjectQueries(
     private val overlays: Map<String, String>,
     private val dependencies: XdkDependencies,
     private val compiler: (ModuleInfo, ModuleRepository?, ErrorListener) -> EmbeddingSupport.Compilation,
-    private val cancelled: () -> Boolean,
+    private val canceled: () -> Boolean,
     private val discoverImports: Boolean = false,
     private val diagnosticCache: XdkDiagnosticIndex = XdkDiagnosticIndex(),
     private val navigationIndex: XdkNavigationIndex = XdkNavigationIndex(),
@@ -66,7 +66,7 @@ internal class XdkProjectQueries(
         project.buildOrder().associateWith { module ->
             try {
                 Result.success(
-                    XdkSources.capture(module.root, overlays, module.resourceFiles, cancelled),
+                    XdkSources.capture(module.root, overlays, module.resourceFiles, canceled),
                 )
             } catch (failure: IOException) {
                 Result.failure(failure)
@@ -186,7 +186,7 @@ internal class XdkProjectQueries(
                             ?: run {
                                 val open = XdkDependencies(inputs.values.toList()).open()
                                 val heard = ErrorList()
-                                val errors = ErrorListener.cancellable(heard, cancelled)
+                                val errors = ErrorListener.cancellable(heard, canceled)
                                 val compilation = compileTree(source.freshCompilationInput(), open.repository, errors)
                                 checkCurrent()
                                 val semantics =
@@ -351,7 +351,7 @@ internal class XdkProjectQueries(
                         previous.builds[module.uri]?.takeIf { it.key == key } ?: run {
                             val open = XdkDependencies(inputs.values.toList()).open()
                             val heard = ErrorList()
-                            val errors = ErrorListener.cancellable(heard, cancelled)
+                            val errors = ErrorListener.cancellable(heard, canceled)
                             val compilation = compileTree(source.freshCompilationInput(), open.repository, errors)
                             checkCurrent()
                             val semantics =
@@ -426,7 +426,7 @@ internal class XdkProjectQueries(
         includeDeclaration: Boolean,
     ): List<Location> = navigation()?.references(uri, line, column, includeDeclaration).orEmpty()
 
-    /** [symbols], with the modules whose declarations it can't know; cancelled when a change of the sources overtakes it. */
+    /** [symbols], with the modules whose declarations it can't know; canceled when a change of the sources overtakes it. */
     fun foundSymbols(query: String): Found<SymbolInfo> =
         current().let { navigation ->
             Found(
@@ -440,7 +440,7 @@ internal class XdkProjectQueries(
     /**
      * The uses of the declaration whose name is at this position ([XdkWorkspaceNavigation.uses]), with the modules that may
      * have more: those that did not compile, of the ones that can use it, as those at the roots [incomplete] may, whose
-     * imports are not all known. Cancelled when a change of the sources overtakes it.
+     * imports are not all known. Canceled when a change of the sources overtakes it.
      */
     fun foundUses(
         uri: String,
@@ -967,14 +967,14 @@ internal class XdkProjectQueries(
             return null
         }
         val resources = XdkMoveOperations.ordered(allMoves.toMap()) ?: return null
-        val movedInputs = XdkMoveInputs.capture(resources.keys, cancelled) ?: return null
+        val movedInputs = XdkMoveInputs.capture(resources.keys, canceled) ?: return null
 
         // A destination module may acquire its first resource expression with an incoming type.
         // Capture its configured lookup roots too, even when its original sources used none.
         fun captureResources(): Map<XdkSourceModule, XdkResources>? =
             try {
                 project.modules.values.associateWith { module ->
-                    XdkResources.capture(module.root, module.resourceFiles, texts.values, cancelled)
+                    XdkResources.capture(module.root, module.resourceFiles, texts.values, canceled)
                 }
             } catch (_: IOException) {
                 null
@@ -1129,7 +1129,7 @@ internal class XdkProjectQueries(
         val (move, plan, after) = proven(emptySet()) ?: return null
         if (!move.provesDestinations(after) || !preservesBindings(before, after, plan, graph)) return null
         // the moved inputs' bytes, and the resources that the modules read, changed on disk while the move was proven
-        if (!movedInputs.isCurrent(cancelled) || resourceSnapshots != captureResources()) throw RenameOvertaken()
+        if (!movedInputs.isCurrent(canceled) || resourceSnapshots != captureResources()) throw RenameOvertaken()
         val replacement = !discoverImports && !project.sameConfiguration(graph)
         // a moved type, or a module root renamed as it moves, has another qualified name; a file renamed where it is
         // renames its type, module or package, as its proposal says
@@ -1223,7 +1223,7 @@ internal class XdkProjectQueries(
     /**
      * Candidate syntax is insufficient: every edit must compile and preserve all existing bindings. A quick
      * fix names the request's [diagnostics] it resolves, those overlapping the code it repairs, so editors
-     * can offer it on the problem itself. [compiled] gets the module compiles it ran, also when it is cancelled.
+     * can offer it on the problem itself. [compiled] gets the module compiles it ran, also when it is canceled.
      */
     fun codeActions(
         uri: String,
@@ -1572,7 +1572,7 @@ internal class XdkProjectQueries(
     /**
      * The compile of [revision], this query's sources, which its code action requests and renames share: the cache's,
      * unless no request of the revision made it, and then made here, from the latest earlier revision's compile if one
-     * is kept. [made] gets the module compiles that made it. A request cancelled or replaced meanwhile keeps only the
+     * is kept. [made] gets the module compiles that made it. A request canceled or replaced meanwhile keeps only the
      * modules it finished, which the revision's next compile takes: a module compile that stopped short throws at
      * checkCurrent() before it is kept.
      */
@@ -1591,7 +1591,7 @@ internal class XdkProjectQueries(
 
     /**
      * A code action's proof compile of [proposed], which the requests of one [revision] share: editors ask on every
-     * cursor move, and a quick fix's request and the intention list's prove the same candidate. A request cancelled or
+     * cursor move, and a quick fix's request and the intention list's prove the same candidate. A request canceled or
      * replaced meanwhile keeps nothing, as its compile may have stopped short; checkCurrent() throws before it is kept.
      * It compiles only the modules that [proposed] changes and those that depend on them, with the revision's compile of
      * the others.
@@ -1991,7 +1991,7 @@ internal class XdkProjectQueries(
                             .associate { it.toPair() }
                     val open = XdkDependencies(inputs.values.toList()).open()
                     val heard = ErrorList()
-                    val errors = ErrorListener.cancellable(heard, cancelled)
+                    val errors = ErrorListener.cancellable(heard, canceled)
                     val originalRoot =
                         sources.entries
                             .single { it.value === source }
@@ -2030,7 +2030,7 @@ internal class XdkProjectQueries(
                             val partial = compilation.renameFacts(open, includeMissingMethods = true, missingDestinations = destinations)
                             val fresh = XdkDependencies(inputs.values.toList()).open()
                             val declarationErrors =
-                                ErrorListener.cancellable(ErrorList(), cancelled)
+                                ErrorListener.cancellable(ErrorList(), canceled)
                             val declarations =
                                 ExecutionTrace
                                     .api(
@@ -2152,7 +2152,7 @@ internal class XdkProjectQueries(
         }
 
     private fun checkCurrent() {
-        if (cancelled()) throw CancellationException()
+        if (canceled()) throw CancellationException()
     }
 
     /**
@@ -2174,7 +2174,7 @@ internal class XdkProjectQueries(
                                     module.root,
                                     buffers,
                                     module.resourceFiles,
-                                    cancelled,
+                                    canceled,
                                 ).inputs
                         } catch (_: IOException) {
                             null

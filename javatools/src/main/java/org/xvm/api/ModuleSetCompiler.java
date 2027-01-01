@@ -146,7 +146,7 @@ final class ModuleSetCompiler {
 
     /**
      * For each module, by known name, that did not compile, the modules where its failure began:
-     * itself, if it failed, was cancelled or the host skipped it, or else those of the modules it
+     * itself, if it failed, was canceled or the host skipped it, or else those of the modules it
      * needs that did not compile.
      */
     private final Map<String, Set<String>> causes = new HashMap<>();
@@ -158,15 +158,15 @@ final class ModuleSetCompiler {
     private final Map<String, Outcome> outcomesByName = new HashMap<>();
 
     /**
-     * True once the planner said that the host cancelled the call, which then stays cancelled.
+     * True once the planner said that the host canceled the call, which then stays canceled.
      */
-    private volatile boolean cancelled;
+    private volatile boolean canceled;
 
     /**
-     * What the planner threw as the call asked whether the host cancelled it, which ends the call
+     * What the planner threw as the call asked whether the host canceled it, which ends the call
      * once the step that asked is over, as the planner's other exceptions end it: the compiler
      * asks from within a compile, which would take it for the compile's own failure. The call is
-     * cancelled from then on, so that the compile stops at its next check. Null while the planner
+     * canceled from then on, so that the compile stops at its next check. Null while the planner
      * threw nothing.
      */
     private volatile @Nullable Throwable plannerFailure;
@@ -292,7 +292,7 @@ final class ModuleSetCompiler {
             done.forEach(result -> {
                 Outcome outcome = result.outcome();
                 outcomes.add(outcome);
-                // modules of one name fail or are cancelled, so none has a module to keep; what a
+                // modules of one name fail or are canceled, so none has a module to keep; what a
                 // module of a name ended as never takes the place of a module that another did
                 String known = result.unit().known();
                 if (known != null) {
@@ -496,16 +496,16 @@ final class ModuleSetCompiler {
      * failed attempt and report the diagnostics now, stopping if the host cancels the call.
      */
     private Unit order(SourceModule sourceModule) {
-        var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings(), this::isCancelled);
+        var diagnostics = new Diagnostics(sourceModule.errs(), set.options().warnings(), this::isCanceled);
         var held        = new ArrayList<ErrorInfo>();
         var errs        = ErrorListener.cancellable(ErrorListener.collecting(held::add),
-                () -> sourceModule.errs().isAbortDesired() || isCancelled());
+                () -> sourceModule.errs().isAbortDesired() || isCanceled());
         Unit unit = load(sourceModule, diagnostics, sources(sourceModule), errs);
         if (!unit.loaded()) {
             // a diagnostic delivered after cancellation would turn a canceled module into a
             // failed one; the host can also cancel in response to the first diagnostic
             for (ErrorInfo err : held) {
-                if (isCancelled()) {
+                if (isCanceled()) {
                     break;
                 }
                 diagnostics.listener().log(err);
@@ -673,7 +673,7 @@ final class ModuleSetCompiler {
                 .filter(Objects::nonNull)
                 .collect(groupingBy(Function.identity(), counting()));
         return units.stream().map(unit -> {
-            if (unit.known() != null && counts.get(unit.known()) > 1 && !isCancelled()) {
+            if (unit.known() != null && counts.get(unit.known()) > 1 && !isCanceled()) {
                 unit.errs().error(ERR_DUPLICATE_MODULE, NOWHERE, unit.known());
                 return unit.failed();
             }
@@ -925,17 +925,17 @@ final class ModuleSetCompiler {
     private record Result(Unit unit, Outcome outcome, @Nullable Compilation compilation) {}
 
     /**
-     * Decide and do what a group needs, in the order of the cases: once the call is cancelled, the
+     * Decide and do what a group needs, in the order of the cases: once the call is canceled, the
      * group is; a module that did not load fails; a group with a failed dependency is skipped; the
      * host's plans then skip, reuse or compile it.
      */
     private List<Result> compileGroup(List<Unit> group, Map<String, Status> done) {
         List<String> names = group.stream().map(Unit::name).toList();
-        if (isCancelled()) {
+        if (isCanceled()) {
             // the host is not asked what to do with the group, and a module that failed on its own
             // as the set was ordered still failed
-            return group.stream().map(unit -> isCancelled(unit)
-                    ? cancelled(unit, names, null)
+            return group.stream().map(unit -> isCanceled(unit)
+                    ? canceled(unit, names, null)
                     : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
                     .toList();
         }
@@ -993,12 +993,12 @@ final class ModuleSetCompiler {
 
         // the group's sources load now, and are dropped once its outcomes are heard
         // after cancellation the original units suffice for the remaining outcomes
-        List<Unit> loaded = group.stream().map(unit -> isCancelled() ? unit : reload(unit)).toList();
-        if (cancelled || loaded.stream().anyMatch(unit -> !unit.loaded())) {
+        List<Unit> loaded = group.stream().map(unit -> isCanceled() ? unit : reload(unit)).toList();
+        if (canceled || loaded.stream().anyMatch(unit -> !unit.loaded())) {
             TreeSet<String> unloaded = loaded.stream().filter(unit -> !unit.loaded())
                     .map(Unit::name).collect(toCollection(TreeSet::new));
-            return loaded.stream().map(unit -> isCancelled(unit)
-                    ? cancelled(unit, names, unit.loaded() ? null : unit.compilation(null))
+            return loaded.stream().map(unit -> isCanceled(unit)
+                    ? canceled(unit, names, unit.loaded() ? null : unit.compilation(null))
                     : unit.loaded()
                             ? skipped(unit, names, unloaded)
                             : new Result(unit, outcome(unit, Status.FAILED, null, names, Set.of()), unit.compilation(null)))
@@ -1135,7 +1135,7 @@ final class ModuleSetCompiler {
     /**
      * The outcomes of a group that did not compile, each decided by what its own module's listener
      * heard, so that no module ends without hearing why: one that heard an error failed; once the
-     * call is cancelled, the others are; one whose warning stopped the group in strict mode hears
+     * call is canceled, the others are; one whose warning stopped the group in strict mode hears
      * so; one that heard nothing of the kind is skipped for the modules of the group that failed,
      * and, if there are none, hears the failure of the compile itself.
      *
@@ -1144,7 +1144,7 @@ final class ModuleSetCompiler {
     private List<Result> notCompiled(List<Unit> group, List<String> names, @Nullable Throwable failure) {
         // decided before anything below is logged, which raises what a module heard
         boolean strict = set.options().warnings() == ModuleSet.Warnings.AS_ERRORS;
-        List<Unit> stopped = group.stream().filter(this::isCancelled).toList();
+        List<Unit> stopped = group.stream().filter(this::isCanceled).toList();
         List<Unit> warned = group.stream()
                 .filter(unit -> strict && !stopped.contains(unit) && !unit.failedOnItsOwn()
                         && unit.diagnostics().worst() == Severity.WARNING)
@@ -1155,7 +1155,7 @@ final class ModuleSetCompiler {
                 .collect(toCollection(TreeSet::new));
         return group.stream().map(unit -> {
             if (stopped.contains(unit)) {
-                return cancelled(unit, names, unit.compilation(null));
+                return canceled(unit, names, unit.compilation(null));
             }
             if (warned.contains(unit)) {
                 unit.errs().error(ERR_WARNINGS_AS_ERRORS, NOWHERE, unit.name());
@@ -1170,22 +1170,22 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return true once the planner says that the host cancelled the call, or once it threw as it
+     * @return true once the planner says that the host canceled the call, or once it threw as it
      *         was asked; it is asked until it does either, and not again
      */
-    private boolean isCancelled() {
-        if (!cancelled && plannerFailure == null) {
+    private boolean isCanceled() {
+        if (!canceled && plannerFailure == null) {
             try {
-                cancelled = planner.cancelled();
+                canceled = planner.canceled();
             } catch (RuntimeException | Error e) {
                 plannerFailure = e;
             }
         }
-        return cancelled || plannerFailure != null;
+        return canceled || plannerFailure != null;
     }
 
     /**
-     * End the call with what the planner threw as it was asked whether the host cancelled it, if
+     * End the call with what the planner threw as it was asked whether the host canceled it, if
      * it threw, with what a listener of the group threw in the turn suppressed.
      */
     private void throwWhatThePlannerThrew() {
@@ -1200,20 +1200,20 @@ final class ModuleSetCompiler {
     }
 
     /**
-     * @return true if the call is cancelled and the module heard no error of its own, which fails
+     * @return true if the call is canceled and the module heard no error of its own, which fails
      *         it instead
      */
-    private boolean isCancelled(Unit unit) {
-        return isCancelled() && !unit.failedOnItsOwn();
+    private boolean isCanceled(Unit unit) {
+        return isCanceled() && !unit.failedOnItsOwn();
     }
 
     /**
-     * A module of a cancelled call that did not fail on its own; it hears nothing more.
+     * A module of a canceled call that did not fail on its own; it hears nothing more.
      *
      * @param compilation  what its attempt produced, if its group got as far as compiling
      */
-    private static Result cancelled(Unit unit, List<String> names, @Nullable Compilation compilation) {
-        return new Result(unit, outcome(unit, Status.CANCELLED, null, names, Set.of()), compilation);
+    private static Result canceled(Unit unit, List<String> names, @Nullable Compilation compilation) {
+        return new Result(unit, outcome(unit, Status.CANCELED, null, names, Set.of()), compilation);
     }
 
     /**

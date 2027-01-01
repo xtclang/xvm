@@ -64,15 +64,15 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
         val ranges =
             request.formattingRanges.takeUnless { ranges -> ranges.any { it.length == original.length } }.orEmpty()
         val support = LSPFormattingSupport(file)
-        val cancelled = AtomicBoolean()
+        val canceled = AtomicBoolean()
 
         fun current() =
-            !cancelled.get() && !file.project.isDisposed && source.isValid &&
+            !canceled.get() && !file.project.isDisposed && source.isValid &&
                 document.modificationStamp == stamp && document.text == original
         return object : FormattingTask {
             override fun run() {
                 try {
-                    if (cancelled.get()) return
+                    if (canceled.get()) return
                     val servers =
                         LanguageServerManager
                             .getInstance(file.project)
@@ -86,7 +86,7 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
                             )
                     val server =
                         ProgressIndicatorUtils.awaitWithCheckCanceled(servers).singleOrNull()
-                    if (server == null || cancelled.get()) {
+                    if (server == null || canceled.get()) {
                         request.onTextReady(null)
                         return
                     }
@@ -100,7 +100,7 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
                     val convertible =
                         ranges.isEmpty() && source.isInLocalFileSystem && AbstractConvertLineSeparatorsAction.shouldProcess(source)
                     val ending = if (convertible) endOfLine(server.server, source) else null
-                    if (cancelled.get()) support.cancel()
+                    if (canceled.get()) support.cancel()
                     val edits = result?.let { ProgressIndicatorUtils.awaitWithCheckCanceled(it) }
                     // the separator to give the file, when it has another
                     val separator =
@@ -151,9 +151,9 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
                             }
                         }
                     }
-                } catch (cancelled: ProcessCanceledException) {
+                } catch (canceled: ProcessCanceledException) {
                     support.cancel()
-                    throw cancelled
+                    throw canceled
                 } catch (_: CancellationException) {
                     request.onTextReady(null)
                 } catch (failure: RuntimeException) {
@@ -165,7 +165,7 @@ class XtcFormattingService : LSPFormattingAndRangeBothService() {
             }
 
             override fun cancel(): Boolean {
-                cancelled.set(true)
+                canceled.set(true)
                 support.cancel()
                 return true
             }

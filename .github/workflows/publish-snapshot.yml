@@ -54,7 +54,7 @@ on:
                 required: false
 
 # Concurrency settings: ensure only one publish runs at a time to avoid upload conflicts
-# Queue multiple triggers instead of cancelling in-progress uploads
+# Queue multiple triggers instead of canceling in-progress uploads
 concurrency:
     group: publish-snapshots
     cancel-in-progress: false

@@ -43,7 +43,7 @@ data class BuildResponse(
     /**
      * The build as a console shows it: a line for each module's outcome, `  ✓ module -> artifact`, `  - module (not
      * built: a dependency failed)` or `  ✗ module`; then each diagnostic as `file:line:column: severity: message [code]`,
-     * one-based, with the file's path where its document's URI names a local file; and `Build cancelled.` when it was.
+     * one-based, with the file's path where its document's URI names a local file; and `Build canceled.` when it was.
      */
     fun summary(): List<String> =
         buildList {
@@ -64,7 +64,7 @@ data class BuildResponse(
                     add("$file:${start.line + 1}:${start.character + 1}: ${severity(diagnostic.severity)}: ${diagnostic.message}$code")
                 }
             }
-            if (cancelled) add("Build cancelled.")
+            if (cancelled) add("Build canceled.")
         }
 }
 

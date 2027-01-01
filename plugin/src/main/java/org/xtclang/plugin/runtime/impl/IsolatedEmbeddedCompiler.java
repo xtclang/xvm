@@ -28,7 +28,7 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
     /**
      * For tests: what a compile does first on its thread, once it holds its lease, given its cancellation, which is
      * counted down when the task's thread is interrupted; so a test can hold a compile, and its member of the pool,
-     * until it is cancelled or released, by latches alone.
+     * until it is canceled or released, by latches alone.
      */
     static volatile Consumer<CountDownLatch> beforeCompile;
 
@@ -80,8 +80,8 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
      * <p>The compile runs on a thread of its own, so that an interrupt of the task's thread never reaches the compiler:
      * the task's thread turns it into a cancel, which the compiler sees through the call's planner. The compile's
      * diagnostics reach the task's logger when it is done. The task's thread makes the copy and leases the member, so
-     * that a task whose thread is interrupted, as when the build is cancelled, while it waits for a member fails at
-     * once and starts no compile. If it is interrupted while the compile runs, the compile is cancelled, writes no
+     * that a task whose thread is interrupted, as when the build is canceled, while it waits for a member fails at
+     * once and starts no compile. If it is interrupted while the compile runs, the compile is canceled, writes no
      * files unless it had begun to, and is waited for, so that its lease is given back before the task fails; a thread
      * interrupted already fails at once, and starts no compile. In a compiler process, the thread that {@link
      * CompilerProcessMain} starts for a compile takes the place of the task's thread, and a cancel interrupts it.
@@ -130,13 +130,13 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             if (Thread.interrupted()) {
                 throw new InterruptedException();
             }
-            // counted down once, when the compile is cancelled
-            final var cancelled = new CountDownLatch(1);
-            final var modules = new ModuleSetCompile(request, split, lease, cancelled);
+            // counted down once, when the compile is canceled
+            final var canceled = new CountDownLatch(1);
+            final var modules = new ModuleSetCompile(request, split, lease, canceled);
             final var compile = new FutureTask<List<String>>(() -> {
                 final Consumer<CountDownLatch> hook = beforeCompile;
                 if (hook != null) {
-                    hook.accept(cancelled);
+                    hook.accept(canceled);
                 }
                 try {
                     return modules.compile();
@@ -150,14 +150,14 @@ public final class IsolatedEmbeddedCompiler implements EmbeddedCompiler {
             try {
                 return compile.get();
             } catch (final InterruptedException e) {
-                cancelled.countDown();
+                canceled.countDown();
                 joinUninterruptibly(thread);
                 Thread.currentThread().interrupt();
-                logger.info("[plugin] [EMBEDDED] Interrupted: waited for the cancelled compile to end");
+                logger.info("[plugin] [EMBEDDED] Interrupted: waited for the canceled compile to end");
                 if (compile.state() == Future.State.FAILED) {
                     e.addSuppressed(compile.exceptionNow());
                 }
-                throw new IllegalStateException("Interrupted while compiling: the compile was cancelled", e);
+                throw new IllegalStateException("Interrupted while compiling: the compile was canceled", e);
             } catch (final ExecutionException e) {
                 switch (e.getCause()) {
                     case RuntimeException cause -> throw cause;

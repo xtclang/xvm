@@ -25,7 +25,7 @@ import org.xtclang.plugin.runtime.CompilerProcess.Limits;
 import org.xvm.testing.Await;
 
 /**
- * What a compiler process does for its compiles when they are cancelled and when it ends, with a process that compiles
+ * What a compiler process does for its compiles when they are canceled and when it ends, with a process that compiles
  * nothing ({@link FakeCompilerProcess}). The timeouts are only against a hang, on
  * a thread of their own, as a compile takes an interrupt for a cancel.
  */
@@ -98,7 +98,7 @@ class CompilerProcessTest {
     void aFloodOfLogLinesCannotExtendCancellation() throws Exception {
         start(new Limits(Duration.ofMillis(50), LONG, LONG));
         final var thrown = new Cancellable(FakeCompilerProcess.FLOOD).cancel();
-        assertTrue(thrown.getMessage().contains("cancelled compile did not stop"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("canceled compile did not stop"), thrown.getMessage());
         assertFalse(process.isUsable());
     }
 
@@ -119,43 +119,43 @@ class CompilerProcessTest {
     }
 
     @Test
-    void aCancelledCompileIsWaitedForAndTheProcessServesOthersMeanwhileAndAfter() throws Exception {
+    void aCanceledCompileIsWaitedForAndTheProcessServesOthersMeanwhileAndAfter() throws Exception {
         start(PATIENT);
         final var waiting = new Cancellable(FakeCompilerProcess.WAIT_FOR_CANCEL);
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         final var thrown = waiting.cancel();
-        assertEquals("cancelled", thrown.toString());
+        assertEquals("canceled", thrown.toString());
         assertEquals("the trace", thrown.getCause().getMessage());
         assertEquals(List.of("answered"), compile(FakeCompilerProcess.ANSWER));
         assertTrue(process.isUsable());
     }
 
     @Test
-    void aCancelledCompileFailsThoughItWasDone() throws Exception {
+    void aCanceledCompileFailsThoughItWasDone() throws Exception {
         start(PATIENT);
         final var thrown = new Cancellable(FakeCompilerProcess.SUCCEED_ON_CANCEL).cancel();
-        assertEquals("Interrupted while compiling: the compile was cancelled", thrown.getMessage());
+        assertEquals("Interrupted while compiling: the compile was canceled", thrown.getMessage());
         assertTrue(process.isUsable());
     }
 
     @Test
-    void aCancelledCompileThatDoesNotStopEndsWithItsProcess() throws Exception {
+    void aCanceledCompileThatDoesNotStopEndsWithItsProcess() throws Exception {
         start(CANCELS_AT_ONCE);
         final var thrown = new Cancellable(FakeCompilerProcess.IGNORE_CANCEL).cancel();
         assertTrue(thrown.getMessage().startsWith("The compiler process " + process.pid() +
-            " was ended: a cancelled compile did not stop within 0 ms"), thrown.getMessage());
+            " was ended: a canceled compile did not stop within 0 ms"), thrown.getMessage());
         assertFalse(process.isUsable());
     }
 
     @Test
-    void aCompileThatTheProcessDoesNotReadCanBeCancelled() throws Exception {
+    void aCompileThatTheProcessDoesNotReadCanBeCanceled() throws Exception {
         start(CANCELS_AT_ONCE);
         final var stalled = new Cancellable(FakeCompilerProcess.READ_NO_MORE);
         // more than any pipe holds
         final var unread = new Cancellable(request(FakeCompilerProcess.ANSWER,
             IntStream.range(0, 50_000).mapToObj(i -> new File("source" + i)).toList()));
         final var thrown = unread.cancel();
-        assertTrue(thrown.getMessage().contains("a cancelled compile did not stop"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("a canceled compile did not stop"), thrown.getMessage());
         assertEquals(thrown.getMessage(), stalled.thrown().getMessage());
     }
 

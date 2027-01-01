@@ -43,7 +43,7 @@ on:
                 default: true
 
 # Concurrency settings: ensure only one Docker build runs at a time to avoid upload conflicts
-# Queue multiple triggers instead of cancelling in-progress uploads
+# Queue multiple triggers instead of canceling in-progress uploads
 concurrency:
     group: publish-docker
     cancel-in-progress: false

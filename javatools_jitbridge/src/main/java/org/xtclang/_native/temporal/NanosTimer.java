@@ -405,12 +405,12 @@ public class NanosTimer
 
             @Override
             public boolean cancel() {
-                boolean      cancelled = super.cancel();
-                nAlarmHolder holder    = this.alarm;
-                if (holder != null && cancelled) {
+                boolean      canceled = super.cancel();
+                nAlarmHolder holder   = this.alarm;
+                if (holder != null && canceled) {
                     this.alarm = null;
                 }
-                return cancelled;
+                return canceled;
             }
         }
     }

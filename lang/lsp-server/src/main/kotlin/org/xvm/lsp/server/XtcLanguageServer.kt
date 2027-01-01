@@ -1605,7 +1605,7 @@ class XtcLanguageServer internal constructor(
         val own = compiler.foundSymbolsAsync(query)
         return own
             .thenCombine(libraries) { found, others -> Found(qualified(found.items, library = false) + others, found.unasked) }
-            .cancelling(own)
+            .canceling(own)
     }
 
     /**
@@ -1617,7 +1617,7 @@ class XtcLanguageServer internal constructor(
         position: Position,
     ): CompletableFuture<Found<Location>> {
         val uses = compiler.foundUsesAsync(uri, position.line, position.character)
-        return uses.thenApply { found -> Found(found.items.map { it.toLsp() }, found.unasked) }.cancelling(uses)
+        return uses.thenApply { found -> Found(found.items.map { it.toLsp() }, found.unasked) }.canceling(uses)
     }
 
     /** What keeps sources of the workspace from being compiled, which an editor shows on their open documents. */
@@ -1627,7 +1627,7 @@ class XtcLanguageServer internal constructor(
         get() = adapter as? XdkAdapter ?: throw UnsupportedOperationException("the ${adapter.displayName} adapter compiles nothing")
 
     /** This answer, whose cancel reaches the [request] that it is made of. */
-    private fun <T> CompletableFuture<T>.cancelling(request: CompletableFuture<*>): CompletableFuture<T> =
+    private fun <T> CompletableFuture<T>.canceling(request: CompletableFuture<*>): CompletableFuture<T> =
         also { it.whenComplete { _, _ -> request.cancel(false) } }
 
     /**

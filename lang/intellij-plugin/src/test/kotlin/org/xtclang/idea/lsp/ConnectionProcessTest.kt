@@ -15,7 +15,7 @@ class ConnectionProcessTest {
     @TempDir lateinit var directory: Path
 
     @Test
-    fun `cancelled startup never creates a child in the upstream provider`() {
+    fun `canceled startup never creates a child in the upstream provider`() {
         withProvider { provider ->
             provider.stop()
             assertThatThrownBy { provider.start() }

@@ -19,7 +19,7 @@ export class CompilerImport {
         const text = this.read();
         if (this.state.observed && this.state.observed.text === text) return this.state.accepted;
         if (text !== undefined) this.validate(text);
-        // A cancelled Gradle client may leave its daemon finishing the export. Only finish()
+        // A canceled Gradle client may leave its daemon finishing the export. Only finish()
         // can accept a changed report tagged by an IDE import in this session.
         if (this.state.observed && text !== undefined && this.importId(text) && text !== this.state.accepted) return this.state.accepted;
         this.state = { ...this.state, accepted: text, observed: { text } };
@@ -41,7 +41,7 @@ export class CompilerImport {
     }
 
     finish(operation: Readonly<{ prepare: boolean; id: string }>, outcome: ImportResult['outcome'], detail?: string): ImportResult {
-        if (this.state.retired) return { outcome: 'cancelled', message: 'Compiler import owner has been retired.', finished: new Date().toISOString() };
+        if (this.state.retired) return { outcome: 'canceled', message: 'Compiler import owner has been retired.', finished: new Date().toISOString() };
         if (this.state.operation !== operation) throw new Error('Compiler import no longer owns this result.');
         let observed = this.state.observed;
         let accepted = this.state.accepted;
@@ -56,11 +56,11 @@ export class CompilerImport {
                 accepted = text;
             }
             result = { outcome, message: outcome === 'succeeded' ? 'Ecstasy compiler inputs imported.' :
-                outcome === 'cancelled' ? 'Import cancelled; previous compiler configuration retained.' :
+                outcome === 'canceled' ? 'Import canceled; previous compiler configuration retained.' :
                     detail ?? 'Gradle import failed; previous compiler configuration retained.', finished: new Date().toISOString() };
         } catch (error) {
-            result = { outcome: outcome === 'cancelled' ? 'cancelled' : 'failed',
-                message: outcome === 'cancelled' ? 'Import cancelled; previous compiler configuration retained.' :
+            result = { outcome: outcome === 'canceled' ? 'canceled' : 'failed',
+                message: outcome === 'canceled' ? 'Import canceled; previous compiler configuration retained.' :
                     `${error}; previous compiler configuration retained.`, finished: new Date().toISOString() };
         }
         this.state = { accepted, observed, result };
@@ -75,7 +75,7 @@ export class CompilerImport {
 }
 
 export interface ImportResult {
-    readonly outcome: 'succeeded' | 'cancelled' | 'failed';
+    readonly outcome: 'succeeded' | 'canceled' | 'failed';
     readonly message: string;
     readonly finished: string;
 }

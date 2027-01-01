@@ -122,7 +122,7 @@ internal class ResourceFileWatchers(
         return result.thenApply { active -> active.entries.associate { it.key.root to it.value } }
     }
 
-    /** Bound each reply without cancelling the original RPC: it can still succeed on the client. */
+    /** Bound each reply without canceling the original RPC: it can still succeed on the client. */
     private fun awaitReply(
         onLateSuccess: () -> Unit = {},
         action: () -> CompletableFuture<Void>,

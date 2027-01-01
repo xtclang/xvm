@@ -250,7 +250,7 @@ class XdkIncrementalBaseTest {
     fun `a revision's compile that stops leaves the modules it finished to the revision's next compile`() {
         val graph = XdkProject(modules(chain()))
         val cache = XdkCodeActionCache()
-        // the request is cancelled as its second module compile ends, which it does not keep: it finished the first
+        // the request is canceled as its second module compile ends, which it does not keep: it finished the first
         assertThatThrownBy { revision(graph, emptyMap(), cache, stopAfter = 2) }.isInstanceOf(CancellationException::class.java)
         assertThat(cache.base()).isNull()
         assertThat(revision(graph, emptyMap(), cache)).isEqualTo(CHAIN - 1)
@@ -343,7 +343,7 @@ class XdkIncrementalBaseTest {
 
     /**
      * The module compiles of the revision's compile of [graph], with [overlays] in place of its files, as a code action
-     * request makes it, from the compile that [cache] keeps of the revision before; cancelled as its [stopAfter]th
+     * request makes it, from the compile that [cache] keeps of the revision before; canceled as its [stopAfter]th
      * module compile ends, if it has one.
      */
     private fun revision(
@@ -369,7 +369,7 @@ class XdkIncrementalBaseTest {
     }
 
     /**
-     * The queries of [graph], with [overlays] in place of its files, and the caches they share with others; cancelled as
+     * The queries of [graph], with [overlays] in place of its files, and the caches they share with others; canceled as
      * their [stopAfter]th module compile ends, if they make one. [compiled] gets each module compile's count as it ends.
      */
     private fun queries(

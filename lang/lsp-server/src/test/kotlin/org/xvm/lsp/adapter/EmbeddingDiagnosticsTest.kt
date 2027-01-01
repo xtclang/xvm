@@ -106,7 +106,7 @@ class EmbeddingDiagnosticsTest {
         val errors = ErrorList()
         var reads = 0
         val text =
-            "module Cancelled { " + (1..4000).joinToString(" ") { "Int value$it = $it;" } + " }"
+            "module Canceled { " + (1..4000).joinToString(" ") { "Int value$it = $it;" } + " }"
         val source =
             object : Source(text) {
                 override fun next(): Char {
@@ -167,7 +167,7 @@ class EmbeddingDiagnosticsTest {
         val errors = ErrorList()
         val source =
             object : Source("module Unneeded {}") {
-                override fun next(): Char = error("cancelled compilation must not read source")
+                override fun next(): Char = error("canceled compilation must not read source")
             }
         val result =
             EmbeddingSupport

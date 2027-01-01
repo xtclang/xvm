@@ -172,7 +172,7 @@ export function compilerImportCases(): void {
                     // Retire a Gradle daemon action even if the client process was terminated first.
                     await fs.writeFile(path.join(control, `${operation}.release`), 'cleanup\n');
                     // Native cancellation may kill the producer JVM, so its finally cannot run.
-                    await retired(control, operation, !!step.cancel, 'Gradle fixture action retired or its cancelled JVM exited');
+                    await retired(control, operation, !!step.cancel, 'Gradle fixture action retired or its canceled JVM exited');
                     await updateCompilerConfiguration();
                     await client().sendRequest('xtc/healthCheck');
                     if (step.accepted) {

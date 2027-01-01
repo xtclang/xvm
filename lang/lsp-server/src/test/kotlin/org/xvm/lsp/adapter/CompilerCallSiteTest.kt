@@ -328,9 +328,9 @@ class CompilerCallSiteTest {
         val model = analysis.semanticSnapshot(errors)
         assertThat(model.sites.single().receiverType).isNull()
         assertThat(model.sites.single().members).isEmpty()
-        val cancelled = analysis.semanticSnapshot(ErrorListener.cancellable(errors) { true })
-        assertThat(cancelled.sites).isEmpty()
-        assertThat(cancelled.semantics.status).isEqualTo(SemanticModel.Status.UNAVAILABLE)
+        val canceled = analysis.semanticSnapshot(ErrorListener.cancellable(errors) { true })
+        assertThat(canceled.sites).isEmpty()
+        assertThat(canceled.semantics.status).isEqualTo(SemanticModel.Status.UNAVAILABLE)
     }
 
     private fun compile(text: String): EmbeddingSupport.Compilation {

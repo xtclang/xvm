@@ -21,8 +21,8 @@ suite('Compiler import ownership', () => {
         assert.match(owner.description(), /Last import:/);
     });
 
-    test('cancelled and failed valid reports stay unaccepted until explicit retry', () => {
-        for (const outcome of ['cancelled', 'failed'] as const) {
+    test('canceled and failed valid reports stay unaccepted until explicit retry', () => {
+        for (const outcome of ['canceled', 'failed'] as const) {
             const { owner, write } = fixture();
             owner.current();
             const operation = owner.begin(true);
@@ -54,7 +54,7 @@ suite('Compiler import ownership', () => {
         const { owner, write } = fixture();
         owner.current();
         const first = owner.begin(false);
-        owner.finish(first, 'cancelled');
+        owner.finish(first, 'canceled');
         const second = owner.begin(true);
         write('new');
         assert.throws(() => owner.finish(first, 'succeeded'), /no longer owns/);
@@ -69,7 +69,7 @@ suite('Compiler import ownership', () => {
         const operation = owner.begin(false);
         owner.retire();
         write('late report');
-        assert.strictEqual(owner.finish(operation, 'succeeded').outcome, 'cancelled');
+        assert.strictEqual(owner.finish(operation, 'succeeded').outcome, 'canceled');
         assert.strictEqual(owner.current(), undefined);
         assert.strictEqual(owner.retained(), undefined);
         assert.throws(() => owner.begin(false), /retired/);
@@ -80,7 +80,7 @@ suite('Compiler import ownership', () => {
         const owner = new CompilerImport(() => disk, JSON.parse, text => JSON.parse(text).importId);
         owner.current();
         const first = owner.begin(true);
-        owner.finish(first, 'cancelled');
+        owner.finish(first, 'canceled');
         disk = JSON.stringify({ value: 'late', importId: first.id });
         assert.strictEqual(JSON.parse(owner.current()!).value, 'initial');
         const second = owner.begin(false);

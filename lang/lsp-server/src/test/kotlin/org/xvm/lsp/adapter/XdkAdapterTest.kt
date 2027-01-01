@@ -111,10 +111,10 @@ class XdkAdapterTest {
     }
 
     /**
-     * Concurrent edits either produce an analysis of their own text or are explicitly cancelled.
+     * Concurrent edits either produce an analysis of their own text or are explicitly canceled.
      */
     @Test
-    fun `concurrent edits are answered or cancelled`() {
+    fun `concurrent edits are answered or canceled`() {
         adapter().use { xdk ->
             val uri = "file:///Racing.x"
             val results =

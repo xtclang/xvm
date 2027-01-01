@@ -1286,7 +1286,7 @@ class XtcDebugServerTest {
     }
 
     @Test
-    fun `cancel ends a console line's run, named by its request's seq, which then answers cancelled, also before its code starts`() {
+    fun `cancel ends a console line's run, named by its request's seq, which then answers canceled, also before its code starts`() {
         val messages = CopyOnWriteArrayList<JsonObject>()
         val endpoint = DebugMessageEndpoint(server) { messages.add(JsonParser.parseString(it).asJsonObject) }
         endpoint.receive(request(1, "initialize", """{"adapterID": "xtc"}"""))
@@ -1297,14 +1297,14 @@ class XtcDebugServerTest {
         assertThat(run).isNotDone()
         endpoint.receive(request(8, "cancel", """{"requestId": 7}"""))
         assertThat(run).isCancelled()
-        assertThat(answer(messages, 7)["message"].asString).isEqualTo(XtcDebugServer.CANCELLED)
+        assertThat(answer(messages, 7)["message"].asString).isEqualTo(XtcDebugServer.CANCELED)
         assertThat(answer(messages, 8)["success"].asBoolean).isTrue()
 
-        // cancelled while the line is still read as a path, its code never runs
+        // canceled while the line is still read as a path, its code never runs
         endpoint.receive(request(10, "evaluate", """{"expression": "slow()", "frameId": 1, "context": "repl"}"""))
         endpoint.receive(request(11, "cancel", """{"requestId": 10}"""))
         runs.slowRead.completeExceptionally(IllegalStateException("slow() is not evaluated"))
-        assertThat(answer(messages, 10)["message"].asString).isEqualTo(XtcDebugServer.CANCELLED)
+        assertThat(answer(messages, 10)["message"].asString).isEqualTo(XtcDebugServer.CANCELED)
         assertThat(runs.ran.map { it.expression }).containsExactly("spin()")
 
         // a cancel of a request that is answered, or of none, does nothing

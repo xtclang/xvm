@@ -47,7 +47,7 @@ import org.xtclang.plugin.runtime.CompileMessage.Trim;
  * <p>The process ends when this is closed, or when the daemon ends, however it does, as its input ends then. It is not
  * started again: {@link KeptCompilers} makes another.
  *
- * <p>A thread of its own writes to the process, so that a compile that is cancelled never waits for a process that does
+ * <p>A thread of its own writes to the process, so that a compile that is canceled never waits for a process that does
  * not read.
  */
 final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
@@ -65,7 +65,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
     /**
      * How long this waits for a process.
      *
-     * @param cancel how long a cancelled compile gets to stop at the compiler's next check before the process is ended.
+     * @param cancel how long a canceled compile gets to stop at the compiler's next check before the process is ended.
      *               Gradle ends its daemon 10 seconds after a cancel that has not stopped the build, so this has to be
      *               well below that
      * @param quiet  how long a compile may log nothing before the process is asked whether it still runs
@@ -158,7 +158,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                 throw new CompilerProcessStartException("The compiler process" + ended, null);
             }
         } catch (final InterruptedException e) {
-            end("startup was cancelled");
+            end("startup was canceled");
             Thread.currentThread().interrupt();
             throw new CompilerProcessException("Interrupted starting the compiler process", e);
         }
@@ -184,7 +184,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
      * {@inheritDoc}
      *
      * <p>The lines of the compile are logged on this thread, the task's. When the thread is interrupted, as when the
-     * build is cancelled, the compile is cancelled and waited for, as the process serves other compiles; one that does
+     * build is canceled, the compile is canceled and waited for, as the process serves other compiles; one that does
      * not stop in time ends with its process. Either way it fails, even if it was done when the cancel reached it.
      */
     @Override
@@ -202,7 +202,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
             send(new Compile(id, request));
             final List<String> failures = result(await(id, own, taskLog));
             if (Thread.currentThread().isInterrupted()) {
-                throw new CompilerProcessException("Interrupted while compiling: the compile was cancelled", null);
+                throw new CompilerProcessException("Interrupted while compiling: the compile was canceled", null);
             }
             return failures;
         } finally {
@@ -238,7 +238,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
                     switch (answer) {
                         case Running _ -> {}
                         case null -> {
-                            throw stopped("a cancelled compile did not stop within " + limits.cancel().toMillis() + " ms");
+                            throw stopped("a canceled compile did not stop within " + limits.cancel().toMillis() + " ms");
                         }
                         case Line line -> {
                             if (!interrupted) {

@@ -160,7 +160,7 @@ internal fun ParityScenarios.compilerImportCases() {
                         Files.writeString(control.resolve("$operation.release"), "cleanup\n")
                         val producer = Files.readString(control.resolve("$operation.pid")).toLong()
                         check(producer > 0)
-                        awaitUi("$id Gradle fixture action retired or its cancelled JVM exited", HANG_LIMIT) {
+                        awaitUi("$id Gradle fixture action retired or its canceled JVM exited", HANG_LIMIT) {
                             Files.exists(control.resolve("$operation.finished")) ||
                                 (
                                     step["cancel"].asBoolean &&
