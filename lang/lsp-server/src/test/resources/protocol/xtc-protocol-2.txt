@@ -17,6 +17,7 @@ server request xtc/endOfLine(org.eclipse.lsp4j.TextDocumentIdentifier) -> String
 server request xtc/exportLogs() -> Map<String, String>
 server request xtc/healthCheck() -> Map<String, Object>
 server request xtc/heapReport(HeapReportParams) -> HeapReportResponse
+server request xtc/importGradle(ImportGradleParams) -> String
 server request xtc/languageServiceStatus() -> Map<String, Object>
 server request xtc/rename(org.eclipse.lsp4j.RenameParams) -> RenameProposal
 server request xtc/renameFiles(org.eclipse.lsp4j.RenameFilesParams) -> RenameProposal
@@ -81,6 +82,8 @@ type HeapReportResponse dump: String
 type HeapReportResponse dumpPath: String
 type HeapReportResponse path: String
 type HeapReportResponse summary: String
+type ImportGradleParams prepare: boolean
+type ImportGradleParams root: String
 type MayRunGradleParams root: String
 type ModuleTests module: String
 type ModuleTests tests: ServerTest
