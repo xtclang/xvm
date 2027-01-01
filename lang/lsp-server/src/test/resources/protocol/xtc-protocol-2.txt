@@ -22,6 +22,7 @@ server request xtc/languageServiceStatus() -> Map<String, Object>
 server request xtc/rename(org.eclipse.lsp4j.RenameParams) -> RenameProposal
 server request xtc/renameFiles(org.eclipse.lsp4j.RenameFilesParams) -> RenameProposal
 server request xtc/run(RunParams) -> RunResponse
+server request xtc/runGradle(RunGradleParams) -> Void
 server request xtc/runInput(RunInputParams) -> Boolean
 server request xtc/runLenses(org.eclipse.lsp4j.TextDocumentIdentifier) -> List<RunLens>
 server request xtc/stopRun(StopRunParams) -> Boolean
@@ -102,11 +103,15 @@ type ReplacedLibrariesParams reasons: Map<String, String>
 type RunExitedParams error: String
 type RunExitedParams exitCode: Long
 type RunExitedParams runId: String
+type RunGradleParams arguments: List<String>
+type RunGradleParams root: String
+type RunGradleParams runId: String
 type RunInputParams end: Boolean
 type RunInputParams runId: String
 type RunInputParams text: String
 type RunLens line: int
 type RunLens module: String
+type RunOutputParams error: Boolean
 type RunOutputParams runId: String
 type RunOutputParams text: String
 type RunParams args: List<String>
