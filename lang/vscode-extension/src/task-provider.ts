@@ -4,9 +4,9 @@ import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
 import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, type BuildMode } from './embedded-execution';
-import { gradleProjects, gradleTask, gradleTasks } from './gradle-projects';
+import { gradleProjects, gradleTasks } from './gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot, runRoot, within, type GradleBuild } from './gradle-root';
-import { gradleExecution } from './gradle-run';
+import { gradleArguments, gradleExecution } from './gradle-run';
 
 export interface XtcTaskDefinition extends vscode.TaskDefinition {
     moduleName: string;
@@ -194,20 +194,10 @@ function moduleArguments(definition: XtcTaskDefinition): string[] {
     return definition.args ?? splitModuleArguments(definition.moduleArguments);
 }
 
-/**
- * Gradle's arguments that run the definition's module with runXtc, in the module's Gradle project from [projects], which
- * takes the module's arguments comma-separated.
- */
+/** Gradle's arguments that run the definition's module with runXtc, in the module's Gradle project from [projects]. */
 export function gradleRunArguments(definition: XtcTaskDefinition, projects = gradleProjects()): string[] {
-    const quietMode = definition.quietMode ?? true;
-    const passed = moduleArguments(definition);
-    return [
-        ...(quietMode ? ['-q'] : []),
-        gradleTask(definition.moduleName, 'runXtc', projects),
-        ...(definition.moduleName ? [`--module=${definition.moduleName}`] : []),
-        ...(definition.methodName ? [`--method=${definition.methodName}`] : []),
-        ...(passed.length > 0 ? [`--args=${passed.join(',')}`] : []),
-    ];
+    const run = { module: definition.moduleName, method: definition.methodName, args: moduleArguments(definition) };
+    return [...(definition.quietMode ?? true ? ['-q'] : []), ...gradleArguments(run, projects)];
 }
 
 /** The xtc command and its arguments that run the definition's module, with the module's arguments as they are. */

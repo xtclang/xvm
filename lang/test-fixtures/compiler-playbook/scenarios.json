@@ -4416,7 +4416,7 @@
     "X129": {
       "title": "evaluated Gradle model refresh and explicit override ownership",
       "manual": [
-        "Running the real Gradle wrapper from the compiler paths UI; exporter tasks have TestKit coverage"
+        "Importing from the compiler paths UI with the Ecstasy plugin's real export; X260–X262 run Gradle there with a stand-in export, and the exporter tasks have TestKit coverage"
       ],
       "values": {
         "file": "GradleAssets.x",
@@ -8301,7 +8301,7 @@
             "outcome": "success",
             "cancel": true,
             "duplicate": true,
-            "expected": "cancelled",
+            "expected": "canceled",
             "accepted": false
           },
           {
@@ -8853,7 +8853,7 @@
     "X288": {
       "title": "Build and Run follow the build mode beside a Gradle build: embedded by default, Gradle once chosen, embedded again after switching back",
       "manual": [
-        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); VS Code's case calls a stub Gradle wrapper, not a real Gradle build (X303 runs one)."
+        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); VS Code's case runs a small Gradle build whose build and runXtc do nothing, not one with the Ecstasy plugin (X303 runs one)."
       ],
       "values": {
         "file": "BuildModes.x",
@@ -10341,7 +10341,7 @@
       }
     },
     "X337": {
-      "title": "a Debug in Gradle mode runs the module's Gradle task under the debugger: the program it starts connects to the session, stops at a breakpoint, and Continue runs it to its exit, which ends the session and the task",
+      "title": "a Debug in Gradle mode runs the module's Gradle task under the debugger: the program it starts connects to the session, stops at a breakpoint, Continue runs it to its exit, which ends the session and the task, and Stop at the breakpoint ends both too",
       "tags": [
         "slow"
       ],
@@ -10764,7 +10764,7 @@
       "manual": [
         "The tests run embedded, with xunit in a process the language server starts, as X339's do",
         "VS Code's Run All runs each module's tests in turn; IntelliJ's Run 'All Ecstasy Tests' does too, into one test console, where each test goes to its own module's source, the module that its xunit event's ID names, and that console's Rerun Failed Tests runs each module that has failed tests, with only those",
-        "IntelliJ, Gradle mode: a wrapper that records what it is asked to run and prints xunit's events of the modules' tests stands in for Gradle. Without an imported model Run 'All Ecstasy Tests' runs the bare testXtc and has no Rerun Failed Tests; with the model that an import writes, .gradle/xtc/lsp-model.json, each project's testXtc, and Rerun Failed Tests the failed test's module's project's testXtc with that module and test only"
+        "IntelliJ, Gradle mode: a small Gradle build that records what it is asked to run and prints xunit's events of the modules' tests stands in for the project's own. Without an imported model Run 'All Ecstasy Tests' runs the bare testXtc and has no Rerun Failed Tests; with the model that an import writes, .gradle/xtc/lsp-model.json, each project's testXtc, and Rerun Failed Tests the failed test's module's project's testXtc with that module and test only"
       ],
       "values": {
         "modules": [
@@ -11492,7 +11492,7 @@
         "source": "module GradleAsk {\n    void run() {}\n}\n",
         "gradleFile": "settings.gradle",
         "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Says which daemon runs it, and answers a typed line; after the line `wait` it goes on until it is stopped. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n\n    @TaskAction void answer() {\n        println \"daemon ${ProcessHandle.current().pid()}.\"\n        println 'Name?'\n        def line = System.in.newReader('UTF-8').readLine()\n        println \"Hello, $line!\"\n        if (line == 'wait') Thread.sleep(3600000)\n    }\n}\n\ngradle.rootProject { tasks.register('runXtc', StandIn) }\n",
-        "properties": "org.gradle.jvmargs=-Xmx300m\norg.gradle.daemon.idletimeout=60000\n",
+        "properties": "org.gradle.jvmargs=-Xmx300m\norg.gradle.daemon.idletimeout=3600000\n",
         "invocations": "gradle-invocations.txt",
         "gradleRun": "runXtc --module=GradleAsk",
         "statusGradle": "$(tools) Gradle build",

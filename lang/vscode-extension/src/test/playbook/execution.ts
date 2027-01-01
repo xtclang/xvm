@@ -1262,6 +1262,12 @@ export function executionInputCases(): void {
     });
 }
 
+/** That Stop ended the run with its program, and not that its terminal gave up, or that the server knew no such run. */
+function assertStopped(run: ExecutionUpdate): void {
+    assert.notStrictEqual(run.exitCode, 0, run.text);
+    for (const given of ['did not report its exit', '\nStopped.']) assert.ok(!run.text.includes(given), run.text);
+}
+
 /** Runs [action], which starts the task called [name], and returns that task process's exit code. */
 async function taskExit(name: string, action: () => Thenable<unknown>): Promise<number | undefined> {
     let ended = false;
@@ -1466,6 +1472,19 @@ export function gradleDebugCases(): void {
                 await debug.continueToExit(data.exitCode, 'Continue runs the program to its exit, which ends the session');
             }));
             assert.strictEqual(exit, 0, 'Gradle task exit code');
+
+            await executing(async executions => {
+                await taskExit(`Debug ${data.module}`, () => debugging(async debug => {
+                    debug.add(lineBreakpoint(module, data.breakpointLine));
+                    await debug.launch(module, data.module);
+                    await debug.stopped('The program of the second session stops at the breakpoint');
+                    await vscode.debug.stopDebugging(debug.session);
+                    await debug.end('Stop ends the session');
+                }));
+                // the task's own end, not one that it gave up waiting for
+                const stopped = await executions.await('run', data.module, finished, 'Stop ends the Gradle task');
+                assertStopped(stopped);
+            });
         });
     });
 }
@@ -2174,7 +2193,7 @@ export function gradleInteractionCases(): void {
 
         await answer(data.wait, update => update.text.includes(data.waiting), 'The run goes on after its line');
         const stopped = await executions.stop(data.module, 'Stop ends the run');
-        assert.notStrictEqual(stopped.exitCode, 0, stopped.text);
+        assertStopped(stopped);
 
         await vscode.commands.executeCommand('xtc.restartServer');
         const again = await answer(data.input, finished, 'The run after a restart of the language server ends');

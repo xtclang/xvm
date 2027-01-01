@@ -2,6 +2,7 @@ import { configureCompilerLibraries, editOrderedPaths, libraryOptions } from './
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { BuildModel, describeBuildModel, mergeBuildModels, modelPath, readBuildModel, readCompilerReport, workspaceModelPath } from './build-model';
+import { requestFailure } from './embedded-execution';
 import { getClient, updateCompilerConfiguration } from './lsp-client';
 import { compilerSourceModules } from './rename-proposal';
 import { SourceModule } from './source-graph-configuration';
@@ -53,14 +54,16 @@ export async function refreshCompilerBuild(prepare = false, selected?: vscode.Wo
         }, async (_, token) => {
             const canceled = token.onCancellationRequested(() => cancellation.cancel());
             try {
-                await client.sendRequest('xtc/importGradle', { root: key, prepare }, cancellation.token);
+                const model = await client.sendRequest<string | null>('xtc/importGradle', { root: key, prepare }, cancellation.token)
+                    .catch((error: unknown) => Promise.reject(new Error(requestFailure(error))));
+                if (model === null) throw new Error(`No build of ${owner.name} uses the Ecstasy plugin`);
             } finally { canceled.dispose(); }
         });
         ended('Ecstasy compiler inputs imported.');
         await updateCompilerConfiguration();
     } catch (error) {
         if (cancellation.token.isCancellationRequested) {
-            ended('Import cancelled; previous compiler configuration retained.');
+            ended('Import canceled; previous compiler configuration retained.');
             return;
         }
         ended(`Import failed; previous compiler configuration retained. ${error instanceof Error ? error.message : error}`);

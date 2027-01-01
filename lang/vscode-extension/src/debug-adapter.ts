@@ -3,13 +3,13 @@ import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
 import { buildMode, GRADLE_NOT_USED, hasGradleBuild } from './embedded-execution';
-import { gradleProjects, gradleTask } from './gradle-projects';
+import { gradleProjects } from './gradle-projects';
 import { gradleRoot, runRoot } from './gradle-root';
-import { gradleExecution, runGradle } from './gradle-run';
+import { gradleArguments, gradleExecution, runGradle } from './gradle-run';
 import type { SourceModule } from './source-graph-configuration';
 import { createXtcRunTask, type XtcTaskDefinition } from './task-provider';
 import { terminateTask } from './task-termination';
-import { parseTestEvent, REPORT, type TestEvent } from './test-events';
+import { parseTestEvent, type TestEvent, type TestSelection } from './test-events';
 
 type ClientAccess = () => LanguageClient | undefined;
 
@@ -44,41 +44,9 @@ export interface DebugTaskParams {
     tests?: TestSelection[];
 }
 
-/** A test, or a container of tests, as xunit's selector and its kind: `module`, `package`, `class` or `test`. */
-export interface TestSelection {
-    selector: string;
-    kind: string;
-}
-
-/**
- * `testXtc`'s options that run [tests] of [module], all of its tests for none, with xunit's `json` report, in the
- * module's Gradle project from [projects], the imported model's, by its path in the build tree.
- */
-export function gradleTestArgs(module: string, tests: readonly TestSelection[], projects = gradleProjects()): string[] {
-    const options: Record<string, string> = { package: 'test-package', class: 'test-class', test: 'test-method' };
-    return [
-        '-q',
-        gradleTask(module, 'testXtc', projects),
-        `--module=${module}`,
-        ...tests.flatMap(test => options[test.kind] ? [`--${options[test.kind]}=${test.selector}`] : []),
-        `--test-report=${REPORT}`,
-    ];
-}
-
-/**
- * Gradle's arguments for a Gradle-mode launch's task: the module's run, in a JVM of its own, with the debug properties that
- * make the launcher run the program under the debugger, in the module's Gradle project.
- */
+/** Gradle's arguments for a Gradle-mode launch's task: its Run's or its tests', in a JVM of its own, with the debug property. */
 export function gradleDebugArguments(params: DebugTaskParams, projects = gradleProjects()): string[] {
-    return [
-        '-q',
-        gradleTask(params.module, 'runXtc', projects),
-        '--mode=attached',
-        `--module=${params.module}`,
-        ...(params.method ? [`--method=${params.method}`] : []),
-        ...(params.args.length > 0 ? [`--args=${params.args.join(',')}`] : []),
-        `-PxtcDebug=${params.debug}`,
-    ];
+    return ['-q', ...gradleArguments(params, projects), '--mode=attached', `-PxtcDebug=${params.debug}`];
 }
 
 /**
@@ -91,7 +59,7 @@ async function runDebugTask(client: LanguageClient, params: DebugTaskParams, tok
     }
     const adapter = adapters.get(params.sessionId);
     if (params.tests && adapter?.folder) {
-        return { exitCode: await runDebugTestTask(client, params, params.tests, adapter, adapter.folder, token) };
+        return { exitCode: await runDebugTestTask(client, params, adapter, adapter.folder, token) };
     }
     const folder = adapter?.folder;
     const definition: XtcTaskDefinition = { type: 'xtc', moduleName: params.module, methodName: params.method, mode: 'gradle' };
@@ -118,10 +86,8 @@ async function runDebugTask(client: LanguageClient, params: DebugTaskParams, tok
  * output goes to the debug session as its output, apart from xunit's events, which go to it as the DAP event
  * `xtcTest`, as the language server sends an embedded launch's.
  */
-function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, tests: readonly TestSelection[], adapter: LanguageServerDebugAdapter,
-                          folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number> {
-    const args = [...gradleTestArgs(params.module, tests), '--mode=attached', `-PxtcDebug=${params.debug}`];
-    return runGradle(client, { root: gradleRoot(folder), args }, (line, error) => {
+function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, adapter: LanguageServerDebugAdapter, folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number> {
+    return runGradle(client, { root: gradleRoot(folder), args: gradleDebugArguments(params) }, (line, error) => {
         const event = error ? undefined : parseTestEvent(line);
         if (event) {
             adapter.tested(event);

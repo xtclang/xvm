@@ -9,7 +9,7 @@ import { taskOf } from './gradle-projects';
 /** What marks the directory where a Gradle task of a folder runs: the wrapper, whose Gradle the task runs, or a build's settings. */
 const ROOT_FILES = ['gradlew', 'gradlew.bat', 'settings.gradle.kts', 'settings.gradle'];
 
-/** The wrapper alone, which an included build without one of its own runs from the build that includes it. */
+/** The wrapper alone, which marks the build that an included build without one of its own runs from. */
 const WRAPPER_FILES = ['gradlew', 'gradlew.bat'];
 
 /**

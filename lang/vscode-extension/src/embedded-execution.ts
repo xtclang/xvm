@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { LanguageClient } from 'vscode-languageclient/node';
+import { ErrorCodes, type LanguageClient, ResponseError } from 'vscode-languageclient/node';
 
 import { ConsoleLineEditor } from './console-input';
 import { isTestEvent, type TestEvent } from './test-events';
@@ -187,13 +187,42 @@ export interface RunSession {
 
 const sessions = new Map<string, RunSession>();
 
+/** What to tell of a request of the server's that failed with [error]. */
+export function requestFailure(error: unknown): string {
+    if (error instanceof ResponseError && error.code === ErrorCodes.PendingResponseRejected) return 'The Ecstasy language server stopped.';
+    return error instanceof Error ? error.message : String(error);
+}
+
+/** How a run ended: the exit code, 1 where it has none, and why; not [started] when the server ran nothing. */
+export interface RunEnd {
+    readonly started: boolean;
+    readonly exitCode: number;
+    readonly error?: string;
+}
+
 /**
- * Sends the output, the test events and the exit that the server reports for [runId] to [session] until disposed, as a
- * run that is not a task's has them, such as a test run's.
+ * Follows a run that has no terminal, such as a test run's, until it ends: [request] asks the server for the run of the ID
+ * that it is given, and answers with why nothing runs, if so. Its output and test events go to [session]; [token] stops it.
  */
-export function trackRun(runId: string, session: RunSession): vscode.Disposable {
-    sessions.set(runId, session);
-    return new vscode.Disposable(() => sessions.delete(runId));
+export async function followRun(client: LanguageClient, session: Omit<RunSession, 'exited'>, token: vscode.CancellationToken,
+    request: (runId: string) => Promise<string | undefined>): Promise<RunEnd> {
+    const runId = randomUUID();
+    let end: (end: RunEnd) => void = () => undefined;
+    const ended = new Promise<RunEnd>(resolve => { end = resolve; });
+    sessions.set(runId, { ...session, exited: (exitCode, error) => end({ started: true, exitCode: exitCode ?? 1, error }) });
+    const stop = token.onCancellationRequested(() => {
+        client.sendRequest<boolean>('xtc/stopRun', { runId }).catch((error: unknown) =>
+            end({ started: true, exitCode: 1, error: `The run could not be stopped: ${requestFailure(error)}` }));
+    });
+    request(runId).catch(requestFailure).then(error => {
+        if (error !== undefined) end({ started: false, exitCode: 1, error });
+    });
+    try {
+        return await ended;
+    } finally {
+        sessions.delete(runId);
+        stop.dispose();
+    }
 }
 
 /**
@@ -385,7 +414,7 @@ class BuildTerminal extends ExecutionTerminal {
             this.line(build.succeeded ? 'Build succeeded.' : 'Build failed.');
             this.finish(build.succeeded ? 0 : 1);
         } catch (error) {
-            this.line(`Build failed: ${error instanceof Error ? error.message : String(error)}`);
+            this.line(`Build failed: ${requestFailure(error)}`);
             this.finish(1);
         }
     }
@@ -404,17 +433,15 @@ export interface RunTarget {
     folder?: vscode.WorkspaceFolder;
 }
 
-/** How long a stopped run may take to report its exit before the task ends anyway. */
-const STOP_TIMEOUT_MS = 10_000;
-
 /** The terminal of a program that the language server runs, which has its output, takes what is typed, and stops it. */
 export abstract class ProgramTerminal extends ExecutionTerminal implements RunSession {
     private readonly runId = randomUUID();
     private readonly input = new ConsoleLineEditor();
-    private running = false;
     private inputEnded = false;
     /** Whether the task was stopped, whose program's end then says so, not how the program exited. */
     private stopping = false;
+    /** How long a stopped run may take to report its exit before the task ends anyway; undefined for as long as it takes. */
+    protected readonly stopLimitMs: number | undefined = 10_000;
 
     /** Says what runs, before it starts. */
     protected abstract introduce(): void;
@@ -431,8 +458,7 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
      * run started right afterwards does not find the worker still busy with this one.
      */
     override close(): void {
-        if (!this.running) {
-            sessions.delete(this.runId);
+        if (!sessions.has(this.runId)) {
             super.close();
             return;
         }
@@ -443,7 +469,9 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
                 if (!active) this.exited(undefined, 'Stopped.');
             }, () => this.exited(undefined, 'Stopped.'));
         if (!client) this.exited(undefined, 'Stopped.');
-        setTimeout(() => this.exited(undefined, 'The program did not report its exit after Stop.'), STOP_TIMEOUT_MS);
+        if (this.stopLimitMs !== undefined) {
+            setTimeout(() => this.exited(undefined, 'The program did not report its exit after Stop.'), this.stopLimitMs);
+        }
     }
 
     /**
@@ -451,7 +479,7 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
      * them until it starts). Ctrl+D on an empty line ends the input; Ctrl+C stops the program.
      */
     handleInput(data: string): void {
-        if (!this.running || this.inputEnded) {
+        if (!sessions.has(this.runId) || this.inputEnded) {
             return;
         }
         const step = this.input.feed(data);
@@ -474,9 +502,7 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
     }
 
     exited(exitCode: number | undefined, error: string | undefined): void {
-        if (!sessions.has(this.runId) && !this.running) return;
-        this.running = false;
-        sessions.delete(this.runId);
+        if (!sessions.delete(this.runId)) return;
         if (error) {
             this.line(`\n${error}`);
         }
@@ -498,12 +524,9 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
         this.introduce();
         // register before sending, because output can arrive before the response
         sessions.set(this.runId, this);
-        this.running = true;
         const failure = await this.start(client, this.runId)
-            .catch((error: unknown) => `Run failed: ${error instanceof Error ? error.message : String(error)}`);
-        if (failure !== undefined) {
-            this.running = false;
-            sessions.delete(this.runId);
+            .catch((error: unknown) => `Run failed: ${requestFailure(error)}`);
+        if (failure !== undefined && sessions.delete(this.runId)) {
             this.line(failure);
             this.finish(1);
         }

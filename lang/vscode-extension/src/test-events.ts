@@ -24,6 +24,12 @@ export interface TestEvent {
     readonly durationMillis?: number;
 }
 
+/** A test, or a container of tests, as xunit's selector and its kind: `module`, `package`, `class` or `test`. */
+export interface TestSelection {
+    selector: string;
+    kind: string;
+}
+
 /** How the line of each event starts, ahead of its JSON object. */
 export const MARKER = '##xunit ';
 

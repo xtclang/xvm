@@ -3,10 +3,9 @@ import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { gradleTestArgs } from './debug-adapter';
-import { buildMode, describeBuild, type RunResponse, trackRun } from './embedded-execution';
+import { buildMode, describeBuild, followRun, type RunResponse } from './embedded-execution';
 import { gradleRoot } from './gradle-root';
-import { describeGradle, runGradle } from './gradle-run';
+import { describeGradle, gradleArguments, runGradle } from './gradle-run';
 import { failureLine, isTestEvent, LineSplitter, parseTestEvent, type TestEvent } from './test-events';
 
 /**
@@ -237,43 +236,29 @@ function byModule(items: readonly vscode.TestItem[], selections: WeakMap<vscode.
     }, new Map<string, vscode.TestItem[]>());
 }
 
+/** How a module's tests ended, by the run's exit code or because [token] stopped it. */
+function finished(exitCode: number, token: vscode.CancellationToken): string {
+    return token.isCancellationRequested ? 'The run was stopped.' : `Tests finished with exit code ${exitCode}`;
+}
+
 /** Runs the module's [tests] with `xtc/run`, until the server reports the run's exit or the build fails. */
-function runTests(connection: LanguageClient | undefined, selection: Selection, tests: { selector: string; kind: string }[],
-                  results: Results, token: vscode.CancellationToken): Promise<void> {
+async function runTests(connection: LanguageClient | undefined, selection: Selection, tests: { selector: string; kind: string }[],
+                        results: Results, token: vscode.CancellationToken): Promise<void> {
     if (!connection?.isRunning()) {
         results.failAll('The Ecstasy language server is not running.');
-        return Promise.resolve();
+        return;
     }
-    const runId = randomUUID();
-    return new Promise(resolve => {
-        const routed = trackRun(runId, {
-            output: text => results.output(text),
-            tested: event => results.event(event),
-            exited: (exitCode, error) => {
-                if (error) results.note(error);
-                results.note(`Tests finished with exit code ${exitCode ?? 1}`);
-                done();
-            },
-        });
-        const stop = token.onCancellationRequested(() => {
-            void connection.sendRequest<boolean>('xtc/stopRun', { runId }).then(undefined, () => undefined);
-        });
-        const done = (): void => {
-            routed.dispose();
-            stop.dispose();
-            resolve();
-        };
-        connection.sendRequest<RunResponse>('xtc/run', { module: selection.uri, moduleName: selection.module, runId, tests })
-            .then(response => {
-                if (!response.runId) {
-                    results.failAll(`The build failed; no test ran.\n${describeBuild(response.build)}`);
-                    done();
-                }
-            }, error => {
-                results.failAll(`The tests could not run: ${error instanceof Error ? error.message : String(error)}`);
-                done();
-            });
+    const session = { output: (text: string) => results.output(text), tested: (event: TestEvent) => results.event(event) };
+    const end = await followRun(connection, session, token, async runId => {
+        const response = await connection.sendRequest<RunResponse>('xtc/run', { module: selection.uri, moduleName: selection.module, runId, tests });
+        return response.runId ? undefined : `The build failed; no test ran.\n${describeBuild(response.build)}`;
     });
+    if (!end.started) {
+        results.failAll(end.error ?? 'The tests could not run.');
+        return;
+    }
+    if (end.error) results.note(end.error);
+    results.note(finished(end.exitCode, token));
 }
 
 /** Runs the module's [tests] with its folder's Gradle build, `testXtc`, whose output has their events, until it ends. */
@@ -284,10 +269,10 @@ async function runGradleTests(connection: LanguageClient | undefined, selection:
         results.failAll(`No workspace folder has ${selection.uri}.`);
         return;
     }
-    const command = { root: gradleRoot(folder), args: gradleTestArgs(selection.module, tests) };
+    const command = { root: gradleRoot(folder), args: ['-q', ...gradleArguments({ module: selection.module, tests })] };
     results.note(describeGradle(command.args));
     const exitCode = await runGradle(connection, command, line => results.output(`${line}\n`), token);
-    results.note(`Tests finished with exit code ${exitCode}`);
+    results.note(finished(exitCode, token));
 }
 
 /** Debugs the module's [tests] in an `xtc` debug session of the test run, until the session ends. */

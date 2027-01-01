@@ -12,7 +12,7 @@ choose it in either editor, or:
 
 | Mode | What it does |
 |------|--------------|
-| Embedded compiler (the default) | The language server's compiler builds every module, and its execution worker runs them. Nothing to sync or install, and the fastest round trip. If the project also has a Gradle build, only its run settings apply (see [Gradle settings in embedded runs](#gradle-settings-in-embedded-runs)). |
+| Embedded compiler (the default) | The language server's compiler builds every module, and its execution worker runs them. Nothing to sync or install, and the fastest round trip. If the project also has a Gradle build, only its run settings apply, and Gradle makes the files that a module is compiled from and no one edits, once its Gradle model is imported (see [Gradle settings in embedded runs](#gradle-settings-in-embedded-runs)). |
 | Gradle | The project's Gradle build runs `compileXtc`, `runXtc` and `testXtc`, with all of its settings and its XDK. |
 | Automatic | Gradle when the project has a Gradle build, embedded otherwise. |
 | `xtc` command line (IntelliJ only, per run configuration) | `xtc run` and `xtc test` from the XDK on your `PATH`. |

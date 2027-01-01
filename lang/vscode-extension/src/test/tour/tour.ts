@@ -203,7 +203,7 @@ export class Tour implements vscode.Disposable {
     testItems: readonly string[] = [];
     /** What the tour noticed of VS Code's own behavior, such as the arguments it sends, for results.json. */
     readonly notes: Record<string, unknown> = {};
-    /** The exit codes of the shell tasks that ended, by their names, latest last. */
+    /** The exit codes of the tasks that ended, by their names, latest last. */
     readonly taskExits: { name: string; exitCode?: number }[] = [];
     /**
      * The steps and checks not run, as `section: what: skipped: why`, because what they need is missing after an

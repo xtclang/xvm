@@ -17,8 +17,8 @@
   [latest release](https://github.com/xtclang/xvm/releases/latest) or the
   [XDK snapshot release](https://github.com/xtclang/xvm/releases/tag/xdk-snapshots), and put its `bin` directory
   on your `PATH`.
-- **For Gradle mode**, a Gradle build with its wrapper and the Ecstasy Gradle plugin. It runs with the XDK
-  that the build names.
+- **For Gradle mode**, a Gradle build with the Ecstasy Gradle plugin, and best with a wrapper, which sets the
+  Gradle version. It runs with the XDK that the build names.
 
 ## Install the IntelliJ plugin
 
