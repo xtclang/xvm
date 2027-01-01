@@ -26,7 +26,7 @@ data class BuiltModule(
     val skipped: Boolean = false,
     /** The written .xtc file, when the module compiled and the build wrote it, as only one asked to write does. */
     val artifact: String? = null,
-    /** An earlier compile of exactly these sources and dependency revisions supplied the artifact. */
+    /** An earlier compile of exactly these sources supplied the artifact: no change since in what it depends on affects it. */
     val reused: Boolean = false,
     /** SHA-256 identity of the compiled module, written or not. */
     val revision: String? = null,

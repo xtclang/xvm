@@ -128,7 +128,7 @@ The compiler adapter can build, run, test and debug source modules without Gradl
 this their *embedded* build mode. Other adapters refuse these requests.
 
 - A build compiles the text the server holds, including unsaved buffers. It shares the compile
-  queue with editor analysis and reuses a module whose inputs have not changed.
+  queue with editor analysis and reuses a module that no change since its last compile affects.
 - A build compiles into memory. With `write`, which the editors' Build commands send, it also writes
   the modules to `build/xtc/embedded/` in the workspace folder that owns them: `lib/`,
   `dependencies/` and `manifest.json`.
@@ -148,8 +148,7 @@ the editor's side, and [the debugger](../doc/user-guide/debugging.md) the debugg
 A build makes one `EmbeddingSupport.compileModuleSet` call for the folder's modules, in the order
 of their dependencies (`XdkCompileEngine`'s `build`):
 
-- If earlier compiles of the same sources and dependencies answer every module, and the build does
-  not ask to rebuild, it makes no call.
+- If earlier compiles answer every module, and the build does not ask to rebuild, it makes no call.
 - Each module whose sources the server could read becomes a source module of the set. It reads the
   captured text, unsaved buffers included, and sees only the project modules of its configured
   dependencies and the binary dependencies, as Gradle's build of it does. The binary dependencies
@@ -157,8 +156,10 @@ of their dependencies (`XdkCompileEngine`'s `build`):
 - The call orders the modules by their imports and compiles them group by group, in memory, each
   against what the groups before it compiled to.
 - The server's planner decides each module's turn as an editor's compile does. A module that lacks
-  a declared dependency is skipped. One whose sources and dependencies match an earlier compile
-  reuses that compile's module, unless the build asks to rebuild. Every other module compiles.
+  a declared dependency is skipped. One whose own sources match its last compile's reuses that
+  compile's module, unless the build asks to rebuild, if the API of every module it depends on is the
+  same too: Gradle's rule, so an edit in a method's body compiles its own module alone. Every other
+  module compiles.
 - As each module's group finishes, the planner records its outcome, so that the next compile can
   reuse it, and turns it into the build's answer for the module. When the client cancels
   the build, the planner cancels the call. When a module's files changed on disk while it compiled,
