@@ -1364,7 +1364,7 @@ export function automaticBuildModeCases(): void {
 /** A real Gradle build starts its own daemon, so its tasks get longer than the usual wait. */
 const exists = (file: string) => fs.access(file).then(() => true, () => false);
 
-/** The values of a case whose project xtc init makes at the folder root: X303 and X337. */
+/** The values of a case whose project xtc init makes at the folder root: X303, X337 and X367. */
 interface GradleProjectValues {
     project: string;
     rootEntries: readonly string[];
@@ -2079,5 +2079,67 @@ export function otherXdkCases(): void {
             ['Waiting until no folder builds with Gradle', () => eventually(async () => gradleFolders(),
                 value => value !== undefined && value.length === 0 && gradleReason(primary) === undefined, 'No folder builds with Gradle after the case')],
         ]));
+    });
+}
+
+/**
+ * X367, registered after X366 in catalog order: in a project whose Gradle build makes a resource, Build, Run and Debug with
+ * the embedded compiler have Gradle make it, and copy the other resources, first.
+ */
+export function gradleInputCases(): void {
+    playbook('X367', async (_workspace, data) => {
+        try {
+            await withGradleProject('X367', data, async (folder, root) => {
+                await fs.appendFile(root('build.gradle.kts'), data.build);
+                for (const [file, text] of [[data.page, data.first[0]], [data.resource, data.first[1]], [data.moduleFile, data.source]]) {
+                    await fs.mkdir(path.dirname(root(file)), { recursive: true });
+                    await fs.writeFile(root(file), text);
+                }
+                const settings = (section: string) => vscode.workspace.getConfiguration(section);
+                await settings('xtc').update('build.mode', 'embedded', vscode.ConfigurationTarget.Workspace);
+                // the project's Gradle model, which the extension gives the language server without explicit modules; the
+                // case's cleanup puts the source modules back
+                await settings('xtc.compiler').update('sourceModules', null, vscode.ConfigurationTarget.Workspace);
+                await refreshCompilerBuild(false, folder);
+                const module = vscode.Uri.file(root(data.moduleFile));
+                await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(module));
+
+                await executing(async executions => {
+                    const run = async (output: string, message: string) => {
+                        const text = await executions.exits(data.module, module, 0, message);
+                        for (const expected of [...data.ran, output]) assert.ok(text.includes(expected), text);
+                    };
+                    const built = await executions.build('The build with an input that Gradle makes ends');
+                    assert.strictEqual(built.exitCode, 0, built.text);
+                    for (const expected of data.ran) assert.ok(built.text.includes(expected), built.text);
+                    // the editor, which had no resource to read until Gradle made it, has it now
+                    await noErrors(module);
+                    await run(data.firstOutput, 'The first run ends');
+                    await fs.writeFile(root(data.page), data.editedPage);
+                    await run(data.editedPageOutput, 'The run after an edit of what Gradle makes the resource from ends');
+                    await fs.writeFile(root(data.resource), data.editedResource);
+                    await run(data.editedResourceOutput, 'The run after an edit of a resource ends');
+                    await fs.writeFile(module.fsPath, data.editedSource);
+                    await run(data.editedSourceOutput, 'The run after an edit of the module ends');
+
+                    await debugging(async debug => {
+                        debug.add(lineBreakpoint(module, data.breakpointLine));
+                        await debug.launch(module, data.module);
+                        await debug.stopped('The program stops at the breakpoint');
+                        await debug.atBreakpoint(module, data.breakpointLine, data.frames);
+                        await debug.continueToExit(data.exitCode, 'Continue runs the program to its exit');
+                    });
+
+                    await fs.writeFile(root(data.page), data.brokenPage);
+                    const failed = await executions.build('The build whose Gradle task fails ends');
+                    assert.notStrictEqual(failed.exitCode, 0, failed.text);
+                    for (const expected of data.failure) assert.ok(failed.text.includes(expected), failed.text);
+                });
+            });
+        } finally {
+            await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+            // the folder has no model any more
+            await updateCompilerConfiguration();
+        }
     });
 }

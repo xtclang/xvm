@@ -2,7 +2,7 @@
 
 This plan lists the scenarios that test the compiler-backed language server and its IntelliJ and
 VS Code integrations, in the order to run them, and says how to run each one by hand. The
-[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 366 scenarios: X1–X366
+[shared catalog](../test-fixtures/compiler-playbook/scenarios.json) has 367 scenarios: X1–X367
 (X252, X253 and X273–X275 are retired), CFG1–CFG3 and 7a.8/7a.9. A case there holds its sources,
 its values and its `manual` notes; its row here says what to do and what to expect.
 
@@ -15,7 +15,7 @@ interactive memory soak.
 
 1. [Run the playbooks](#run-the-playbooks)
 2. [Prepare a manual session](#prepare-a-manual-session)
-3. [Scenarios](#scenarios): X1–X366, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
+3. [Scenarios](#scenarios): X1–X367, with CFG1–CFG3 after X52 and 7a.8/7a.9 at the end
 4. [Editor features by area](#editor-features-by-area): checks 1–20 on one small module
 5. [VS Code extension playbook](#vs-code-extension-playbook)
 6. [Coding agents](#coding-agents): the MCP server's tools
@@ -31,7 +31,7 @@ Run both editors' playbooks in a Linux container, on a virtual display, from the
 engine's memory. The first run builds the container's image, `localhost/xvm-playbook`.
 
 ```bash
-./gradlew containerPlaybookBuild                               # xdk:installDist and publishLocal, for X303, X336 and X337
+./gradlew containerPlaybookBuild                               # xdk:installDist and publishLocal, for X303, X336, X337 and X367
 ./gradlew containerPlaybook                                    # both editors, IntelliJ first
 ./gradlew containerPlaybookIntellij                            # one editor
 ./gradlew containerPlaybookVsCode -PplaybookCases=X307,X324    # one editor's selected cases
@@ -111,8 +111,8 @@ error fails acceptance. IntelliJ covers 365 cases fully and 1 in part, X314, wit
 the catalog. A partial case never counts as a full pass.
 
 Cases may carry `tags` from the catalog's `tagDefinitions`, which the reports copy. `slow` marks
-the 19 cases that take 10 seconds or more in either editor: X27, X50, X65, X67, X97, X108, X122,
-X142, X143, X144, X145, X146, X148, X265, X277, X303, X337, X366 and CFG1. Most cases take one to
+the 20 cases that take 10 seconds or more in either editor: X27, X50, X65, X67, X97, X108, X122,
+X142, X143, X144, X145, X146, X148, X265, X277, X303, X337, X366, X367 and CFG1. Most cases take one to
 four seconds.
 
 IntelliJ's report cleanup keeps the payloads of the five newest completed runs, and of the ten
@@ -1934,6 +1934,17 @@ Manual mode switching is row 18a.14 in [section 18a](#18a-embedded-build-and-run
 |---|---|---|
 | X366 | Make the other XDK: this tree's XDK, as `xdk/build/install/xdk` has it, zipped as the distribution archive that `publishLocal` publishes, with a file more in its `javatools.jar`, as `org.xtclang:xdk:0.9.0` in a Maven repository of its own, which gets this tree's XDK too, as this tree's version. Write two Gradle builds that apply the Ecstasy Gradle plugin from mavenLocal, each with a module that prints its name: `OtherXdk`, whose `xdkDistribution` is `org.xtclang:xdk:0.9.0` from that repository, and `BundledXdk`, on this tree's XDK. VS Code: open both as folders of the window, with no build mode chosen, and import each one's model (**Ecstasy: Refresh Gradle Compiler Model**). Open each module and look at the status bar item and its tooltip; open **Ecstasy: Select Build Mode** for `OtherXdk`; then Build and Run each module. IntelliJ: with the embedded compiler chosen, write `BundledXdk` at the project root and import its model (**Refresh Gradle Model** on the Compiler page); open `OtherXdk` as a project of its own beside it (**File › Open**, in a new window), load its Gradle build (**Load Gradle Project**) and import its model; look at the notice, the Build and Run page and **Select Ecstasy Build Mode** in its window; Build Project and Run `BundledXdk`, then `OtherXdk`. | VS Code: a notice says that the folder `OtherXdk` builds with XDK 0.9.0, not the bundled XDK, each XDK with the first ten digits of its commit and its branch, as `XDK 0.9.0 (c459577e98, master)`: the other XDK has those of this tree's installed `javatools.jar`. With its module open the status bar shows **Gradle build**, whose tooltip says why, and the picker's embedded compiler says it is not available there, and why; Build and Run go through its Gradle build and end with exit code 0, the build extracted the other XDK, and the Run's task terminal shows `OtherXdk runs with Gradle` after its command line. `BundledXdk` has no reason: its status bar shows **Embedded build**, and its Build and Run use the embedded compiler, which prints `BundledXdk runs embedded`. IntelliJ: once `OtherXdk`'s model is imported, a notice in its window says that the project builds with XDK 0.9.0, not the bundled XDK, each with its commit and branch, so Build, Run and Debug use Gradle; the page's Embedded compiler is disabled, with that reason, and the popup's is not available, saying why. `BundledXdk`'s project has no reason, and its Build Project and Run use the embedded compiler, which prints `BundledXdk runs embedded`. `OtherXdk`'s Build Project runs its Gradle build's `classes`, whose `compileXtc` compiles the module (the Build window shows the Gradle tasks), and its Run calls the wrapper's `runXtc`, which prints `OtherXdk runs with Gradle`. In both, the server's status lists the folder in `gradleFolders` with that reason. VS Code gives the notice once a session for each folder while it is in the window, and again for a folder that comes into the window again; IntelliJ once a session for each project, and `OtherXdk`'s project is a new one. |
 
+### Inputs that Gradle makes (X367)
+
+The project is made as X303 makes it, at the folder root in VS Code and beside the playbook's project in IntelliJ, and
+removed afterwards. Its Gradle build gets a task, `makePage`, that makes the resource `made.txt` from
+`src/gui/page.txt`; `src/main/resources` has the other resource, `kept.txt`. It needs `./gradlew xdk:installDist publishLocal`
+of this tree first.
+
+| ID | Actions | Expected result |
+|---|---|---|
+| X367 | Make the project `GradleInputs`, with the embedded build mode, and import its Gradle model. Build, then Run GradleInputs. Edit `src/gui/page.txt`, then `src/main/resources/kept.txt`, then the module, each followed by a Run. Debug it with a breakpoint on line 6. Write `broken` to `src/gui/page.txt` and Build. | Every build and run says which task Gradle ran and for which module, and each run prints the text of the file just edited. The debug session stops on line 6, and Continue ends it with exit code 0. The last build fails with the task's message, `the page cannot be made`, and compiles nothing. |
+
 ### 7a. Compiler Adapter Specifics
 
 These checks need the compiler adapter.
@@ -3284,7 +3295,7 @@ has more detail.
 | Workspace symbols | X21, X356 | The source graph, unopened modules and the XDK included | The workspace index | — |
 | Comment toggling and templates | 16, 17 | The editor's own | The same | The same |
 | Code lenses | 18, X279 | A module's Run, and reference counts | A module's Run | — |
-| Build, run, test and debug | 18a, X280–X366 | Embedded, with Gradle or with the command line | — | — |
+| Build, run, test and debug | 18a, X280–X367 | Embedded, with Gradle or with the command line | — | — |
 | Semantic tokens | 19, X41, X276, X277 | Resolved names, with modifiers | Syntax-based | — |
 | Linked editing | 20, X133 | A local's declaration and uses | Every name in the file spelled the same | — |
 | Type definition and implementations | X33–X38, X64–X68, X350 | Source types and override chains, also from a library's source | — | — |

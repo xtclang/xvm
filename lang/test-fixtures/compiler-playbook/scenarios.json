@@ -11410,6 +11410,86 @@
         "limitations": []
       }
     },
+    "X367": {
+      "title": "Build, Run and Debug with the embedded compiler in a project whose Gradle build makes a resource: Gradle makes it, and copies the other resources, before each compile, so an edit of what it is made from, of a resource or of the module is in the next one, and a failed Gradle task fails the build",
+      "tags": [
+        "slow"
+      ],
+      "manual": [
+        "Needs ./gradlew xdk:installDist and publishLocal of this tree first, for the Gradle plugin's model of the inputs; the project is made as X303 makes it"
+      ],
+      "values": {
+        "project": "GradleInputs",
+        "module": "GradleInputs",
+        "moduleFile": "src/main/x/GradleInputs.x",
+        "rootEntries": [
+          ".gitignore",
+          ".gradle",
+          "build.gradle.kts",
+          "gradle",
+          "gradle.properties",
+          "gradlew",
+          "gradlew.bat",
+          "settings.gradle.kts",
+          "src",
+          "build/reports",
+          "build/tmp",
+          "build/xtc/main",
+          "build/xtc/test",
+          "build/xtc/xdk",
+          "build/xunit",
+          "build/gui",
+          "build/resources"
+        ],
+        "sharedDirectories": [
+          "build/xtc",
+          "build"
+        ],
+        "catalog": "gradle/libs.versions.toml",
+        "versionPattern": "^xtc = \"([^\"]+)\"$",
+        "mavenLocal": [
+          "org/xtclang/xtc-plugin",
+          "org/xtclang/xdk"
+        ],
+        "statusGradle": "$(tools) Gradle build",
+        "source": "module GradleInputs {\n    void run() {\n        @Inject Console console;\n        String made = $/made.txt;\n        String kept = $/kept.txt;\n        console.print($\"first source, {made}, {kept}\");\n    }\n}\n",
+        "build": "\nval makePage by tasks.registering {\n    val page = layout.projectDirectory.file(\"src/gui/page.txt\")\n    val output = layout.buildDirectory.dir(\"gui\")\n    inputs.file(page)\n    outputs.dir(output)\n    doLast {\n        val text = page.asFile.readText()\n        check(text != \"broken\") { \"the page cannot be made\" }\n        output.get().file(\"made.txt\").asFile.writeText(\"made from $text\")\n    }\n}\n\nsourceSets.main {\n    resources.srcDir(makePage)\n}\n",
+        "page": "src/gui/page.txt",
+        "resource": "src/main/resources/kept.txt",
+        "first": [
+          "first page",
+          "first resource"
+        ],
+        "firstOutput": "first source, made from first page, first resource",
+        "ran": [
+          "Gradle ran ",
+          "for GradleInputs"
+        ],
+        "editedPage": "second page",
+        "editedPageOutput": "first source, made from second page, first resource",
+        "editedResource": "second resource",
+        "editedResourceOutput": "first source, made from second page, second resource",
+        "editedSource": "module GradleInputs {\n    void run() {\n        @Inject Console console;\n        String made = $/made.txt;\n        String kept = $/kept.txt;\n        console.print($\"second source, {made}, {kept}\");\n    }\n}\n",
+        "editedSourceOutput": "second source, made from second page, second resource",
+        "brokenPage": "broken",
+        "failure": [
+          "so nothing was compiled",
+          "the page cannot be made"
+        ],
+        "breakpointLine": 6,
+        "frames": [
+          [
+            "GradleInputs.run",
+            6
+          ]
+        ],
+        "exitCode": 0
+      },
+      "intellij": {
+        "coverage": "full",
+        "limitations": []
+      }
+    },
     "CFG1": {
       "title": "removing and restoring source settings replaces the graph",
       "tags": [

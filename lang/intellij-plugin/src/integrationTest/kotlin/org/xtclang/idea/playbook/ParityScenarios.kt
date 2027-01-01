@@ -58,6 +58,7 @@ class ParityScenarios(
         lambdaTypeParameterCases()
         formattingCases()
         otherXdkCases()
+        gradleInputCases()
     }
 
     internal fun case(

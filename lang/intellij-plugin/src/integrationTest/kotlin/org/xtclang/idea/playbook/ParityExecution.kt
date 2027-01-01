@@ -23,6 +23,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermission
 import java.util.Properties
 import java.util.concurrent.TimeUnit
@@ -1482,6 +1483,78 @@ internal fun ParityScenarios.otherXdkCases() {
             throw failure
         }
         cleanup?.let { throw it }
+    }
+}
+
+/**
+ * X367, registered after X366 in catalog order: in a project whose Gradle build makes a resource, Build Project, Run and
+ * Debug with the embedded compiler have Gradle make it, and copy the other resources, first.
+ */
+internal fun ParityScenarios.gradleInputCases() {
+    case("X367") { data ->
+        fun inputProject(
+            execution: EmbeddedExecutionProbe,
+            folder: Path,
+        ): Project {
+            val root = createdProject(execution, folder, data)
+            Files.writeString(root.resolve("build.gradle.kts"), data.string("build"), StandardOpenOption.APPEND)
+            val (page, resource) = data.strings("first")
+            listOf("page" to page, "resource" to resource, "moduleFile" to data.string("source")).forEach { (file, text) ->
+                val path = root.resolve(data.string(file))
+                Files.createDirectories(path.parent)
+                Files.writeString(path, text)
+            }
+            return with(driver) { openBeside(root) }
+        }
+        besideGradleProject(data, ::inputProject) { execution, project, root ->
+            val module = data.string("module")
+            val file = root.resolve(data.string("moduleFile"))
+
+            fun write(
+                path: String,
+                text: String,
+            ) = root.resolve(data.string(path)).let {
+                Files.writeString(it, data.string(text))
+                changed(it)
+            }
+
+            fun run(
+                output: String,
+                message: String,
+            ) {
+                val text = execution.runToExit(project, module, file.toUri().toString(), "", message, 0)
+                check((data.strings("ran") + data.string(output)).all { it in text }) { text }
+            }
+            mode(execution, project, "EMBEDDED")
+            connect(project, file, data.string("moduleFile"))
+            with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerSettingsPage::class).useBuildModel(project) } }
+            importModel(project, data.string("project"))
+
+            val built = execution.build(project)
+            checkBuilt(built)
+            check(data.strings("ran").all { it in built.string("text") }) { built.string("text") }
+            run("firstOutput", "the first run finishes")
+            write("page", "editedPage")
+            run("editedPageOutput", "the run after an edit of what Gradle makes the resource from finishes")
+            write("resource", "editedResource")
+            run("editedResourceOutput", "the run after an edit of a resource finishes")
+            write("moduleFile", "editedSource")
+            run("editedSourceOutput", "the run after an edit of the module finishes")
+
+            debugRun(project, module) {
+                val line = data.int("breakpointLine")
+                debugger.debug(project, module, file.toUri().toString(), line)
+                val stopped = awaitStop()
+                checkStoppedAt(stopped, line, data.string("moduleFile"))
+                checkFrames(stopped.frames(), data.getAsJsonArray("frames"))
+                resumeToExit(data.int("exitCode"), data.string("editedSourceOutput"))
+            }
+
+            write("page", "brokenPage")
+            val failed = execution.build(project)
+            check(failed["errors"].asBoolean) { "The build whose Gradle task fails: $failed" }
+            check(data.strings("failure").all { it in failed.string("text") }) { failed.string("text") }
+        }
     }
 }
 

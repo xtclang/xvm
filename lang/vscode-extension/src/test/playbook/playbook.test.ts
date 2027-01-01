@@ -11,7 +11,7 @@ import { completionCases } from './completion';
 import { referenceLensCases } from './referenceLenses';
 import { documentationCases } from './documentation';
 import { editingClosureCases, formattingBreadthCases, linkedScopeCases, structuralRecoveryCases } from './editingClosure';
-import { attachCases, automaticBuildModeCases, buildModeCases, commandLineDebugCases, debugSessionCases, executionCases, executionInputCases, gradleDebugCases, gradleProjectCases, gradleRunCases, gradleTestCases, otherXdkCases, renamedRootCases, runEntryCases, testExplorerCases } from './execution';
+import { attachCases, automaticBuildModeCases, buildModeCases, commandLineDebugCases, debugSessionCases, executionCases, executionInputCases, gradleDebugCases, gradleInputCases, gradleProjectCases, gradleRunCases, gradleTestCases, otherXdkCases, renamedRootCases, runEntryCases, testExplorerCases } from './execution';
 import { formattingCases } from './formatting';
 import { configurationCases, dependencyCases } from './dependencies';
 import { graphCases, indexingCases, libraryContentCases } from './graph';
@@ -135,6 +135,7 @@ suite('XdkAdapter playbook', function () {
     lambdaTypeParameterCases();
     formattingCases();
     otherXdkCases();
+    gradleInputCases();
     configurationCases();
 
     playbook('7a.8', async (workspace, data) => {
