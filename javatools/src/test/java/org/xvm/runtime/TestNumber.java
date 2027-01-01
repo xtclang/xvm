@@ -62,7 +62,27 @@ public class TestNumber {
 
     @Test
     public void test128Unsigned() {
-        // TODO
+        final LongLong ONE     = new LongLong(1);
+        final LongLong MAX128U = new LongLong(-1, -1);
+        final LongLong MIN128U = new LongLong(0, MIN64H); // MAX128 + 1
+
+        // add
+        assertEquals(new LongLong(1 + 2), ONE.addUnsignedChecked(new LongLong(2)), "1+2");
+        assertEquals(MIN128H, MAX128L.addUnsignedChecked(ONE), "MAX64U+1");
+        assertEquals(MIN128U, MAX128.addUnsignedChecked(ONE), "MAX128+1");
+        assertEquals(MAX128U, MAX128.addUnsignedChecked(MIN128U), "MAX");
+
+        assertEquals(LongLong.OVERFLOW, MAX128U.addUnsignedChecked(ONE), "MAX+1");
+        assertEquals(LongLong.OVERFLOW, MAX128U.addUnsignedChecked(MAX128U), "MAX+MAX");
+
+        // sub
+        assertEquals(new LongLong(2 - 1), new LongLong(2).subUnsignedChecked(ONE), "2-1");
+        assertEquals(MAX128L, MIN128H.subUnsignedChecked(ONE), "MIN128H-1");
+        assertEquals(MAX128, MIN128U.subUnsignedChecked(ONE), "MIN128U-1");
+        assertEquals(MAX128, MAX128U.subUnsignedChecked(MIN128U), "MAX-MIN128U");
+
+        assertEquals(LongLong.OVERFLOW, ONE.subUnsignedChecked(new LongLong(2)), "1-2");
+        assertEquals(LongLong.OVERFLOW, ONE.subUnsignedChecked(MAX128U), "1-MAX");
     }
 
     @Test

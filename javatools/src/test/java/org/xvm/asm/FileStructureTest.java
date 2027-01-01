@@ -419,6 +419,37 @@ public class FileStructureTest {
     }
 
     @Test
+    public void testMinimumModule()
+            throws IOException {
+        FileStructure structfile = new FileStructure("test");
+        structfile.getModule().createPackage(Constants.Access.PUBLIC, "x", null);
+        // TODO .setImportedModule(structfile.getConstantPool().ensureModuleConstant("ecstasy.xtclang.org"));
+        testFileStructure(structfile);
+    }
+
+    @Test
+    public void testBaseClass()
+            throws IOException {
+        FileStructure structfile = new FileStructure(Constants.ECSTASY_MODULE);
+        structfile.getModule().createClass(Constants.Access.PUBLIC, Component.Format.CLASS, "Object", null);
+        testFileStructure(structfile);
+    }
+
+    @Test
+    public void testListClass()
+            throws IOException {
+        FileStructure structfile = new FileStructure(Constants.ECSTASY_MODULE);
+        ClassStructure structobj = structfile.getModule().createClass(Constants.Access.PUBLIC,
+                Component.Format.CLASS, "Object", null);
+        PackageStructure structpkg =structfile.getModule().createPackage(Constants.Access.PUBLIC,
+                "collections", null);
+        ClassStructure structclz = structpkg.createClass(Constants.Access.PUBLIC,
+                Component.Format.INTERFACE, "List", null);
+        structclz.addTypeParam("Element", structobj.getIdentityConstant().getType());
+        testFileStructure(structfile);
+    }
+
+    @Test
     public void testMapClass()
             throws IOException {
         FileStructure    file    = new FileStructure(Constants.ECSTASY_MODULE);
