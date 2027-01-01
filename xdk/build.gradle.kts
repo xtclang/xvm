@@ -584,7 +584,7 @@ subprojects {
 }
 
 tasks.test {
-    // XdkInOneCallTest compiles all of the XDK
+    // XdkInOneCallTest keeps all of the XDK's modules in memory, about 1 GB, and Gradle's default is 512 MB
     maxHeapSize = "2g"
     jvmArgumentProviders.add(XdkModules(xdkSources, xdkResources, configurations.xtcModule.get(),
         XtcCompileTask.semanticVersion(artifactVersion)))
