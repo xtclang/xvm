@@ -274,7 +274,7 @@ internal fun ParityScenarios.buildModeCases() {
             data.strings("artifacts").forEach { check(!Files.exists(root.resolve(it))) { "Embedded mode must not call Gradle: $it" } }
 
             // Gradle, chosen as Select Ecstasy Build Mode chooses it: Build Project runs the imported Gradle build, and
-            // Run calls the Gradle wrapper
+            // Run runs Gradle's runXtc
             chooseBuildMode(project, file, GRADLE_CHOICE, "GRADLE")
             gradleBuildAndRun(execution, project, root, data)
 
@@ -375,7 +375,7 @@ private fun ParityWorkspace.createdBeside(
 /**
  * Build Project and Run of [data]'s module in [project], at [root], in Gradle mode: Build Project runs the imported Gradle
  * build's classes and testClasses, which compile the module and its tests, and not the embedded compiler; Run calls the
- * Gradle wrapper's runXtc, which runs the module with [arguments].
+ * build's runXtc, which runs the module with [arguments].
  */
 private fun ParityWorkspace.gradleBuildAndRun(
     execution: EmbeddedExecutionProbe,
@@ -483,7 +483,7 @@ internal fun ParityScenarios.runEntryCases() {
             val module = data.string("module")
             val file = root.resolve(data.string("moduleFile"))
             // Build Project runs the Gradle build's classes and testClasses, and the Ecstasy Application configuration
-            // calls ./gradlew runXtc
+            // runs Gradle's runXtc
             gradleBuildAndRun(execution, project, root, data, data.string("args"))
 
             // a type error in the saved module fails the build, which says where, and the run reports it instead of running
@@ -1683,7 +1683,7 @@ private fun ParityWorkspace.awaitOpened(
 
 /**
  * The project on the other XDK, [project], in Gradle mode: Build Project runs its Gradle tasks through IntelliJ's
- * Gradle integration, which compile the module again, and not the embedded compiler; and Run goes through the wrapper's
+ * Gradle integration, which compile the module again, and not the embedded compiler; and Run goes through Gradle's
  * runXtc, which runs the module with the other XDK, which it extracted.
  */
 private fun ParityWorkspace.runOtherXdk(
@@ -2174,7 +2174,7 @@ internal fun ParityWorkspace.removeRootEntries(data: JsonObject) {
 
 /**
  * Makes a project with the plugin's project creator, as New Project does, at the project root, where Gradle mode runs
- * ./gradlew, with the project in Gradle mode, runs [body] with it, and removes it again, once its runs have ended, with
+ * Gradle, with the project in Gradle mode, runs [body] with it, and removes it again, once its runs have ended, with
  * the mode as it was. Its build takes the Ecstasy Gradle plugin and XDK last published to mavenLocal.
  */
 internal fun ParityWorkspace.gradleProject(
@@ -2182,7 +2182,7 @@ internal fun ParityWorkspace.gradleProject(
     data: JsonObject,
     body: (Project, EmbeddedExecutionProbe) -> Unit,
 ) {
-    // Gradle mode runs ./gradlew in the project root, so the project goes there; nothing of it may be there yet,
+    // Gradle mode runs Gradle in the project root, so the project goes there; nothing of it may be there yet,
     // apart from the build directory, which embedded builds share
     val rootEntries = data.strings("rootEntries").map(projectRoot::resolve)
     rootEntries.forEach { check(!Files.exists(it)) { "$id needs a project root without ${projectRoot.relativize(it)}" } }
@@ -2298,15 +2298,6 @@ private fun ParityWorkspace.wizardProject(
 
 /** The button of IntelliJ's question where to open a new project that opens it in a window of its own. */
 private const val NEW_WINDOW = "New Window"
-
-/** Writes the case's Gradle build at the project root, with wrappers, for Unix and Windows, that record what they are asked to do. */
-internal fun ParityWorkspace.writeGradleWrapper(data: JsonObject) {
-    Files.writeString(projectRoot.resolve(data.string("gradleFile")), data.string("gradleSource"))
-    val wrapper = projectRoot.resolve(data.string("wrapper"))
-    Files.writeString(wrapper, data.string("wrapperSource"))
-    wrapper.toFile().setExecutable(true)
-    Files.writeString(projectRoot.resolve(data.string("windowsWrapper")), data.string("windowsWrapperSource"))
-}
 
 /** Waits until the module's debug session satisfies [accept], and returns that state. */
 private fun DebugSessionProbe.awaitState(

@@ -10,6 +10,7 @@ import {
     hasGradleBuild,
 } from '../../embedded-execution';
 import { createXtcRunTask, runFolder } from '../../task-provider';
+import { requested } from '../taskRequest';
 
 suite('Build mode', () => {
     test('embedded is the default, also for a folder with a Gradle build', () => {
@@ -96,7 +97,7 @@ suite('Build mode', () => {
         assert.match(embeddedUnavailable('xvm', 'replaces the bundled libraries ecstasy.xtclang.org with its own modules'),
             /cannot build or run xvm, which replaces .*ecstasy\.xtclang\.org.*keeps using Gradle/);
     });
-    test('a folder on another XDK than the bundled one builds with Gradle beside one on the bundled XDK, saying which', () => {
+    test('a folder on another XDK than the bundled one builds with Gradle beside one on the bundled XDK, saying which', async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'xtc-other-xdk-'));
         // the server's notice, as it comes from the connection
         const handlers = new Map<string, (params: unknown) => void>();
@@ -127,9 +128,10 @@ suite('Build mode', () => {
             assert.strictEqual(gradleReason(undefined), reason);
             assert.strictEqual(buildMode(undefined), 'gradle');
             // a run task of tasks.json, which names no module file, takes its own folder's mode, not the first folder's
-            const run = (scope: vscode.WorkspaceFolder) => createXtcRunTask({ type: 'xtc', moduleName: 'App' }, () => undefined, scope).execution;
-            assert.ok(run(foreign) instanceof vscode.ShellExecution, 'the foreign folder runs App with Gradle');
-            assert.ok(!(run(bundled) instanceof vscode.ShellExecution), 'the bundled folder runs App embedded');
+            const request = (scope: vscode.WorkspaceFolder) =>
+                requested(access => createXtcRunTask({ type: 'xtc', moduleName: 'App' }, access, scope)).then(it => it.method);
+            assert.strictEqual(await request(foreign), 'xtc/runGradle', 'the foreign folder runs App with Gradle');
+            assert.strictEqual(await request(bundled), 'xtc/run', 'the bundled folder runs App embedded');
             assert.strictEqual(runFolder(undefined, foreign), foreign);
             // Run Module with a module name typed in: the only folder of the window, or none of several
             const open = vscode.workspace.workspaceFolders ?? [];

@@ -28,6 +28,15 @@ export function gradleRoot(folder: vscode.WorkspaceFolder, models: readonly Buil
 }
 
 /**
+ * The directory where a run's Gradle task runs: that of its [folder]'s tasks, or of the window's first folder for a run that
+ * names none, as VS Code starts a terminal there; none in a window without folders.
+ */
+export function runRoot(folder: vscode.WorkspaceFolder | undefined): string | undefined {
+    const owner = folder ?? vscode.workspace.workspaceFolders?.[0];
+    return owner && gradleRoot(owner);
+}
+
+/**
  * Where the Gradle tasks of [folder] run. For a folder whose build the imported Gradle models, [models], each workspace
  * folder's, say is an included build of another, as its projects' paths in the build tree say: the root of the build that
  * includes it, where its wrapper is, as the model of the folder whose import ran there names it, its first build root;

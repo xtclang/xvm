@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.BuiltModule
 import org.xvm.lsp.protocol.RunExitedParams
+import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.RunParams
@@ -264,6 +265,27 @@ class EmbeddedExecutionTest {
         assertThat(handler.text()).contains("The Ecstasy language server stopped")
     }
 
+    @Test
+    fun `a Gradle run shows its command, tells Gradle's errors apart, and ends with its exit code`() {
+        val sessions = EmbeddedRunSessions()
+        val server = FakeServer(sessions)
+        val request = RunGradleParams("file:///work/", listOf("-q", "runXtc", "--module=App"))
+        val handler =
+            RecordingHandler(
+                GradleRunProcessHandler(sessions, { CompletableFuture.completedFuture(server.proxy) }, request) { UTF_8 },
+            )
+        handler.startNotify()
+        val run = server.gradleRuns.awaited()!!
+        assertThat(run).isEqualTo(request.copy(runId = run.runId))
+        sessions.output(RunOutputParams(run.runId, "Hello\n"))
+        sessions.output(RunOutputParams(run.runId, "Task 'runXtc' not found\n", error = true))
+        sessions.exited(RunExitedParams(run.runId, 1))
+        awaitUntil("the run to end") { handler.isProcessTerminated }
+        assertThat(handler.exitCode).isEqualTo(1)
+        assertThat(handler.stdout()).isEqualTo("Hello\n")
+        assertThat(handler.text()).isEqualTo("gradle -q runXtc --module=App\nHello\nTask 'runXtc' not found\n")
+    }
+
     private fun handler(
         sessions: EmbeddedRunSessions,
         server: FakeServer,
@@ -277,7 +299,10 @@ class EmbeddedExecutionTest {
     private class Recorder : EmbeddedRunSessions.Session {
         val events = mutableListOf<String>()
 
-        override fun output(text: String) {
+        override fun output(
+            text: String,
+            error: Boolean,
+        ) {
             events += "output $text"
         }
 
@@ -297,6 +322,7 @@ class EmbeddedExecutionTest {
         private val building: CompletableFuture<RunResponse>? = null,
     ) {
         val requests = LinkedBlockingQueue<RunParams>()
+        val gradleRuns = LinkedBlockingQueue<RunGradleParams>()
         val stops = LinkedBlockingQueue<StopRunParams>()
         val inputs = LinkedBlockingQueue<RunInputParams>()
         val calls = ConcurrentLinkedQueue<String>()
@@ -312,6 +338,11 @@ class EmbeddedExecutionTest {
                         started.complete(Unit)
                         building
                             ?: CompletableFuture.completedFuture(response ?: RunResponse(request.runId, BuildResponse(succeeded = true)))
+                    }
+
+                    "runGradle" -> {
+                        gradleRuns += args[0] as RunGradleParams
+                        CompletableFuture.completedFuture(null)
                     }
 
                     "stopRun" -> {
@@ -332,7 +363,7 @@ class EmbeddedExecutionTest {
     }
 
     private class RecordingHandler(
-        private val handler: EmbeddedRunProcessHandler,
+        private val handler: ServerRunProcessHandler,
     ) {
         private val texts = ConcurrentLinkedQueue<Pair<Key<*>, String>>()
 

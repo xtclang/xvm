@@ -285,7 +285,7 @@ async function runGradleTests(connection: LanguageClient | undefined, selection:
         return;
     }
     const command = { root: gradleRoot(folder), args: gradleTestArgs(selection.module, tests) };
-    results.note(describeGradle(command));
+    results.note(describeGradle(command.args));
     const exitCode = await runGradle(connection, command, line => results.output(`${line}\n`), token);
     results.note(`Tests finished with exit code ${exitCode}`);
 }

@@ -5,11 +5,11 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 import type { BuildModel, BuildSourceSet } from '../../build-model';
-import { endAllRuns } from '../../embedded-execution';
 import { gradleTasks } from '../../gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot } from '../../gradle-root';
 import type { GradleCommand } from '../../gradle-run';
 import { createXtcRunTask, gradleBuildTask, moduleRunFolder, runModuleTask, XtcTaskProvider, type XtcTaskDefinition } from '../../task-provider';
+import { requested } from '../taskRequest';
 
 /** The command line that a command-line run's shell task runs, its command and its arguments, as the terminal shows it. */
 function commandLine(definition: XtcTaskDefinition): string {
@@ -19,26 +19,12 @@ function commandLine(definition: XtcTaskDefinition): string {
     return execution.commandLine ?? [execution.command!, ...(execution.args ?? [])].map(value).join(' ');
 }
 
-/**
- * What the Gradle task that [make] makes with a client asks the language server to run, once its terminal opens, as VS Code
- * opens it when it runs the task, through the callback that the task's execution was made with.
- */
+/** What the Gradle task that [make] makes with a client asks the language server to run ([requested]). */
 async function gradleCommand(make: (client: () => LanguageClient) => vscode.Task | undefined): Promise<GradleCommand> {
-    let asked: (command: GradleCommand) => void;
-    const command = new Promise<GradleCommand>(resolve => { asked = resolve; });
-    const sendRequest = async (method: string, params: { root: string; arguments: string[] }) => {
-        assert.strictEqual(method, 'xtc/runGradle');
-        asked({ root: vscode.Uri.parse(params.root).fsPath, args: params.arguments });
-    };
-    const execution = make(() => ({ isRunning: () => true, sendRequest }) as unknown as LanguageClient)?.execution;
-    assert.ok(execution instanceof vscode.CustomExecution, 'A Gradle task runs in the language server');
-    const terminal = await (execution as unknown as { callback: () => Promise<vscode.Pseudoterminal> }).callback();
-    terminal.open(undefined);
-    try {
-        return await command;
-    } finally {
-        endAllRuns('The test asks no server');
-    }
+    const { method, params } = await requested(make);
+    assert.strictEqual(method, 'xtc/runGradle');
+    const { root, arguments: args } = params as { root: string; arguments: string[] };
+    return { root: vscode.Uri.parse(root).fsPath, args };
 }
 
 /**
@@ -105,6 +91,8 @@ suite('Run tasks', () => {
             // a module in no folder of the window runs in its task's folder, a second one beside the window's
             const outside = vscode.Uri.joinPath(lone.uri, 'App.x').toString();
             assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', moduleUri: outside, mode: 'gradle' }, lone), lone.uri.fsPath);
+            // one without a folder runs in the window's first
+            assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', mode: 'gradle' }), gradleRoot(window));
             // a module in the window's folder runs there, whatever folder its task is of
             const inside = vscode.Uri.joinPath(window.uri, 'App.x').toString();
             assert.strictEqual(await root({ type: 'xtc', moduleName: 'App', moduleUri: inside, mode: 'gradle' }, lone), gradleRoot(window));

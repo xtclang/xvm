@@ -4,7 +4,7 @@ import type { LanguageClient } from 'vscode-languageclient/node';
 
 import { buildMode, GRADLE_NOT_USED, hasGradleBuild } from './embedded-execution';
 import { gradleProjects, gradleTask } from './gradle-projects';
-import { gradleRoot } from './gradle-root';
+import { gradleRoot, runRoot } from './gradle-root';
 import { gradleExecution, runGradle } from './gradle-run';
 import type { SourceModule } from './source-graph-configuration';
 import { createXtcRunTask, type XtcTaskDefinition } from './task-provider';
@@ -98,7 +98,7 @@ async function runDebugTask(client: LanguageClient, params: DebugTaskParams, tok
     let end: (exitCode?: number) => void = () => undefined;
     const ended = new Promise<number | undefined>(resolve => { end = resolve; });
     const task = new vscode.Task(definition, folder ?? vscode.TaskScope.Workspace, `Debug ${params.module}`, 'xtc',
-        gradleExecution(() => client, 'run', params.module, folder && { root: gradleRoot(folder), args: gradleDebugArguments(params) }, end), []);
+        gradleExecution(() => client, 'run', params.module, runRoot(folder), gradleDebugArguments(params), end), []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared };
     const execution = await vscode.tasks.executeTask(task);
     const subscriptions = [

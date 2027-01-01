@@ -2,6 +2,7 @@ package org.xtclang.idea.run
 
 import com.intellij.execution.filters.Filter
 import com.intellij.execution.filters.LazyFileHyperlinkInfo
+import com.intellij.execution.process.ProcessHandler
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.options.ShowSettingsUtil
@@ -12,6 +13,7 @@ import org.xtclang.idea.lsp.CompilerSettings
 import org.xtclang.idea.snapshot
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.RunExitedParams
+import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.TestEvent
@@ -80,6 +82,22 @@ internal object EmbeddedExecution {
         )
     }
 
+    /**
+     * A run of Gradle with [arguments], its tasks and options, in [project]'s directory, as a process, by the language
+     * server. Once Gradle finds no task of the run, it tells the project to import its Gradle build.
+     */
+    fun gradleHandler(
+        project: Project,
+        arguments: List<String>,
+    ): ProcessHandler {
+        val root = checkNotNull(project.basePath) { "${project.name} has no directory whose Gradle build could run" }
+        return GradleRunProcessHandler(
+            EmbeddedRunSessions.getInstance(project),
+            { server(project) },
+            RunGradleParams(Path.of(root).toUri().toString(), arguments),
+        ).also { missingTask(it, project) }
+    }
+
     /** The file a diagnostic URI names, or null for a URI that is not a local file. */
     fun file(uri: String): Path? = runCatching { Path.of(URI(uri)) }.getOrNull()
 }
@@ -134,7 +152,11 @@ class EmbeddedRunSessions {
     private val sessions = ConcurrentHashMap<String, Session>()
 
     interface Session {
-        fun output(text: String)
+        /** What the run printed, to its standard error for an [error], which only Gradle's output tells apart. */
+        fun output(
+            text: String,
+            error: Boolean = false,
+        )
 
         /** An event of the tests the run runs, which the server sends apart from the output. */
         fun tested(event: TestEvent) {}
@@ -160,7 +182,7 @@ class EmbeddedRunSessions {
     val active: Boolean get() = sessions.isNotEmpty()
 
     fun output(params: RunOutputParams) {
-        sessions[params.runId]?.output(params.text)
+        sessions[params.runId]?.output(params.text, params.error == true)
     }
 
     fun tested(params: TestEventParams) {

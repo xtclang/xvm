@@ -4,11 +4,13 @@ import com.intellij.execution.ExecutionException
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.OSProcessHandler
 import com.intellij.execution.process.ProcessEvent
+import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
+import org.xtclang.idea.run.EmbeddedExecution
 import org.xtclang.idea.run.XtcBuildSettings
 import org.xtclang.idea.run.XtcRunConfiguration
 import org.xvm.lsp.protocol.DebugTaskParams
@@ -37,11 +39,9 @@ internal object DebugTasks {
         params: DebugTaskParams,
     ): CompletableFuture<DebugTaskResult> {
         val settings = XtcBuildSettings.getInstance(project)
-        val command = commandLine(params, settings.gradleProjects).withWorkDirectory(project.basePath?.let { Path(it).toFile() })
-        logger.info("Running under the debugger: ${command.commandLineString}")
         val handler =
             try {
-                OSProcessHandler(command)
+                process(project, params, settings.gradleProjects)
             } catch (e: ExecutionException) {
                 return CompletableFuture.failedFuture(e)
             }
@@ -60,7 +60,6 @@ internal object DebugTasks {
 
                         ProcessOutputTypes.STDERR -> {
                             sessions.output(params.sessionId, event.text, "stderr")
-                            settings.missingTask(project, event.text)
                         }
                     }
                 }
@@ -84,50 +83,46 @@ internal object DebugTasks {
         TestEvent.parse(line)?.let { tested(sessionId, it) } ?: output(sessionId, "$line\n", "stdout")
     }
 
-    /**
-     * The task's command line: for a command-line launch, `xtc run` as a command-line Run runs the module, with
-     * `--debug`; otherwise the Gradle wrapper's, the module's run with the debug property, in the module's project from
-     * [projects], the imported model's, by its path in the build tree.
-     */
-    internal fun commandLine(
-        params: DebugTaskParams,
-        projects: Map<String, String> = emptyMap(),
-    ): GeneralCommandLine {
-        val tests = params.tests ?: return runCommandLine(params, projects)
-        return if (params.buildMode == COMMAND_LINE) {
-            XtcRunConfiguration.xtcTestCommandLine(params.module, tests, params.debug)
-        } else {
-            GeneralCommandLine(XtcRunConfiguration.gradleWrapper()).apply {
-                addParameters(
-                    "-q",
-                    XtcBuildSettings.gradleTask(projects, params.module, "testXtc"),
-                    "--mode=attached",
-                    "--module=${params.module}",
-                )
-                addParameters(XtcRunConfiguration.gradleTestOptions(tests))
-                addParameter("-PxtcDebug=${params.debug}")
-            }
-        }
-    }
-
-    /** A debugged run's command line, `xtc run`'s or the Gradle run's, as [commandLine] has it for a launch without tests. */
-    private fun runCommandLine(
+    /** The task's process: for a command-line launch, `xtc`'s; otherwise Gradle's, with the module's project from [projects]. */
+    private fun process(
+        project: Project,
         params: DebugTaskParams,
         projects: Map<String, String>,
-    ): GeneralCommandLine =
+    ): ProcessHandler =
         if (params.buildMode == COMMAND_LINE) {
-            XtcRunConfiguration.xtcCommandLine(params.module, params.method, params.args, params.debug)
+            val command = commandLine(params).withWorkDirectory(project.basePath?.let { Path(it).toFile() })
+            logger.info("Running under the debugger: ${command.commandLineString}")
+            OSProcessHandler(command)
         } else {
-            GeneralCommandLine(XtcRunConfiguration.gradleWrapper()).apply {
-                addParameters(
-                    "-q",
-                    XtcBuildSettings.gradleTask(projects, params.module, "runXtc"),
-                    "--mode=attached",
-                    "--module=${params.module}",
-                )
-                params.method?.let { addParameter("--method=$it") }
-                params.args.takeIf { it.isNotEmpty() }?.let { addParameter("--args=${it.joinToString(",")}") }
-                addParameter("-PxtcDebug=${params.debug}")
-            }
+            EmbeddedExecution.gradleHandler(project, gradleArguments(params, projects))
         }
+
+    /** A command-line launch's command line: `xtc run` or `xtc test` as a command-line Run has it, with `--debug`. */
+    internal fun commandLine(params: DebugTaskParams): GeneralCommandLine =
+        params.tests?.let { XtcRunConfiguration.xtcTestCommandLine(params.module, it, params.debug) }
+            ?: XtcRunConfiguration.xtcCommandLine(params.module, params.method, params.args, params.debug)
+
+    /**
+     * Gradle's arguments for a launch: the module's run, or its chosen tests, with the debug property, in the module's
+     * project from [projects], the imported model's, by its path in the build tree.
+     */
+    internal fun gradleArguments(
+        params: DebugTaskParams,
+        projects: Map<String, String> = emptyMap(),
+    ): List<String> {
+        val tests = params.tests
+        return buildList {
+            add("-q")
+            add(XtcBuildSettings.gradleTask(projects, params.module, if (tests == null) "runXtc" else "testXtc"))
+            add("--mode=attached")
+            add("--module=${params.module}")
+            if (tests == null) {
+                params.method?.let { add("--method=$it") }
+                params.args.takeIf { it.isNotEmpty() }?.let { add("--args=${it.joinToString(",")}") }
+            } else {
+                addAll(XtcRunConfiguration.gradleTestOptions(tests))
+            }
+            add("-PxtcDebug=${params.debug}")
+        }
+    }
 }

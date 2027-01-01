@@ -19,27 +19,27 @@ function requestGradle(client: LanguageClient, command: GradleCommand, runId: st
     return client.sendRequest<void>('xtc/runGradle', { root: vscode.Uri.file(command.root).toString(), arguments: command.args, runId });
 }
 
-/** The command as a run shows it. */
-export function describeGradle(command: GradleCommand): string {
-    return `gradle ${command.args.join(' ')}`;
+/** Gradle's [args] as a run shows them. */
+export function describeGradle(args: readonly string[]): string {
+    return `gradle ${args.join(' ')}`;
 }
 
 /** The terminal of a task that runs Gradle; [exit] has its exit code once Gradle has ended. */
 class GradleTerminal extends ProgramTerminal {
     private readonly errors = new LineSplitter();
 
-    constructor(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, private readonly command: GradleCommand | undefined,
-                private readonly exit: (exitCode: number) => void) {
+    constructor(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, private readonly root: string | undefined,
+                private readonly args: readonly string[], private readonly exit: (exitCode: number) => void) {
         super(client, kind, label);
     }
 
     protected introduce(): void {
-        if (this.command) this.line(describeGradle(this.command));
+        this.line(describeGradle(this.args));
     }
 
     protected async start(client: LanguageClient, runId: string): Promise<string | undefined> {
-        if (!this.command) return 'Open the folder of the Gradle build to run it.';
-        await requestGradle(client, this.command, runId);
+        if (this.root === undefined) return 'Open the folder of the Gradle build to run it.';
+        await requestGradle(client, { root: this.root, args: this.args }, runId);
         return undefined;
     }
 
@@ -54,10 +54,10 @@ class GradleTerminal extends ProgramTerminal {
     }
 }
 
-/** What a task runs to run [command] in Gradle, none without a folder whose build it is; [exit] has its exit code. */
-export function gradleExecution(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, command: GradleCommand | undefined,
+/** What a task runs to run Gradle with [args] in [root], none in a window without folders; [exit] has its exit code. */
+export function gradleExecution(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, root: string | undefined, args: readonly string[],
     exit: (exitCode: number) => void = () => undefined): vscode.CustomExecution {
-    return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, command, exit));
+    return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, root, args, exit));
 }
 
 /**

@@ -8,7 +8,7 @@ import org.xtclang.idea.playbook.probe.HANG_LIMIT
 import java.nio.file.Files
 
 /**
- * X348 in Gradle mode, which runs every project's testXtc in one build: here a wrapper that records what it is asked to
+ * X348 in Gradle mode, which runs every project's testXtc in one build: here a build that records what it is asked to
  * run and prints xunit's events of the [modules]' tests, as such a build's `json` report does, each event's ID naming its
  * module. Without an imported model, which names each module's project, the build runs the bare testXtc and its console
  * has no Rerun Failed Tests; with one, each project's testXtc, and Rerun Failed Tests reruns the failed test in its own
@@ -19,7 +19,7 @@ private fun ParityWorkspace.gradleTests(
     modules: List<JsonObject>,
     console: TestConsole,
 ) {
-    val rootFiles = listOf("gradleFile", "wrapper", "windowsWrapper", "invocations", "events").map { projectRoot.resolve(data.string(it)) }
+    val rootFiles = listOf("gradleFile", "invocations", "events").map { projectRoot.resolve(data.string(it)) }
     rootFiles.forEach { check(!Files.exists(it)) { "X348 needs a project root without $it" } }
     // Gradle's project cache, which holds the imported model, as X129's
     val cache = projectRoot.resolve(".gradle")
@@ -38,7 +38,7 @@ private fun ParityWorkspace.gradleTests(
     val execution = with(driver) { utility(EmbeddedExecutionProbe::class) }
     val previous = mode(execution, console.project, "GRADLE")
     try {
-        writeGradleWrapper(data)
+        Files.writeString(projectRoot.resolve(data.string("gradleFile")), data.string("gradleSource"))
         Files.writeString(projectRoot.resolve(data.string("events")), xunitEvents(passed, listOf(failed), data.string("failure")))
 
         // without an imported model: the bare testXtc, every project's, and no project to send a rerun to

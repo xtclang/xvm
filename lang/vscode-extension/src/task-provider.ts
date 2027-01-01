@@ -5,7 +5,7 @@ import type { LanguageClient } from 'vscode-languageclient/node';
 
 import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, type BuildMode } from './embedded-execution';
 import { gradleProjects, gradleTask, gradleTasks } from './gradle-projects';
-import { buildTasks, gradleBuild, gradleRoot, within, type GradleBuild } from './gradle-root';
+import { buildTasks, gradleBuild, gradleRoot, runRoot, within, type GradleBuild } from './gradle-root';
 import { gradleExecution } from './gradle-run';
 
 export interface XtcTaskDefinition extends vscode.TaskDefinition {
@@ -86,7 +86,7 @@ function lifecycleTask(client: ClientAccess, name: string, tasks: readonly strin
         folder,
         name,
         'xtc',
-        gradleExecution(client, 'build', name, { root: build.root, args: tasks }),
+        gradleExecution(client, 'build', name, build.root, tasks),
         group === vscode.TaskGroup.Clean ? [] : ['$xtc']
     );
     task.group = group;
@@ -171,11 +171,10 @@ export function createXtcRunTask(definition: XtcTaskDefinition, client: ClientAc
     // where the module's folder's Gradle build is: a task of the window's runs where VS Code's terminal starts, which in
     // a window of several folders need not be that folder
     const folder = runFolder(definition.moduleUri, scope);
-    const root = folder && gradleRoot(folder);
     const execution = () => {
-        if (mode === 'gradle') return gradleExecution(client, 'run', definition.moduleName, root === undefined ? undefined : { root, args: gradleRunArguments(definition) });
+        if (mode === 'gradle') return gradleExecution(client, 'run', definition.moduleName, runRoot(folder), gradleRunArguments(definition));
         const { command, args } = directRunCommand(definition);
-        return new vscode.ShellExecution(command, args, root === undefined ? undefined : { cwd: root });
+        return new vscode.ShellExecution(command, args, folder ? { cwd: gradleRoot(folder) } : undefined);
     };
 
     const task = new vscode.Task(
