@@ -1,8 +1,5 @@
 package org.xvm.runtime.template.numbers;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import java.util.Arrays;
 
 import org.xvm.asm.ClassStructure;
@@ -10,7 +7,6 @@ import org.xvm.asm.ClassStructure;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.ObjectHandle;
 
-import org.xvm.type.Decimal;
 import org.xvm.type.Decimal64;
 
 /**
@@ -29,27 +25,6 @@ public class xDec64
     }
 
     // ----- helpers -------------------------------------------------------------------------------
-
-    @Override
-    protected Decimal64 fromDouble(double d) {
-        try {
-            if (Double.isFinite(d)) {
-                return new Decimal64(new BigDecimal(d, MathContext.DECIMAL64));
-            }
-            return Double.isInfinite(d)
-                ? d < 0
-                    ? Decimal64.NEG_INFINITY
-                    : Decimal64.POS_INFINITY
-                : Decimal64.NaN;
-        } catch (Decimal.RangeException e) {
-            return (Decimal64) e.getDecimal();
-        }
-    }
-
-    @Override
-    protected Decimal64 fromBigDecimal(BigDecimal dec) {
-        return new Decimal64(dec);
-    }
 
     @Override
     protected ObjectHandle makeHandle(byte[] abValue, int cBytes) {

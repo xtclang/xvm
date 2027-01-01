@@ -172,7 +172,7 @@ class FPNumberTests {
     }
 
     void testFloat16Storage() {
-        // a load and store must not quiet a signaling NaN or change its payload
+        // a load and store must preserve every bit of a NaN
         Byte[] halfBits  = [0xFC, 0x01];
         Byte[] brainBits = [0xFF, 0x81];
         Float16  half  = new Float16(halfBits);

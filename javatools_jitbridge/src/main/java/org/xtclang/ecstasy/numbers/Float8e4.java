@@ -1,13 +1,12 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
+
+import org.xvm.type.Number;
 
 /**
  * Native Float8e4 (E4M3FN) wrapper and operations on the raw FP8 encoding.
@@ -16,19 +15,13 @@ import org.xvm.javajit.Ctx;
 public class Float8e4 extends BinaryFPNumber {
     public final byte $value;
 
-    // Cache immutable interop values on demand. Racing initializations are equivalent.
-    private volatile BigDecimal $decimal;
-    private volatile BigInteger $truncated;
-    private volatile String $text;
-
     private Float8e4(int value) {
         $value = (byte) value;
     }
 
     // Every encoding has a unique box, including signed zeros and all NaN payloads.
     private static final Float8e4[] $CACHE = new Float8e4[256];
-    private static final float[] $VALUES = new float[256];
-    private static final java.lang.String[] $TEXT = new java.lang.String[256];
+    private static final String[] $TEXT = new String[256];
     private static final short[] $ORDER = new short[256];
     private static final byte[] $FLOOR = new byte[256];
     private static final byte[] $CEIL = new byte[256];
@@ -68,16 +61,11 @@ public class Float8e4 extends BinaryFPNumber {
     static {
         for (int i = 0; i < 256; ++i) {
             int   mag = i & 0x7F;
-            int   exp = mag >>> 3;
-            int   sig = mag & 0x07;
-            float abs = mag == 0x7F ? Float.NaN
-                    : exp == 0 ? sig * 0x1.0p-9f
-                    : Float.intBitsToFloat(((exp + 120) << 23) | (sig << 20));
-            float x   = Float.intBitsToFloat(Float.floatToRawIntBits(abs) | ((i & 0x80) << 24));
+            float x   = Number.convB8e4toB32(i);
+            float abs = Math.abs(x);
 
-            $CACHE[i]  = new Float8e4(i);
-            $VALUES[i] = x;
-            $TEXT[i]   = Float.toString(x);
+            $CACHE[i] = new Float8e4(i);
+            $TEXT[i]  = String.of(null, Float.toString(x));
             // Float.compare orders -0 below +0 and all NaNs above positive numbers.
             $ORDER[i] = (short) (Float.isNaN(x) ? 128 : i < 128 ? mag : ~mag);
             $FLOOR[i] = (byte) $toBits((float) Math.floor(x));
@@ -119,7 +107,6 @@ public class Float8e4 extends BinaryFPNumber {
     private static void $initArithmetic() {
         // Keep these references in locals. Repeated getstatic instructions while this
         // class is still initializing are particularly expensive on HotSpot.
-        float[] values = $VALUES;
         byte[] sum = $SUM;
         byte[] product = $PRODUCT;
         byte[] quotient = $QUOTIENT;
@@ -130,14 +117,14 @@ public class Float8e4 extends BinaryFPNumber {
         // from a non-tie quotient to a rounding boundary exceeds a binary32 ulp.
         for (int i = 0; i < 256; ++i) {
             for (int j = 0; j < 256; ++j) {
-                sum[(i << 8) | j] = (byte) $toBits(values[i] + values[j]);
+                sum[(i << 8) | j] = (byte) $toBits($toFloat(i) + $toFloat(j));
             }
         }
         for (int i = 0; i < 128; ++i) {
-            float x = values[i];
+            float x = $toFloat(i);
             for (int j = 0; j < 128; ++j) {
                 int   k = (i << 7) | j;
-                float y = values[j];
+                float y = $toFloat(j);
                 float r = x % y;
                 product[k]   = (byte) $toBits(x * y);
                 quotient[k]  = (byte) $toBits(x / y);
@@ -160,7 +147,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float16 toFloat16()}
      */
     public static int $toFloat16(int x) {
-        return Float.floatToFloat16($toFloat(x));
+        return Number.convB8e4toB16(x);
     }
 
     /**
@@ -168,11 +155,11 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code BFloat16 toBFloat16()}
      */
     public static int $toBFloat16(int x) {
-        return BFloat16.$floatToBf16($toFloat(x));
+        return Number.convB8e4toB16bf(x);
     }
 
     public static float $toFloat(int x) {
-        return $VALUES[x & 0xFF];
+        return Number.convB8e4toB32(x);
     }
 
     /**
@@ -181,42 +168,14 @@ public class Float8e4 extends BinaryFPNumber {
      * whose ulp is the smallest FP8 step. The floating-point addition does the rounding.
      */
     public static int $toBits(float value) {
-        int bits = Float.floatToRawIntBits(value);
-        int sign = (bits >> 31) & Byte.MIN_VALUE;
-        int mag  = bits & Integer.MAX_VALUE;
-        if (mag >= 0x43E0_0000) {
-            // E4M3FN saturates at 448, including for either infinity.
-            return sign | (mag > 0x7F80_0000 ? 0x7F : 0x7E);
-        }
-        if (mag < 0x3C80_0000) {
-            float bias = 0x1.0p14f;
-            int sub = Float.floatToRawIntBits(Math.abs(value) + bias)
-                    - Float.floatToRawIntBits(bias);
-            return sign | sub;
-        }
-        int rounded = (mag + 0x7_FFFF + ((mag >>> 20) & 1)) >>> 20;
-        return sign | (rounded - (120 << 3));
+        return Number.convB32toB8e4(value);
     }
 
     /**
      * Narrow binary64 directly. Going via float can turn a near tie into an exact tie.
      */
     public static int $fromDouble(double value) {
-        long bits = Double.doubleToRawLongBits(value);
-        int  sign = (int) (bits >> 63) & Byte.MIN_VALUE;
-        double abs = Math.abs(value);
-        if (!(abs < 448)) {
-            return sign | (Double.isNaN(value) ? 0x7F : 0x7E);
-        }
-        if (abs < 0x1.0p-6) {
-            double bias = 0x1.0p43;
-            int sub = (int) (Double.doubleToRawLongBits(abs + bias)
-                    - Double.doubleToRawLongBits(bias));
-            return sign | sub;
-        }
-        long mag = bits & Long.MAX_VALUE;
-        int rounded = (int) ((mag + 0xFFFF_FFFF_FFFFL + ((mag >>> 49) & 1)) >>> 49);
-        return sign | (rounded - (1016 << 3));
+        return Number.convB64toB8e4(value);
     }
 
     // ----- classification and order --------------------------------------------------------------
@@ -621,7 +580,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float8e5 toFloat8e5()}
      */
     public static int $toFloat8e5(int x) {
-        return Float8e5.$toBits($toFloat(x));
+        return Number.convB8e4toB8e5(x);
     }
 
     /**
@@ -629,7 +588,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Dec32 toDec32()}
      */
     public static int $toDec32(int x) {
-        return Dec32.$fromFloat8e4(x);
+        return Number.convB8e4toD32(x);
     }
 
     /**
@@ -637,7 +596,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Dec64 toDec64()}
      */
     public static long $toDec64(int x) {
-        return Dec64.$fromFloat8e4(x);
+        return Number.convB8e4toD64(x);
     }
 
     /**
@@ -645,21 +604,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Dec128 toDec128()}
      */
     public static long $toDec128(int x, Ctx ctx) {
-        return Dec128.$fromFloat8e4(ctx, x);
-    }
-
-    // Even the largest finite FP8 value fits in an int. Integer conversions default to
-    // truncation, unlike round(), and reject negative inputs for every unsigned target.
-    private static int $integer(int x, Ctx ctx, int width, boolean signed, boolean checked,
-                                Rounding direction) {
-        int value = (int) $toFloat(direction == null ? x : $round(x, ctx, direction));
-        if (!$finite(x) || !signed && x < 0 ||
-                checked && width <= 16 && (signed
-                        ? value < -(1 << (width - 1)) || value >= 1 << (width - 1)
-                        : value >= 1 << width)) {
-            throw $invalidInteger(ctx, $TEXT[x & 0xFF], signed, width);
-        }
-        return value;
+        return Number.convB8e4toD128(x, ctx);
     }
 
     /**
@@ -668,8 +613,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toInt8(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 8, true, checkBounds && !dfltCheckBounds, direction);
-        return (byte) value;
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 8, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -678,8 +623,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toInt16(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 16, true, checkBounds && !dfltCheckBounds, direction);
-        return (short) value;
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 16, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -688,7 +633,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toInt32(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $integer(x, ctx, 32, true, false, direction);
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 32, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -697,7 +643,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toInt64(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $integer(x, ctx, 64, true, false, direction);
+        return $integer(Number.convB8e4toB32(x), ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -706,9 +653,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toInt128(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 128, true, false, direction);
-        ctx.i0 = value >> 31;
-        return value;
+        return $integer(Number.convB8e4toB32(x), ctx, 128, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -717,8 +663,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toNibble(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 4, false, checkBounds && !dfltCheckBounds, direction);
-        return value & 0xF;
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 4, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -727,8 +673,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toUInt8(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 8, false, checkBounds && !dfltCheckBounds, direction);
-        return value & 0xFF;
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -737,8 +683,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toUInt16(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 16, false, checkBounds && !dfltCheckBounds, direction);
-        return value & 0xFFFF;
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 16, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -747,7 +693,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toUInt32(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $integer(x, ctx, 32, false, false, direction);
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 32, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -756,7 +703,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toUInt64(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $integer(x, ctx, 64, false, false, direction);
+        return $integer(Number.convB8e4toB32(x), ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -765,9 +713,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toUInt128(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        int value = $integer(x, ctx, 128, false, false, direction);
-        ctx.i0 = 0;
-        return value;
+        return $integer(Number.convB8e4toB32(x), ctx, 128, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -776,7 +723,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toInt(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $toInt64(x, ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(Number.convB8e4toB32(x), ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -785,7 +733,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static long $toUInt(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $toUInt64(x, ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(Number.convB8e4toB32(x), ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -794,7 +743,8 @@ public class Float8e4 extends BinaryFPNumber {
      */
     public static int $toByte(
             int x, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $toUInt8(x, ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(Number.convB8e4toB32(x), ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -802,7 +752,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code IntN toIntN(Rounding direction = TowardZero)}
      */
     public static IntN $toIntN(int x, Ctx ctx, Rounding direction) {
-        return IntN.$box($integer(x, ctx, 0, true, false, direction));
+        return IntN.$box($words(Number.convB8e4toB32(x), ctx, true, direction));
     }
 
     /**
@@ -810,7 +760,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code UIntN toUIntN(Rounding direction = TowardZero)}
      */
     public static UIntN $toUIntN(int x, Ctx ctx, Rounding direction) {
-        return UIntN.$box($integer(x, ctx, 0, false, false, direction));
+        return UIntN.$box($words(Number.convB8e4toB32(x), ctx, false, direction));
     }
 
     // ----- boxed and generated interfaces --------------------------------------------------------
@@ -828,30 +778,6 @@ public class Float8e4 extends BinaryFPNumber {
     @Override
     public boolean $isInfinite() {
         return $infinity($value);
-    }
-
-    @Override
-    public BigInteger $toBigInteger(Rounding direction) {
-        if (!$finite($value)) {
-            throw new ArithmeticException("Non-finite Float8e4");
-        }
-        // Every integral result is itself representable in this format. Share the cached
-        // integer of the rounded box for explicit directions, truncating by default.
-        Float8e4 box = direction == null ? this : $box($round($value, null, direction));
-        BigInteger value = box.$truncated;
-        if (value == null) {
-            box.$truncated = value = BigInteger.valueOf((int) $toFloat(box.$value));
-        }
-        return value;
-    }
-
-    @Override
-    public BigDecimal $toBigDecimal() {
-        BigDecimal value = $decimal;
-        if (value == null && $finite($value)) {
-            $decimal = value = new BigDecimal((double) $toFloat($value));
-        }
-        return value;
     }
 
     @Override
@@ -884,7 +810,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float32 toFloat32()}
      */
     public static float toFloat32$p(int thi$, Ctx ctx) {
-        return $toFloat(thi$);
+        return Number.convB8e4toB32(thi$);
     }
 
     /**
@@ -892,7 +818,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Float64 toFloat64()}
      */
     public static double toFloat64$p(int thi$, Ctx ctx) {
-        return $toFloat(thi$);
+        return Number.convB8e4toB64(thi$);
     }
 
     @Override
@@ -905,13 +831,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code String toString()}
      */
     public static String toString$p(int thi$, Ctx ctx) {
-        Float8e4 box = $box(thi$);
-        String text = box.$text;
-        if (text == null) {
-            // The cached string is independent of any one container.
-            box.$text = text = String.of(null, $TEXT[thi$ & 0xFF]);
-        }
-        return text;
+        return $TEXT[thi$ & 0xFF];
     }
 
     /**
@@ -919,7 +839,7 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Int estimateStringLength()}
      */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
-        return $TEXT[thi$ & 0xFF].length();
+        return $TEXT[thi$ & 0xFF].size$get$p(ctx);
     }
 
     /**
@@ -935,10 +855,6 @@ public class Float8e4 extends BinaryFPNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public static AppenderᐸCharᐳ appendTo$p(int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
-        java.lang.String text = $TEXT[thi$ & 0xFF];
-        for (int i = 0, n = text.length(); i < n; ++i) {
-            appender = appender.add$p(ctx, text.charAt(i));
-        }
-        return appender;
+        return $TEXT[thi$ & 0xFF].appendTo(ctx, appender);
     }
 }

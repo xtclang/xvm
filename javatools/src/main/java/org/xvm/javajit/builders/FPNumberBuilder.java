@@ -1,8 +1,10 @@
 package org.xvm.javajit.builders;
 
+import java.lang.classfile.ClassBuilder;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
+import java.lang.classfile.MethodModel;
 
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
@@ -11,20 +13,22 @@ import java.util.Collection;
 
 import java.util.function.BiConsumer;
 
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.PropertyInfo;
+import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.JitMethodDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.NumberSupport;
 import org.xvm.javajit.TypeSystem;
 
+import org.xvm.javajit.annotations.JitGenerated;
+
 import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_double;
 import static java.lang.constant.ConstantDescs.CD_float;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
-import static java.lang.constant.ConstantDescs.CD_void;
-import static java.lang.constant.ConstantDescs.INIT_NAME;
 
 /**
  * The builder for FPNumber types.
@@ -35,6 +39,22 @@ public class FPNumberBuilder extends NumberBuilder {
         super(typeSystem, art, model);
     }
 
+    /**
+     * Give the native FloatN and DecN parsers a stable entry point to the virtual Bit[] constructor.
+     */
+    public static class BitArrayConstructor implements JitGenerated.Generator<MethodModel> {
+        @Override
+        public void generate(AugmentingBuilder builder, MethodModel method, ClassBuilder cb) {
+            TypeConstant   type = builder.getThisType();
+            MethodConstant ctor = type.ensureTypeInfo().findConstructor(builder.pool().typeBitArray());
+            cb.withMethodBody(method.methodName().stringValue(), method.methodTypeSymbol(),
+                    method.flags().flagsMask(), code -> {
+                builder.callNew(null, code, type, ctor, _ -> code.aload(1), 0);
+                code.areturn();
+            });
+        }
+    }
+
     @Override
     protected Collection<PropertyInfo> getProperties() {
         return pool().typeFPNumber().ensureTypeInfo().getProperties().values();
@@ -42,6 +62,16 @@ public class FPNumberBuilder extends NumberBuilder {
 
     @Override
     protected BiConsumer<CodeBuilder, JitMethodDesc> getPropertyCodeGenerator(String jitName) {
+        if (art.CD().equals(CD_Float128)) {
+            switch (jitName) {
+            case "exponent", "significand", "finite":
+                return fpCall(jitName, Context.None);
+            case "infinity":
+                return fpCall("infinite", Context.None);
+            case "NaN":
+                return fpCall("nan", Context.None);
+            }
+        }
         if (thisType.isA(pool().typeDecFPNumber())) {
             // Decimal values have a combination field and a densely packed significand.
             switch (jitName) {
@@ -70,32 +100,18 @@ public class FPNumberBuilder extends NumberBuilder {
             return this::generateMagnitudeGet;
         }
 
-        boolean fp8     = art.CD().equals(CD_Float8e4) || art.CD().equals(CD_Float8e5);
-        boolean decimal = thisType.isA(pool().typeDecFPNumber());
-        if (fp8) {
-            switch (jitName) {
-            case "toNibble", "toInt8", "toInt16", "toInt32", "toInt64", "toInt128", "toIntN",
-                 "toUInt8", "toUInt16", "toUInt32", "toUInt64", "toUInt128", "toUIntN", "toDec128":
-                return fpCall(jitName, Context.AfterReceiver);
-
-            case "toDec32", "toDec64":
-                return fpCall(jitName, Context.None);
-
-            case "toFloat16", "toBFloat16":
-                // Every FP8 value is exactly representable in either 16-bit format.
-                return fpCall(jitName, Context.None);
-            }
-        } else if (decimal) {
-            switch (jitName) {
-            case "toFloat16", "toBFloat16":
-                return fpCall(jitName, Context.AfterReceiver);
-            case "toFloat32":
-                return fpCall("toFloat", Context.None);
-            case "toFloat64":
-                return fpCall("toDouble", Context.None);
-            }
+        if (art.CD().equals(CD_Float128)) {
+            return switch (jitName) {
+                case "add", "sub", "mul", "div", "mod" -> fpCall(jitName, Context.First);
+                case "neg", "split", "remainder", "divrem", "round", "floor", "ceil", "scaleByPow",
+                     "nextUp", "nextDown", "sqrt", "cbrt" ->
+                    fpCall(jitName, Context.AfterReceiver);
+                default -> super.getMethodCodeGenerator(jitName);
+            };
         }
 
+        boolean fp8     = art.CD().equals(CD_Float8e4) || art.CD().equals(CD_Float8e5);
+        boolean decimal = thisType.isA(pool().typeDecFPNumber());
         if (fp8 || decimal) {
             boolean wide = art.CD().equals(CD_Dec128);
             // FP8 and decimal arithmetic operate directly on the encoded values. Dec128 needs
@@ -110,28 +126,16 @@ public class FPNumberBuilder extends NumberBuilder {
                      "deg2rad", "rad2deg" ->
                     fpCall(jitName, wide ? Context.AfterReceiver : Context.None);
 
-                case "round", "split", "divrem", "toInt", "toUInt", "toByte" ->
+                case "round", "split", "divrem" ->
                     fpCall(jitName, Context.AfterReceiver);
 
-                case "equals", "toFloat8e4", "toFloat8e5" -> fpCall(jitName, Context.None);
+                case "equals" -> fpCall(jitName, Context.None);
 
                 default -> super.getMethodCodeGenerator(jitName);
             };
         }
 
         return switch (jitName) {
-            case "toFloat8e4", "toFloat8e5" -> (code, jmd) -> {
-                ClassDesc target = jitName.equals("toFloat8e4") ? CD_Float8e4 : CD_Float8e5;
-                ClassDesc source = jmd.optimizedMD.parameterType(0);
-                load(code, source, code.parameterSlot(0));
-                if (getBitLength() == 16) {
-                    NumberSupport.widenFloat16(code, thisType);
-                    source = CD_float;
-                }
-                code.invokestatic(target, source.equals(CD_double) ? "$fromDouble" : "$toBits",
-                        md(CD_int, source))
-                    .ireturn();
-            };
             case "round" -> this::generateRound;
             case "floor" -> this::generateFloor;
             case "ceil"  -> this::generateCeil;
@@ -261,7 +265,7 @@ public class FPNumberBuilder extends NumberBuilder {
             code.dload(slot).invokestatic(CD_JavaMath, "abs", md(CD_double, CD_double));
         case "Dec32" -> code.iload(slot).loadConstant(Integer.MAX_VALUE).iand();
         case "Dec64" -> code.lload(slot).loadConstant(Long.MAX_VALUE).land();
-        case "Dec128" -> code.lload(slot)
+        case "Float128", "Dec128" -> code.lload(slot)
                 .lload(code.parameterSlot(1))
                 .loadConstant(Long.MAX_VALUE)
                 .land();
@@ -345,6 +349,7 @@ public class FPNumberBuilder extends NumberBuilder {
             case "BFloat16", "Float32", "Dec64" -> 8;
             case "Float64"                      -> 11;
             case "Dec128"                       -> 12;
+            case "Float128"                     -> 15;
             default -> throw new UnsupportedOperationException("Unsupported FP type " + name);
         };
     }
@@ -373,8 +378,6 @@ public class FPNumberBuilder extends NumberBuilder {
 
     /**
      * Assemble an optimized static implementation of "round$p()".
-     *
-     * <p>{@code return finite ? bigDecimal.setScale(0, direction).toFPNumber() : this;}
      */
     protected void generateRound(CodeBuilder code, JitMethodDesc jmd) {
         generateBinaryRounding(code, jmd, null);
@@ -414,13 +417,11 @@ public class FPNumberBuilder extends NumberBuilder {
         load(code, valueCD, code.parameterSlot(0));
         addPrimitiveReturn(code, jmd);
 
-        code.labelBinding(finite)
-            .new_(CD_BigDecimal)
-            .dup();
+        int param = jmd.getImplicitParamCount() + jmd.getOptimizedParamIndex(0);
+        code.labelBinding(finite);
         loadBinaryValueAsDouble(code, valueCD)
-            .invokespecial(CD_BigDecimal, INIT_NAME, md(CD_void, CD_double));
-        generateSetScale(code, jmd);
-        code.invokevirtual(CD_BigDecimal, "doubleValue", md(CD_double));
+            .aload(code.parameterSlot(param))
+            .invokestatic(art.CD(), "$roundBinary", md(CD_double, CD_double, CD_Rounding));
         narrowDoubleToCarrier(code, valueCD);
         addPrimitiveReturn(code, jmd);
     }
@@ -457,30 +458,6 @@ public class FPNumberBuilder extends NumberBuilder {
         throw new IllegalStateException("Unsupported binary FPNumber type " + thisType);
     }
 
-    /**
-     * Round the BigDecimal on the stack to an integer scale.
-     */
-    protected void generateSetScale(CodeBuilder code, JitMethodDesc jmd) {
-        code.iconst_0();
-        Label specified = code.newLabel();
-        Label loaded    = code.newLabel();
-        int   paramNo   = jmd.getImplicitParamCount() + jmd.getOptimizedParamIndex(0);
-        int   modeSlot  = code.parameterSlot(paramNo);
-
-        code.aload(modeSlot)
-            .dup()
-            .ifnonnull(specified)
-            .pop()
-            .getstatic(CD_RoundingMode, "UP", CD_RoundingMode)
-            .goto_(loaded)
-            .labelBinding(specified)
-            .invokevirtual(CD_Rounding, "$roundingMode", md(CD_RoundingMode))
-            .labelBinding(loaded);
-        code.invokevirtual(CD_BigDecimal, "setScale", md(CD_BigDecimal, CD_int, CD_RoundingMode));
-    }
-
-    private static final ClassDesc CD_BigDecimal = ClassDesc.of("java.math.BigDecimal");
-    private static final ClassDesc CD_RoundingMode = ClassDesc.of("java.math.RoundingMode");
     private static final ClassDesc CD_Rounding =
             ClassDesc.of("org.xtclang.ecstasy.numbers.FPNumber$Rounding");
 }

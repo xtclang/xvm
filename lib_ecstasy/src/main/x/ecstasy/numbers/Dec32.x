@@ -56,7 +56,24 @@ const Dec32
      */
     @Override
     construct(String text) {
-        construct Dec32(new FPLiteral(text).toDec32().bits);
+        (Boolean success, Dec32 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Dec32(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid Dec32
+     * @return the parsed Dec32, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Dec32 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toDec32(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

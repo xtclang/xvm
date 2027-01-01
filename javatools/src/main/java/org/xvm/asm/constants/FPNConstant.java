@@ -6,6 +6,10 @@ import java.io.IOException;
 
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
+import org.xvm.compiler.Token;
+
+import org.xvm.type.DecimalN;
+
 import org.xvm.util.Hash;
 
 import static org.xvm.util.Handy.byteArrayToHexString;
@@ -125,8 +129,55 @@ public class FPNConstant
     }
 
     @Override
+    public Constant apply(Token.Id op, Constant that) {
+        if (m_fmt != Format.DecN) {
+            return super.apply(op, that);
+        }
+        DecimalN a = new DecimalN(m_abVal);
+        if (that == null) {
+            return switch (op) {
+                case ADD -> this;
+                case SUB -> getConstantPool().ensureDecNConstant(a.neg().toByteArray());
+                default  -> super.apply(op, null);
+            };
+        }
+        if (!(that instanceof FPNConstant other) || other.m_fmt != Format.DecN) {
+            return super.apply(op, that);
+        }
+        DecimalN b = new DecimalN(other.m_abVal);
+        DecimalN result;
+        switch (op) {
+        case ADD:
+            result = a.add(b);
+            break;
+        case SUB:
+            result = a.subtract(b);
+            break;
+        case MUL:
+            result = a.multiply(b);
+            break;
+        case DIV:
+            result = a.divide(b);
+            break;
+        case MOD:
+            result = a.mod(b);
+            break;
+        case I_RANGE_I:
+            return getConstantPool().ensureRangeConstant(this, other);
+        case COMP_EQ, COMP_NEQ, COMP_LT, COMP_LTEQ, COMP_GT, COMP_GTEQ, COMP_ORD:
+            return translateOrder(a.compareForObjectOrder(b), op);
+        default:
+            return super.apply(op, that);
+        }
+        return getConstantPool().ensureDecNConstant(result.toByteArray());
+    }
+
+    @Override
     public String getValueString() {
-        // TODO format a variable length floating point value into a string
+        if (m_fmt == Format.DecN) {
+            return new DecimalN(m_abVal).toString();
+        }
+        // TODO format a variable length binary floating point value into a string
         return "(unsupported)";
     }
 

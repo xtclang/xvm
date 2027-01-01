@@ -70,7 +70,11 @@ const BFloat16
      */
     @Override
     construct(String text) {
-        construct BFloat16(new FPLiteral(text).toBFloat16().bits);
+        (Boolean success, BFloat16 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct BFloat16(value.bits);
     }
 
     /**
@@ -99,6 +103,19 @@ const BFloat16
         Bit[] expBits  = (exponent + BIAS).toBitArray()[64-EXP_BITS ..< 64];
         Bit[] sigBits  = (significand.toInt16() << (SIG_BITS - (sigCount-1))).toBitArray()[64-SIG_BITS ..< 64];
         construct BFloat16(signBits + expBits + sigBits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid BFloat16
+     * @return the parsed BFloat16, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, BFloat16 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toBFloat16(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

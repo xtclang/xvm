@@ -1,9 +1,10 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigInteger;
 import java.math.RoundingMode;
 
 import org.junit.jupiter.api.Test;
+
+import org.xvm.type.Number;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -57,7 +58,7 @@ class Decimal32MathTest {
     @Test
     void textAndHash() {
         for (String text : new String[] {"1", "-0", "-0.000", "0.000001", "1E-7", "1.0E+3",
-                "-1.20300", "9.999999E+96", "-1E-101", "-sNaN42", "NaN", "-Infinity"}) {
+                "-1.20300", "9.999999E+96", "-1E-101", "-NaN", "NaN", "-Infinity"}) {
             int bits = $parse(text);
             assertEquals(text, Dec32.$toString(bits));
             assertEquals(text.length(), Dec32.$stringLength(bits));
@@ -152,11 +153,18 @@ class Decimal32MathTest {
 
     @Test
     void specialValues() {
-        int quiet = $parse("-NaN123");
-        int signal = $parse("sNaN456");
-        assertTrue(Dec32.$isSignalingNaN(signal));
-        assertEquals($parse("NaN456"), $add(quiet, signal));
-        assertEquals(quiet, $sub($ONE, quiet));
+        int first  = 0xFC00_00A3;
+        int second = 0x7C00_0256;
+        assertEquals("-NaN", Dec32.$toString(first));
+        assertEquals(4, Dec32.$stringLength(first));
+        assertEquals(Dec32.$hashCode(first), Dec64.$hashCode(Dec32.$toDec64(first)));
+        assertTrue(Dec32.$negative(first));
+        assertFalse(Dec32.$negative(second));
+        assertTrue(Dec32.$equals(first, second));
+        assertEquals(0, Dec32.$compare(first, second));
+        assertEquals(Dec32.$hashCode(first), Dec32.$hashCode(second));
+        assertTrue(Dec32.$isNaN($add(first, second)));
+        assertTrue(Dec32.$isNaN($sub($ONE, first)));
         assertEquals($NaN, $mul($POS_INFINITY, $ZERO));
         assertEquals($NaN, $div($ZERO, $ZERO));
         assertEquals($NaN, $div($NEG_INFINITY, $POS_INFINITY));
@@ -207,13 +215,13 @@ class Decimal32MathTest {
     }
 
     @Test
-    void bigIntegerConversions() {
-        RoundingMode exact = RoundingMode.UNNECESSARY;
-        assertEquals(BigInteger.ZERO, Dec32.$toBigInteger($parse("-0E90"), exact));
-        assertEquals(BigInteger.valueOf(-123_456_700_000_000_000L),
-                Dec32.$toBigInteger($parse("-1.234567E17"), exact));
-        assertEquals(new BigInteger("12345670000000000000"),
-                Dec32.$toBigInteger($parse("1.234567E19"), exact));
+    void unboundedIntegerConversions() {
+        assertEquals(0, Number.convD32toIN($parse("-0E90"), null)[0]);
+        assertEquals(-123_456_700_000_000_000L,
+                Number.convD32toIN($parse("-1.234567E17"), null)[0]);
+        long[] words = Number.convD32toIN($parse("1.234567E19"), null);
+        assertEquals(Long.parseUnsignedLong("12345670000000000000"), words[0]);
+        assertEquals(0, words[1]);
     }
 
     @Test
@@ -232,7 +240,7 @@ class Decimal32MathTest {
         assertThrows(ArithmeticException.class, () ->
                 Dec32.$toInteger($parse("128"), 8, true, true, RoundingMode.DOWN));
         assertThrows(ArithmeticException.class, () -> Dec32.$toLong($NaN));
-        for (String invalid : new String[] {"", ".", "+", "e2", "1e-", "1.2.3", "sNaN12x"}) {
+        for (String invalid : new String[] {"", ".", "+", "e2", "1e-", "1.2.3", "NaNx", "xNaN"}) {
             assertThrows(NumberFormatException.class, () -> $parse(invalid));
         }
     }

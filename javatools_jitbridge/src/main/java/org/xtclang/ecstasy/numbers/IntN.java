@@ -1,10 +1,9 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigInteger;
+import java.util.Arrays;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 import org.xtclang.ecstasy.Boolean;
-import org.xtclang.ecstasy.Exception;
 import org.xtclang.ecstasy.Ordered;
 import org.xtclang.ecstasy.OutOfBounds;
 import org.xtclang.ecstasy.nType;
@@ -18,6 +17,10 @@ import org.xvm.javajit.Ctx;
 import org.xvm.javajit.annotations.JitGenerated;
 import org.xvm.javajit.annotations.JitName;
 
+import org.xvm.javajit.builders.NumberBuilder;
+
+import org.xvm.type.IntWords;
+
 /**
  * Native shell for "ecstasy.numbers.IntN".
  */
@@ -27,56 +30,108 @@ public class IntN extends IntNumber {
     /**
      * Static constant Zero IntN value.
      */
-    private static final IntN ZERO = new IntN(BigInteger.ZERO);
+    private static final IntN ZERO = new IntN(new long[] {0});
 
     /**
      * Static constant One IntN value.
      */
-    private static final IntN ONE = new IntN(BigInteger.ONE);
+    private static final IntN ONE = new IntN(new long[] {1});
 
-    /**
-     * The value of this IntN.
-     */
-    public final BigInteger $value;
+    private final long[] $value;
 
-    /**
-     * Construct an {@link IntN} wrapping a {@link BigInteger}.
-     *
-     * @param value  the {@link BigInteger} to wrap
-     */
-    private IntN(BigInteger value) {
-        this.$value = value;
+    private IntN(long[] words) {
+        $value = IntWords.trim(words);
     }
 
     /**
-     * Box a {@link BigInteger} into an {@link IntN}.
+     * Box an immutable, low-word-first two's-complement value.
      */
-    public static IntN $box(BigInteger value) {
-        return new IntN(value);
+    public static IntN $box(long[] words) {
+        return new IntN(words);
     }
 
     /**
-     * Box a Java {@code long} into an {@link IntN}.
+     * Native implementation of:
+     *     {@code construct(String text)}
      */
+    @JitGenerated(NumberBuilder.StringConstructor.class)
+    public static IntN $new(Ctx ctx, String text) {
+        throw new AssertionError("replaced by the JIT");
+    }
+
     public static IntN $box(long value) {
-        return new IntN(BigInteger.valueOf(value));
+        return $box(new long[] {value});
+    }
+
+    protected long[] $longValues(Ctx ctx) {
+        int bytes = (IntWords.bits($value) >>> 3) + 1;
+        ctx.i0 = (long) bytes * 8;
+        return IntWords.packed($value, bytes);
     }
 
     /**
-     * Return this IntN as an array of long values suitable for creating an {@link ArrayᐸBitᐳ}
-     *
-     * <p>The bit length the long values represent is returned in {@link Ctx#i0}.
+     * Native implementation of:
+     *     {@code Float8e4 toFloat8e4()}
      */
-    protected long[] $longValues(Ctx ctx) {
-        byte[] ab = $value.toByteArray();
-        int    cb = ab.length;
-        int    cl = (cb + 7) / 8;
-        long[] al = new long[cl];
-        for (int i = 0; i < cb; ++i) {
-            al[i / 8] |= (long) (ab[i] & 0xFF) << (56 - (i % 8) * 8);
-        }
-        ctx.i0 = (long) cb * 8;
-        return al;
+    public int toFloat8e4$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB8e4($value);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 toFloat8e5()}
+     */
+    public int toFloat8e5$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB8e5($value);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float16 toFloat16()}
+     */
+    public int toFloat16$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB16($value);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code BFloat16 toBFloat16()}
+     */
+    public int toBFloat16$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB16bf($value);
+    }
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB32($value);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB64($value);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float128 toFloat128()}
+     */
+    public long toFloat128$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoB128($value, ctx);
+    }
+
+    @Override
+    public int toDec32$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoD32($value);
+    }
+
+    @Override
+    public long toDec64$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoD64($value);
+    }
+
+    @Override
+    public long toDec128$p(Ctx ctx) {
+        return org.xvm.type.Number.convINtoD128($value, ctx);
     }
 
     // ----- Numeric -------------------------------------------------------------------------------
@@ -137,7 +192,7 @@ public class IntN extends IntNumber {
      *     Int bitLength.get()
      */
     public long bitLength$get$p(Ctx ctx) {
-        int bitLength = $value.bitLength();
+        int bitLength = IntWords.bits($value);
         return bitLength == 0 ? 8 : ((bitLength + 7L) / 8L) * 8L;
     }
 
@@ -146,7 +201,7 @@ public class IntN extends IntNumber {
      *     Int byteLength.get()
      */
     protected long byteLength$get$p(Ctx ctx) {
-        return ($value.bitLength() + 7) / 8;
+        return (IntWords.bits($value) + 7) / 8;
     }
 
     /**
@@ -155,7 +210,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN neg(Ctx ctx) {
-        return new IntN($value.negate());
+        return new IntN(IntWords.negate($value));
     }
 
     /**
@@ -164,7 +219,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN add(Ctx ctx, IntN n) {
-        return new IntN($value.add(n.$value));
+        return new IntN(IntWords.add($value, n.$value, false));
     }
 
     /**
@@ -173,7 +228,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN sub(Ctx ctx, IntN n) {
-        return new IntN($value.subtract(n.$value));
+        return new IntN(IntWords.add($value, n.$value, true));
     }
 
     /**
@@ -182,7 +237,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN mul(Ctx ctx, IntN n) {
-        return new IntN($value.multiply(n.$value));
+        return new IntN(IntWords.multiply($value, n.$value));
     }
 
     /**
@@ -191,7 +246,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN div(Ctx ctx, IntN n) {
-        return new IntN($value.divide(n.$value));
+        return new IntN(IntWords.divide($value, n.$value)[0]);
     }
 
     /**
@@ -200,7 +255,11 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN mod(Ctx ctx, IntN n) {
-        return new IntN($value.mod(n.$value));
+        long[] r = IntWords.divide($value, n.$value)[1];
+        if (!IntWords.zero(r) && IntWords.negative(r) != IntWords.negative(n.$value)) {
+            r = IntWords.add(r, n.$value, false);
+        }
+        return new IntN(r);
     }
 
     /**
@@ -209,7 +268,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN divrem(Ctx ctx, IntN n) {
-        BigInteger[] results = $value.divideAndRemainder(n.$value);
+        long[][] results = IntWords.divide($value, n.$value);
         ctx.o0 = new IntN(results[1]);
         return new IntN(results[0]);
     }
@@ -220,7 +279,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN remainder(Ctx ctx, IntN n) {
-        return new IntN($value.remainder(n.$value));
+        return new IntN(IntWords.divide($value, n.$value)[1]);
     }
 
     /**
@@ -229,10 +288,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN abs(Ctx ctx) {
-        if ($value.signum() >= 0) {
-            return this;
-        }
-        return new IntN($value.abs());
+        return IntWords.negative($value) ? neg(ctx) : this;
     }
 
     /**
@@ -241,16 +297,10 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN pow(Ctx ctx, IntN n) {
-        if (n.$value.bitLength() > 32) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "");
+        if (IntWords.negative(n.$value) || IntWords.bits(n.$value) > 31) {
+            throw new OutOfBounds(ctx).$init(ctx, "Exponent out of range");
         }
-        try {
-            return new IntN($value.pow(n.$value.intValue()));
-        } catch (ArithmeticException e) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, e.getMessage());
-        }
+        return new IntN(IntWords.pow($value, (int) n.$value[0]));
     }
 
     // ----- IntNumber -----------------------------------------------------------------------------
@@ -260,7 +310,7 @@ public class IntN extends IntNumber {
      *     UIntN magnitude.get()
      */
     public Number magnitude$get(Ctx ctx) {
-        return UIntN.$box($value.abs());
+        return UIntN.$box(IntWords.abs($value));
     }
 
     /**
@@ -268,16 +318,8 @@ public class IntN extends IntNumber {
      *     IntNumber leftmostBit.get()
      */
     public IntN leftmostBit$get(Ctx ctx) {
-        if ($value.bitCount() == 0) {
-            return this;
-        }
-        int len = $value.bitLength() - 1;
-        for (int i = len; i >= 0; i--) {
-            if ($value.testBit(1)) {
-                return new IntN(BigInteger.ZERO.setBit(i));
-            }
-        }
-        return this;
+        int index = IntWords.bits($value) - 1;
+        return index < 0 ? this : new IntN(IntWords.shift(ONE.$value, index));
     }
 
     /**
@@ -285,11 +327,8 @@ public class IntN extends IntNumber {
      *     IntNumber rightmostBit.get()
      */
     public IntN rightmostBit$get(Ctx ctx) {
-        int lowest = $value.getLowestSetBit();
-        if (lowest < 0) {
-            return this;
-        }
-        return new IntN(BigInteger.ZERO.setBit(lowest));
+        int index = IntWords.lowest($value);
+        return index < 0 ? this : new IntN(IntWords.shift(ONE.$value, index));
     }
 
     /**
@@ -297,13 +336,7 @@ public class IntN extends IntNumber {
      *     IntNumber leadingZeroCount.get()
      */
     public int leadingZeroCount$get$p(Ctx ctx) {
-        byte[] bytes = $value.toByteArray();
-        for (int i = 0; i < bytes.length; i++) {
-            if (bytes[i] != 0) {
-                return i * 8 - Integer.numberOfLeadingZeros(bytes[i]);
-            }
-        }
-        return bytes.length * 8;
+        return IntWords.negative($value) ? 0 : (int) bitLength$get$p(ctx) - IntWords.bits($value);
     }
 
     /**
@@ -311,13 +344,8 @@ public class IntN extends IntNumber {
      *     IntNumber trailingZeroCount.get()
      */
     public int trailingZeroCount$get$p(Ctx ctx) {
-        byte[] bytes = $value.toByteArray();
-        for (int i = bytes.length - 1; i >= 0; i--) {
-            if (bytes[i] != 0) {
-                return (bytes.length - i - 1) * 8 - Integer.numberOfTrailingZeros(bytes[i]);
-            }
-        }
-        return bytes.length * 8;
+        int bit = IntWords.lowest($value);
+        return bit < 0 ? (int) bitLength$get$p(ctx) : bit;
     }
 
     /**
@@ -325,7 +353,7 @@ public class IntN extends IntNumber {
      *     IntNumber bitCount.get()
      */
     public int bitCount$get$p(Ctx ctx) {
-        return $value.bitCount();
+        return IntWords.count($value);
     }
 
     /**
@@ -335,7 +363,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber and(Ctx ctx, IntNumber that) {
-        return new IntN($value.and(((IntN) that).$value));
+        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '&'));
     }
 
     /**
@@ -345,7 +373,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber or(Ctx ctx, IntNumber that) {
-        return new IntN($value.or(((IntN) that).$value));
+        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '|'));
     }
 
     /**
@@ -355,7 +383,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber xor(Ctx ctx, IntNumber that) {
-        return new IntN($value.xor(((IntN) that).$value));
+        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '^'));
     }
 
     /**
@@ -365,7 +393,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber not(Ctx ctx) {
-        return new IntN($value.not());
+        return new IntN(IntWords.bitwise($value, new long[] {-1}, '^'));
     }
 
     /**
@@ -374,10 +402,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftLeft$p(Ctx ctx, long n) {
-        if (n == 0) {
-            return this;
-        }
-        return new IntN($value.shiftLeft((int) n));
+        return new IntN(IntWords.shift($value, (int) n));
     }
 
     /**
@@ -386,10 +411,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftRight$p(Ctx ctx, long n) {
-        if (n == 0) {
-            return this;
-        }
-        return new IntN($value.shiftRight((int) n));
+        return new IntN(IntWords.shift($value, (int) -n));
     }
 
     /**
@@ -398,14 +420,9 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftAllRight$p(Ctx ctx, long n) {
-        if (n == 0) {
-            return this;
-        }
-        return switch ($value.signum()) {
-            case 0 -> this;
-            case 1 -> new IntN($value.shiftRight((int) n));
-            default -> new IntN(new BigInteger(1, $value.toByteArray()).shiftRight((int) n));
-        };
+        long[] words = IntWords.negative($value)
+                ? IntWords.lowBits($value, (IntWords.bits($value) / 8 + 1) * 8) : $value;
+        return new IntN(IntWords.shift(words, (int) -n));
     }
 
     /**
@@ -414,24 +431,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber rotateLeft$p(Ctx ctx, long n) {
-        // Handle distances larger than bitLength
-        int bitLength = $value.bitLength();
-        if (bitLength == 0) {
-            return this;
-        }
-        int distance = (int) (n % bitLength);
-        if (distance == 0) {
-            return this;
-        }
-        // Shift left and shift right to capture overflow
-        BigInteger leftShift = $value.shiftLeft(distance);
-        BigInteger rightShift = $value.shiftRight(bitLength - distance);
-
-        // Combine and mask to the specified bitLength
-        BigInteger mask   = BigInteger.ONE.shiftLeft(bitLength).subtract(BigInteger.ONE);
-        BigInteger result = leftShift.or(rightShift).and(mask);
-
-        return new IntN(result);
+        return new IntN(IntWords.rotate($value, n));
     }
 
     /**
@@ -440,26 +440,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber rotateRight$p(Ctx ctx, long n) {
-        // Handle distances larger than bitLength
-        int bitLength = $value.bitLength();
-        if (bitLength == 0) {
-            return this;
-        }
-        int distance = (int) (n % bitLength);
-        if (distance == 0) {
-            return this;
-        }
-        // Ensure the value fits the width before right shifting
-        BigInteger mask = BigInteger.ONE.shiftLeft(bitLength).subtract(BigInteger.ONE);
-        BigInteger cleanVal = $value.and(mask);
-
-        BigInteger rightShift = cleanVal.shiftRight(distance);
-        BigInteger leftShift = cleanVal.shiftLeft(bitLength - distance);
-
-        // Combine and mask
-        BigInteger result = rightShift.or(leftShift).and(mask);
-
-        return new IntN(result);
+        return new IntN(IntWords.rotate($value, -n));
     }
 
     /**
@@ -468,18 +449,11 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber retainLSBits$p(Ctx ctx, long count) {
-        // Handle edge cases for zero or negative boundaries
-        if ($value.signum() == 0 || count <= 0) {
+        if (count <= 0) {
             return ZERO;
         }
-
-        long bits = $value.bitLength();
-        if (count >= bits) {
-            return this;
-        }
-        BigInteger mask   = BigInteger.ONE.shiftLeft((int) count).subtract(BigInteger.ONE);
-        BigInteger result = $value.and(mask);
-        return new IntN(result);
+        return count >= IntWords.bits($value) ? this
+                : new IntN(IntWords.lowBits($value, (int) count));
     }
 
     /**
@@ -488,20 +462,12 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber retainMSBits$p(Ctx ctx, long count) {
-        // Handle edge cases for zero or negative boundaries
-        if ($value.signum() == 0 || count <= 0) {
+        if (count <= 0) {
             return ZERO;
         }
-
-        int totalBits = $value.bitLength();
-        // If the number has fewer bits than requested, return the number itself
-        if (totalBits <= count) {
-            return this;
-        }
-        // Shift right to discard the unwanted lower bits, then shift back
-        int shift = totalBits - (int) count;
-        BigInteger result = $value.shiftRight(shift).shiftLeft(shift);
-        return new IntN(result);
+        int shift = IntWords.bits($value) - (int) count;
+        return shift <= 0 ? this
+                : new IntN(IntWords.shift(IntWords.shift($value, -shift), shift));
     }
 
     // ----- Sequential interface ------------------------------------------------------------------
@@ -512,7 +478,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public boolean next$p(Ctx ctx) {
-        ctx.o0 = new IntN($value.add(BigInteger.ONE));
+        ctx.o0 = new IntN(IntWords.add($value, ONE.$value, false));
         return true;
     }
 
@@ -523,7 +489,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntN nextValue(Ctx ctx) {
-        return new IntN($value.add(BigInteger.ONE));
+        return new IntN(IntWords.add($value, ONE.$value, false));
     }
 
     /**
@@ -532,7 +498,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public boolean prev$p(Ctx ctx) {
-        ctx.o0 = new IntN($value.subtract(BigInteger.ONE));
+        ctx.o0 = new IntN(IntWords.add($value, ONE.$value, true));
         return true;
     }
 
@@ -543,7 +509,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntN prevValue(Ctx ctx) {
-        return new IntN($value.subtract(BigInteger.ONE));
+        return new IntN(IntWords.add($value, ONE.$value, true));
     }
 
     /**
@@ -552,7 +518,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public long stepsTo$p(Ctx ctx, IntNumber that) {
-        return ((IntN) that).$value.subtract(this.$value).longValue();
+        return ((IntN) that).$value[0] - $value[0];
     }
 
     /**
@@ -562,7 +528,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber skip$p(Ctx ctx, long steps) {
-        return steps == 0 ? this : new IntN($value.add(BigInteger.valueOf(steps)));
+        return steps == 0 ? this : new IntN(IntWords.add($value, new long[] {steps}, false));
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -578,10 +544,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toInt8$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Byte.SIZE, true)) {
-            return $value.byteValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Int8 value");
+        return (int) $integer(ctx, $value, true, 8, true, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -595,10 +558,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toInt16$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Short.SIZE, true)) {
-            return $value.shortValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Int16 value");
+        return (int) $integer(ctx, $value, true, 16, true, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -612,10 +572,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toInt32$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Integer.SIZE, true)) {
-            return $value.intValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Int32 value");
+        return (int) $integer(ctx, $value, true, 32, true, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -643,10 +600,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java long
      */
     public long toInt64$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Long.SIZE, true)) {
-            return $value.longValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Int64 value");
+        return $integer(ctx, $value, true, 64, true, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -660,10 +614,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as an Int128
      */
     public long toInt128$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, 128, true)) {
-            return Int128.$fromBigInteger(ctx, $value);
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Int128 value");
+        return $integer(ctx, $value, true, 128, true, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -677,10 +628,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toNibble$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, 4, false)) {
-            return $value.byteValue() & 0x0F;
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid Nibble value");
+        return (int) $integer(ctx, $value, true, 4, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -694,10 +642,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toUInt8$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Byte.SIZE, false)) {
-            return $value.byteValue() & 0xFF;
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UInt8 value");
+        return (int) $integer(ctx, $value, true, 8, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -711,10 +656,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toUInt16$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Short.SIZE, false)) {
-            return $value.shortValue() & 0xFFFF;
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UInt16 value");
+        return (int) $integer(ctx, $value, true, 16, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -728,10 +670,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java {@code int}
      */
     public int toUInt32$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Integer.SIZE, false)) {
-            return $value.intValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UInt32 value");
+        return (int) $integer(ctx, $value, true, 32, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -759,10 +698,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a Java long
      */
     public long toUInt64$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, Long.SIZE, false)) {
-            return $value.longValue();
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UInt64 value");
+        return $integer(ctx, $value, true, 64, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -776,12 +712,7 @@ public class IntN extends IntNumber {
      * @return this IntN value as a UInt128
      */
     public long toUInt128$p(Ctx ctx, boolean checkBounds, boolean dfltCheckBounds) {
-        if ($checkBounds(checkBounds, dfltCheckBounds, 128, false)) {
-            long[] longs = $longValues(ctx);
-            ctx.i0 = longs.length > 1 ? longs[1] : 0;
-            return longs.length > 0 ? longs[0] : 0;
-        }
-        throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UInt128 value");
+        return $integer(ctx, $value, true, 128, false, checkBounds && !dfltCheckBounds);
     }
 
     /**
@@ -797,31 +728,11 @@ public class IntN extends IntNumber {
      *     IntN toIntN()
      */
     public UIntN toUIntN(Ctx ctx) {
-        if ($value.signum() < 0) {
-            throw Exception.$oob(ctx, "IntN value " + $value + " is not a valid UIntN value");
+        try {
+            return UIntN.$box(org.xvm.type.Number.convINtoUN($value));
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
         }
-        return UIntN.$box($value);
-    }
-
-    /**
-     * Determine whether this IntN fits within the bounds of a given bit length.
-     */
-    public boolean $checkBounds(boolean checkBounds, boolean dfltCheckBounds,
-                                       int bitLength, boolean signed) {
-        return $checkBounds($value, checkBounds, dfltCheckBounds, bitLength, signed);
-    }
-
-    /**
-     * Determine whether this IntN fits within the bounds of a given bit length.
-     */
-    public static boolean $checkBounds(BigInteger thi$, boolean checkBounds,
-                                       boolean dfltCheckBounds, int bitLength, boolean signed) {
-        if (!dfltCheckBounds && checkBounds) {
-            int signum = thi$.signum();
-            int bits   = signum >= 0 ? thi$.bitLength() : thi$.bitLength() + 1;
-            return (signed || signum >= 0) && bits <= bitLength;
-        }
-        return true;
     }
 
     // ----- Orderable interface -------------------------------------------------------------------
@@ -832,7 +743,7 @@ public class IntN extends IntNumber {
      *             Ordered compare(CompileType value1, CompileType value2)}
      */
     public static Ordered compare(Ctx ctx, nType type, IntN value1, IntN value2) {
-        int r = value1.$value.compareTo(value2.$value);
+        int r = IntWords.compare(value1.$value, value2.$value);
         return r < 0 ? Ordered.Lesser.$INSTANCE
                 : r == 0 ? Ordered.Equal.$INSTANCE
                   : Ordered.Greater.$INSTANCE;
@@ -844,14 +755,14 @@ public class IntN extends IntNumber {
      *             Boolean equals(CompileType value1, CompileType value2)}
      */
     public static boolean equals$p(Ctx ctx, nType type, IntN value1, IntN value2) {
-        return value1.$value.equals(value2.$value);
+        return Arrays.equals(value1.$value, value2.$value);
     }
 
     // ----- Stringable interface ------------------------------------------------------------------
 
     @Override
     public String toString(Ctx ctx) {
-        return String.of(ctx, $value.toString());
+        return String.of(ctx, IntWords.text($value));
     }
 
     /**
@@ -859,7 +770,7 @@ public class IntN extends IntNumber {
      *     {@code Int estimateStringLength()}
      */
     public long estimateStringLength$p(Ctx ctx) {
-        return $value.toString().length();
+        return IntWords.text($value).length();
     }
 
     /**
@@ -867,7 +778,7 @@ public class IntN extends IntNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : $value.toString().toCharArray()) {
+        for (char c : IntWords.text($value).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -875,6 +786,6 @@ public class IntN extends IntNumber {
 
     @Override
     public java.lang.String toString() {
-        return $value.toString();
+        return IntWords.text($value);
     }
 }

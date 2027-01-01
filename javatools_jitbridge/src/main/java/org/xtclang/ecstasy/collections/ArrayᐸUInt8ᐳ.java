@@ -372,6 +372,19 @@ public class ArrayᐸUInt8ᐳ
         return value;
     }
 
+    /**
+     * Return the low-word-first representation for IntN and UIntN constructors.
+     */
+    public long[] $toWords(Ctx ctx, int signed) {
+        int size = Math.toIntExact(size$get$p(ctx));
+        long[] words = new long[Math.max(1, (size + 7) >>> 3)];
+        for (int i = 0; i < size; ++i) {
+            long b = getElement$pi(ctx, size - 1 - i) & 0xFF;
+            words[i >>> 3] |= (i == size - 1 && signed != 0 ? (byte) b : b) << (i * 8);
+        }
+        return words;
+    }
+
     @Override
     protected long $calculateHash(Ctx ctx) {
         return $calculate8BitUnsignedHash(ctx);

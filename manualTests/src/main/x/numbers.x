@@ -277,6 +277,8 @@ module TestNumbers {
 
         Float32 n1 = 4.2;
         console.print("n1=" + n1);
+        assert n1.toFloat64() == 4.19999980926513671875;
+        assert (-Float32.zero()).toFloat64().negative;
 
         Byte[]  bytes = n1.toByteArray();
         Float32 n11   = new Float32(bytes);
@@ -1045,10 +1047,6 @@ module TestNumbers {
  *     ?11111...   NaN
  *     011111...   +NaN
  *     111111...   -NaN
- *     0111111...  +sNaN
- *     1111111...  -sNaN
- *     0111110...  +qNaN
- *     1111110...  -qNaN
  */
 const Dec28(Bit[] bits) {
     construct(Bit[] bits) {

@@ -1,12 +1,12 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.math.RoundingMode;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 
 import org.xvm.javajit.Ctx;
+
+import org.xvm.type.Decimal;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -17,11 +17,6 @@ public abstract class DecimalFPNumber
         extends FPNumber
         implements FPConvertible {
 
-    /**
-     * The cached value of this decimal as a {@link BigDecimal}.
-     */
-    protected BigDecimal $dec;
-
     // ----- JIT methods ---------------------------------------------------------------------------
 
     /**
@@ -29,9 +24,7 @@ public abstract class DecimalFPNumber
      * depends on whether the caller is rounding the decimal or converting to an integer.
      */
     protected static RoundingMode $mode(Rounding direction, RoundingMode defaultMode) {
-        return direction == null ? defaultMode
-                : direction instanceof Rounding.TiesToAway ? RoundingMode.HALF_UP
-                : direction.$roundingMode();
+        return direction == null ? defaultMode : direction.$roundingMode();
     }
 
     @Override
@@ -143,6 +136,11 @@ public abstract class DecimalFPNumber
     public abstract boolean $isZero();
 
     /**
+     * @return the exponent of the finite decimal
+     */
+    public abstract int $getExponent();
+
+    /**
      * @return true iff the sign bit is set
      */
     public boolean $isSigned() {
@@ -183,26 +181,6 @@ public abstract class DecimalFPNumber
     }
 
     /**
-     * @return true iff the value is a signaling NaN value
-     */
-    public boolean $isSignalingNaN() {
-        // ignore sign bit S
-        // G0..G4 must all be 1 for NaN
-        // G5 must be 1 for signaling
-        return ($leftmost7Bits() & 0b0111111) == 0b0111111;
-    }
-
-    /**
-     * @return true iff the value is a quiet NaN value
-     */
-    public boolean $isQuietNaN() {
-        // ignore sign bit S
-        // G0..G4 must all be 1 for NaN
-        // G5 must be 0 for quiet
-        return ($leftmost7Bits() & 0b0111111) == 0b0111110;
-    }
-
-    /**
      * Compare any two decimal values for equality.
      *
      * @param that  any of a Dec32, Dec64, or Dec128
@@ -223,55 +201,14 @@ public abstract class DecimalFPNumber
         }
 
         if (!(this.$isFinite() && that.$isFinite())) {
-            return this.$isSigned()       == that.$isSigned()
-                    && this.$isInfinite()     == that.$isInfinite()
-                    && this.$isQuietNaN()     == that.$isQuietNaN()
-                    && this.$isSignalingNaN() == that.$isSignalingNaN();
+            return this.$isSigned()   == that.$isSigned()
+                    && this.$isInfinite() == that.$isInfinite()
+                    && this.$isNaN()      == that.$isNaN();
         }
 
-        DecimalFPNumber dec1 = this;
-        DecimalFPNumber dec2 = that;
-        switch ((dec1.$getBitLength() << 8) | dec2.$getBitLength()) {
-            case ( 64 << 8) | 32:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 32 << 8) | 64: {
-                Dec32 dec32 = (Dec32) dec1;
-                Dec64 dec64 = (Dec64) dec2;
-                return dec32.$isSigned()       == dec64.$isSigned()
-                        && dec32.$getExponent()    == dec64.$getExponent()
-                        && dec32.$getSignificand() == dec64.$getSignificand();
-            }
-
-            case (128 << 8) | 32:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 32 << 8) | 128: {
-                Dec32  dec32  = (Dec32)  dec1;
-                Dec128 dec128 = (Dec128) dec2;
-                return dec32.$isSigned()       == dec128.$isSigned()
-                        && dec32.$getExponent()    == dec128.$getExponent()
-                        && BigInteger.valueOf(dec32.$getSignificand()).equals(dec128.$getSignificand());
-            }
-
-            case (128 << 8) | 64:
-                dec1 = that;
-                dec2 = this;
-                // fall through
-            case ( 64 << 8) | 128: {
-                Dec64  dec64  = (Dec64)  dec1;
-                Dec128 dec128 = (Dec128) dec2;
-                return dec64.$isSigned()       == dec128.$isSigned()
-                        && dec64.$getExponent()    == dec128.$getExponent()
-                        && BigInteger.valueOf(dec64.$getSignificand()).equals(dec128.$getSignificand());
-            }
-
-            default:
-                throw new UnsupportedOperationException("dec1=" + dec1.getClass().getName()
-                        + ", dec2=" + dec1.getClass().getName());
-        }
+        return $isSigned() == that.$isSigned()
+                && $getExponent() == that.$getExponent()
+                && $compareForObjectOrder(that) == 0;
     }
 
     /**
@@ -288,29 +225,23 @@ public abstract class DecimalFPNumber
             return 0;
         }
 
-        BigDecimal bdecThis = this.$toBigDecimal();
-        BigDecimal bdecThat = that.$toBigDecimal();
-        if (bdecThis == null || bdecThat == null) {
-            // sort NaN, -Infinity, finite, +Infinity
-            int nThis = this.$isNaN() ? -2 : this.$isFinite() ? 0 : this.$isSigned() ? -1 : 1;
-            int nThat = that.$isNaN() ? -2 : that.$isFinite() ? 0 : that.$isSigned() ? -1 : 1;
-            return nThis - nThat;
+        // TODO CP need to first handle N, then 128
+        // widen the narrower operand exactly; no rounding or temporary decimal objects
+        if (this instanceof Dec128 wide) {
+            long bits = that.toDec64$p(null); // TODO this is wrong ... could lose data
+            return Dec128.$compare(wide.$lowBits, wide.$highBits,
+                    Dec64.$dec128Low(bits), Dec64.$dec128High(bits));
         }
-
-        return bdecThis.compareTo(bdecThat);
+        if (that instanceof Dec128) {
+            return -that.$compareForObjectOrder(this);
+        }
+        return Dec64.$compare(toDec64$p(null), that.toDec64$p(null));
     }
 
     /**
      * @return a hash code consistent with {@link #$compareForObjectOrder}
      */
     public abstract int $numericHashCode();
-
-    /**
-     * Obtain the decimal value as a Java BigDecimal, iff the decimal is finite.
-     *
-     * @return a BigDecimal, or null if the decimal is not finite
-     */
-    public abstract BigDecimal $toBigDecimal();
 
     /**
      * Convert the three least significant decimal digits of the passed integer value to a declet.
@@ -322,7 +253,7 @@ public abstract class DecimalFPNumber
      * @return a declet
      */
     public static int $intToDeclet(int nDigits) {
-        return $digitsToDeclet((nDigits / 100) % 10, (nDigits / 10) % 10, nDigits % 10);
+        return Decimal.intToDeclet(nDigits);
     }
 
     /**
@@ -337,21 +268,7 @@ public abstract class DecimalFPNumber
      * @return a declet
      */
     public static int $digitsToDeclet(int d1, int d2, int d3) {
-        return switch ((d1 & 0b1000) >>> 1 | (d2 & 0b1000) >>> 2 | (d3 & 0b1000) >>> 3) {
-            // table 3.4   (const 1's)
-            // d1.0-d3.0   b0123456789   b0 b1 b2                         b3 b4 b5                         b7 b8 b9
-            // ---------  ------------   ------------------------------   ------------------------------   ----------
-            case 0b000 -> 0b0000000000 | (d1 & 0b111)              << 7 | (d2 & 0b111)              << 4 | d3 & 0b111;
-            case 0b001 -> 0b0000001000 | (d1 & 0b111)              << 7 | (d2 & 0b111)              << 4 | d3 & 0b001;
-            case 0b010 -> 0b0000001010 | (d1 & 0b111)              << 7 | (d3 & 0b110 | d2 & 0b001) << 4 | d3 & 0b001;
-            case 0b011 -> 0b0001001110 | (d1 & 0b111)              << 7 | (d2 & 0b001)              << 4 | d3 & 0b001;
-            case 0b100 -> 0b0000001100 | (d3 & 0b110 | d1 & 0b001) << 7 | (d2 & 0b111)              << 4 | d3 & 0b001;
-            case 0b101 -> 0b0000101110 | (d2 & 0b110 | d1 & 0b001) << 7 | (d2 & 0b001)              << 4 | d3 & 0b001;
-            case 0b110 -> 0b0000001110 | (d3 & 0b110 | d1 & 0b001) << 7 | (d2 & 0b001)              << 4 | d3 & 0b001;
-            case 0b111 -> 0b0001101110 | (d1 & 0b001)              << 7 | (d2 & 0b001)              << 4 | d3 & 0b001;
-
-            default -> throw new IllegalArgumentException("d1=" + d1 + ", d2=" + d2 + ", d3=" + d3);
-        };
+        return Decimal.digitsToDeclet(d1, d2, d3);
     }
 
     /**
@@ -365,62 +282,7 @@ public abstract class DecimalFPNumber
      * @return three decimal digits in a Java <code>int</code> (000-999)
      */
     public static int $decletToInt(int nBits) {
-        //               b6 b7 b8                b3 b4
-        switch ((nBits & 0b1110) << 1 | (nBits & 0b1100000) >>> 5) {
-            //     0xxxx                     b0123456789
-            default:
-                return 100 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        10 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (    ((nBits & 0b0000000111)      ));    // d3 = b7 b8 b9
-            //     100xx
-            case 0b10000:
-            case 0b10001:
-            case 0b10010:
-            case 0b10011:
-                return 100 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        10 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     101xx
-            case 0b10100:
-            case 0b10101:
-            case 0b10110:
-            case 0b10111:
-                return 100 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        10 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (    ((nBits & 0b0001100000) >>> 4)      // d3 = b3 b4
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     110xx
-            case 0b11000:
-            case 0b11001:
-            case 0b11010:
-            case 0b11011:
-                return 100 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        10 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (    ((nBits & 0b1100000000) >>> 7)      // d3 = b0 b1
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     11100
-            case 0b11100:
-                return 100 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        10 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (    ((nBits & 0b1100000000) >>> 7)      // d3 = b0 b1
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     11101
-            case 0b11101:
-                return 100 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        10 * (    ((nBits & 0b1100000000) >>> 7)      // d2 = b0 b1
-                                + ((nBits & 0b0000010000) >>> 4)) +   //    + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     11110
-            case 0b11110:
-                return 100 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        10 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     11111
-            case 0b11111:
-                return 100 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        10 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-        }
+        return Decimal.decletToInt(nBits);
     }
 
     /**
@@ -435,62 +297,7 @@ public abstract class DecimalFPNumber
      *         significant digit, bits 8-15 the second, and bits 16-23 the most significant digit
      */
     public static int $decletToDigits(int nBits) {
-        //               b6 b7 b8                b3 b4
-        switch ((nBits & 0b1110) << 1 | (nBits & 0b1100000) >>> 5) {
-            //     0xxxx                     b0123456789
-            default:
-                return 256 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        16 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (    ((nBits & 0b0000000111)      ));    // d3 = b7 b8 b9
-            //     100xx
-            case 0b10000:
-            case 0b10001:
-            case 0b10010:
-            case 0b10011:
-                return 256 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        16 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     101xx
-            case 0b10100:
-            case 0b10101:
-            case 0b10110:
-            case 0b10111:
-                return 256 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        16 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (    ((nBits & 0b0001100000) >>> 4)      // d3 = b3 b4
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     110xx
-            case 0b11000:
-            case 0b11001:
-            case 0b11010:
-            case 0b11011:
-                return 256 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        16 * (    ((nBits & 0b0001110000) >>> 4)) +   // d2 = b3 b4 b5
-                        (    ((nBits & 0b1100000000) >>> 7)      // d3 = b0 b1
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     11100
-            case 0b11100:
-                return 256 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        16 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (    ((nBits & 0b1100000000) >>> 7)      // d3 = b0 b1
-                                + ((nBits & 0b0000000001)      ));    //    + b9
-            //     11101
-            case 0b11101:
-                return 256 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        16 * (    ((nBits & 0b1100000000) >>> 7)      // d2 = b0 b1
-                                + ((nBits & 0b0000010000) >>> 4)) +   //    + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     11110
-            case 0b11110:
-                return 256 * (    ((nBits & 0b1110000000) >>> 7)) +   // d1 = b0 b1 b2
-                        16 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-            //     11111
-            case 0b11111:
-                return 256 * (8 + ((nBits & 0b0010000000) >>> 7)) +   // d1 = 8 + b2
-                        16 * (8 + ((nBits & 0b0000010000) >>> 4)) +   // d2 = 8 + b5
-                        (8 + ((nBits & 0b0000000001)      ));    // d3 = 8 + b9
-        }
+        return Decimal.decletToDigits(nBits);
     }
 
     // ----- Object methods ------------------------------------------------------------------------

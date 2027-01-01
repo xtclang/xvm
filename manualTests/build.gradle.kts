@@ -490,6 +490,7 @@ val testModuleNames = listOf(
     "TestLoops",
     "TestNesting",
     "TestNumbers",
+    "TestDecimalArithmetic",
     "TestProps",
     "TestMaps",
     "TestMisc",

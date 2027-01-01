@@ -68,7 +68,31 @@ const UInt128
      */
     @Override
     construct(String text) {
-        construct UInt128(new IntLiteral(text).toUInt128().bits);
+        (Boolean success, UInt128 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        this.bits = value.bits;
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Parse an UInt128 value from the passed String.
+     *
+     * @param text   the string value
+     * @param radix  (optional) the radix of the passed String value, in the range `2..36`
+     *
+     * @return True iff the passed String value represents a legal UInt128 value
+     * @return the parsed UInt128, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, UInt128 value, ParseFailure failure, Int offset)
+            parse(String text, Int? radix=Null) {
+        (Boolean ok, IntN n, ParseFailure reason, Int pos) =
+                parseWide(text, radix, True, MinValue, MaxValue);
+        return ok, n.toUInt128(), reason, pos;
     }
 
     // ----- properties ----------------------------------------------------------------------------

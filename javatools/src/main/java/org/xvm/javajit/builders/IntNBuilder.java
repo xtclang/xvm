@@ -7,12 +7,12 @@ import java.lang.classfile.ClassModel;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.MethodTypeDesc;
 
-import java.math.BigInteger;
-
 import java.util.List;
 
 import org.xvm.asm.ConstantPool;
 
+import org.xvm.asm.constants.IdentityConstant;
+import org.xvm.asm.constants.MethodConstant;
 import org.xvm.asm.constants.MethodInfo;
 import org.xvm.asm.constants.TypeConstant;
 
@@ -21,7 +21,8 @@ import org.xvm.javajit.TypeSystem;
 
 import org.xvm.javajit.builders.AnnotationHelper.AnnotationConstructor;
 
-import static java.lang.constant.ConstantDescs.CD_boolean;
+import static java.lang.constant.ConstantDescs.CD_int;
+import static java.lang.constant.ConstantDescs.CD_long;
 
 /**
  * The builder for IntN and UIntN types.
@@ -30,6 +31,12 @@ public class IntNBuilder extends IntNumberBuilder {
 
     public IntNBuilder(TypeSystem typeSystem, TypeSystem.Artifact art, ClassModel model) {
         super(typeSystem, art, model);
+    }
+
+    @Override
+    public boolean shouldGenerate(IdentityConstant id) {
+        return id instanceof MethodConstant && isPendingConversion(id.getName())
+                || super.shouldGenerate(id);
     }
 
     @Override
@@ -52,39 +59,25 @@ public class IntNBuilder extends IntNumberBuilder {
 
         ConstantPool pool        = pool();
         ClassDesc    thisCD      = art.CD();
-        String       thisName    =  thisType.getSingleUnderlyingClass(false).getName();
+        String       thisName    = thisType.getSingleUnderlyingClass(false).getName();
         TypeConstant paramType   = paramTypes[0];
         int          flags       = ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC;
-        ClassDesc    bigIntCD    = ClassDesc.of(BigInteger.class.getName());
         boolean      isBitArray  = paramType.isA(pool.typeBitArray());
         boolean      isByteArray = paramType.isA(pool.typeByteArray());
-        boolean      isString    = paramType.isA(pool.typeString());
 
-        if (isString) {
+        if (isBitArray || isByteArray) {
             classBuilder.withMethodBody(jitName, jmd.standardMD, flags, code -> {
-                int ctxSlot    = code.parameterSlot(jmd.optimizedCtx());
-                int stringSlot = code.parameterSlot(jmd.getImplicitParamCount());
-
-                code.aload(ctxSlot)
-                    .aload(stringSlot)
-                    .invokestatic(CD_IntLiteral, "$new", mdx(CD_IntLiteral, CD_String))
-                    .aload(ctxSlot)
-                    .invokevirtual(CD_IntLiteral, "to" + thisName, mdx(thisCD))
-                    .areturn();
-            });
-        } else if (isBitArray || isByteArray) {
-            classBuilder.withMethodBody(jitName, jmd.standardMD, flags, code -> {
-                MethodTypeDesc mdToBigInt = mdx(bigIntCD, CD_boolean);
-                MethodTypeDesc mdBox      = md(thisCD, bigIntCD);
-                ClassDesc      arrayCD    = jmd.standardParams[0].cd;
-                int            ctxSlot    = code.parameterSlot(jmd.standardCtx());
-                int            arraySlot  = code.parameterSlot(jmd.getImplicitParamCount());
-                boolean        unsigned   = thisName.equals("UIntN");
+                MethodTypeDesc mdToWords = mdx(CD_long.arrayType(), CD_int);
+                MethodTypeDesc mdBox     = md(thisCD, CD_long.arrayType());
+                ClassDesc      arrayCD   = jmd.standardParams[0].cd;
+                int            ctxSlot   = code.parameterSlot(jmd.standardCtx());
+                int            arraySlot = code.parameterSlot(jmd.getImplicitParamCount());
+                boolean        unsigned  = thisName.equals("UIntN");
 
                 code.aload(arraySlot)
                     .aload(ctxSlot)
                     .loadConstant(unsigned ? 0 : 1)
-                    .invokevirtual(arrayCD, "$toBigInteger", mdToBigInt)
+                    .invokevirtual(arrayCD, "$toWords", mdToWords)
                     .invokestatic(thisCD, "$box", mdBox)
                     .areturn();
             });

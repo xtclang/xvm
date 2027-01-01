@@ -28,6 +28,210 @@
         super(bytes);
     }
 
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Parse an integer whose range fits in an Int64. A minimum of zero denotes an unsigned type.
+     */
+    static (Boolean, Int, ParseFailure, Int) parseInt(String text, Int? radix, Int min, Int max) {
+        (ParseFailure failure, Int base, Int start, Int end, Int scale, Int power) =
+                parseFormat(text, radix, min == 0);
+        if (failure != None) {
+            return False, 0, failure, start;
+        }
+
+        // accumulate negatively so that MinValue is representable
+        Boolean negative = text[0] == '-';
+        Int     limit    = negative ? min : -max;
+        Int     cutoff   = limit / base;
+        Int     n        = 0;
+        Int     overflow = -1;
+        for (Int i : start ..< end) {
+            Char ch = text[i];
+            if (ch == '_') {
+                continue;
+            }
+            Int digit = parseDigit(ch);
+            if (digit < 0 || digit >= base) {
+                return False, 0, InvalidDigit, i;
+            }
+
+            // keep validating digits after overflow without growing the accumulator
+            if (overflow < 0) {
+                if (n < cutoff || n * base < limit + digit) {
+                    overflow = i;
+                } else {
+                    n = n * base - digit;
+                }
+            }
+        }
+        if (overflow >= 0) {
+            return False, 0, OutOfRange, overflow;
+        }
+
+        while (power-- > 0) {
+            if (n < limit / scale) {
+                return False, 0, OutOfRange, end;
+            }
+            n *= scale;
+        }
+        return True, negative ? n : -n, None, text.size;
+    }
+
+    /**
+     * Parse an integer that may exceed an Int64. A zero limit denotes unbounded precision.
+     */
+    protected static (Boolean, IntN, ParseFailure, Int)
+            parseWide(String text, Int? radix, Boolean unsigned, IntN min, IntN max) {
+        (ParseFailure failure, Int base, Int start, Int end, Int scale, Int power) =
+                parseFormat(text, radix, unsigned);
+        if (failure != None) {
+            return False, 0, failure, start;
+        }
+
+        Int last = end-1;
+        while (text[last] == '_') {
+            --last;
+        }
+
+        // accumulate whole groups of digits in an Int before doing any wide arithmetic
+        Boolean negative = text[0] == '-';
+        IntN    limit    = negative ? -min : max;
+        Int     cutoff   = Int64.MaxValue / base;
+        Int     factor   = 1;
+        Int     group    = 0;
+        IntN    n        = 0;
+        Int     overflow = -1;
+        for (Int i : start ..< end) {
+            Char ch = text[i];
+            if (ch == '_') {
+                continue;
+            }
+            Int digit = parseDigit(ch);
+            if (digit < 0 || digit >= base) {
+                return False, 0, InvalidDigit, i;
+            }
+            if (overflow >= 0) {
+                continue;
+            }
+            factor *= base;
+            group   = group * base + digit;
+            if (factor > cutoff || i == last) {
+                n      = n == 0 ? group.toIntN() : n * factor.toIntN() + group.toIntN();
+                factor = 1;
+                group  = 0;
+                if (limit != 0 && n > limit) {
+                    // locate the first overflowing digit only when the group did not fit
+                    overflow = i;
+                    n /= base.toIntN();
+                    while (n > limit) {
+                        n /= base.toIntN();
+                        do {
+                            --overflow;
+                        } while (text[overflow] == '_');
+                    }
+                }
+            }
+        }
+        if (overflow >= 0) {
+            return False, 0, OutOfRange, overflow;
+        }
+        while (power-- > 0) {
+            n *= scale.toIntN();
+            if (limit != 0 && n > limit) {
+                return False, 0, OutOfRange, end;
+            }
+        }
+        return True, negative ? -n : n, None, text.size;
+    }
+
+    /**
+     * Locate the digits of an integer, accounting for the optional sign, radix prefix and
+     * decimal or binary scale suffix. The caller applies the sign and checks the range.
+     *
+     * @return the format error, or None if a digit is possible
+     * @return the radix
+     * @return the first digit offset, or the error offset on failure
+     * @return the offset just past the digits
+     * @return the scale (1000 or 1024)
+     * @return the number of times to apply the scale
+     */
+    private static (ParseFailure, Int, Int, Int, Int, Int)
+            parseFormat(String text, Int? radix, Boolean unsigned) {
+        if (radix != Null && !(2 <= radix <= 36)) {
+            return InvalidRadix, 0, 0, 0, 0, 0;
+        }
+        if (text.empty) {
+            return InvalidFormat, 0, 0, 0, 0, 0;
+        }
+        if (unsigned && text[0] == '-') {
+            return InvalidSign, 0, 0, 0, 0, 0;
+        }
+
+        Int start = text[0] == '+' || text[0] == '-' ? 1 : 0;
+        Int end   = text.size;
+        if (end >= start + 2 && text[start] == '0') {
+            Int prefix = switch (text[start+1]) {
+                case 'b', 'B': 2;
+                case 'o'     : 8;
+                case 'O'     : radix == 8 ? 8 : 0;
+                case 'x', 'X': 16;
+                default      : 0;
+            };
+            if (prefix != 0 && (radix == Null || radix == prefix)) {
+                radix  = prefix;
+                start += 2;
+            }
+        }
+
+        Int base  = radix ?: 10;
+        Int scale = 1000;
+        Int power = 0;
+        if (base == 10 && end > start && text[end-1] > '9' && text[end-1] != '_') {
+            // K, KB, Ki and KiB (and similarly for M through Y)
+            if (text[end-1] == 'B' || text[end-1] == 'b') {
+                --end;
+            }
+            if (end > start && (text[end-1] == 'I' || text[end-1] == 'i')) {
+                --end;
+                scale = 1024;
+            }
+            if (end <= start) {
+                return InvalidFormat, 0, end, 0, 0, 0;
+            }
+            power = switch (text[--end]) {
+                case 'K', 'k': 1;
+                case 'M', 'm': 2;
+                case 'G', 'g': 3;
+                case 'T', 't': 4;
+                case 'P', 'p': 5;
+                case 'E', 'e': 6;
+                case 'Z', 'z': 7;
+                case 'Y', 'y': 8;
+                default      : 0;
+            };
+            if (power == 0) {
+                end = text.size; // not a suffix; let the digit scan locate the invalid character
+            }
+        }
+        if (start >= end || text[start] == '_') {
+            return InvalidFormat, 0, start, 0, 0, 0;
+        }
+        return None, base, start, end, scale, power;
+    }
+
+    /**
+     * Return the value of an ASCII digit in radix 2..36, or -1 for a non-digit.
+     */
+    protected static Int parseDigit(Char ch) {
+        return switch (ch) {
+            case '0'..'9': ch - '0';
+            case 'A'..'Z': ch - 'A' + 10;
+            case 'a'..'z': ch - 'a' + 10;
+            default      : -1;
+        };
+    }
+
     // ----- IntNumber properties ------------------------------------------------------------------
 
     @Override

@@ -1,12 +1,12 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-
 import org.xtclang.ecstasy.Exception;
 
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
+
+import org.xvm.type.Number;
 
 /**
  * Native Int64 wrapper.
@@ -68,18 +68,15 @@ public class Int64 extends IntNumber {
 
     /**
      * Native implementation of:
-     *
-     * <pre>{@code
-     *     construct(String text)
-     * }</pre>
+     *     {@code Int bitCount.get()}
      */
-    public static Int64 $new(Ctx ctx, String text) {
-        return $box(Long.parseLong(text.toString()));
+    public static long bitCount$get$p(long thi$, Ctx ctx) {
+        return Long.bitCount(thi$);
     }
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        return BigDecimal.valueOf($value);
+    protected long $lowWord() {
+        return $value;
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -88,21 +85,21 @@ public class Int64 extends IntNumber {
      * Native implementation of: "Float16 toFloat16()"
      */
     public static int toFloat16$p(long thi$, Ctx ctx) {
-        return Float.floatToFloat16((float) thi$);
+        return Number.convI64toB16(thi$);
     }
 
     /**
      * Native implementation of: "Float32 toFloat32()"
      */
     public static float toFloat32$p(long thi$, Ctx ctx) {
-        return (float) thi$;
+        return Number.convI64toB32(thi$);
     }
 
     /**
      * Native implementation of: "Float64 toFloat64()"
      */
     public static double toFloat64$p(long thi$, Ctx ctx) {
-        return thi$;
+        return Number.convI64toB64(thi$);
     }
 
     // ----- primitive helpers ---------------------------------------------------------------------

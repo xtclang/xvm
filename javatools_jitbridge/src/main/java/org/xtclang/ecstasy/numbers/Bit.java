@@ -10,6 +10,10 @@ import org.xvm.javajit.Ctx;
 import org.xvm.javajit.annotations.JitGenerated;
 import org.xvm.javajit.annotations.JitName;
 
+import org.xvm.javajit.builders.NumberBuilder;
+
+import org.xvm.type.Number;
+
 /**
  * Native Bit wrapper.
  */
@@ -140,6 +144,15 @@ public class Bit extends nConst {
         return ref;
     }
 
+    /**
+     * Native implementation of:
+     *     {@code construct(String text)}
+     */
+    @JitGenerated(NumberBuilder.StringConstructor.class)
+    public static Bit $new(Ctx ctx, String text) {
+        throw new AssertionError("replaced by the JIT");
+    }
+
     // ----- conversion ----------------------------------------------------------------------------
 
     /**
@@ -157,6 +170,110 @@ public class Bit extends nConst {
     }
 
     /**
+     * Native implementation of:
+     *     {@code Nibble toNibble()}
+     */
+    public static int toNibble$p(int thi$, Ctx ctx) {
+        return Number.convU1toU4(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int8 toInt8()}
+     */
+    public static int toInt8$p(int thi$, Ctx ctx) {
+        return Number.convU1toI8(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt8 toUInt8()}
+     */
+    public static int toUInt8$p(int thi$, Ctx ctx) {
+        return Number.convU1toU8(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int16 toInt16()}
+     */
+    public static int toInt16$p(int thi$, Ctx ctx) {
+        return Number.convU1toI16(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt16 toUInt16()}
+     */
+    public static int toUInt16$p(int thi$, Ctx ctx) {
+        return Number.convU1toU16(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int32 toInt32()}
+     */
+    public static int toInt32$p(int thi$, Ctx ctx) {
+        return Number.convU1toI32(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt32 toUInt32()}
+     */
+    public static int toUInt32$p(int thi$, Ctx ctx) {
+        return Number.convU1toU32(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int64 toInt64()}
+     */
+    public static long toInt64$p(int thi$, Ctx ctx) {
+        return Number.convU1toI64(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt64 toUInt64()}
+     */
+    public static long toUInt64$p(int thi$, Ctx ctx) {
+        return Number.convU1toU64(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int128 toInt128()}
+     */
+    public static long toInt128$p(int thi$, Ctx ctx) {
+        return Number.convU1toI128(thi$, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt128 toUInt128()}
+     */
+    public static long toUInt128$p(int thi$, Ctx ctx) {
+        return Number.convU1toU128(thi$, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code IntN toIntN()}
+     */
+    public static IntN toIntN$p(int thi$, Ctx ctx) {
+        return IntN.$box(Number.convU1toIN(thi$));
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UIntN toUIntN()}
+     */
+    public static UIntN toUIntN$p(int thi$, Ctx ctx) {
+        return UIntN.$box(Number.convU1toUN(thi$));
+    }
+
+    /**
      * The primitive implementation of Byte toByte()
      *
      * @param ctx  the build context
@@ -164,7 +281,7 @@ public class Bit extends nConst {
      * @return this Bit value as a Byte (a Java {@code int})
      */
     public static int toByte$p(int thi$, Ctx ctx) {
-        return thi$;
+        return Number.convU1toU8(thi$);
     }
 
     // ----- debugging support ---------------------------------------------------------------------

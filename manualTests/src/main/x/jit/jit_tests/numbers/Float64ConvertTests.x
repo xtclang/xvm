@@ -14,8 +14,8 @@ class Float64ConvertTests {
         testFloat64ToDec32(1000.456, 1000.456);
         testFloat64ToDec64(-1000.456, -1000.456);
         testFloat64ToDec64(1000.456, 1000.456);
-        testFloat64ToDec128(-1000.456, -1000.456);
-        testFloat64ToDec128(1000.456, 1000.456);
+        testFloat64ToDec128(-1000.456, -1000.456000000000017280399333685637);
+        testFloat64ToDec128(1000.456, 1000.456000000000017280399333685637);
 
         testFloat64ToInt8(-200, 56);
         testFloat64ToInt8AsNumber(-200, 56);
@@ -42,10 +42,10 @@ class Float64ConvertTests {
         testFloat64ToInt8Rounding(-11.1, -11, TiesToEven);
         testFloat64ToInt8Rounding(-11.5, -12, TiesToEven);
         testFloat64ToInt8Rounding(-11.9, -12, TiesToEven);
-        testFloat64ToInt8Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat64ToInt8Rounding(10.1, 10, TiesToAway);
         testFloat64ToInt8Rounding(10.5, 11, TiesToAway);
         testFloat64ToInt8Rounding(10.9, 11, TiesToAway);
-        testFloat64ToInt8Rounding(-10.1, -11, TiesToAway);
+        testFloat64ToInt8Rounding(-10.1, -10, TiesToAway);
         testFloat64ToInt8Rounding(-10.5, -11, TiesToAway);
         testFloat64ToInt8Rounding(-10.9, -11, TiesToAway);
         testFloat64ToInt8Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -93,10 +93,10 @@ class Float64ConvertTests {
         testFloat64ToInt16Rounding(-11.1, -11, TiesToEven);
         testFloat64ToInt16Rounding(-11.5, -12, TiesToEven);
         testFloat64ToInt16Rounding(-11.9, -12, TiesToEven);
-        testFloat64ToInt16Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat64ToInt16Rounding(10.1, 10, TiesToAway);
         testFloat64ToInt16Rounding(10.5, 11, TiesToAway);
         testFloat64ToInt16Rounding(10.9, 11, TiesToAway);
-        testFloat64ToInt16Rounding(-10.1, -11, TiesToAway);
+        testFloat64ToInt16Rounding(-10.1, -10, TiesToAway);
         testFloat64ToInt16Rounding(-10.5, -11, TiesToAway);
         testFloat64ToInt16Rounding(-10.9, -11, TiesToAway);
         testFloat64ToInt16Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -143,10 +143,10 @@ class Float64ConvertTests {
         testFloat64ToInt32Rounding(-11.1, -11, TiesToEven);
         testFloat64ToInt32Rounding(-11.5, -12, TiesToEven);
         testFloat64ToInt32Rounding(-11.9, -12, TiesToEven);
-        testFloat64ToInt32Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat64ToInt32Rounding(10.1, 10, TiesToAway);
         testFloat64ToInt32Rounding(10.5, 11, TiesToAway);
         testFloat64ToInt32Rounding(10.9, 11, TiesToAway);
-        testFloat64ToInt32Rounding(-10.1, -11, TiesToAway);
+        testFloat64ToInt32Rounding(-10.1, -10, TiesToAway);
         testFloat64ToInt32Rounding(-10.5, -11, TiesToAway);
         testFloat64ToInt32Rounding(-10.9, -11, TiesToAway);
         testFloat64ToInt32Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity

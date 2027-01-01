@@ -1,7 +1,7 @@
 package org.xvm.runtime.template.numbers;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
@@ -32,6 +32,8 @@ import org.xvm.type.Decimal;
 import org.xvm.type.Decimal32;
 import org.xvm.type.Decimal64;
 import org.xvm.type.Decimal128;
+import org.xvm.type.DecimalN;
+import org.xvm.type.Number;
 
 import org.xvm.util.PackedInteger;
 
@@ -48,16 +50,17 @@ public abstract class BaseDecFP
     public void initNative() {
         super.initNative();
 
-        markNativeMethod("toInt64",   null, null);
-        markNativeMethod("toFloat32", null, null);
-        markNativeMethod("toFloat64", null, null);
-        markNativeMethod("toDec32",   null, null);
-        markNativeMethod("toDec64",   null, null);
-        markNativeMethod("toDec128",  null, null);
-        markNativeMethod("toIntN",    null, null);
-        markNativeMethod("toUIntN",   null, null);
-        markNativeMethod("toFloatN",  null, null);
-        markNativeMethod("toDecN",    null, null);
+        markNativeMethod("toInt64",    null, null);
+        markNativeMethod("toFloat32",  null, null);
+        markNativeMethod("toFloat64",  null, null);
+        markNativeMethod("toFloat128", null, null);
+        markNativeMethod("toDec32",    null, null);
+        markNativeMethod("toDec64",    null, null);
+        markNativeMethod("toDec128",   null, null);
+        markNativeMethod("toIntN",     null, null);
+        markNativeMethod("toUIntN",    null, null);
+        markNativeMethod("toFloatN",   null, null);
+        markNativeMethod("toDecN",     null, null);
     }
 
     @Override
@@ -81,7 +84,7 @@ public abstract class BaseDecFP
         switch (sPropName) {
         case "bits":
             return frame.assignValue(iReturn,
-                xArray.makeBitArrayHandle(dec.toByteArray(), f_cBits, Mutability.Constant));
+                xArray.makeBitArrayHandle(dec.toByteArray(), dec.getBitLength(), Mutability.Constant));
 
         case "infinity":
             return frame.assignValue(iReturn, xBoolean.makeHandle(dec.isInfinite()));
@@ -98,10 +101,9 @@ public abstract class BaseDecFP
                              ObjectHandle hArg, int iReturn) {
         switch (method.getName()) {
         case "toIntN":
-            return convertToIntN(frame, ((DecimalHandle) hTarget).getValue(), hArg, iReturn);
-
         case "toUIntN":
-            return convertToUIntN(frame, ((DecimalHandle) hTarget).getValue(), hArg, iReturn);
+            return convertToIntN(frame, ((DecimalHandle) hTarget).getValue(), hArg,
+                    method.getName().equals("toIntN"), iReturn);
 
         case "add":
             return invokeAdd(frame, hTarget, hArg, iReturn);
@@ -128,7 +130,7 @@ public abstract class BaseDecFP
         case "round": {
             Decimal dec   = ((DecimalHandle) hTarget).getValue();
             int     iMode = hArg == ObjectHandle.DEFAULT
-                        ? 0
+                        ? Rounding.TiesToAway.ordinal()
                         : ((EnumHandle) hArg).getOrdinal();
 
             return frame.assignValue(iReturn,
@@ -164,10 +166,28 @@ public abstract class BaseDecFP
         case "abs":
             return frame.assignValue(iReturn, makeHandle(dec.abs()));
 
-        case "toFloat64":
-            return dec.isFinite()
-                ? frame.assignValue(iReturn, xFloat64.INSTANCE.makeHandle(dec.toBigDecimal().doubleValue()))
-                : overflow(frame);
+        case "toFloat32": {
+            float value = switch (dec) {
+                case Decimal32  d -> Number.convD32toB32(d.toIntBits());
+                case Decimal64  d -> Number.convD64toB32(d.toLongBits());
+                case Decimal128 d -> Number.convD128toB32(d.getLowBits(), d.getHighBits());
+                default           -> DecimalN.of(dec).toFloat();
+            };
+            return frame.assignValue(iReturn, xFloat32.INSTANCE.makeHandle(value));
+        }
+
+        case "toFloat128":
+            return frame.assignValue(iReturn, xFloat128.INSTANCE.makeHandle(dec));
+
+        case "toFloat64": {
+            double value = switch (dec) {
+                case Decimal32  d -> Number.convD32toB64(d.toIntBits());
+                case Decimal64  d -> Number.convD64toB64(d.toLongBits());
+                case Decimal128 d -> Number.convD128toB64(d.getLowBits(), d.getHighBits());
+                default           -> DecimalN.of(dec).toDouble();
+            };
+            return frame.assignValue(iReturn, xFloat64.INSTANCE.makeHandle(value));
+        }
 
         case "toDec32":
             return frame.assignValue(iReturn, xDec32.INSTANCE.makeHandle(toDec32(dec)));
@@ -179,30 +199,37 @@ public abstract class BaseDecFP
             return frame.assignValue(iReturn, xDec128.INSTANCE.makeHandle(toDec128(dec)));
 
         case "toInt64": {
-            boolean      fCheckBounds = ahArg[0] == xBoolean.TRUE;
-            ObjectHandle hRound       = ahArg[1];
-
-            if (dec.isFinite()) {
-                BigInteger n = roundedInteger(dec, hRound);
-                if (!fCheckBounds ||
-                        n.compareTo(BigInteger.valueOf(Long.MIN_VALUE)) >= 0 &&
-                        n.compareTo(BigInteger.valueOf(Long.MAX_VALUE)) <= 0) {
-                    return frame.assignValue(iReturn, xInt64.makeHandle(n.longValue()));
-                }
+            if (!dec.isFinite()) {
+                return overflow(frame);
             }
-
-            return frame.raiseException(xException.outOfBounds(frame,
-                    "Decimal value out of Int range: " + dec));
+            boolean check = ahArg[0] == xBoolean.TRUE;
+            RoundingMode direction = mode(ahArg[1]);
+            try {
+                long n = switch (dec) {
+                    case Decimal32 d -> Number.convD32toI64(d.toIntBits(), check, direction);
+                    case Decimal64 d -> Number.convD64toI64(d.toLongBits(), check, direction);
+                    case Decimal128 d -> Number.convD128toI64(
+                            d.getLowBits(), d.getHighBits(), check, direction);
+                    default -> {
+                        BigInteger value = roundForInteger(dec, direction).toBigInteger();
+                        yield check ? value.longValueExact() : value.longValue();
+                    }
+                };
+                return frame.assignValue(iReturn, xInt64.makeHandle(n));
+            } catch (ArithmeticException e) {
+                return frame.raiseException(xException.outOfBounds(frame, e.getMessage()));
+            }
         }
 
         case "toIntN":
         case "toUIntN":
-            return method.getName().equals("toIntN")
-                    ? convertToIntN(frame, dec, ObjectHandle.DEFAULT, iReturn)
-                    : convertToUIntN(frame, dec, ObjectHandle.DEFAULT, iReturn);
+            return convertToIntN(frame, dec, ObjectHandle.DEFAULT,
+                    method.getName().equals("toIntN"), iReturn);
+
+        case "toDecN":
+            return frame.assignValue(iReturn, xDecN.INSTANCE.makeHandle(DecimalN.of(dec)));
 
         case "toFloatN":
-        case "toDecN":
             throw new UnsupportedOperationException(); // TODO
 
         case "neg":
@@ -303,14 +330,20 @@ public abstract class BaseDecFP
                     iExp      = ((Decimal64) dec).getExponent();
                     lMantissa = ((Decimal64) dec).getSignificand();
                     break;
-                case 128:
-                    iExp      = ((Decimal128) dec).getExponent();
-                    lMantissa = ((Decimal128) dec).getSignificand().longValue();
-                    break;
+                case 128: {
+                    Decimal128 d = (Decimal128) dec;
+                    LongLong n = LongLong.fromBigInteger(d.getSignificand());
+                    return frame.assignValues(aiReturn, xBoolean.makeHandle(fSign),
+                            xInt128.INSTANCE.makeHandle(n), xInt64.makeHandle(d.getExponent()));
+                }
+                case 0: {
+                    DecimalN d = (DecimalN) dec;
+                    return frame.assignValues(aiReturn, xBoolean.makeHandle(fSign),
+                            xIntN.INSTANCE.makeInt(new PackedInteger(d.getSignificand())),
+                            xIntN.INSTANCE.makeInt(PackedInteger.valueOf(d.getExponent())));
+                }
                 default:
-                    // TODO other bit sizes not supported yet
-                    iExp      = 0;
-                    lMantissa = 0;
+                    throw new IllegalStateException("Invalid decimal width: " + f_cBits);
             }
             return frame.assignValues(aiReturn, xBoolean.makeHandle(fSign),
                                       xInt64.makeHandle(lMantissa), xInt64.makeHandle(iExp));
@@ -349,10 +382,6 @@ public abstract class BaseDecFP
         Decimal dec1 = ((DecimalHandle) hTarget).getValue();
         Decimal dec2 = ((DecimalHandle) hArg).getValue();
 
-        if (dec2.getSignum() == 0) {
-            return overflow(frame);
-        }
-
         return frame.assignValue(iReturn, makeHandle(dec1.divide(dec2)));
     }
 
@@ -360,12 +389,6 @@ public abstract class BaseDecFP
     public int invokeMod(Frame frame, ObjectHandle hTarget, ObjectHandle hArg, int iReturn) {
         Decimal dec1 = ((DecimalHandle) hTarget).getValue();
         Decimal dec2 = ((DecimalHandle) hArg).getValue();
-
-        if (dec2.getSignum() <= 0) {
-            return dec2.getSignum() == 0
-                ? overflow(frame)
-                : frame.raiseException("Modulus is negative: " + dec2);
-        }
 
         return frame.assignValue(iReturn, makeHandle(dec1.mod(dec2)));
     }
@@ -431,123 +454,117 @@ public abstract class BaseDecFP
      * @return one of the {@link Op#R_NEXT} or {@link Op#R_EXCEPTION} values
      */
     public int convertLong(Frame frame, long lValue, int iReturn) {
-        return frame.assignValue(iReturn, makeHandle((double) lValue));
+        return convertInteger(frame, lValue, iReturn, true);
     }
 
     /**
      * Convert a signed or unsigned integer, preserving all digits until decimal rounding.
      */
     protected int convertInteger(Frame frame, long lValue, int iReturn, boolean fSigned) {
-        if (!fSigned && lValue < 0) {
-            BigDecimal dec = new BigDecimal(LongLong.toUnsignedBigInteger(lValue));
-            return convertInteger(frame, dec, iReturn);
-        }
-
-        // double represents every integer from -2^53 through 2^53 exactly
-        return lValue >= -(1L << 53) && lValue <= (1L << 53)
-                ? convertLong(frame, lValue, iReturn)
-                : convertInteger(frame, BigDecimal.valueOf(lValue), iReturn);
+        Decimal value = switch (f_cBits) {
+            case 32 -> new Decimal32(fSigned ? Number.convI64toD32(lValue)
+                                             : Number.convU64toD32(lValue));
+            case 64 -> new Decimal64(fSigned ? Number.convI64toD64(lValue)
+                                             : Number.convU64toD64(lValue));
+            case 128 -> {
+                Decimal128.Result out = new Decimal128.Result();
+                yield out.value(fSigned ? Number.convI64toD128(lValue, out)
+                                        : Number.convU64toD128(lValue, out));
+            }
+            default -> {
+                boolean negative = fSigned && lValue < 0;
+                yield DecimalN.fromMagnitude(negative, new long[] {negative ? -lValue : lValue}, 0);
+            }
+        };
+        return frame.assignValue(iReturn, makeHandle(value));
     }
 
-    /**
-     * Round the exact integer value to the target decimal precision.
-     */
-    protected int convertInteger(Frame frame, BigDecimal dec, int iReturn) {
-        return frame.assignValue(iReturn, makeHandle(fromBigDecimal(dec)));
-    }
-
-    protected int convertToIntN(Frame frame, Decimal dec, ObjectHandle hRound, int iReturn) {
+    private int convertToIntN(Frame frame, Decimal dec, ObjectHandle hRound, boolean signed,
+                              int iReturn) {
         if (!dec.isFinite()) {
             return overflow(frame);
         }
-
-        return frame.assignValue(iReturn,
-                xIntN.INSTANCE.makeInt(new PackedInteger(roundedInteger(dec, hRound))));
-    }
-
-    protected int convertToUIntN(Frame frame, Decimal dec, ObjectHandle hRound, int iReturn) {
-        if (!dec.isFinite()) {
+        xUnconstrainedInteger type = signed ? xIntN.INSTANCE : xUIntN.INSTANCE;
+        RoundingMode direction = mode(hRound);
+        try {
+            long[] words;
+            switch (dec) {
+            case Decimal32 d:
+                words = Number.decimalWords(d.toIntBits(), signed, direction);
+                break;
+            case Decimal64 d:
+                words = Number.decimalWords(d.toLongBits(), signed, direction);
+                break;
+            case Decimal128 d:
+                words = Number.decimalWords(d.getLowBits(), d.getHighBits(), signed, direction);
+                break;
+            default:
+                PackedInteger n = roundForInteger(dec, direction).toPackedInteger();
+                return !signed && n.isNegative() ? overflow(frame)
+                        : frame.assignValue(iReturn, type.makeInt(n));
+            }
+            return frame.assignValue(iReturn, type.makeInt(words));
+        } catch (ArithmeticException e) {
             return overflow(frame);
         }
-
-        BigInteger n = roundedInteger(dec, hRound);
-        if (n.signum() < 0) {
-            return overflow(frame);
-        }
-
-        return frame.assignValue(iReturn, xUIntN.INSTANCE.makeInt(new PackedInteger(n)));
     }
 
-    protected BigInteger roundedInteger(Decimal dec, ObjectHandle hRound) {
-        int iMode = hRound == ObjectHandle.DEFAULT
-                ? 3
-                : ((EnumHandle) hRound).getOrdinal();
-        return dec.round(Rounding.values()[iMode].getMode()).toBigDecimal().toBigInteger();
+    private static Decimal roundForInteger(Decimal dec, RoundingMode direction) {
+        return direction == null || direction == RoundingMode.DOWN ? dec : dec.round(direction);
     }
 
     protected Decimal32 toDec32(Decimal dec) {
-        if (!dec.isFinite()) {
-            return dec.isNaN()
-                    ? Decimal32.NaN
-                    : dec.isSigned() ? Decimal32.NEG_INFINITY : Decimal32.POS_INFINITY;
-        }
-
-        try {
-            return new Decimal32(dec.toBigDecimal());
-        } catch (Decimal.RangeException e) {
-            return (Decimal32) e.getDecimal();
-        }
+        return switch (dec) {
+            case Decimal32 d -> d;
+            case Decimal64 d -> new Decimal32(Number.convD64toD32(d.toLongBits()));
+            case Decimal128 d -> new Decimal32(Number.convD128toD32(d.getLowBits(), d.getHighBits()));
+            default -> (Decimal32) DecimalN.of(dec).toFixed(32);
+        };
     }
 
     protected Decimal64 toDec64(Decimal dec) {
-        if (!dec.isFinite()) {
-            return dec.isNaN()
-                    ? Decimal64.NaN
-                    : dec.isSigned() ? Decimal64.NEG_INFINITY : Decimal64.POS_INFINITY;
-        }
-
-        try {
-            return new Decimal64(dec.toBigDecimal());
-        } catch (Decimal.RangeException e) {
-            return (Decimal64) e.getDecimal();
-        }
+        return switch (dec) {
+            case Decimal32 d -> new Decimal64(Number.convD32toD64(d.toIntBits()));
+            case Decimal64 d -> d;
+            case Decimal128 d -> new Decimal64(Number.convD128toD64(d.getLowBits(), d.getHighBits()));
+            default -> (Decimal64) DecimalN.of(dec).toFixed(64);
+        };
     }
 
     protected Decimal128 toDec128(Decimal dec) {
-        if (!dec.isFinite()) {
-            return dec.isNaN()
-                    ? Decimal128.NaN
-                    : dec.isSigned() ? Decimal128.NEG_INFINITY : Decimal128.POS_INFINITY;
+        if (dec instanceof Decimal128 d) {
+            return d;
         }
-
-        try {
-            return new Decimal128(dec.toBigDecimal());
-        } catch (Decimal.RangeException e) {
-            return (Decimal128) e.getDecimal();
-        }
+        Decimal128.Result out = new Decimal128.Result();
+        return switch (dec) {
+            case Decimal32 d -> out.value(Number.convD32toD128(d.toIntBits(), out));
+            case Decimal64 d -> out.value(Number.convD64toD128(d.toLongBits(), out));
+            default -> (Decimal128) DecimalN.of(dec).toFixed(128);
+        };
     }
-
-    /**
-     * @return a decimal value for the specified double
-     */
-    protected abstract Decimal fromDouble(double d);
-
-    /**
-     * @return the specified value rounded to this decimal type's precision
-     */
-    protected abstract Decimal fromBigDecimal(BigDecimal dec);
 
     // ----- handle --------------------------------------------------------------------------------
 
     @Override
     public DecimalHandle makeHandle(double d) {
-        return makeHandle(fromDouble(d));
+        return makeHandle(switch (f_cBits) {
+            case 32 -> new Decimal32(Number.convB64toD32(d));
+            case 64 -> new Decimal64(Number.convB64toD64(d));
+            case 128 -> {
+                Decimal128.Result out = new Decimal128.Result();
+                yield out.value(Number.convB64toD128(d, out));
+            }
+            default -> DecimalN.fromDouble(d);
+        });
     }
 
     /**
      * @return an ObjectHandle based on the specified Decimal value
      */
     public DecimalHandle makeHandle(Decimal decValue) {
+        if (decValue instanceof DecimalN n && f_cBits != 0) {
+            decValue = n.toFixed(f_cBits);
+        }
         return new DecimalHandle(getCanonicalClass(), decValue);
     }
 
@@ -565,10 +582,7 @@ public abstract class BaseDecFP
 
         @Override
         public int hashCode() {
-            // compareForObjectOrder ignores scale and treats all NaNs as equal
-            return f_decValue.isFinite()
-                ? f_decValue.toBigDecimal().stripTrailingZeros().hashCode()
-                : f_decValue.isNaN() ? -2 : f_decValue.isSigned() ? -1 : 1;
+            return f_decValue.numericHashCode();
         }
 
         @Override

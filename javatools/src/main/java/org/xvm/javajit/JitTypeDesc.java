@@ -27,6 +27,7 @@ import static java.util.Map.entry;
 
 import static org.xvm.javajit.Builder.CD_Dec128;
 import static org.xvm.javajit.Builder.CD_Duration;
+import static org.xvm.javajit.Builder.CD_Float128;
 import static org.xvm.javajit.Builder.CD_Int128;
 import static org.xvm.javajit.Builder.CD_Object;
 import static org.xvm.javajit.Builder.CD_UInt128;
@@ -286,6 +287,7 @@ public class JitTypeDesc {
             xvmTypes = Map.ofEntries(
                     entry(pool.typeInt128(),   new XvmPrimitive(CD_Int128,   CDs_LongLong)),
                     entry(pool.typeUInt128(),  new XvmPrimitive(CD_UInt128,  CDs_LongLong)),
+                    entry(pool.typeFloat128(), new XvmPrimitive(CD_Float128, CDs_LongLong)),
                     entry(pool.typeDec128(),   new XvmPrimitive(CD_Dec128,   CDs_LongLong)),
                     entry(pool.typeDuration(), new XvmPrimitive(CD_Duration, CDs_LongLong)));
 

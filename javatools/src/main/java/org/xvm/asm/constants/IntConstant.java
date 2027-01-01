@@ -4,17 +4,10 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 
 import org.xvm.compiler.Token;
-
-import org.xvm.type.Decimal128;
-import org.xvm.type.Decimal32;
-import org.xvm.type.Decimal64;
 
 import org.xvm.util.Hash;
 import org.xvm.util.PackedInteger;
@@ -116,8 +109,7 @@ public class IntConstant
             if (pint.compareTo(PackedInteger.ZERO) < 0) {
                 throw new IllegalStateException("illegal unsigned value: " + pint);
             }
-            if (pint.getUnsignedByteSize() > cBytes
-                    || format == Format.UInt64 && pint.compareTo(PackedInteger.SINT16_MAX) > 0) {
+            if (pint.compareTo(getMaxLimit(format)) > 0) {
                 throw new IllegalStateException("value exceeds " + cBytes + " bytes: " + pint);
             }
         } else if (pint.getSignedByteSize() > cBytes) {
@@ -979,6 +971,10 @@ public class IntConstant
         if (typeOut.equals(pool.typeDec128())) {
             return toDecConstant(Format.Dec128);
         }
+        if (typeOut.equals(pool.typeFloat128())) {
+            return Float128Constant.fromBits(pool,
+                    FloatingPointLiteral.integer(m_pint).binaryBits(15, 112));
+        }
         if (typeOut.equals(pool.typeFloat32())) {
             return toFloat32Constant();
         }
@@ -1082,12 +1078,8 @@ public class IntConstant
      */
     public static DecimalConstant toDecConstant(Format format, PackedInteger pi, ConstantPool pool) {
         return switch (format) {
-            case Dec32  -> pool.ensureDecConstant(
-                    new Decimal32(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL32)));
-            case Dec64  -> pool.ensureDecConstant(
-                   new Decimal64(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL64)));
-            case Dec128 -> pool.ensureDecConstant(
-                   new Decimal128(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL128)));
+            case Dec32, Dec64, Dec128 ->
+                pool.ensureDecConstant(FloatingPointLiteral.integer(pi).toDecimal(format));
             default -> null; // the error will be reported by the compiler
         };
     }

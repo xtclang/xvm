@@ -86,7 +86,7 @@
     @RO Int precision.get() {
         // from IEEE 754-2008:
         //   p = 9×k/32−2
-        return 9 * byteLength / 32 - 2;
+        return 9 * bitLength / 32 - 2;
     }
 
     @Override

@@ -1,7 +1,5 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
@@ -54,8 +52,8 @@ public class UInt32 extends UIntNumber {
     }
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        return BigDecimal.valueOf($value);
+    protected long $lowWord() {
+        return Integer.toUnsignedLong($value);
     }
 
     // ----- debugging support ---------------------------------------------------------------------

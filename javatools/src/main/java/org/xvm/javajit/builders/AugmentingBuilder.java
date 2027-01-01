@@ -262,7 +262,10 @@ public class AugmentingBuilder extends CommonBuilder {
     @Override
     protected void assembleMethod(ClassBuilder classBuilder, MethodInfo method, String jitName,
                                   JitMethodDesc jmd, PropertyHosting hosting) {
-        if (method.isConstructorOnly()) {
+        MethodModel mm = jmd.isOptimized
+                ? findMethod(jitName + OPT, jmd.optimizedMD)
+                : findMethod(jitName, jmd.standardMD);
+        if (method.isConstructorOnly() && mm == null) {
             String        newName  = jitName.replace("construct", typeInfo.isSingleton() ? INIT : NEW);
             JitMethodDesc newJmd   = Builder.convertConstructToNew(typeInfo, art.CD(), (JitCtorDesc) jmd);
             boolean       isNative = newJmd.isOptimized
@@ -274,10 +277,6 @@ public class AugmentingBuilder extends CommonBuilder {
                 return;
             }
         }
-
-        MethodModel mm = jmd.isOptimized
-                ? findMethod(jitName + OPT, jmd.optimizedMD)
-                : findMethod(jitName, jmd.standardMD);
 
         boolean isNative = isNativeElement(mm);
 

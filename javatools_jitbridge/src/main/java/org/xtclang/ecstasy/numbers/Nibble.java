@@ -28,6 +28,11 @@ public class Nibble extends UIntNumber {
     public final int $value;
 
     @Override
+    protected long $lowWord() {
+        return $value;
+    }
+
+    @Override
     public String toString(Ctx ctx) {
         return String.of(ctx, Character.toString(toChar$p($value, ctx)));
     }

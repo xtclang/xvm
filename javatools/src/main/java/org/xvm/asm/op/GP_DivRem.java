@@ -176,7 +176,8 @@ public class GP_DivRem
         TypeConstant typeTarget = regTarget.type();
 
         if (NumberSupport.fp8Class(typeTarget) != null ||
-                typeTarget.isJitPrimitive() && typeTarget.isA(bctx.pool().typeDecFPNumber())) {
+                typeTarget.isJitPrimitive() && (typeTarget.isA(bctx.pool().typeDecFPNumber()) ||
+                                                typeTarget.isA(bctx.pool().typeFloat128()))) {
             buildFPDivRem(bctx, code, regTarget);
         } else if (cdTarget.isPrimitive()) {
             if (!regTarget.isSingle()) {
@@ -251,8 +252,8 @@ public class GP_DivRem
     }
 
     /**
-     * FP8 and decimal division round the result. Divrem needs the integral quotient and the
-     * remainder computed before any rounding of that quotient.
+     * FP8, Float128 and decimal division round the result. Divrem needs the integral quotient
+     * and the remainder computed before any rounding of that quotient.
      */
     private void buildFPDivRem(BuildContext bctx, CodeBuilder code, RegisterInfo target) {
         TypeConstant  type = target.type();
@@ -268,7 +269,7 @@ public class GP_DivRem
         int          remainder = m_anRetValue[1];
         RegisterInfo saved     = null;
         if (quotient == A_IGNORE) {
-            // only the first word is on the stack, including for Dec128
+            // only the first word is on the stack, including for Dec128 and Float128
             Builder.pop(code, jmd.optimizedMD.returnType());
         } else {
             bctx.loadFromContext(code, jmd, 0);

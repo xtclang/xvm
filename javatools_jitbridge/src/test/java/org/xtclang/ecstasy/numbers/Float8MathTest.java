@@ -1,8 +1,5 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-
 import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
@@ -14,6 +11,7 @@ import org.xtclang.ecstasy.numbers.FPNumber.Rounding;
 
 import org.xvm.javajit.Ctx;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -210,11 +208,13 @@ class Float8MathTest {
                                        : Float8e5.toFloat64$p(x, ctx));
                 String text = Float.toString((float) value);
                 assertEquals(text, box.toString(null).toString());
+                assertSame(box.toString(ctx), e4 ? Float8e4.toString$p(x, null)
+                                                : Float8e5.toString$p(x, null));
                 assertEquals(text.length(), e4 ? Float8e4.estimateStringLength$p(x, null)
                                                : Float8e5.estimateStringLength$p(x, null));
                 if (Double.isFinite(value)) {
-                    assertEquals(new BigDecimal(value), box.$toBigDecimal());
-                    assertEquals(BigInteger.valueOf((long) value), box.$toBigInteger(null));
+                    assertEquals(value, box.toFloat64$p(ctx));
+                    assertArrayEquals(new long[] {(long) value}, box.$toWords(ctx, true, null));
                 }
 
                 int d32 = box.toDec32$p(ctx);
@@ -266,13 +266,18 @@ class Float8MathTest {
                                                  : Float8e5.$round(x, null, mode));
         // integer conversion defaults to truncation, even though round() defaults to ties away
         double a = f.values[x & 255];
+        FPNumber box = f == Format.E4 ? Float8e4.$box(x) : Float8e5.$box(x);
         if (Double.isFinite(a)) {
             int integer = (int) (mode == null ? a : expected);
-            FPNumber box = f == Format.E4 ? Float8e4.$box(x) : Float8e5.$box(x);
-            assertEquals(BigInteger.valueOf(integer), box.$toBigInteger(mode), name);
+            assertArrayEquals(new long[] {integer}, box.$toWords(ctx, true, mode), name);
+            IntN wide = f == Format.E4 ? Float8e4.$toIntN(x, ctx, mode)
+                                      : Float8e5.$toIntN(x, ctx, mode);
+            assertEquals(integer, wide.toInt32$p(ctx, true, false), name);
             assertEquals(integer, f == Format.E4
                     ? Float8e4.$toInt32(x, ctx, true, false, mode)
                     : Float8e5.$toInt32(x, ctx, true, false, mode), name);
+        } else {
+            assertThrows(nException.class, () -> box.$toWords(null, true, mode), name);
         }
     }
 
@@ -304,7 +309,7 @@ class Float8MathTest {
                                    : Float8e5.$toInt128(x, ctx, true, false, null));
                 assertEquals(n < 0 ? -1 : 0, ctx.i0);
                 IntN wide = e4 ? Float8e4.$toIntN(x, ctx, null) : Float8e5.$toIntN(x, ctx, null);
-                assertEquals(BigInteger.valueOf(n), wide.$value);
+                assertEquals(n, wide.toInt64$p(ctx, true, false));
             }
         }
         assertEquals(-128, Float8e4.$toInt8((byte) 0xF0, ctx, true, false, null));
@@ -385,9 +390,8 @@ class Float8MathTest {
                     assertEquals((byte) ctx.i0, ctx.i0);
                     f.check("divrem remainder", x, y, a % b, (int) ctx.i0);
 
-                    boolean signaling = !e4 && ((x & 0x7F) == 0x7D || (y & 0x7F) == 0x7D);
-                    double power = signaling ? Double.NaN
-                            : a == 1 || a == -1 && Double.isInfinite(b) ? 1 : StrictMath.pow(a, b);
+                    double power = a == 1 || a == -1 && Double.isInfinite(b)
+                            ? 1 : StrictMath.pow(a, b);
                     f.check("pow", x, y, power, e4 ? Float8e4.$pow(x, y) : Float8e5.$pow(x, y));
                     f.check("atan2", x, y, StrictMath.atan2(b, a),
                             e4 ? Float8e4.$atan2(x, y) : Float8e5.$atan2(x, y));

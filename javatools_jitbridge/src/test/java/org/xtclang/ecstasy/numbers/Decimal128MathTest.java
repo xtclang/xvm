@@ -12,6 +12,7 @@ import org.xtclang.ecstasy.numbers.FPNumber.Rounding;
 
 import org.xvm.javajit.Ctx;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -92,7 +93,7 @@ class Decimal128MathTest {
 
     @Test
     void decimalHeadersAcrossWidths() {
-        // vary the sign, combination field and signaling bit with all trailing digits zero
+        // vary the first seven bits with all trailing digits zero
         for (int header = 0; header < 128; ++header) {
             int     bits32 = header << 25;
             long    bits64 = (long) header << 57;
@@ -111,8 +112,6 @@ class Decimal128MathTest {
                 assertEquals(g < 30, value.$isFinite());
                 assertEquals(g == 30, value.$isInfinite());
                 assertEquals(g == 31, value.$isNaN());
-                assertEquals(g == 31 && (header & 1) != 0, value.$isSignalingNaN());
-                assertEquals(g == 31 && (header & 1) == 0, value.$isQuietNaN());
             }
         }
         assertFalse(Dec128.$isZero(1, Dec128.$POS_ZERO_MS64BITS));
@@ -215,14 +214,16 @@ class Decimal128MathTest {
         Bits neg  = result(Dec128.$neg(ctx, zero.lo, zero.hi));
         Bits one  = parse("1");
         Bits inf  = parse("Infinity");
-        Bits nan  = parse("-sNaN987654321098765432109876543210987");
+        Bits nan  = new Bits(0x58C8_89DF_2C34_438FL, 0xFC00_38FD_51A1_17BEL);
         assertEquals(parse("-0"), neg);
         assertTrue(Dec128.$equals(zero.lo, zero.hi, neg.lo, neg.hi));
         assertResult("-Infinity", Dec128.$div(ctx, one.lo, one.hi, neg.lo, neg.hi));
         assertResult("NaN", Dec128.$div(ctx, zero.lo, zero.hi, zero.lo, zero.hi));
         assertResult("NaN", Dec128.$mul(ctx, zero.lo, zero.hi, inf.lo, inf.hi));
-        assertResult("-NaN987654321098765432109876543210987",
-                Dec128.$add(ctx, nan.lo, nan.hi, one.lo, one.hi));
+        assertEquals("-NaN", Dec128.$toString(nan.lo, nan.hi));
+        assertEquals(4, Dec128.$stringLength(nan.lo, nan.hi));
+        Bits sum = result(Dec128.$add(ctx, nan.lo, nan.hi, one.lo, one.hi));
+        assertTrue(Dec128.$nan(sum.hi));
     }
 
     @Test
@@ -250,11 +251,11 @@ class Decimal128MathTest {
 
             for (DecimalFPNumber value : new DecimalFPNumber[] {
                     Dec32.$box(d32), Dec64.$box(d64), Dec128.$box(d128.lo, d128.hi)}) {
-                assertEquals(BigInteger.valueOf(2 * sign), value.$toBigInteger(null));
-                assertEquals(BigInteger.valueOf(2 * sign),
-                        value.$toBigInteger(Rounding.TiesToEven.$INSTANCE));
-                assertEquals(BigInteger.valueOf(nearest),
-                        value.$toBigInteger(Rounding.TiesToAway.$INSTANCE));
+                assertArrayEquals(new long[] {2 * sign}, value.$toWords(ctx, true, null));
+                assertArrayEquals(new long[] {2 * sign},
+                        value.$toWords(ctx, true, Rounding.TiesToEven.$INSTANCE));
+                assertArrayEquals(new long[] {nearest},
+                        value.$toWords(ctx, true, Rounding.TiesToAway.$INSTANCE));
             }
         }
     }
@@ -323,9 +324,9 @@ class Decimal128MathTest {
 
     @Test
     void maximumAdjustedExponents() {
-        assertEquals(Dec32.$parse("1E96"), Dec32.$toIntBits(ctx, new BigDecimal("1E96")));
-        assertEquals(Dec64.$parse("-1E384"), Dec64.$toLongBits(ctx, new BigDecimal("-1E384")));
-        assertResult("1E6144", Dec128.$toLongBits(ctx, new BigDecimal("1E6144")));
+        assertEquals(Dec32.$parse("1E96"), Dec32.$of(false, 1, 96));
+        assertEquals(Dec64.$parse("-1E384"), Dec64.$of(true, 1, 384));
+        assertResult("1E6144", Dec128.$of(ctx, false, BigInteger.ONE, 6144));
     }
 
     @Test
@@ -334,8 +335,8 @@ class Decimal128MathTest {
         Bits b = parse("1.234567890123456500000000000000001");
         assertEquals(Dec32.$parse("1.234567"), Dec128.toDec32$p(a.lo, a.hi, ctx));
         assertEquals(Dec64.$parse("1.234567890123457"), Dec128.toDec64$p(b.lo, b.hi, ctx));
-        for (String text : new String[] {"-0.00", "1E-398", "9.999999999999999E384", "-NaN42"}) {
-            long bits = Dec64.$parse(text);
+        for (long bits : new long[] {Dec64.$parse("-0.00"), Dec64.$parse("1E-398"),
+                Dec64.$parse("9.999999999999999E384"), 0xFC00_0000_0000_0042L}) {
             Bits wide = result(Dec64.toDec128$p(bits, ctx));
             assertEquals(bits, Dec128.toDec64$p(wide.lo, wide.hi, ctx));
         }

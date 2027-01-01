@@ -68,7 +68,31 @@ const Int32
      */
     @Override
     construct(String text) {
-        construct Int32(new IntLiteral(text).toInt32().bits);
+        (Boolean success, Int32 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        this.bits = value.bits;
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Parse an Int32 value from the passed String.
+     *
+     * @param text   the string value
+     * @param radix  (optional) the radix of the passed String value, in the range `2..36`
+     *
+     * @return True iff the passed String value represents a legal Int32 value
+     * @return the parsed Int32, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Int32 value, ParseFailure failure, Int offset)
+            parse(String text, Int? radix=Null) {
+        (Boolean ok, Int n, ParseFailure reason, Int pos) =
+                parseInt(text, radix, MinValue, MaxValue);
+        return ok, n.toInt32(), reason, pos;
     }
 
     // ----- properties ----------------------------------------------------------------------------

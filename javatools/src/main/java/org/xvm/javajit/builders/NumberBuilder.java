@@ -5,6 +5,7 @@ import java.lang.classfile.ClassFile;
 import java.lang.classfile.ClassModel;
 import java.lang.classfile.CodeBuilder;
 import java.lang.classfile.Label;
+import java.lang.classfile.MethodModel;
 import java.lang.classfile.TypeKind;
 
 import java.lang.constant.ClassDesc;
@@ -28,14 +29,19 @@ import org.xvm.asm.constants.SignatureConstant;
 import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.JitMethodDesc;
+import org.xvm.javajit.JitParamDesc;
 import org.xvm.javajit.JitTypeDesc;
 import org.xvm.javajit.TypeSystem;
 import org.xvm.javajit.TypeSystem.Artifact;
+
+import org.xvm.javajit.annotations.JitGenerated;
 
 import org.xvm.javajit.builders.AnnotationHelper.AnnotationConstructor;
 
 import static java.lang.constant.ConstantDescs.CD_Integer;
 import static java.lang.constant.ConstantDescs.CD_Long;
+import static java.lang.constant.ConstantDescs.CD_Throwable;
+import static java.lang.constant.ConstantDescs.CD_boolean;
 import static java.lang.constant.ConstantDescs.CD_int;
 import static java.lang.constant.ConstantDescs.CD_long;
 
@@ -148,6 +154,12 @@ public class NumberBuilder extends AugmentingBuilder {
     }
 
     protected BiConsumer<CodeBuilder, JitMethodDesc> getMethodCodeGenerator(String jitName) {
+        if (jitName.startsWith("to")) {
+            String target = conversionCode(jitName.substring(2));
+            if (target != null) {
+                return (code, jmd) -> generateConversion(code, jmd, target);
+            }
+        }
         return switch (jitName) {
             case "abs" -> this::generateAbs;
             case "toBitArray",
@@ -155,6 +167,123 @@ public class NumberBuilder extends AugmentingBuilder {
                  "toNibbleArray" -> (code, jmd) -> generateToArray(code, jmd, jitName);
             default -> null;
         };
+    }
+
+    protected static boolean isPendingConversion(String name) {
+        return name.equals("toFloatN") || name.equals("toDecN");
+    }
+
+    private static String conversionCode(String name) {
+        return switch (name) {
+            case "Bit"             -> "U1";
+            case "Nibble"          -> "U4";
+            case "Int8"            -> "I8";
+            case "UInt8", "Byte"   -> "U8";
+            case "Int16"           -> "I16";
+            case "UInt16"          -> "U16";
+            case "Int32"           -> "I32";
+            case "UInt32"          -> "U32";
+            case "Int64", "Int"    -> "I64";
+            case "UInt64", "UInt"  -> "U64";
+            case "Int128"          -> "I128";
+            case "UInt128"         -> "U128";
+            case "IntN"            -> "IN";
+            case "UIntN"           -> "UN";
+            case "Float8e4"        -> "B8e4";
+            case "Float8e5"        -> "B8e5";
+            case "Float16"         -> "B16";
+            case "BFloat16"        -> "B16bf";
+            case "Float32"         -> "B32";
+            case "Float64"         -> "B64";
+            case "Float128"        -> "B128";
+            case "FloatN"          -> "BN";
+            case "Dec32"           -> "D32";
+            case "Dec64"           -> "D64";
+            case "Dec128"          -> "D128";
+            case "DecN"            -> "DN";
+            default -> null;
+        };
+    }
+
+    /**
+     * Route primitive numeric conversions to the same entry points as the native wrappers.
+     * Resolve the default bounds flag here; only the effective flag belongs to the converter.
+     */
+    private void generateConversion(CodeBuilder code, JitMethodDesc jmd, String target) {
+        MethodTypeDesc md     = jmd.isOptimized ? jmd.optimizedMD : jmd.standardMD;
+        ClassDesc      result = md.returnType();
+        String         source = conversionCode(thisType.getSingleUnderlyingClass(false).getName());
+        int            ctx    = jmd.optimizedCtx();
+
+        if (jmd.isPrimitivized()) {
+            for (int i = 0; i < ctx; ++i) {
+                load(code, md.parameterType(i), code.parameterSlot(i));
+            }
+        } else {
+            // IntN and UIntN keep the words in the receiver
+            code.aload(0).getfield(art.CD(), "$value", CD_long.arrayType());
+        }
+        if (target.equals(source)) {
+            addPrimitiveReturn(code, jmd);
+            return;
+        }
+
+        boolean integer = target.startsWith("I") || target.startsWith("U");
+        boolean boxed   = target.endsWith("N");
+        boolean fp      = integer && thisType.isA(pool().typeFPNumber());
+        boolean canFail = integer && (fp || source.startsWith("I") && target.startsWith("U")
+                || !boxed && getBitLength() >= Integer.parseInt(target, 1, target.length(), 10));
+
+        String conversion = "conv" + source + "to" + target;
+        if (target.equals("BN") || target.equals("DN") ||
+                source.equals("BN") || source.equals("DN")) {
+            // TODO: box the result when the native floating-point wrappers are available
+            generateUnsupported(code, jmd, conversion);
+            return;
+        }
+
+        ClassDesc rounding = fp ? md.parameterType(md.parameterCount() - 1) : null;
+        md = md.dropParameterTypes(ctx, md.parameterCount());
+        if (!jmd.isPrimitivized()) {
+            md = md.insertParameterTypes(0, CD_long.arrayType());
+        }
+        if (target.endsWith("128")) {
+            code.aload(code.parameterSlot(ctx));
+            md = md.insertParameterTypes(md.parameterCount(),
+                    ClassDesc.of(org.xvm.type.Decimal128.HighWord.class.getName()));
+        }
+        if (canFail && !boxed) {
+            code.iload(code.parameterSlot(ctx + 1))
+                .iload(code.parameterSlot(ctx + 2))
+                .iconst_1().ixor().iand();
+            md = md.insertParameterTypes(md.parameterCount(), CD_boolean);
+        }
+        if (fp) {
+            ClassDesc mode = ClassDesc.of(java.math.RoundingMode.class.getName());
+            code.aload(code.parameterSlot(jmd.optimizedMD.parameterCount() - 1))
+                .invokestatic(ClassDesc.of(N_FPNumber), "$mode", md(mode, rounding));
+            md = md.insertParameterTypes(md.parameterCount(), mode);
+        }
+        if (boxed) {
+            md = md.changeReturnType(CD_long.arrayType());
+        }
+
+        Label start = code.newBoundLabel();
+        code.invokestatic(CD_TypeNumber, conversion, md);
+        Label end = code.newBoundLabel();
+        if (boxed) {
+            code.invokestatic(result, "$box", md(result, CD_long.arrayType()));
+        }
+        addReturn(code, result);
+
+        if (canFail) {
+            ClassDesc failure = ClassDesc.of(ArithmeticException.class.getName());
+            code.exceptionCatch(start, end, code.newBoundLabel(), failure)
+                .invokevirtual(CD_Throwable, "getMessage", md(CD_JavaString))
+                .aload(code.parameterSlot(ctx)).swap()
+                .invokestatic(CD_Exception, "$oob", mdx(CD_nException, CD_JavaString))
+                .athrow();
+        }
     }
 
     /**
@@ -168,6 +297,7 @@ public class NumberBuilder extends AugmentingBuilder {
                name.equals("fixedBitLength") ||
                name.equals("range")          ||
                name.equals("one")            ||
+               name.equals("parse")          ||
                name.equals("zero");
     }
 
@@ -218,9 +348,11 @@ public class NumberBuilder extends AugmentingBuilder {
             return;
         }
 
-        BiConsumer<CodeBuilder, JitMethodDesc> generator = jmd.isPrimitivized()
-                ? getMethodCodeGenerator(method.getJitIdentity().getName())
-                : null;
+        String name = method.getJitIdentity().getName();
+        BiConsumer<CodeBuilder, JitMethodDesc> generator =
+                jmd.isPrimitivized() || isPendingConversion(name)
+                        ? getMethodCodeGenerator(name)
+                        : null;
         if (generator == null) {
             generator = (code, jmd_) -> generateUnsupported(code, jmd_, jitName);
         }
@@ -281,6 +413,50 @@ public class NumberBuilder extends AugmentingBuilder {
         addReturn(code, jmd.optimizedMD.returnType());
     }
 
+    /**
+     * Construct directly from the four results of parse(). The value may occupy one or two
+     * primitive slots or a reference slot; use the parser's descriptor to locate each result.
+     */
+    public static class StringConstructor implements JitGenerated.Generator<MethodModel> {
+        @Override
+        public void generate(AugmentingBuilder builder, MethodModel method, ClassBuilder cb) {
+            cb.withMethodBody(method.methodName().stringValue(), method.methodTypeSymbol(),
+                    method.flags().flagsMask(), code -> generate(builder, code));
+        }
+
+        static void generate(AugmentingBuilder builder, CodeBuilder code) {
+            MethodConstant id = builder.classStruct.findMethod("parse", 1).getIdentityConstant();
+            JitMethodDesc  md = builder.typeInfo.getMethodById(id).getJitDesc(builder);
+            Label          ok = code.newLabel();
+
+            code.aload(0).aload(1);
+            if (md.standardParams.length == 2) {
+                code.lconst_0().iconst_m1(); // default radix
+            }
+            code.invokestatic(builder.art.CD(), id.ensureJitMethodName(builder.typeSystem) + OPT,
+                              md.optimizedMD)
+                .ifne(ok);
+
+            JitParamDesc failure = md.getReturn(2);
+            JitParamDesc offset  = md.getReturn(3);
+            loadFromContext(code, failure.cd, failure.altIndex);
+            code.aload(0).aload(1);
+            loadFromContext(code, offset.cd, offset.altIndex);
+            code.invokevirtual(failure.cd, "exception" + OPT, mdx(CD_Exception, CD_String, CD_long))
+                .getfield(CD_Exception, "$exception", CD_nException)
+                .athrow();
+
+            code.labelBinding(ok);
+            for (JitParamDesc value : md.getAllOptimizedReturns(1)) {
+                loadFromContext(code, value.cd, value.altIndex);
+            }
+            if (builder.getThisType().isJitPrimitive()) {
+                box(code, builder.getThisType());
+            }
+            code.areturn();
+        }
+    }
+
     @Override
     protected void assembleNew(ClassBuilder classBuilder, MethodInfo constructor, String jitName,
                                JitMethodDesc jmd, List<AnnotationConstructor> annoConstructors) {
@@ -295,10 +471,17 @@ public class NumberBuilder extends AugmentingBuilder {
             return;
         }
 
-        ConstantPool pool        = pool();
-        TypeConstant paramType   = paramTypes[0];
-        boolean      isBitArray  = paramType.isA(pool.typeBitArray());
-        boolean      isByteArray = paramType.isA(pool.typeByteArray());
+        ConstantPool pool      = pool();
+        TypeConstant paramType = paramTypes[0];
+        if (paramType.equals(pool.typeString())) {
+            classBuilder.withMethodBody(jitName, jmd.standardMD,
+                    ClassFile.ACC_PUBLIC | ClassFile.ACC_STATIC,
+                    code -> StringConstructor.generate(this, code));
+            return;
+        }
+
+        boolean isBitArray  = paramType.isA(pool.typeBitArray());
+        boolean isByteArray = paramType.isA(pool.typeByteArray());
 
         if (!isBitArray && !isByteArray) {
             // all other constructors require native new functions
@@ -842,9 +1025,9 @@ public class NumberBuilder extends AugmentingBuilder {
                 .invokestatic(cdBinary, "$signum", md(CD_int, CD_int));
             break;
 
-        case "Float32", "Float64", "Dec32", "Dec64", "Dec128":
+        case "Float32", "Float64", "Float128", "Dec32", "Dec64", "Dec128":
             // pass only the primitive value to the helper; the getter's Ctx stays local
-            ClassDesc cd = thisType.isA(pool().typeDecFPNumber())
+            ClassDesc cd = thisType.isXvmPrimitive() || thisType.isA(pool().typeDecFPNumber())
                     ? art.CD()
                     : JitTypeDesc.getJitClass(typeSystem, pool().typeFPNumber());
             ClassDesc[] params = new ClassDesc[jmd.optimizedCtx()];
@@ -873,7 +1056,7 @@ public class NumberBuilder extends AugmentingBuilder {
             case "BFloat16", "Float16", "Int16", "UInt16" -> 16;
             case "Dec32", "Float32", "Int32", "UInt32"    -> 32;
             case "Dec64", "Float64", "Int64", "UInt64"    -> 64;
-            case "Dec128", "Int128", "UInt128"            -> 128;
+            case "Dec128", "Float128", "Int128", "UInt128" -> 128;
             default -> throw new UnsupportedOperationException("Unsupported number type " + name);
         };
     }

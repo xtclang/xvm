@@ -1,12 +1,12 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
+
+import org.xvm.type.Number;
 
 /**
  * Native Float16 wrapper.
@@ -37,7 +37,7 @@ public class Float16 extends BinaryFPNumber {
      *     {@code String toString()}
      */
     public static String toString$p(int thi$, Ctx ctx) {
-        return String.of(ctx, Float.toString(Float.float16ToFloat((short) thi$)));
+        return String.of(ctx, Float.toString(Number.convB16toB32(thi$)));
     }
 
     /**
@@ -45,7 +45,7 @@ public class Float16 extends BinaryFPNumber {
      *     {@code Int estimateStringLength()}
      */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
-        return Float.toString(Float.float16ToFloat((short) thi$)).length();
+        return Float.toString(Number.convB16toB32(thi$)).length();
     }
 
     /**
@@ -61,7 +61,7 @@ public class Float16 extends BinaryFPNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public static AppenderᐸCharᐳ appendTo$p(int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : Float.toString(Float.float16ToFloat((short) thi$)).toCharArray()) {
+        for (char c : Float.toString(Number.convB16toB32(thi$)).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -82,19 +82,24 @@ public class Float16 extends BinaryFPNumber {
         return $value < 0;
     }
 
-    @Override
-    public BigDecimal $toBigDecimal() {
-        return new BigDecimal(Float.float16ToFloat($value));
-    }
-
     // ----- conversion ----------------------------------------------------------------------------
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return toFloat32$p($value, ctx);
+    }
 
     /**
      * Native implementation of:
      *     {@code Float32 toFloat32()}
      */
     public static float toFloat32$p(int thi$, Ctx ctx) {
-        return Float.float16ToFloat((short) thi$);
+        return Number.convB16toB32(thi$);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return toFloat64$p($value, ctx);
     }
 
     /**
@@ -102,6 +107,6 @@ public class Float16 extends BinaryFPNumber {
      *     {@code Float64 toFloat64()}
      */
     public static double toFloat64$p(int thi$, Ctx ctx) {
-        return Float.float16ToFloat((short) thi$);
+        return Number.convB16toB32(thi$);
     }
 }

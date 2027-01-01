@@ -1,12 +1,13 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-
 import org.xvm.javajit.Ctx;
+
+import org.xvm.javajit.annotations.JitGenerated;
 
 /**
  * Native FPConvertible wrapper.
  */
+@JitGenerated
 public interface FPConvertible {
     /**
      * @return true iff the value is neither an infinity nor a NaN
@@ -30,104 +31,39 @@ public interface FPConvertible {
     }
 
     /**
-     * Implementation of the method
-     * <pre>{@code
-     * toDec32()
-     * }</pre>
-     *
-     * @param ctx  the build context
-     *
-     * @return this FPConvertible value converted to an Int8 value inside a Java {@code int}
+     * Native implementation of:
+     *     {@code Dec32 toDec32()}
      */
-    default int toDec32$p(Ctx ctx) {
-        if ($isInfinite()) {
-            return $isSigned() ? Dec32.$NEG_INFINITY : Dec32.$POS_INFINITY;
-        }
-        if ($isNaN()) {
-            return Dec32.$NaN;
-        }
-        return Dec32.$toIntBits(ctx, $toBigDecimal());
-    }
+    @JitGenerated
+    int toDec32$p(Ctx ctx);
 
     /**
-     * Implementation of the method
-     * <pre>{@code
-     * toDec64()
-     * }</pre>
-     *
-     * @param ctx the build context
-     *
-     * @return this FPConvertible value converted to an Int8 value inside a Java {@code int}
+     * Native implementation of:
+     *     {@code Dec64 toDec64()}
      */
-    default long toDec64$p(Ctx ctx) {
-        if ($isInfinite()) {
-            return $isSigned() ? Dec64.$NEG_INFINITY : Dec64.$POS_INFINITY;
-        }
-        if ($isNaN()) {
-            return Dec64.$NaN;
-        }
-        return Dec64.$toLongBits(ctx, $toBigDecimal());
-    }
+    @JitGenerated
+    long toDec64$p(Ctx ctx);
 
     /**
-     * Implementation of the method
-     * <pre>{@code
-     * toDec128()
-     * }</pre>
+     * Native implementation of:
+     *     {@code Dec128 toDec128()}
      *
-     * <p>The high 64-bits of the Dec128 will be set into the {@link Ctx#i0} field, and the low
-     * 64-bits will be returned.
-     *
-     * @param ctx the build context
-     *
-     * @return this FPConvertible value converted to an Int8 value inside a Java {@code int}
+     * @return the low word, with the high word in {@link Ctx#i0}
      */
-    default long toDec128$p(Ctx ctx) {
-        if ($isInfinite()) {
-            ctx.i0 = $isSigned() ? Dec128.$NEG_INFINITY_HIGH : Dec128.$POS_INFINITY_HIGH;
-            return 0L;
-        }
-        if ($isNaN()) {
-            ctx.i0 = Dec128.$NaN_HIGH;
-            return 0L;
-        }
-        return Dec128.$toLongBits(ctx, $toBigDecimal());
-    }
+    @JitGenerated
+    long toDec128$p(Ctx ctx);
 
     /**
-     * Implementation of the method
-     * <pre>{@code
-     * toFloat32()
-     * }</pre>
-     *
-     * @param ctx the build context
-     *
-     * @return this FPConvertible value converted to a Float32 value inside a Java {@code float}
+     * Native implementation of:
+     *     {@code Float32 toFloat32()}
      */
-    default float toFloat32$p(Ctx ctx) {
-        return $toBigDecimal().floatValue();
-    }
+    @JitGenerated
+    float toFloat32$p(Ctx ctx);
 
     /**
-     * Implementation of the method
-     * <pre>{@code
-     * toFloat64()
-     * }</pre>
-     *
-     * @param ctx the build context
-     *
-     * @return this FPConvertible value converted to an Float64 value inside a Java {@code double}
+     * Native implementation of:
+     *     {@code Float64 toFloat64()}
      */
-    default double toFloat64$p(Ctx ctx) {
-        return $toBigDecimal().doubleValue();
-    }
-
-    /**
-     * Obtain the decimal value as a Java BigDecimal, iff the decimal is finite.
-     *
-     * @return a BigDecimal, or null if the decimal is not finite
-     */
-    default BigDecimal $toBigDecimal() {
-        throw new UnsupportedOperationException();
-    }
+    @JitGenerated
+    double toFloat64$p(Ctx ctx);
 }

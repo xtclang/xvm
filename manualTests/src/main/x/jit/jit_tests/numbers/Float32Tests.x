@@ -317,6 +317,13 @@ class Float32Tests {
     }
 
     void testFloat32Rounding() {
+        Float32 small = 0.1;
+        assert small.round() == 0.0;
+        assert (-small).round().negative;
+        Float32 tie = 2.5;
+        assert tie.round(TiesToEven) == 2.0;
+        assert tie.round(TiesToAway) == 3.0;
+        assert (-tie).round(TiesToAway) == -3.0;
         Float32 positive = 3.8;
         assert positive.round() == 4.0;
         assert positive.floor() == 3.0;

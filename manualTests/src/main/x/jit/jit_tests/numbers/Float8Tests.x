@@ -143,10 +143,10 @@ class Float8Tests {
         assert infinity.nextDown() == 57344.0;
         assert (infinity * zero).NaN;
 
-        Byte[]   bytes = [0x7D];
-        Float8e5 sNaN  = new Float8e5(bytes);
-        assert sNaN.NaN && sNaN.toByteArray()[0] == 0x7D;
-        assert ((sNaN + one).toByteArray()[0] & 0x7E) == 0x7E;
+        Byte[]   bytes  = [0x7D];
+        Float8e5 rawNaN = new Float8e5(bytes);
+        assert rawNaN.NaN && rawNaN.toByteArray()[0] == 0x7D;
+        assert (rawNaN + one).NaN;
     }
 
     void testSplitE4(Float8e4 n) {

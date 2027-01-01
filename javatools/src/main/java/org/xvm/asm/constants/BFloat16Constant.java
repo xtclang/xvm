@@ -154,7 +154,7 @@ public class BFloat16Constant
 
         if (Float.isNaN(fp32)) {
             // truncating a NaN could leave an all-1s exponent with an empty significand, which is
-            // an infinity; keep the quiet bit so that it stays a NaN
+            // an infinity; set the leading fraction bit so that it stays a NaN
             return nBits >>> 16 | 0x0040;
         }
 

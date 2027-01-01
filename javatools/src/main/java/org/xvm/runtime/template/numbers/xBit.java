@@ -69,6 +69,9 @@ public class xBit
     @Override
     public int construct(Frame frame, MethodStructure constructor, TypeComposition clazz,
                          ObjectHandle hParent, ObjectHandle[] ahVar, int iReturn) {
+        if (ahVar.length >= 1 && ahVar[0] instanceof xString.StringHandle hText) {
+            return frame.callInitialized(xNumber.parse(frame, getStructure(), hText, iReturn));
+        }
         if (ahVar.length >= 1 && ahVar[0] instanceof xIntLiteral.IntNHandle hIntN) {
             try {
                 long lBit = hIntN.getValue().getInt();

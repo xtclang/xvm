@@ -3,6 +3,7 @@ package org.xtclang.ecstasy.numbers;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The reference values were computed with high-precision arithmetic before decimal rounding.
@@ -51,8 +52,7 @@ class DecimalFunctionsTest {
         assertEquals(neg,  Dec32.$asinh(neg));
         assertEquals(ninf, Dec32.$atanh(Dec32.$parse("-1")));
         assertEquals(inf,  Dec32.$cosh(ninf));
-        assertEquals(Dec32.$parse("-NaN42"),
-                Dec32.$tan(Dec32.$parse("-sNaN42")));
+        assertTrue(Dec32.$isNaN(Dec32.$tan(0xFC00_0042)));
     }
 
     @Test

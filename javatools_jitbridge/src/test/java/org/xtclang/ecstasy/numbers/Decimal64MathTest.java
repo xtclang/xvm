@@ -7,6 +7,9 @@ import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
+import org.xvm.type.Decimal64;
+import org.xvm.type.Number;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -113,16 +116,19 @@ class Decimal64MathTest {
         assertEquals($NaN, $mul($POS_INFINITY, $ZERO));
         assertEquals($NaN, $sub($NEG_INFINITY, $NEG_INFINITY));
         assertEquals($NEG_INFINITY, $add($ONE, $NEG_INFINITY | 17));
-        assertEquals($parse("-NaN123"), $add($parse("-sNaN123"), $parse("NaN456")));
+        assertTrue(Dec64.$isNaN($add(0xFC00_0000_0000_00A3L, 0x7C00_0000_0000_0256L)));
 
         long redundant = $ZERO | 0x3FF;
         assertFalse(Dec64.$isCanonical(redundant));
         assertEquals($parse("999"), Dec64.$round(redundant));
-        assertEquals($parse("-NaN999"), $mul(0xFFFC_0000_0000_03FFL, $ONE));
-        assertEquals($parse("NaN999"), Dec64.$copySign($parse("-NaN999"), $ZERO));
-        assertEquals(Dec32.$parse("-NaN999"),
-                Dec32.$add(0xFFF0_03FF, Dec32.$ONE));
-        assertEquals($parse("-NaN42"), Dec64.$fma($ZERO, $POS_INFINITY, $parse("-NaN42")));
+        long nan = 0xFFFC_0000_0000_03FFL;
+        assertTrue(Dec64.$isNaN($mul(nan, $ONE)));
+        assertEquals(0xFC00_0000_0000_00FFL, Decimal64.canonical(nan));
+        assertEquals(0x7FFC_0000_0000_03FFL, Dec64.$copySign(nan, $ZERO));
+        assertEquals(0xFC00_00FF, Dec32.$canonical(0xFFF0_03FF));
+        assertTrue(Dec32.$isNaN(Dec32.$add(0xFFF0_03FF, Dec32.$ONE)));
+        assertTrue(Dec64.$isNaN(Dec64.$fma($ZERO, $POS_INFINITY, nan)));
+        assertEquals($ONE, Dec64.$pow($ONE, nan));
     }
 
     @Test
@@ -147,11 +153,11 @@ class Decimal64MathTest {
         assertEquals($NaN, Dec64.$quantize($ONE, 1, RoundingMode.DOWN));
         assertEquals($parse("-9.223372036854776E18"), Dec64.$fromLong(Long.MIN_VALUE));
         assertEquals(0, Dec64.$toLong($parse("1E100")));
-        BigInteger unsigned = new BigInteger("18446744073709550000");
-        long value = Dec64.$fromBigInteger(unsigned);
-        assertEquals(unsigned.longValue(),
+        long unsigned = Long.parseUnsignedLong("18446744073709550000");
+        long value = Number.convUNtoD64(new long[] {unsigned});
+        assertEquals(unsigned,
                 Dec64.$toInteger(value, 64, false, true, RoundingMode.DOWN));
-        assertEquals(unsigned, Dec64.$toBigInteger(value, RoundingMode.DOWN));
+        assertEquals(unsigned, Number.convD64toUN(value, null)[0]);
         assertThrows(ArithmeticException.class, () ->
                 Dec64.$toInteger(value, 64, true, true, RoundingMode.DOWN));
         assertThrows(ArithmeticException.class, () ->
@@ -161,15 +167,16 @@ class Decimal64MathTest {
     @Test
     void conversionBetweenDecimalFormats() {
         for (String value : new String[] {"0", "-0.000", "123.4500", "1E-101", "9.999999E96",
-                "Infinity", "-Infinity", "-NaN987654"}) {
+                "Infinity", "-Infinity", "-NaN"}) {
             int x = Dec32.$parse(value);
             assertEquals(x, Dec64.$toDec32(Dec32.$toDec64(x)));
         }
         assertEquals(Dec32.$parse("1.234566"), Dec64.$toDec32($parse("1.2345665")));
         assertEquals(Dec32.$parse("1.234567"),
                 Dec64.$toDec32($parse("1.234566500000001")));
-        assertEquals(Dec32.$parse("-NaN456789"),
-                Dec64.$toDec32($parse("-NaN123456789")));
+        int nan = 0xFC0E_3F54;
+        assertEquals(nan, Dec64.$toDec32(Dec32.$toDec64(nan)));
+        assertEquals(0xFC09_5BCF, Dec64.$toDec32(0xFC00_0000_0A39_5BCFL));
         assertEquals(Dec32.$NEG_INFINITY, Dec64.$toDec32($parse("-1E97")));
         assertEquals(Dec32.$neg(0), Dec64.$toDec32($parse("-1E-398")));
     }

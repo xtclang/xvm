@@ -13,11 +13,18 @@ import java.util.function.BiFunction;
 
 import org.junit.jupiter.api.Test;
 
+import org.xvm.api.XdkModules;
+
 import org.xvm.asm.constants.BFloat16Constant;
+import org.xvm.asm.constants.DecimalConstant;
+import org.xvm.asm.constants.Float128Constant;
 import org.xvm.asm.constants.Float16Constant;
 import org.xvm.asm.constants.Float8e4Constant;
 import org.xvm.asm.constants.Float8e5Constant;
+import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.ValueConstant;
+
+import org.xvm.compiler.Token;
 
 import org.xvm.type.Decimal128;
 import org.xvm.type.Decimal32;
@@ -29,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * A constant must have its serialized identity before it is interned in a pool.
@@ -110,7 +118,7 @@ public class FloatingConstantPoolTest {
         FileStructure file = new FileStructure("test");
         ConstantPool  pool = file.getConstantPool();
 
-        // widening a signaling NaN to a Java float can set the quiet bit
+        // widening to a Java float can change the NaN bit pattern
         for (int bits : new int[] {0x7C01, 0x7E01, 0x7E02, 0xFC01}) {
             Float16Constant half = pool.register(new Float16Constant(pool, (short) bits));
             assertEquals((short) bits, half.getBits());
@@ -150,6 +158,116 @@ public class FloatingConstantPoolTest {
             pool.ensureDecNConstant(new byte[length]);
         }
         assertStablePool(file);
+    }
+
+    @Test
+    public void comparingLiteralsDoesNotRoundSubsequentConversions() {
+        ConstantPool pool = XdkModules.repository().loadModule(Constants.ECSTASY_MODULE)
+                .getConstantPool();
+        String text = "0x1.00000000000001p0";
+        LiteralConstant n = pool.ensureLiteralConstant(Constant.Format.FPLiteral, text);
+        LiteralConstant one = pool.ensureLiteralConstant(Constant.Format.FPLiteral, "1.0");
+        LiteralConstant hex = pool.ensureLiteralConstant(Constant.Format.FPLiteral, "0x1.0p0");
+        Float128Constant before = quad(pool, text);
+
+        assertEquals(1L << 56, before.getLowBits());
+        Constant equal = n.apply(Token.Id.COMP_EQ, one);
+        assertSame(before, quad(pool, text));
+        assertSame(pool.valFalse(), equal);
+        assertSame(pool.valGreater(), n.apply(Token.Id.COMP_ORD, hex));
+    }
+
+    @Test
+    public void floatingExponentsHaveTheirOwnRadix() {
+        ConstantPool pool = new FileStructure("test").getConstantPool();
+        assertSame(quad(pool, "125"), quad(pool, "1.25e0x2"));
+        assertSame(quad(pool, "125"), quad(pool, "1.25e+0o2"));
+        assertEquals(decimal(pool, "0.0125"), decimal(pool, "1.25e-0b10"));
+        assertSame(quad(pool, "8"), quad(pool, "0x1p0b11"));
+        assertEquals(0.0, pool.ensureLiteralConstant(Constant.Format.FPLiteral, "0x1p-65536")
+                .getDouble());
+        assertEquals(-0.0f, pool.ensureLiteralConstant(Constant.Format.FPLiteral, "-1p-65536")
+                .getFloat());
+        assertThrows(NumberFormatException.class, () -> quad(pool, "1.0e0b2"));
+        assertThrows(ArithmeticException.class, () -> quad(pool, "1.0e0x1_0001"));
+    }
+
+    @Test
+    public void floatingLiteralArithmeticPreservesPrecisionAndSign() {
+        ConstantPool pool = new FileStructure("test").getConstantPool();
+        LiteralConstant n = pool.ensureLiteralConstant(Constant.Format.FPLiteral,
+                "0x1.00000000000001p0");
+        LiteralConstant one = pool.ensureLiteralConstant(Constant.Format.FPLiteral, "0x1.0p0");
+        LiteralConstant delta = (LiteralConstant) n.apply(Token.Id.SUB, one);
+        assertSame(quad(pool, "0x1p-56"), delta.toFloat128Constant());
+        assertSame(n.toFloat128Constant(),
+                ((LiteralConstant) one.apply(Token.Id.ADD, delta)).toFloat128Constant());
+
+        LiteralConstant zero = pool.ensureLiteralConstant(Constant.Format.FPLiteral, "-0.0");
+        LiteralConstant kilo = pool.ensureLiteralConstant(Constant.Format.IntLiteral, "1Ki");
+        assertSame(quad(pool, "-0.0"),
+                ((LiteralConstant) kilo.apply(Token.Id.MUL, zero)).toFloat128Constant());
+        assertSame(quad(pool, "0x1p-10"),
+                ((LiteralConstant) one.apply(Token.Id.DIV, kilo)).toFloat128Constant());
+
+        LiteralConstant three = pool.ensureLiteralConstant(Constant.Format.IntLiteral, "3");
+        LiteralConstant third = (LiteralConstant) one.apply(Token.Id.DIV, three);
+        assertEquals("0.3333333333333333", third.getValue());
+
+        LiteralConstant infinity = (LiteralConstant) one.apply(Token.Id.DIV, zero);
+        LiteralConstant nan = (LiteralConstant) zero.apply(Token.Id.DIV, zero);
+        assertEquals(0xFFFF_0000_0000_0000L, infinity.toFloat128Constant().getHighBits());
+        assertEquals(Decimal128.NEG_INFINITY, infinity.getDecimal(Constant.Format.Dec128));
+        assertEquals(0x7FFF_8000_0000_0000L, nan.toFloat128Constant().getHighBits());
+    }
+
+    @Test
+    public void binary128LiteralsAndRounding() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool pool = file.getConstantPool();
+        Float128Constant one = quad(pool, "1");
+        assertSame(one, quad(pool, "0x1.0000_0000_0000_0000_0000_0000_0000_8p0"));
+        Float128Constant next = quad(pool, "0x1.0000_0000_0000_0000_0000_0000_0001p0");
+        assertSame(next, quad(pool, "0x1.0000_0000_0000_0000_0000_0000_0000_81p0"));
+        assertSame(next, one.add(quad(pool, "0x1p-112")));
+        assertSame(next, quad(pool, next.getValueString()));
+        assertEquals(0x3FFF_0000_0000_0000L, next.getHighBits());
+        assertEquals(1, next.getLowBits());
+
+        assertEquals(Long.MIN_VALUE, quad(pool, "-0.0").getHighBits());
+        assertEquals(0, quad(pool, "0x1p-16495").getLowBits());
+        assertEquals(1, quad(pool, "0x1.1p-16495").getLowBits());
+        assertEquals(0x7FFE_FFFF_FFFF_FFFFL,
+                quad(pool, "0x1.FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFp16383").getHighBits());
+        assertEquals(0x7FFF_0000_0000_0000L, quad(pool, "0x1p16384").getHighBits());
+        assertStablePool(file);
+    }
+
+    private static Float128Constant quad(ConstantPool pool, String text) {
+        return (Float128Constant) pool.ensureLiteralConstant(Constant.Format.Float128, text, null);
+    }
+
+    @Test
+    public void decimal128LiteralsAndRounding() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool pool = file.getConstantPool();
+        assertEquals(Decimal128.NEG_ZERO, decimal(pool, "-0.0"));
+        assertEquals(Decimal128.POS_ZERO, decimal(pool, "0.5e-6176"));
+        assertEquals(new Decimal128(0, 1), decimal(pool, "0.51e-6176"));
+        assertEquals(6111, decimal(pool, "1e6144").getExponent());
+        assertEquals(decimal(pool, "3"), decimal(pool, "0x1.8p1"));
+        assertEquals(decimal(pool, "1.234567890123456789012345678901234"),
+                decimal(pool, "1.2345678901234567890123456789012345"));
+        assertEquals(decimal(pool, "1.234567890123456789012345678901236"),
+                decimal(pool, "1.2345678901234567890123456789012355"));
+        assertThrows(ArithmeticException.class, () -> decimal(pool, "1e6145"));
+        assertStablePool(file);
+    }
+
+    private static Decimal128 decimal(ConstantPool pool, String text) {
+        DecimalConstant c = (DecimalConstant) pool.ensureLiteralConstant(
+                Constant.Format.Dec128, text, null);
+        return (Decimal128) c.getValue();
     }
 
     private static void assertStablePool(FileStructure file) throws IOException {

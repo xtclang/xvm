@@ -407,11 +407,12 @@ public class ConstantPool
         case Int32:
         case Int64:
         case Int128:
+        case IntN:
         case UInt16:
         case UInt32:
         case UInt64:
         case UInt128:
-        // REVIEW CP GG 4x IntN types?
+        case UIntN:
             return ensureIntConstant((PackedInteger) oValue, format);
 
         case Bit:
@@ -2289,6 +2290,7 @@ public class ConstantPool
     public TypeConstant      typeFloat16()       {TypeConstant      c = m_typeFloat16;       if (c == null) {m_typeFloat16       = c = ensureTerminalTypeConstant(clzFloat16()                         );} return c;}
     public TypeConstant      typeFloat32()       {TypeConstant      c = m_typeFloat32;       if (c == null) {m_typeFloat32       = c = ensureTerminalTypeConstant(clzFloat32()                         );} return c;}
     public TypeConstant      typeFloat64()       {TypeConstant      c = m_typeFloat64;       if (c == null) {m_typeFloat64       = c = ensureTerminalTypeConstant(clzFloat64()                         );} return c;}
+    public TypeConstant      typeFloat128()      {TypeConstant      c = m_typeFloat128;      if (c == null) {m_typeFloat128      = c = ensureTerminalTypeConstant(clzFloat128()                        );} return c;}
     public TypeConstant      typeIndexed()       {TypeConstant      c = m_typeIndexed;       if (c == null) {m_typeIndexed       = c = ensureTerminalTypeConstant(clzIndexed()                         );} return c;}
     public TypeConstant      typeArray()         {TypeConstant      c = m_typeArray;         if (c == null) {m_typeArray         = c = ensureTerminalTypeConstant(clzArray()                           );} return c;}
     public TypeConstant      typeMatrix()        {TypeConstant      c = m_typeMatrix;        if (c == null) {m_typeMatrix        = c = ensureTerminalTypeConstant(clzMatrix()                          );} return c;}
@@ -2402,6 +2404,7 @@ public class ConstantPool
     protected ClassConstant  clzFloat16()       {return (ClassConstant) getImplicitlyImportedIdentity("Float16"                  );}
     protected ClassConstant  clzFloat32()       {return (ClassConstant) getImplicitlyImportedIdentity("Float32"                  );}
     protected ClassConstant  clzFloat64()       {return (ClassConstant) getImplicitlyImportedIdentity("Float64"                  );}
+    protected ClassConstant  clzFloat128()      {return (ClassConstant) getImplicitlyImportedIdentity("Float128"                 );}
     protected ClassConstant  clzIndexed()       {return (ClassConstant) getImplicitlyImportedIdentity("UniformIndexed"           );}
     protected ClassConstant  clzInterval()      {return (ClassConstant) getImplicitlyImportedIdentity("Interval"                 );}
     protected ClassConstant  clzIterable()      {return (ClassConstant) getImplicitlyImportedIdentity("Iterable"                 );}
@@ -3605,6 +3608,7 @@ public class ConstantPool
         m_typeFloat16       = null;
         m_typeFloat32       = null;
         m_typeFloat64       = null;
+        m_typeFloat128      = null;
         m_typeIndexed       = null;
         m_typeArray         = null;
         m_typeMatrix        = null;
@@ -3928,6 +3932,7 @@ public class ConstantPool
     private transient TypeConstant      m_typeFloat16;
     private transient TypeConstant      m_typeFloat32;
     private transient TypeConstant      m_typeFloat64;
+    private transient TypeConstant      m_typeFloat128;
     private transient TypeConstant      m_typeIndexed;
     private transient TypeConstant      m_typeArray;
     private transient TypeConstant      m_typeMatrix;

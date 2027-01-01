@@ -112,6 +112,7 @@ class UIntNTests {
         testUIntNAbsZero();
         testUIntNPow();
         testBitLength();
+        testUnsignedWords();
         testByteLength();
         testSigned();
         testSign();
@@ -917,6 +918,18 @@ class UIntNTests {
         assert n.bitLength == 32;
         n = 0xAB54A98CEB1F0AD2;
         assert n.bitLength == 64;
+    }
+
+    void testUnsignedWords() {
+        UIntN n = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF;
+        assert n.bits.size == 128;
+        assert new UIntN(n.bits) == n;
+        assert n.toByteArray().size == 16;
+        UIntN next = n + 1;
+        assert next.bits.size == 136;
+        assert new UIntN(next.bits) == next;
+        assert new UIntN(next.toByteArray()) == next;
+        assert next - 1 == n;
     }
 
     void testByteLength() {

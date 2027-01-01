@@ -69,6 +69,26 @@
     }
 
     /**
+     * The reason a numeric parse failed. Requesting an exception for None is an illegal state.
+     */
+    enum ParseFailure(Type<Exception> exceptionType) {
+        None(IllegalState),
+        InvalidRadix(IllegalArgument),
+        InvalidSign(IllegalArgument),
+        InvalidFormat(IllegalArgument),
+        InvalidDigit(IllegalArgument),
+        OutOfRange(OutOfBounds);
+
+        Exception exception(String text, Int offset) {
+            assert this != None;
+            String message = $"{this} at offset {offset} in \"{text}\"";
+            return exceptionType == OutOfBounds
+                    ? new OutOfBounds(message)
+                    : new IllegalArgument(message);
+        }
+    }
+
+    /**
      * An IllegalMath exception is raised to indicate any operation that violates mathematical
      * rules.
      */

@@ -56,7 +56,24 @@ const Dec64
      */
     @Override
     construct(String text) {
-        construct Dec64(new FPLiteral(text).toDec64().bits);
+        (Boolean success, Dec64 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Dec64(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid Dec64
+     * @return the parsed Dec64, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Dec64 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toDec64(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

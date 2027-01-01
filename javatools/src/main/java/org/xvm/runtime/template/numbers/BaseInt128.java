@@ -1,8 +1,5 @@
 package org.xvm.runtime.template.numbers;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.MethodStructure;
@@ -26,6 +23,8 @@ import org.xvm.runtime.template.collections.xArray;
 import org.xvm.runtime.template.collections.xArray.Mutability;
 
 import org.xvm.runtime.template.text.xString;
+
+import org.xvm.type.DecimalN;
 
 import org.xvm.util.PackedInteger;
 
@@ -81,31 +80,6 @@ public abstract class BaseInt128
         }
 
         return super.createConstHandle(frame, constant);
-    }
-
-    @Override
-    protected int constructFromString(Frame frame, String sText, int iReturn) {
-        BigInteger big;
-        try {
-            big = xIntLiteral.parseBigInteger(sText);
-        } catch (NumberFormatException e) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid number \"" + sText + "\""));
-        }
-
-        int cBits = big.bitLength();
-        if (cBits > 127) {
-            return frame.raiseException(
-                xException.outOfBounds(frame, "Overflow: " + sText));
-        }
-
-        long lLo = big.longValue();
-        if (cBits < 64) {
-            return convertLong(frame, lLo, iReturn, f_fSigned);
-        }
-
-        long lHi = big.shiftRight(64).longValue();
-        return frame.assignValue(iReturn, makeHandle(new LongLong(lLo, lHi)));
     }
 
     @Override
@@ -291,6 +265,10 @@ public abstract class BaseInt128
         case "abs":
             return invokeAbs(frame, hTarget, iReturn);
 
+        case "toFloat128":
+            return frame.assignValue(iReturn, xFloat128.INSTANCE.makeHandle(
+                    ((LongLongHandle) hTarget).getValue(), f_fSigned));
+
         case "toDec32":
             return convertToDecimal(frame, xDec32.INSTANCE, hTarget, iReturn);
 
@@ -299,6 +277,9 @@ public abstract class BaseInt128
 
         case "toDec128":
             return convertToDecimal(frame, xDec128.INSTANCE, hTarget, iReturn);
+
+        case "toDecN":
+            return convertToDecimal(frame, xDecN.INSTANCE, hTarget, iReturn);
 
         case "toInt8":
         case "toInt16":
@@ -525,8 +506,15 @@ public abstract class BaseInt128
             return template.convertInteger(frame, ll.getLowValue(), iReturn, f_fSigned);
         }
 
-        BigInteger n = f_fSigned ? ll.toBigInteger() : ll.toUnsignedBigInteger();
-        return template.convertInteger(frame, new BigDecimal(n), iReturn);
+        long lo = ll.getLowValue();
+        long hi = ll.getHighValue();
+        boolean negative = f_fSigned && hi < 0;
+        if (negative) {
+            lo = -lo;
+            hi = ~hi + (lo == 0 ? 1 : 0);
+        }
+        DecimalN n = DecimalN.fromMagnitude(negative, new long[] {lo, hi}, 0);
+        return frame.assignValue(iReturn, template.makeHandle(n));
     }
 
     /**

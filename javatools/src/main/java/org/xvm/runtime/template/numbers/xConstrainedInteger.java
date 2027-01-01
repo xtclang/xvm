@@ -102,29 +102,6 @@ public abstract class xConstrainedInteger
     }
 
     @Override
-    protected int constructFromString(Frame frame, String sText, int iReturn) {
-        PackedInteger pi;
-        try {
-            pi = xIntLiteral.parsePackedInteger(sText);
-        } catch (NumberFormatException e) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid number \"" + sText + "\""));
-        }
-
-        if (!f_fSigned && pi.isNegative()) {
-            return overflow(frame);
-        }
-
-        // a value narrower than a byte, such as a Nibble's 4 bits, is checked against its range
-        int cBytes = f_fSigned ? pi.getSignedByteSize() : pi.getUnsignedByteSize();
-        if (f_cNumBits < 8 ? pi.isBig() || pi.getLong() > f_cMaxValue : cBytes * 8 > f_cNumBits) {
-            return overflow(frame);
-        }
-
-        return convertLong(frame, pi.getLong(), iReturn, f_fChecked);
-    }
-
-    @Override
     protected int constructFromBytes(Frame frame, byte[] ab, int cBytes, int iReturn) {
         if (cBytes != (f_cNumBits + 7) >>> 3) {
             return frame.raiseException(
@@ -403,6 +380,10 @@ public abstract class xConstrainedInteger
         case "toChar":
             // default argument: checkBounds = False;
             return invokeNative1(frame, method, hTarget, xBoolean.FALSE, iReturn);
+
+        case "toFloat128":
+            return frame.assignValue(iReturn, xFloat128.INSTANCE.makeHandle(
+                    ((JavaLong) hTarget).getValue(), f_fSigned));
 
         case "toDec128":
             return xDec128.INSTANCE.convertInteger(frame,
