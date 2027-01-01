@@ -47,6 +47,10 @@ class ModuleApiTest {
                 }
 
                 static Int Limit = 10;
+
+                class Counter {
+                    Int count.get() = super();
+                }
             }
             """;
 
@@ -109,6 +113,8 @@ class ModuleApiTest {
                 Arguments.of("a changed signature", "String describe(Int n)", "String describe(Int n, Int base = 0)"),
                 Arguments.of("an interface method that gains a default body", "Int area();",
                         "Int area() {\n            return 0;\n        }"),
+                Arguments.of("a getter that no longer calls super, so that the property cannot be assigned",
+                        "Int count.get() = super();", "Int count.get() = 1;"),
                 Arguments.of("a changed constant", "static Int Limit = 10;", "static Int Limit = 11;"),
                 Arguments.of("a new method", "static Int Limit = 10;",
                         "static Int Limit = 10;\n\n    void reset() {}"));
