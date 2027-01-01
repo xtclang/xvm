@@ -17,21 +17,9 @@ data class BuildParams(
     val write: Boolean? = null,
 )
 
-/**
- * `xtc/makeInputs` parameters: the Gradle [tasks], by their paths in the build tree, that make files that [modules] are
- * compiled from and that no one edits, such as a bundled web interface, all in one Gradle run in the directory [root], a
- * file URI.
- */
-data class MakeInputsParams(
+/** `xtc/mayRunGradle` parameters: the directory [root], a file URI, of the Gradle build that the server is about to run. */
+data class MayRunGradleParams(
     val root: String = "",
-    val tasks: List<String> = emptyList(),
-    val modules: List<String> = emptyList(),
-)
-
-/** The end of an `xtc/makeInputs`: Gradle's exit code, when it has one, and the end of what it printed if it failed. */
-data class MakeInputsResult(
-    val exitCode: Int? = null,
-    val output: String? = null,
 )
 
 /** One module's outcome in an embedded build. */

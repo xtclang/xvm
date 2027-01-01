@@ -91,14 +91,7 @@ export function runTestProcess(command: string, args: readonly string[], directo
             stream.on('data', (text: string) => lines.feed(text).forEach(take));
             stream.on('end', () => lines.flush().forEach(take));
         });
-        const stop = token.onCancellationRequested(() => {
-            // on Windows the child is the shell, whose end would leave the wrapper's Java running
-            if (process.platform === 'win32' && child.pid !== undefined) {
-                spawn('taskkill', ['/pid', String(child.pid), '/t', '/f']);
-            } else {
-                child.kill();
-            }
-        });
+        const stop = token.onCancellationRequested(() => child.kill());
         child.on('error', failure => {
             output(`${command} could not run: ${failure.message}`, true);
         });

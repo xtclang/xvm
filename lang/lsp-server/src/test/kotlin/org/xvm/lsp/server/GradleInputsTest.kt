@@ -5,6 +5,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.mockito.Mockito.mock
@@ -14,14 +15,15 @@ import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
-import org.xvm.lsp.protocol.MakeInputsParams
-import org.xvm.lsp.protocol.MakeInputsResult
+import org.xvm.lsp.protocol.MayRunGradleParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.notImplemented
+import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.nio.file.Path
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createDirectories
@@ -36,6 +38,9 @@ class GradleInputsTest {
     private lateinit var adapter: XdkAdapter
     private val made: Path get() = directory.resolve("made").createDirectories()
     private val root: String get() = directory.toUri().toString()
+
+    /** The tasks of each run of Gradle. */
+    private val ran = CopyOnWriteArrayList<List<String>>()
 
     @BeforeEach
     fun workspace() {
@@ -58,83 +63,142 @@ class GradleInputsTest {
     fun close() = adapter.close()
 
     @Test
-    fun `a build compiles what the client's Gradle has just made, and asks only for the modules that need it`() {
+    fun `a build compiles what Gradle has just made, and runs it only for the modules that need it`() {
         var content = "first"
-        val client =
-            Client {
+        val gradle =
+            gradle {
                 // as Gradle leaves a file that is up to date: a file written again is a change, as a module has its time
                 made.resolve("page.txt").takeUnless { it.exists() && it.readText() == content }?.writeText(content)
-                CompletableFuture.completedFuture(MakeInputsResult(0))
+                CompletableFuture.completedFuture("")
             }
-        val first = build(client, "Ui").awaited()
+        val first = build(gradle, "Ui").awaited()
         assertThat(first.succeeded).describedAs(first.summary().toString()).isTrue()
-        assertThat(client.asked).containsExactly(MakeInputsParams(root, listOf(TASK), listOf("Ui")))
+        assertThat(ran).containsExactly(listOf(TASK))
         assertThat(first.summary()).startsWith("  Gradle ran $TASK for Ui")
 
         // what it makes next is compiled, and what it leaves as it was is not
         content = "second"
-        assertThat(
-            build(client, "Ui")
-                .awaited()
-                .modules
-                .single()
-                .reused,
-        ).isFalse()
-        assertThat(
-            build(client, "Ui")
-                .awaited()
-                .modules
-                .single()
-                .reused,
-        ).isTrue()
+        assertThat(reused(gradle)).isFalse()
+        assertThat(reused(gradle)).isTrue()
 
-        client.asked.clear()
-        assertThat(build(client, "Plain").awaited().notes).isEmpty()
-        assertThat(client.asked).isEmpty()
+        ran.clear()
+        assertThat(build(gradle, "Plain").awaited().notes).isEmpty()
+        assertThat(ran).isEmpty()
     }
 
     @Test
-    fun `a failed task fails the build with Gradle's message, and nothing is compiled from older files`() {
-        made.resolve("page.txt").writeText("older")
-        val client = Client { CompletableFuture.completedFuture(MakeInputsResult(1, "yarn: command not found")) }
-        assertThatThrownBy { build(client, null).awaited() }
-            .rootCause()
-            .hasMessageContaining("$TASK for Ui failed with exit code 1, so nothing was compiled")
-            .hasMessageContaining("yarn: command not found")
-    }
-
-    @Test
-    fun `without a client that runs Gradle, the build uses the files that are there and says so`() {
+    fun `without a client that lets Gradle run, the build uses the files that are there and says so`() {
         made.resolve("page.txt").writeText("there")
         listOf(null, Client { notImplemented() }).forEach { client ->
-            val built = build(client, "Ui").awaited()
+            val built = build(unused, "Ui", client).awaited()
             assertThat(built.succeeded).isTrue()
             assertThat(built.notes).containsExactly("Gradle did not run $TASK for Ui: the build uses the files that are there")
         }
     }
 
     @Test
-    fun `canceling the build cancels the client's Gradle`() {
-        val gradle = CompletableFuture<MakeInputsResult>()
-        val building = build(Client { gradle }, "Ui")
-        building.cancel(true)
-        assertThat(gradle).isCancelled()
+    fun `in a project that is not trusted, Gradle does not run and nothing is compiled`() {
+        val untrusted = Client { CompletableFuture.completedFuture(false) }
+        assertThatThrownBy { build(unused, "Ui", untrusted).awaited() }.rootCause().hasMessageContaining("trust this project")
+        assertThat(ran).isEmpty()
     }
 
     @Test
-    fun `the server's end cancels the Gradle that a build waits for`() {
-        val gradle = CompletableFuture<MakeInputsResult>()
-        runs(Client { gradle }).use { assertThat(it.build(BuildParams("Ui"))).isNotDone() }
-        assertThat(gradle).isCancelled()
+    fun `the end of the build or of the server stops Gradle`() {
+        val canceled = CompletableFuture<String>()
+        build(gradle { canceled }, "Ui").cancel(true)
+        assertThat(canceled).isCancelled()
+
+        val left = CompletableFuture<String>()
+        runs(gradle { left }).use { assertThat(it.build(BuildParams("Ui"))).isNotDone() }
+        assertThat(left).isCancelled()
     }
 
-    private fun runs(client: LanguageClient?) =
-        EmbeddedRuns(adapter, { client }, inputTasks = { mapOf("Ui" to XdkBuildModel.InputTask(root, TASK, true, emptyList())) })
+    @Test
+    @Tag("slow")
+    fun `a real Gradle makes the input, fails with its own message, and stops when it is canceled`() {
+        gradleBuild()
+        val first = build(GradleRun(::runGradle), "Ui").awaited()
+        assertThat(first.succeeded).describedAs(first.summary().toString()).isTrue()
+        assertThat(made.resolve("page.txt")).hasContent("made")
+
+        directory.resolve("page.in").writeText("broken")
+        assertThatThrownBy { build(GradleRun(::runGradle), "Ui").awaited() }
+            .rootCause()
+            .hasMessageContaining("$TASK for Ui failed, so nothing was compiled")
+            .hasMessageContaining("the page cannot be made: åäö")
+
+        directory.resolve("page.in").writeText("wait")
+        val waiting = CompletableFuture<Unit>()
+        val run = runGradle(directory.toFile(), listOf(TASK)) { if (it == TASK) waiting.complete(Unit) }
+        waiting.awaited()
+        awaitAsserted { assertThat(directory.resolve("waits")).exists() }
+        run.cancel(true)
+        assertThatThrownBy { run.join() }.isInstanceOf(CancellationException::class.java)
+        awaitAsserted { assertThat(directory.resolve("stopped")).exists() }
+    }
+
+    /** A build in the workspace with this repository's Gradle, whose task makes the page, or fails or waits, as its input says. */
+    private fun gradleBuild() {
+        val wrapper = Path.of("gradle/wrapper/gradle-wrapper.properties")
+        val repository = generateSequence(Path.of("").toAbsolutePath()) { it.parent }.first { it.resolve(wrapper).exists() }
+        directory.resolve(wrapper).also { it.parent.createDirectories() }.writeText(repository.resolve(wrapper).readText())
+        // the test's daemon is not left behind for hours
+        directory.resolve("gradle.properties").writeText("org.gradle.daemon.idletimeout=10000\n")
+        directory.resolve("settings.gradle.kts").writeText("include(\"ui\")\n")
+        directory.resolve("page.in").writeText("made")
+        directory.resolve("ui").createDirectories().resolve("build.gradle.kts").writeText(
+            """
+            tasks.register("prepareXtcInputs") {
+                val root = rootDir
+                inputs.file(root.resolve("page.in"))
+                outputs.file(root.resolve("made/page.txt"))
+                doLast {
+                    when (val text = root.resolve("page.in").readText()) {
+                        "broken" -> throw GradleException("the page cannot be made: åäö")
+                        "wait" -> try {
+                            root.resolve("waits").writeText("")
+                            Thread.sleep(Long.MAX_VALUE)
+                        } finally {
+                            root.resolve("stopped").writeText("")
+                        }
+                        else -> root.resolve("made/page.txt").writeText(text)
+                    }
+                }
+            }
+            """.trimIndent(),
+        )
+    }
+
+    private fun gradle(result: () -> CompletableFuture<String>) =
+        GradleRun { root, tasks, _ ->
+            assertThat(root).isEqualTo(directory.toFile())
+            ran += tasks
+            result()
+        }
+
+    private val unused = gradle { error("Gradle ran") }
+
+    private fun runs(
+        gradle: GradleRun,
+        client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
+    ): EmbeddedRuns {
+        val task = XdkBuildModel.InputTask(root, TASK, true, emptyList())
+        return EmbeddedRuns(adapter, { client }, inputs = GradleInputs({ client }, gradle = gradle) { mapOf("Ui" to task) })
+    }
 
     private fun build(
-        client: LanguageClient?,
+        gradle: GradleRun,
         module: String?,
-    ): CompletableFuture<BuildResponse> = runs(client).build(BuildParams(module))
+        client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
+    ): CompletableFuture<BuildResponse> = runs(gradle, client).build(BuildParams(module))
+
+    private fun reused(gradle: GradleRun): Boolean =
+        build(gradle, "Ui")
+            .awaited()
+            .modules
+            .single()
+            .reused
 
     private fun source(
         name: String,
@@ -147,15 +211,10 @@ class GradleInputsTest {
             .toString()
 
     private class Client(
-        private val gradle: () -> CompletableFuture<MakeInputsResult>,
+        private val allowed: () -> CompletableFuture<Boolean>,
     ) : XtcClientProtocol,
         LanguageClient by mock(LanguageClient::class.java) {
-        val asked = CopyOnWriteArrayList<MakeInputsParams>()
-
-        override fun makeInputs(params: MakeInputsParams): CompletableFuture<MakeInputsResult> {
-            asked += params
-            return gradle()
-        }
+        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = allowed()
 
         override fun runOutput(params: RunOutputParams) = Unit
 

@@ -218,13 +218,14 @@ class XtcLanguageServer internal constructor(
     /** The client's requests the server has received and not yet answered, by their IDs, with their methods. */
     internal val openRequests = ConcurrentHashMap<Any, String>()
     internal val partialResults = PartialResults(client = { client })
+    private val progress = ConnectionProgress(client = { client })
     private val embeddedRuns =
         EmbeddedRuns(
             adapter,
             { client },
             RunWorkerProcess(limits = workerLimits),
             runSettings = { runSettings.get() },
-            inputTasks = { inputTasks.get() },
+            inputs = GradleInputs({ client }, progress) { inputTasks.get() },
         ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
         }
@@ -284,7 +285,6 @@ class XtcLanguageServer internal constructor(
 
     private val editCapabilities = AtomicReference(EditCapabilities())
     private val resourceFileWatchers = ResourceFileWatchers()
-    private val progress = ConnectionProgress(client = { client })
     private val supportsProgress = AtomicBoolean()
     private val clientReady = CompletableFuture<Void>()
     private val indexing = CompletableFuture<Unit>()

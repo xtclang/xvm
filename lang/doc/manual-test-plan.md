@@ -2598,7 +2598,7 @@ and VS Code render them automatically from the LSP server response — no plugin
 ### 18a. Embedded build and run
 
 **Requests:** `xtc/build`, `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runLenses`,
-`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`, `xtc/makeInputs`; notifications `xtc/runOutput`, `xtc/runExited`,
+`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`, `xtc/mayRunGradle`; notifications `xtc/runOutput`, `xtc/runExited`,
 `xtc/testEvent`, `xtc/debugMessage` (both ways), `xtc/debugEnd`
 **Mode:** VS Code `xtc.build.mode`, **Ecstasy: Select Build Mode** or the status bar's build mode (shown in a folder
 with a Gradle build); IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run, or **Tools → Select Ecstasy Build

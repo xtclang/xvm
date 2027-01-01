@@ -96,13 +96,11 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
-    /** The task that makes each source module's inputs, by module name, from the same build model ([GradleInputs]). */
-    inputTasks: () -> Map<String, XdkBuildModel.InputTask> = { emptyMap() },
+    /** Makes what the source modules are compiled from and no one edits, by the same build model. */
+    private val inputs: GradleInputs = GradleInputs(client),
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
-    private val inputs = GradleInputs(client, inputTasks)
-
     private val workerIds = ConcurrentHashMap<String, Long>()
 
     /** The programs a debugger attached to, by run ID, while it is attached. */
