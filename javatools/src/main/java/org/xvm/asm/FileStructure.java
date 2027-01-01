@@ -354,8 +354,8 @@ public final class FileStructure
      * <p>The compiler reads nothing else of a method's code or source text from the modules it
      * compiles against, so two module files with the same API compile every module that imports
      * them to the same bytes. A build can then skip compiling the importers again after a change
-     * that leaves the API the same, such as one inside a method body. The API is only compared, never loaded; it
-     * is not a valid module file.
+     * that leaves the API the same, such as one inside a method body. The API is only compared,
+     * never loaded; it is not a valid module file.
      *
      * @param module  a module file, as the compiler writes it
      * @param api     the file to write the API to
