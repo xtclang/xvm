@@ -1475,13 +1475,13 @@ Closing a project or folder during an import is checked by hand, as in the
 | X264 | After initial import, run native Gradle synchronization in IntelliJ or a Gradle task in VS Code. Then replace the exported report, first with invalid JSON and then repaired inputs. | Automatic refresh changes diagnostics without resetting explicit settings. Invalid exports retain the accepted configuration; valid exports are observed without an explicit refresh command. |
 | X265 | Start an import in a second IntelliJ project or VS Code workspace folder. Close that project/remove the folder while the producer is gated, then permit late completion. | The producer retires; removed inputs cannot return. The original project and compiler process remain usable. |
 
-The shared Gradle init script produces `.gradle/xtc/lsp-workspace.json` for the complete composite;
-legacy single-build reports remain readable. Import does not parse Gradle script text or run the
-Ecstasy compiler. Preparing resources remains a separate explicit action. Automatic export is
-enabled by an existing imported report; VS Code additionally requires a trusted local workspace.
-Tagged IDE exports are accepted only by the successful import that owns them; late daemon writes
-after cancellation cannot replace the accepted model. Untagged external exports remain observable.
-This guard is session-local. X265 uses a saved VS Code workspace so adding/removing a folder does
+The language server imports for both editors: by Gradle's Tooling API it runs the plugin's export in every build of the
+composite that has it, and joins their models into `.gradle/xtc/lsp-workspace.json` of the outermost build. It writes that
+file whole, and only after Gradle has succeeded, so a canceled or failed import leaves the last one. A build's own
+`lsp-model.json` is used where there is no joined file. Import does not parse Gradle script text or run the Ecstasy
+compiler. Preparing resources remains a separate explicit action. Automatic import is enabled by an existing model, and
+needs a trusted project.
+X265 uses a saved VS Code workspace so adding/removing a folder does
 not replace the extension-test host; the launcher chooses this automatically when X265 is selected.
 
 ### Ordered libraries and attached sources (X266–X268)

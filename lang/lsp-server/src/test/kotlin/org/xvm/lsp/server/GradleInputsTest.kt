@@ -24,6 +24,7 @@ import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.notImplemented
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
+import java.io.File
 import java.nio.file.Path
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
@@ -39,6 +40,7 @@ class GradleInputsTest {
     @TempDir lateinit var directory: Path
 
     private lateinit var adapter: XdkAdapter
+    private lateinit var gradleRuns: GradleRuns
     private val made: Path get() = directory.resolve("made").createDirectories()
     private val root: String get() = directory.toUri().toString()
 
@@ -113,7 +115,7 @@ class GradleInputsTest {
             }
         val client = Client { CompletableFuture.completedFuture(true) }
         val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
-        val inputs = GradleInputs({ client }, gradle = gradle, changed = { events += it }) { mapOf("Ui" to task) }
+        val inputs = GradleInputs(GradleRuns({ client }, gradle = gradle), changed = { events += it }) { mapOf("Ui" to task) }
         repeat(3) { inputs.make(listOf("Ui")).awaited() }
 
         fun event(
@@ -151,7 +153,8 @@ class GradleInputsTest {
         assertThat(canceled).isCancelled()
 
         val left = CompletableFuture<String>()
-        runs(gradle { left }).use { assertThat(it.build(BuildParams("Ui"))).isNotDone() }
+        assertThat(build(gradle { left }, "Ui")).isNotDone()
+        gradleRuns.close()
         assertThat(left).isCancelled()
     }
 
@@ -159,19 +162,19 @@ class GradleInputsTest {
     @Tag("slow")
     fun `a real Gradle makes the input, fails with its own message, and stops when it is canceled`() {
         gradleBuild()
-        val first = build(GradleRun(::runGradle), "Ui").awaited()
+        val first = build(ToolingGradle, "Ui").awaited()
         assertThat(first.succeeded).describedAs(first.summary().toString()).isTrue()
         assertThat(made.resolve("page.txt")).hasContent("made")
 
         directory.resolve("page.in").writeText("broken")
-        assertThatThrownBy { build(GradleRun(::runGradle), "Ui").awaited() }
+        assertThatThrownBy { build(ToolingGradle, "Ui").awaited() }
             .rootCause()
             .hasMessageContaining("$TASK for Ui failed, so nothing was compiled")
             .hasMessageContaining("the page cannot be made: åäö")
 
         directory.resolve("page.in").writeText("wait")
         val waiting = CompletableFuture<Unit>()
-        val run = runGradle(directory.toFile(), listOf(TASK)) { if (it == TASK) waiting.complete(Unit) }
+        val run = ToolingGradle.run(directory.toFile(), listOf(TASK)) { if (it == TASK) waiting.complete(Unit) }
         waiting.awaited()
         awaitAsserted { assertThat(directory.resolve("waits")).exists() }
         run.cancel(true)
@@ -181,11 +184,7 @@ class GradleInputsTest {
 
     /** A build in the workspace with this repository's Gradle, whose task makes the page, or fails or waits, as its input says. */
     private fun gradleBuild() {
-        val wrapper = Path.of("gradle/wrapper/gradle-wrapper.properties")
-        val repository = generateSequence(Path.of("").toAbsolutePath()) { it.parent }.first { it.resolve(wrapper).exists() }
-        directory.resolve(wrapper).also { it.parent.createDirectories() }.writeText(repository.resolve(wrapper).readText())
-        // the test's daemon is not left behind for hours
-        directory.resolve("gradle.properties").writeText("org.gradle.daemon.idletimeout=10000\n")
+        useRepositoryGradle(directory)
         directory.resolve("settings.gradle.kts").writeText("include(\"ui\")\n")
         directory.resolve("page.in").writeText("made")
         directory.resolve("ui").createDirectories().resolve("build.gradle.kts").writeText(
@@ -212,29 +211,41 @@ class GradleInputsTest {
     }
 
     private fun gradle(result: () -> CompletableFuture<String>) =
-        GradleRun { root, tasks, _ ->
-            assertThat(root).isEqualTo(directory.toFile())
-            ran += tasks
-            result()
+        object : Gradle {
+            override fun run(
+                root: File,
+                tasks: List<String>,
+                started: (String) -> Unit,
+            ): CompletableFuture<String> {
+                assertThat(root).isEqualTo(directory.toFile())
+                ran += tasks
+                return result()
+            }
+
+            override fun find(
+                root: File,
+                name: String,
+            ): CompletableFuture<GradleTasks> = error("no build looks for tasks")
         }
 
     private val unused = gradle { error("Gradle ran") }
 
     private fun runs(
-        gradle: GradleRun,
+        gradle: Gradle,
         client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
     ): EmbeddedRuns {
         val task = XdkBuildModel.InputTask(root, TASK, true, emptyList())
-        return EmbeddedRuns(adapter, { client }, inputs = GradleInputs({ client }, gradle = gradle) { mapOf("Ui" to task) })
+        gradleRuns = GradleRuns({ client }, gradle = gradle)
+        return EmbeddedRuns(adapter, { client }, inputs = GradleInputs(gradleRuns) { mapOf("Ui" to task) })
     }
 
     private fun build(
-        gradle: GradleRun,
+        gradle: Gradle,
         module: String?,
         client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
     ): CompletableFuture<BuildResponse> = runs(gradle, client).build(BuildParams(module))
 
-    private fun reused(gradle: GradleRun): Boolean =
+    private fun reused(gradle: Gradle): Boolean =
         build(gradle, "Ui")
             .awaited()
             .modules

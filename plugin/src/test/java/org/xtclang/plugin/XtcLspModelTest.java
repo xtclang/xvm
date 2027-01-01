@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -37,7 +36,6 @@ import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.BuildTask;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
-import org.gradle.testkit.runner.UnexpectedBuildFailure;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -603,7 +601,7 @@ class XtcLspModelTest {
     }
 
     @Test
-    void compositeImportAggregatesNestedBuildsAndRetainsSnapshotOnFailure() throws IOException {
+    void includedBuildsExportTheirProjectsByTheirPathsInTheWholeBuildTree() throws IOException {
         directory = directory.toRealPath();
         write("settings.gradle.kts", "rootProject.name = \"root\"\nincludeBuild(\"library\")\nincludeBuild(\"application\")\n");
         write("build.gradle.kts", "");
@@ -632,53 +630,25 @@ class XtcLspModelTest {
                 }
             }
             """);
-        try (var script = getClass().getResourceAsStream("/compiler-model.init.gradle")) {
-            Files.copy(script, directory.resolve("compiler-model.init.gradle"));
-        }
-        final var first = runWorkspace("first-import");
-        assertTrue(first.getTasks().stream().noneMatch(task -> task.getPath().contains("compileXtc")));
-        final var report = directory.resolve(".gradle/xtc/lsp-workspace.json");
-        final var model = (Map<?, ?>) new JsonSlurper().parse(report.toFile());
-        assertEquals("first-import", model.get("importId"));
-        assertEquals(6, ((List<?>) model.get("sourceSets")).size());
-        assertEquals(4, ((List<?>) model.get("buildRoots")).size());
-        final var application = ((List<?>) model.get("sourceSets")).stream().map(value -> (Map<?, ?>) value)
-            .filter(entry -> entry.get("projectId").equals(uri("application") + "#:"))
-            .filter(entry -> entry.get("sourceSet").equals("main")).findFirst().orElseThrow();
+        final var exported = run(":application:exportXtcLspModel", ":library:exportXtcLspModel", ":library:nested:exportXtcLspModel");
+        assertTrue(exported.getTasks().stream().noneMatch(task -> task.getPath().contains("compileXtc")));
+        final var application = includedEntry("application");
         assertEquals(List.of(uri("library") + "#:"), application.get("projectDependencies"));
         // an included build's project is named from the composite's root, where a bare task name reaches no included build
         assertEquals(":application", application.get("buildTreePath"));
-        // and its run settings come through the workspace's model as the build's own model has them
         assertEquals(Map.of("App", Map.of("methodName", "run", "moduleArgs", List.of("from-gradle"))),
             ((Map<?, ?>) application.get("run")).get("modules"));
-        final var library = ((List<?>) model.get("sourceSets")).stream().map(value -> (Map<?, ?>) value)
-            .filter(entry -> entry.get("projectId").equals(uri("library") + "#:"))
-            .filter(entry -> entry.get("sourceSet").equals("main")).findFirst().orElseThrow();
-        assertEquals(":library", library.get("buildTreePath"));
-        assertTrue(runWorkspace("second-import").getOutput().contains("Configuration cache entry reused"));
-        final var accepted = Files.readString(report);
-        assertEquals("second-import", ((Map<?, ?>) new JsonSlurper().parseText(accepted)).get("importId"));
-        write("library/nested/build.gradle.kts", "error(\"Deliberately broken nested build\")\n");
-        assertThrows(UnexpectedBuildFailure.class, this::runWorkspace);
-        assertEquals(accepted, Files.readString(report));
-        write("settings.gradle.kts", "rootProject.name = \"root\"\nincludeBuild(\"application\")\n");
-        write("application/settings.gradle.kts", "rootProject.name = \"application\"\n");
-        write("application/build.gradle.kts", "plugins { id(\"org.xtclang.xtc-plugin\") }\nversion = \"1.0\"\n");
-        runWorkspace();
-        assertEquals(2, ((List<?>) ((Map<?, ?>) new JsonSlurper().parse(report.toFile())).get("sourceSets")).size());
+        assertEquals(":library", includedEntry("library").get("buildTreePath"));
+        assertEquals(":library:nested", includedEntry("library/nested").get("buildTreePath"));
     }
 
-    private BuildResult runWorkspace() {
-        return runWorkspace("");
-    }
-
-    private BuildResult runWorkspace(final String importId) {
-        return GradleRunner.create().withProjectDir(directory.toFile()).withPluginClasspath()
-            .withEnvironment(Stream.concat(System.getenv().entrySet().stream(), Stream.of(Map.entry("XTC_COMPILER_IMPORT_ID", importId)))
-                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (previous, replacement) -> replacement)))
-            .withArguments("--init-script", "compiler-model.init.gradle", "exportEcstasyWorkspaceModel",
-                "--configuration-cache", "--configuration-cache-problems=fail", "--no-watch-fs", "--stacktrace")
-            .build();
+    /**
+     * The main source set of the one project of the included build in {@code build}, as the build's own model has it.
+     */
+    private Map<String, Object> includedEntry(final String build) {
+        return sourceSets(build + "/.gradle/xtc/lsp-model.json").stream()
+            .filter(entry -> entry.get("projectId").equals(uri(build) + "#:") && entry.get("sourceSet").equals("main"))
+            .findFirst().orElseThrow();
     }
 
     private void write(final String path, final String content) throws IOException {
@@ -687,9 +657,13 @@ class XtcLspModelTest {
         Files.writeString(file, content);
     }
 
-    @SuppressWarnings("unchecked")
     private List<Map<String, Object>> sourceSets() {
-        final var model = (Map<String, Object>) new JsonSlurper().parse(directory.resolve(".gradle/xtc/lsp-model.json").toFile());
+        return sourceSets(".gradle/xtc/lsp-model.json");
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> sourceSets(final String file) {
+        final var model = (Map<String, Object>) new JsonSlurper().parse(directory.resolve(file).toFile());
         assertEquals(1, model.get("schemaVersion"));
         return (List<Map<String, Object>>) model.get("sourceSets");
     }

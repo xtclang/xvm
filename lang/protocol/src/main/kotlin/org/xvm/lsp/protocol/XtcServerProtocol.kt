@@ -65,6 +65,14 @@ interface XtcServerProtocol : LanguageServer {
     @JsonRequest("xtc/renameFiles")
     fun renameFilesProposal(params: RenameFilesParams): CompletableFuture<RenameProposal?>
 
+    /**
+     * Imports what a Gradle build and the builds that it includes know of their modules, into the file
+     * `.gradle/xtc/lsp-workspace.json` of the build's directory, whose URI is the answer. Fails with Gradle's message, and
+     * then writes nothing.
+     */
+    @JsonRequest("xtc/importGradle")
+    fun importGradle(params: ImportGradleParams): CompletableFuture<String>
+
     /** Embedded build through the compiler's queue, into memory, and as files where [BuildParams.write] asks for them. */
     @JsonRequest("xtc/build")
     fun build(params: BuildParams): CompletableFuture<BuildResponse>

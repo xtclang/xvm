@@ -1,45 +1,28 @@
 import { configureCompilerLibraries, editOrderedPaths, libraryOptions } from './library-settings';
-import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { BuildModel, describeBuildModel, mergeBuildModels, modelPath, parseBuildModel, readCompilerReport, workspaceModelPath } from './build-model';
-import { CompilerImport } from './compiler-import';
-import { runCompilerTask } from './compiler-task';
+import { BuildModel, describeBuildModel, mergeBuildModels, modelPath, readBuildModel, readCompilerReport, workspaceModelPath } from './build-model';
 import { getClient, updateCompilerConfiguration } from './lsp-client';
 import { compilerSourceModules } from './rename-proposal';
 import { SourceModule } from './source-graph-configuration';
 
-const imports = new Map<string, CompilerImport>();
-const activeImports = new Map<string, vscode.CancellationTokenSource>();
+/** Each folder's last Gradle model that could be read, by the folder's URI. */
+const accepted = new Map<string, BuildModel>();
+/** What came of each folder's last import, by the folder's URI. */
+const outcomes = new Map<string, string>();
 
-function importOwner(folder: vscode.WorkspaceFolder): CompilerImport {
-    const key = folder.uri.toString();
-    const existing = imports.get(key);
-    if (existing) return existing;
-    if (folder.uri.scheme !== 'file') throw new Error('Compiler build import requires a local workspace folder.');
-    const owner = new CompilerImport(() => readCompilerReport(folder.uri.fsPath), parseBuildModel, text => parseBuildModel(text).importId);
-    imports.set(key, owner);
-    return owner;
-}
-
+/** The workspace's Gradle model; a folder whose file cannot be read keeps the model it had. */
 export function compilerBuildModels(): BuildModel[] {
-    const folders = vscode.workspace.workspaceFolders ?? [];
-    const active = new Set(folders.map(folder => folder.uri.toString()));
-    for (const [key, owner] of imports) if (!active.has(key)) {
-        owner.retire();
-        activeImports.get(key)?.cancel();
-        imports.delete(key);
-    }
-    const models = folders.flatMap(folder => {
-        if (folder.uri.scheme !== 'file') return [];
-        const owner = importOwner(folder);
+    const folders = (vscode.workspace.workspaceFolders ?? []).filter(folder => folder.uri.scheme === 'file');
+    const open = new Set(folders.map(folder => folder.uri.toString()));
+    [...accepted.keys()].filter(key => !open.has(key)).forEach(key => accepted.delete(key));
+    for (const folder of folders) {
         try {
-            owner.current();
+            const model = readBuildModel(folder.uri.fsPath);
+            if (model) accepted.set(folder.uri.toString(), model); else accepted.delete(folder.uri.toString());
         } catch (error) { console.warn(`Invalid Ecstasy Gradle model; retaining previous import: ${error}`); }
-        const text = owner.retained();
-        return text === undefined ? [] : [parseBuildModel(text)];
-    });
-    return models.length === 0 ? [] : [mergeBuildModels(models)];
+    }
+    return accepted.size === 0 ? [] : [mergeBuildModels([...accepted.values()])];
 }
 
 async function folder(): Promise<vscode.WorkspaceFolder | undefined> {
@@ -47,50 +30,43 @@ async function folder(): Promise<vscode.WorkspaceFolder | undefined> {
     return folders.length === 1 ? folders[0] : vscode.window.showWorkspaceFolderPick();
 }
 
-/** Native task execution keeps build ownership and output visible and never starts Gradle in LSP. */
+/**
+ * Has the language server import the folder's Gradle build, which writes the model that the folder then has. Its
+ * notification cancels it, and so does the folder's removal. A failed or canceled import leaves the last model.
+ */
 export async function refreshCompilerBuild(prepare = false, selected?: vscode.WorkspaceFolder): Promise<void> {
     const owner = selected ?? await folder();
     if (!owner) return;
-    if (!vscode.workspace.isTrusted) throw new Error('Trust this workspace before running its Gradle build.');
-    if (owner.uri.scheme !== 'file') throw new Error('Compiler build import requires a local workspace folder.');
+    const client = getClient();
+    if (!client) throw new Error('The Ecstasy language server, which imports the Gradle build, is not running.');
     const key = owner.uri.toString();
-    if (activeImports.has(key)) throw new Error('An Ecstasy compiler import is already running for this folder.');
-    const model = importOwner(owner);
-    compilerBuildModels();
-    const claim = model.begin(prepare);
     const cancellation = new vscode.CancellationTokenSource();
-    activeImports.set(key, cancellation);
+    const removed = vscode.workspace.onDidChangeWorkspaceFolders(event => {
+        if (event.removed.some(each => each.uri.toString() === key)) cancellation.cancel();
+    });
+    const ended = (outcome: string) => outcomes.set(key, `${outcome}\nLast import: ${new Date().toISOString()}`);
     try {
-        const wrapper = vscode.Uri.joinPath(owner.uri, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-        await vscode.workspace.fs.stat(wrapper);
-        const operation = randomUUID();
-        const task = new vscode.Task({ type: 'xtc-model', prepare, operation }, owner,
-            prepare ? 'Prepare compiler inputs' : 'Refresh compiler paths', 'Ecstasy',
-            new vscode.ProcessExecution(wrapper.fsPath, ['--init-script', path.resolve(__dirname, '../resources/compiler-model.init.gradle'),
-                prepare ? 'prepareEcstasyWorkspaceModel' : 'exportEcstasyWorkspaceModel', '--console=plain'],
-            { cwd: owner.uri.fsPath, env: { XTC_COMPILER_IMPORT_ID: claim.id } }));
-        const outcome = await vscode.window.withProgress({
+        await vscode.window.withProgress({
             location: vscode.ProgressLocation.Notification,
             title: `Ecstasy — ${prepare ? 'preparing generated inputs' : 'refreshing compiler paths'} (${owner.name})`,
             cancellable: true,
-        }, async (progress, token) => {
-            const cancel = token.onCancellationRequested(() => cancellation.cancel());
+        }, async (_, token) => {
+            const canceled = token.onCancellationRequested(() => cancellation.cancel());
             try {
-                if (token.isCancellationRequested) cancellation.cancel();
-                progress.report({ message: owner.uri.fsPath });
-                return await runCompilerTask(task, cancellation.token, message => progress.report({ message }));
-            } finally { cancel.dispose(); }
+                await client.sendRequest('xtc/importGradle', { root: key, prepare }, cancellation.token);
+            } finally { canceled.dispose(); }
         });
-        const result = model.finish(claim, cancellation.token.isCancellationRequested ? 'cancelled' : outcome.outcome, outcome.message);
-        if (result.outcome === 'failed') throw new Error(result.message);
-        if (result.outcome === 'succeeded' && imports.get(key) === model) await updateCompilerConfiguration();
+        ended('Ecstasy compiler inputs imported.');
+        await updateCompilerConfiguration();
     } catch (error) {
-        // finish only while this operation still owns the model; a validation failure already
-        // retired it. Errors are rethrown below after recording the terminal model state.
-        if (model.isRunning(claim)) model.finish(claim, cancellation.token.isCancellationRequested ? 'cancelled' : 'failed', String(error));
-        if (!cancellation.token.isCancellationRequested) throw error;
+        if (cancellation.token.isCancellationRequested) {
+            ended('Import cancelled; previous compiler configuration retained.');
+            return;
+        }
+        ended(`Import failed; previous compiler configuration retained. ${error instanceof Error ? error.message : error}`);
+        throw error;
     } finally {
-        if (activeImports.get(key) === cancellation) activeImports.delete(key);
+        removed.dispose();
         cancellation.dispose();
     }
 }
@@ -168,8 +144,7 @@ export function registerCompilerPaths(context: vscode.ExtensionContext): void {
         output.appendLine(JSON.stringify(modules ?? [], null, 2));
         compilerBuildModels().forEach(model => output.appendLine(describeBuildModel(model)));
         (vscode.workspace.workspaceFolders ?? []).forEach(folder => {
-            const model = imports.get(folder.uri.toString());
-            if (model) output.appendLine(`${folder.name}: ${model.description()}`);
+            output.appendLine(`${folder.name}: ${outcomes.get(folder.uri.toString()) ?? 'No compiler import run in this editor session.'}`);
         });
         output.show(true);
     };
@@ -239,26 +214,21 @@ export function registerCompilerPaths(context: vscode.ExtensionContext): void {
         draftsChanged.fire();
         draftsChanged.dispose();
         watchers.forEach(watcher => watcher.dispose());
-        activeImports.forEach(cancellation => cancellation.cancel());
-        imports.forEach(model => model.retire());
-        imports.clear();
     } },
         vscode.tasks.onDidEndTaskProcess(event => {
             const task = event.execution.task;
             const owner = task.scope;
             // Observe the public task lifecycle rather than depending on a particular Java or
-            // Gradle extension. Our own xtc-model tasks cannot recursively trigger another export.
+            // Gradle extension. An import is no task, so it does not trigger another one.
             if (event.exitCode !== 0 || task.definition.type !== 'gradle' || !owner || typeof owner === 'number' ||
-                !vscode.workspace.isTrusted || owner.uri.scheme !== 'file' || activeImports.has(owner.uri.toString()) ||
+                !vscode.workspace.isTrusted || owner.uri.scheme !== 'file' ||
                 readCompilerReport(owner.uri.fsPath) === undefined) return;
             void refreshCompilerBuild(false, owner).catch(error => output.appendLine(`Automatic compiler refresh failed: ${error}`));
         }),
         vscode.workspace.onDidChangeWorkspaceFolders(event => {
             event.removed.forEach(owner => {
                 const key = owner.uri.toString();
-                activeImports.get(key)?.cancel();
-                imports.get(key)?.retire();
-                imports.delete(key);
+                outcomes.delete(key);
                 watchers.get(key)?.dispose(); watchers.delete(key);
             });
             event.added.forEach(watch);

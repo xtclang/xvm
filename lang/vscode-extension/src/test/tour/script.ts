@@ -2096,19 +2096,12 @@ async function building(tour: Tour): Promise<void> {
         await command('workbench.action.closeActiveEditor');
     });
     await tour.verify('Prepare generated resources', 'xtc.prepareCompilerInputs', async () => {
-        // each import names itself in the workspace model, which its task writes again however up to date the build's
-        // own tasks are, as the compiler model of a build whose inputs did not change is not
-        const workspace = tour.file('.gradle/xtc/lsp-workspace.json');
-        const importId = async () => (JSON.parse(await fs.readFile(workspace, 'utf8').catch(() => '{}')) as { importId?: string }).importId;
-        const before = await importId();
-        const ended = tour.taskExits.length;
-        // the command returns once its import's task process has ended, which the tour has heard of by then: it
-        // listens from its start, before the command does
+        // the command returns once the import has ended, and a successful one has written the workspace's model
+        const model = tour.file('.gradle/xtc/lsp-workspace.json');
+        await fs.rm(model, { force: true });
         await command('xtc.prepareCompilerInputs');
-        const ran = tour.taskExits.slice(ended).find(each => each.name === 'Prepare compiler inputs');
-        await ensure(ran?.exitCode === 0, async () => `The import: ${JSON.stringify(ran)}; notifications: ${await tour.ui.text('notification')}; ${output('Ecstasy Compiler Paths').slice(-400)}`);
-        const after = await importId();
-        expect(after !== undefined && after !== before, () => `The workspace model's import: ${before}, then ${after}`);
+        await ensure(await fs.stat(model).then(() => true, () => false), async () =>
+            `No model; notifications: ${await tour.ui.text('notification')}; ${output('Ecstasy Compiler Paths').slice(-400)}`);
     });
     await buildMode(tour, 'embedded');
     await tour.stopAll();

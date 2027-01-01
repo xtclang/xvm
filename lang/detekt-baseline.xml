@@ -3,7 +3,6 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>ComplexCondition:CompilerImplementations.kt:errors.isAbortDesired || visited.any { it.first == type &amp;&amp; it.second === method } || visited.size &gt;= 64</ID>
-    <ID>ComplexCondition:CompilerImport.kt:CompilerImport$before.observed != null &amp;&amp; text != null &amp;&amp; importId(text) != null &amp;&amp; text != before.accepted</ID>
     <ID>ComplexCondition:CompilerMemberAction.kt:declaration.containingClass == structure || declaration.isSynthetic || declaration.isNative || method.isOp || method.isAuto || !info.dispatch(method, errors).supported</ID>
     <ID>ComplexCondition:CompilerMissingMethod.kt:!qualified &amp;&amp; ( name.name in localNames || declaration.params.any { it.name == name.name } || nodes.filterIsInstance&lt;MethodDeclarationStatement&gt;().any { it !== method &amp;&amp; it.name == name.name &amp;&amp; enclosed(it) } )</ID>
     <ID>ComplexCondition:CompilerMissingMethod.kt:!receiver.isValidated || !receiver.typeFit.isFit || generateSequence(receiverName) { it.leftExpression as? NameExpression } .any { it.isSuppressDeref || it.hasTrailingTypeParams() }</ID>
@@ -281,7 +280,6 @@
     <ID>LongMethod:XtcRenameEdit.kt:XtcRenameEdit$fun apply: Boolean</ID>
     <ID>LongMethod:XtcTextDocumentService.kt:XtcTextDocumentService$override fun codeAction: CompletableFuture&lt;List&lt;Either&lt;Command, CodeAction&gt;&gt;&gt;</ID>
     <ID>LongMethod:XtcTextDocumentService.kt:XtcTextDocumentService$private fun &lt;T, R&gt; startQuery: CompletableFuture&lt;R&gt;</ID>
-    <ID>LoopWithTooManyJumpStatements:CompilerImport.kt:CompilerImport$while</ID>
     <ID>LoopWithTooManyJumpStatements:RunWorker.kt:RunWorker$for</ID>
     <ID>LoopWithTooManyJumpStatements:SemanticModelBuilder.kt:SemanticModelBuilder$for</ID>
     <ID>LoopWithTooManyJumpStatements:TemplateScanner.kt:TemplateScanner$while</ID>
@@ -432,7 +430,6 @@
     <ID>ReturnCount:CompilerDispatch.kt:private fun MethodInfo.closingContracts: List&lt;MethodConstant&gt;?</ID>
     <ID>ReturnCount:CompilerImplementations.kt:internal fun TypeInfo.methodImplementation: IdentityConstant?</ID>
     <ID>ReturnCount:CompilerImplementations.kt:internal fun compilerImplementationTargets: Map&lt;IdentityConstant, Set&lt;IdentityConstant&gt;&gt;</ID>
-    <ID>ReturnCount:CompilerImport.kt:CompilerImport$fun current: String?</ID>
     <ID>ReturnCount:CompilerMemberSignature.kt:internal fun TypeConstant.memberSourceType: String?</ID>
     <ID>ReturnCount:CompilerMemberSignature.kt:internal fun memberSignature: String?</ID>
     <ID>ReturnCount:CompilerReceiverIdentity.kt:internal fun receiverIdentity: ProofIdentity?</ID>

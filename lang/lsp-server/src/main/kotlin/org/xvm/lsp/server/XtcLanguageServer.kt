@@ -75,6 +75,7 @@ import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.EditorConfig
 import org.xvm.lsp.adapter.FormattingConfig
+import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.Found
 import org.xvm.lsp.adapter.xdk.SymbolQuery
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -104,6 +105,7 @@ import org.xvm.lsp.protocol.DiscoverConsumersParams
 import org.xvm.lsp.protocol.GradleProjectsParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
+import org.xvm.lsp.protocol.ImportGradleParams
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
@@ -219,13 +221,15 @@ class XtcLanguageServer internal constructor(
     internal val openRequests = ConcurrentHashMap<Any, String>()
     internal val partialResults = PartialResults(client = { client })
     private val progress = ConnectionProgress(client = { client })
+    private val gradleRuns = GradleRuns({ client }, progress)
+    private val gradleImport = GradleImport(gradleRuns)
     private val embeddedRuns =
         EmbeddedRuns(
             adapter,
             { client },
             RunWorkerProcess(limits = workerLimits),
             runSettings = { runSettings.get() },
-            inputs = GradleInputs({ client }, progress, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() },
+            inputs = GradleInputs(gradleRuns, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() },
         ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
         }
@@ -1528,6 +1532,7 @@ class XtcLanguageServer internal constructor(
         discoveryRefresh.close()
         health.close()
         debugSessions.close()
+        gradleRuns.close()
         embeddedRuns.close()
         heapReports.close()
         formattingState.close()
@@ -1681,6 +1686,9 @@ class XtcLanguageServer internal constructor(
             )
         }
     }
+
+    override fun importGradle(params: ImportGradleParams): CompletableFuture<String> =
+        gradleImport.import(params).mapCancellable { it.toUri().toString() }
 
     /** Embedded build: compiles into memory through the compiler queue, and writes the modules when asked to. */
     override fun build(params: BuildParams): CompletableFuture<BuildResponse> = embeddedRuns.build(params)

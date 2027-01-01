@@ -22,6 +22,15 @@ data class MayRunGradleParams(
     val root: String = "",
 )
 
+/**
+ * `xtc/importGradle` parameters: the directory [root], a file URI, of the Gradle build to import, with the builds that it
+ * includes. With [prepare], Gradle also makes what their modules are compiled from, such as generated resources.
+ */
+data class ImportGradleParams(
+    val root: String = "",
+    val prepare: Boolean = false,
+)
+
 /** One module's outcome in an embedded build. */
 data class BuiltModule(
     val name: String = "",

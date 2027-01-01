@@ -97,7 +97,7 @@ internal class EmbeddedRuns(
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
     /** Makes what the source modules are compiled from and no one edits, by the same build model. */
-    private val inputs: GradleInputs = GradleInputs(client),
+    private val inputs: GradleInputs = GradleInputs(GradleRuns(client)),
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
@@ -938,7 +938,6 @@ internal class EmbeddedRuns(
      * to run on.
      */
     override fun close() {
-        inputs.close()
         taskRuns.values.snapshot().forEach(TaskRun::stop)
         attached.values.snapshot().forEach(AttachedProgram::close)
         worker.close()

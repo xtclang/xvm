@@ -85,11 +85,6 @@ export function compilerImportCases(): void {
                 }
                 return { pending };
             }
-            const executions = new Set<vscode.TaskExecution>();
-            const tasks = vscode.tasks.onDidStartTask(event => {
-                if (event.execution.task.definition.type === 'xtc-model') executions.add(event.execution);
-            });
-            const finished = vscode.tasks.onDidEndTask(event => executions.delete(event.execution));
             const initial = JSON.parse(JSON.stringify(fixture.model).split('${workspace}').join(vscode.Uri.file(workspace.directory).toString()));
             const replacement = structuredClone(initial);
             replacement.sourceSets[0].resourceRoots = [];
@@ -126,7 +121,8 @@ export function compilerImportCases(): void {
                 await workspace.write(fixture.file, fixture.source);
                 await workspace.write(fixture.resource, fixture.contents);
                 await watchedDirectories(root, path.dirname(modelPath));
-                await fs.writeFile(report, JSON.stringify(initial));
+                // the model of an import before this one, which a canceled or failed one leaves
+                await fs.writeFile(aggregate, JSON.stringify(initial));
                 await settings.update('sourceModules', null, vscode.ConfigurationTarget.Workspace);
                 await updateCompilerConfiguration();
                 const document = await workspace.open(fixture.file);
@@ -145,7 +141,7 @@ export function compilerImportCases(): void {
                         const task = new vscode.Task({ type: 'gradle', operation: `${id}-sync` }, vscode.workspace.workspaceFolders![0],
                             'Synchronize compiler fixture', 'Gradle', new vscode.ProcessExecution(path.join(root, 'gradlew'), ['help', '--console=plain'], { cwd: root }));
                         await vscode.tasks.executeTask(task);
-                        await eventually(async () => fs.stat(aggregate).then(() => true, () => false), Boolean, 'Automatic import publishes its aggregate');
+                        await eventually(async () => accepted(), value => JSON.stringify(value) !== JSON.stringify(baseline), 'Automatic import publishes its model');
                     })() : (await startImport(command)).pending;
                     await eventually(async () => fs.readFile(path.join(control, `${operation}.started`), 'utf8').catch(() => ''),
                         value => value === (step.prepare ? 'prepareXtcLspModel' : 'exportXtcLspModel'), 'Real Gradle task published its output and is waiting');
@@ -156,7 +152,6 @@ export function compilerImportCases(): void {
                     if (step.duplicate) {
                         await (await startImport('xtc.refreshCompilerBuild')).pending;
                         await ui.shows(ui.page.locator('.notification-list-item').filter({ hasText: 'already running' }), 'The notification that the import runs');
-                        assert.strictEqual(executions.size, 1, 'Duplicate request must not create another native task');
                     }
                     if (step.cancel) {
                         await vscode.commands.executeCommand('notifications.showList');
@@ -168,7 +163,6 @@ export function compilerImportCases(): void {
                     } else await fs.writeFile(path.join(control, `${operation}.release`), 'release\n');
                     await pending;
                     console.log(`[${operation}] Native import returned; checking accepted inputs`);
-                    await eventually(async () => executions.size, count => count === 0, 'Owned native task has ended');
                     // Retire a Gradle daemon action even if the client process was terminated first.
                     await fs.writeFile(path.join(control, `${operation}.release`), 'cleanup\n');
                     // Native cancellation may kill the producer JVM, so its finally cannot run.
@@ -201,9 +195,7 @@ export function compilerImportCases(): void {
                     assert.strictEqual(settings.inspect('sourceModules')?.workspaceValue, null);
                 }
             } finally {
-                executions.forEach(execution => execution.terminate());
                 for (const step of data.steps) await fs.writeFile(path.join(control, `${id}-${step.operation}.release`), 'cleanup\n');
-                tasks.dispose(); finished.dispose();
                 await vscode.commands.executeCommand('notifications.hideList');
                 await ui.close();
                 for (const file of files) await fs.rm(path.join(root, file), { force: true });
