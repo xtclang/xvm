@@ -2,6 +2,8 @@ package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.eclipse.lsp4j.FileChangeType
+import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -27,6 +29,7 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
@@ -84,6 +87,44 @@ class GradleInputsTest {
         ran.clear()
         assertThat(build(gradle, "Plain").awaited().notes).isEmpty()
         assertThat(ran).isEmpty()
+    }
+
+    @Test
+    fun `what Gradle makes, changes and removes is reported before the modules are compiled, and nothing else`() {
+        val kept = made.resolve("new/kept.txt")
+        val removed = made.resolve("new/removed.txt")
+        val steps =
+            listOf(
+                {
+                    kept.parent.createDirectories()
+                    listOf(kept, removed).forEach { it.writeText("made") }
+                },
+                {
+                    kept.writeText("made again")
+                    removed.deleteExisting()
+                },
+                {},
+            ).iterator()
+        val events = mutableListOf<List<FileEvent>>()
+        val gradle =
+            gradle {
+                steps.next()()
+                CompletableFuture.completedFuture("")
+            }
+        val client = Client { CompletableFuture.completedFuture(true) }
+        val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
+        val inputs = GradleInputs({ client }, gradle = gradle, changed = { events += it }) { mapOf("Ui" to task) }
+        repeat(3) { inputs.make(listOf("Ui")).awaited() }
+
+        fun event(
+            file: Path,
+            type: FileChangeType,
+        ) = FileEvent(file.toUri().toString(), type)
+        assertThat(events).hasSize(2)
+        assertThat(events[0])
+            .containsExactlyInAnyOrder(event(kept, FileChangeType.Created), event(removed, FileChangeType.Created))
+        assertThat(events[1])
+            .containsExactlyInAnyOrder(event(kept, FileChangeType.Changed), event(removed, FileChangeType.Deleted))
     }
 
     @Test

@@ -1,5 +1,7 @@
 package org.xvm.lsp.server
 
+import org.eclipse.lsp4j.FileChangeType
+import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.services.LanguageClient
@@ -23,19 +25,26 @@ import java.util.concurrent.atomic.AtomicReference
  * their resources, before the server compiles them. The imported build model says which task makes each module's
  * ([tasks]); a module that has no such inputs ([XdkBuildModel.InputTask.needed]) needs none, and then no Gradle runs. The
  * client says whether Gradle may run (`xtc/mayRunGradle`), as only it knows whether the user trusts the workspace, and
- * shows the run as [progress], which can cancel it. Gradle itself finds which of the tasks have work to do.
+ * shows the run as [progress], which can cancel it. Gradle itself finds which of the tasks have work to do. Each run's
+ * changes to the modules' resources go to [changed] at once, as an editor's own file events are late or, for a folder that
+ * is new, missing.
  */
 internal class GradleInputs(
     private val client: () -> LanguageClient?,
     private val progress: ConnectionProgress? = null,
     private val gradle: GradleRun = GradleRun(::runGradle),
+    private val changed: (List<FileEvent>) -> Unit = {},
     private val tasks: () -> Map<String, XdkBuildModel.InputTask> = { emptyMap() },
 ) : Closeable {
-    /** One run of Gradle: [paths], the tasks that make what [modules] are compiled from, of the build in [root], a URI. */
+    /**
+     * One run of Gradle: [paths], the tasks that make what [modules] are compiled from, of the build in [root], a URI, and
+     * the modules' [resources] folders.
+     */
     private data class Run(
         val root: String,
         val paths: List<String>,
         val modules: List<String>,
+        val resources: List<File>,
     ) {
         override fun toString() = "${paths.joinToString(" ")} for ${modules.joinToString(", ")}"
     }
@@ -53,8 +62,10 @@ internal class GradleInputs(
         return modules
             .filter { known[it]?.needed() == true }
             .groupBy { known.getValue(it).root }
-            .map { (root, made) -> Run(root, made.map { known.getValue(it).path }.distinct(), made) }
-            .fold(CompletableFuture.completedFuture(emptyList())) { before, run ->
+            .map { (root, made) ->
+                val inputs = made.map(known::getValue)
+                Run(root, inputs.map { it.path }.distinct(), made, inputs.flatMap { it.resources }.distinct())
+            }.fold(CompletableFuture.completedFuture(emptyList())) { before, run ->
                 before.composeCancellable { notes -> make(run).thenNote(notes) }
             }
     }
@@ -83,11 +94,14 @@ internal class GradleInputs(
     private fun runTasks(run: Run): CompletableFuture<String> {
         logger.info("making inputs: {} in {}", run, run.root)
         val task = AtomicReference("Starting Gradle")
+        val before = files(run.resources)
         return outcome {
             gradle.start(File(URI(run.root)), run.paths, task::set).also { running ->
                 progress?.track("Gradle: making the inputs of ${run.modules.joinToString(", ")}", null, running, task::get)
             }
         }.composeCancellable { (printed, failure) ->
+            // a failed run may have made some of them
+            changes(before, files(run.resources)).takeIf { it.isNotEmpty() }?.let(changed)
             when (failure) {
                 null -> {
                     logger.info("made inputs: {}\n{}", run, printed)
@@ -123,6 +137,25 @@ internal class GradleInputs(
 
     private companion object {
         val logger = LoggerFactory.getLogger(GradleInputs::class.java)
+
+        /** The files below [folders], each with when it was written and its length, which tell whether it is written again. */
+        fun files(folders: List<File>): Map<File, Pair<Long, Long>> =
+            folders.flatMap { it.walk().filter(File::isFile) }.associateWith { it.lastModified() to it.length() }
+
+        /** What happened to the files that were as [before] says and are as [after] says. */
+        fun changes(
+            before: Map<File, Pair<Long, Long>>,
+            after: Map<File, Pair<Long, Long>>,
+        ): List<FileEvent> =
+            (before.keys + after.keys).filter { before[it] != after[it] }.map { file ->
+                val type =
+                    when (file) {
+                        !in before -> FileChangeType.Created
+                        !in after -> FileChangeType.Deleted
+                        else -> FileChangeType.Changed
+                    }
+                FileEvent(file.toPath().toUri().toString(), type)
+            }
 
         /** Whether a client that answered with [failure] has no `xtc/mayRunGradle`. */
         fun runsNoGradle(failure: Throwable): Boolean =
