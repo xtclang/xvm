@@ -33,7 +33,7 @@ suite('Gradle inputs', () => {
     });
 
     test('answers a failure with the exit code and the end of what Gradle printed', async () => {
-        const result = await make('for i in $(seq 1 100); do echo line $i; done; echo "yarn: command not found"; exit 3');
+        const result = await make('echo "yarn: command not found" >&2; for i in $(seq 1 100); do echo line $i; done; exit 3');
         assert.strictEqual(result.exitCode, 3);
         assert.ok(result.output?.endsWith('line 100\nyarn: command not found'), result.output);
         assert.ok(!result.output?.includes('line 1\n'), result.output);

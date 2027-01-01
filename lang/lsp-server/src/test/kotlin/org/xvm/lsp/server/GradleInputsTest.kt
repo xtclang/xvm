@@ -19,6 +19,7 @@ import org.xvm.lsp.protocol.MakeInputsResult
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.notImplemented
 import org.xvm.testing.awaited
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
@@ -105,7 +106,7 @@ class GradleInputsTest {
     @Test
     fun `without a client that runs Gradle, the build uses the files that are there and says so`() {
         made.resolve("page.txt").writeText("there")
-        listOf(null, Client { CompletableFuture.failedFuture(UnsupportedOperationException()) }).forEach { client ->
+        listOf(null, Client { notImplemented() }).forEach { client ->
             val built = build(client, "Ui").awaited()
             assertThat(built.succeeded).isTrue()
             assertThat(built.notes).containsExactly("Gradle did not run $TASK for Ui: the build uses the files that are there")
@@ -120,11 +121,20 @@ class GradleInputsTest {
         assertThat(gradle).isCancelled()
     }
 
+    @Test
+    fun `the server's end cancels the Gradle that a build waits for`() {
+        val gradle = CompletableFuture<MakeInputsResult>()
+        runs(Client { gradle }).use { assertThat(it.build(BuildParams("Ui"))).isNotDone() }
+        assertThat(gradle).isCancelled()
+    }
+
+    private fun runs(client: LanguageClient?) =
+        EmbeddedRuns(adapter, { client }, inputTasks = { mapOf("Ui" to XdkBuildModel.InputTask(root, TASK, true, emptyList())) })
+
     private fun build(
         client: LanguageClient?,
         module: String?,
-    ): CompletableFuture<BuildResponse> =
-        EmbeddedRuns(adapter, { client }, inputTasks = { mapOf("Ui" to XdkBuildModel.InputTask(root, TASK)) }).build(BuildParams(module))
+    ): CompletableFuture<BuildResponse> = runs(client).build(BuildParams(module))
 
     private fun source(
         name: String,

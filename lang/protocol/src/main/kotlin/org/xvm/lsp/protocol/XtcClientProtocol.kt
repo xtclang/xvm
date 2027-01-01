@@ -1,5 +1,8 @@
 package org.xvm.lsp.protocol
 
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.services.LanguageClient
@@ -61,6 +64,11 @@ interface XtcClientProtocol : LanguageClient {
      * no Gradle leaves it out, and the modules are then compiled from the files that are there.
      */
     @JsonRequest("xtc/makeInputs")
-    fun makeInputs(params: MakeInputsParams): CompletableFuture<MakeInputsResult> =
-        CompletableFuture.failedFuture(UnsupportedOperationException("This client does not run Gradle"))
+    fun makeInputs(params: MakeInputsParams): CompletableFuture<MakeInputsResult> = notImplemented()
 }
+
+/** The answer to a request that the client does not implement, which is the same from a client that leaves it out. */
+fun <T> notImplemented(): CompletableFuture<T> =
+    CompletableFuture.failedFuture(
+        ResponseErrorException(ResponseError(ResponseErrorCode.MethodNotFound, "The client does not implement this request", null)),
+    )

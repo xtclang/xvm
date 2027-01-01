@@ -494,6 +494,7 @@ internal class EmbeddedRuns(
         val method = params.method ?: gradle?.method ?: "run"
         val args = params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty()
         val options = JvmOptions.of((if (injections == null) gradle?.jvmArgs else gradle?.testJvmArgs).orEmpty())
+        result.notes.forEach { events.output("$it.\n") }
         gradle?.let { settings ->
             val taken =
                 if (injections == null) {
@@ -939,6 +940,7 @@ internal class EmbeddedRuns(
      * to run on.
      */
     override fun close() {
+        inputs.close()
         taskRuns.values.snapshot().forEach(TaskRun::stop)
         attached.values.snapshot().forEach(AttachedProgram::close)
         worker.close()

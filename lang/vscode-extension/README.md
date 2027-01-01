@@ -196,7 +196,8 @@ active folder; in a folder with a Gradle build, the status bar shows the mode (*
 Embedded is the default also in a folder with a Gradle build. It builds with the language server's
 compiler and bundled XDK, so of the Gradle build's own settings only `xtcRun`'s method, arguments
 and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported, and Gradle then makes, before each build, the files
-that a module is compiled from and no one edits, such as a bundled web interface; embedded
+that a module is compiled from and no one edits, such as a bundled web interface or its copy of the
+resources; embedded
 builds and runs in such a folder say so in their terminal, and a run's terminal says which of
 Gradle's settings it took. A folder whose Gradle build has another XDK than the bundled one, or whose
 modules replace bundled libraries, builds and runs with Gradle whatever the mode; the picker and the

@@ -86,7 +86,8 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     public abstract Property<String> getInputRoot();
 
     /**
-     * The paths, in the build tree, of the build's own tasks that make some of it, such as one that bundles a web interface.
+     * The paths, in the build tree, of the build's own tasks that make some of it, such as one that bundles a web interface;
+     * the copy of the source set's own resources, which the input task runs too, is not one.
      */
     @Input
     public abstract ListProperty<String> getInputMakers();

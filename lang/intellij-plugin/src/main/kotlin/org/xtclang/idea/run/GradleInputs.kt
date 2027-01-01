@@ -10,8 +10,12 @@ import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.execution.process.ProcessOutputTypes
+import com.intellij.icons.AllIcons
 import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.openapi.actionSystem.ActionUpdateThread
+import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import org.xvm.lsp.protocol.MakeInputsParams
@@ -32,21 +36,24 @@ internal class GradleInputs(
 ) {
     fun make(params: MakeInputsParams): CompletableFuture<MakeInputsResult> {
         if (!TrustedProjects.isProjectTrusted(project)) {
-            return CompletableFuture.failedFuture(ExecutionException("Trust this project to run its Gradle build"))
+            return CompletableFuture.completedFuture(MakeInputsResult(output = "Trust this project to run its Gradle build."))
         }
         val root = Path.of(URI(params.root))
         val command =
             GeneralCommandLine(root.resolve(XtcRunConfiguration.gradleWrapper()).normalize().toString())
                 .withParameters(params.tasks + "--console=plain")
                 .withWorkDirectory(root.toFile())
+                // one stream, so that the end of the output is the end of both
+                .withRedirectErrorStream(true)
         logger.info("Making inputs: ${command.commandLineString}")
+        val stop = StopGradle()
         val descriptor =
             DefaultBuildDescriptor(
                 Any(),
                 "Make Inputs of ${params.modules.joinToString(", ")}",
                 root.toString(),
                 System.currentTimeMillis(),
-            )
+            ).withAction(stop)
         val window = BuildWindow(buildView, descriptor).apply { start() }
         val handler =
             try {
@@ -54,7 +61,7 @@ internal class GradleInputs(
             } catch (e: ExecutionException) {
                 window.output("${e.message}\n", ProcessOutputType.STDERR)
                 window.finish(EmbeddedBuildResult.FAILURE)
-                return CompletableFuture.failedFuture(e)
+                return CompletableFuture.completedFuture(MakeInputsResult(output = e.message))
             }
         val result = CompletableFuture<MakeInputsResult>()
         val printed = StringBuffer()
@@ -64,15 +71,14 @@ internal class GradleInputs(
                     event: ProcessEvent,
                     outputType: Key<*>,
                 ) {
-                    val error = outputType == ProcessOutputTypes.STDERR
-                    window.output(event.text, if (error) ProcessOutputType.STDERR else ProcessOutputType.STDOUT)
+                    window.output(event.text, ProcessOutputType.STDOUT)
                     if (outputType != ProcessOutputTypes.SYSTEM) printed.append(event.text)
                 }
 
                 override fun processTerminated(event: ProcessEvent) {
                     window.finish(
                         when {
-                            result.isCancelled -> EmbeddedBuildResult.ABORTED
+                            result.isCancelled || stop.asked -> EmbeddedBuildResult.ABORTED
                             event.exitCode == 0 -> EmbeddedBuildResult.SUCCESS
                             else -> EmbeddedBuildResult.FAILURE
                         },
@@ -88,8 +94,30 @@ internal class GradleInputs(
             },
         )
         result.whenComplete { _, _ -> if (result.isCancelled) handler.destroyProcess() }
+        stop.handler = handler
         handler.startNotify()
         return result
+    }
+
+    /** The Build window's button that stops the run, which fails the build that waits for it. */
+    private class StopGradle : DumbAwareAction("Stop Gradle", null, AllIcons.Actions.Suspend) {
+        @Volatile
+        var handler: OSProcessHandler? = null
+
+        @Volatile
+        var asked = false
+            private set
+
+        override fun getActionUpdateThread() = ActionUpdateThread.BGT
+
+        override fun update(e: AnActionEvent) {
+            e.presentation.isEnabled = handler?.let { !it.isProcessTerminating && !it.isProcessTerminated } == true
+        }
+
+        override fun actionPerformed(e: AnActionEvent) {
+            asked = true
+            handler?.destroyProcess()
+        }
     }
 
     private companion object {
