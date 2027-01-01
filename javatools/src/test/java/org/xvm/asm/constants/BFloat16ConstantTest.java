@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * question is how it rounds. It used to round by multiplying the value by {@code 1.001957f},
  * described in a comment as a "magic number [that] rounds the result instead of truncating it".
  * Scaling is not rounding: it leaves exactly representable values alone, so round trips looked
- * clean, but it moved 12.5% of the values that actually need rounding to the wrong neighbour. It
+ * clean, but it moved 12.5% of the values that actually need rounding to the wrong neighbor. It
  * also used {@code floatToIntBits}, which collapses every NaN onto the canonical positive one and
  * so lost the sign of a negative NaN.</p>
  */
@@ -42,11 +42,11 @@ public class BFloat16ConstantTest {
     }
 
     /**
-     * The defect: values that are not exactly representable have to reach their nearest neighbour.
+     * The defect: values that are not exactly representable have to reach their nearest neighbor.
      * Round trips alone never saw this, because an exactly representable value needs no rounding.
      */
     @Test
-    public void valuesNeedingRoundingReachTheNearestNeighbour() {
+    public void valuesNeedingRoundingReachTheNearestNeighbor() {
         var rnd = new Random(7);
         for (int i = 0; i < 200_000; ++i) {
             float flVal = Float.intBitsToFloat(rnd.nextInt());
@@ -55,17 +55,17 @@ public class BFloat16ConstantTest {
             }
             final float flTest = flVal;
             assertEquals(reference(flTest), BFloat16Constant.toBf16(flTest) & 0xFFFF,
-                    () -> "wrong neighbour for " + flTest);
+                    () -> "wrong neighbor for " + flTest);
         }
     }
 
     @Test
     public void tiesGoToEven() {
-        // exactly halfway between 0x3F80 (1.0) and 0x3F81: the even neighbour is 0x3F80
+        // exactly halfway between 0x3F80 (1.0) and 0x3F81: the even neighbor is 0x3F80
         float flDown = Float.intBitsToFloat(0x3F808000);
         assertEquals(0x3F80, BFloat16Constant.toBf16(flDown) & 0xFFFF);
 
-        // halfway between 0x3F81 and 0x3F82: the even neighbour is 0x3F82
+        // halfway between 0x3F81 and 0x3F82: the even neighbor is 0x3F82
         float flUp = Float.intBitsToFloat(0x3F818000);
         assertEquals(0x3F82, BFloat16Constant.toBf16(flUp) & 0xFFFF);
     }

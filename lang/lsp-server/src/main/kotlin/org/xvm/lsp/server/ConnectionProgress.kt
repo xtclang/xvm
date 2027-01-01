@@ -35,7 +35,7 @@ internal class ConnectionProgress(
     },
 ) : AutoCloseable {
     /**
-     * Progress title and cancelable request future, with optional detail text evaluated when reporting
+     * Progress title and cancellable request future, with optional detail text evaluated when reporting
      * progress.
      */
     private data class Entry(
@@ -89,11 +89,11 @@ internal class ConnectionProgress(
         token: Either<String, Int>,
         entry: Entry,
     ) {
-        val acknowledgement =
+        val acknowledgment =
             runCatching {
                 client()?.createProgress(WorkDoneProgressCreateParams(token))
             }.getOrNull()
-        if (acknowledgement == null) {
+        if (acknowledgment == null) {
             entries.remove(token, entry)
             return
         }
@@ -109,12 +109,12 @@ internal class ConnectionProgress(
                 if (failure == null) begin(token, entry) else entries.remove(token, entry)
             }
         }
-        acknowledgement.whenComplete { _, failure ->
+        acknowledgment.whenComplete { _, failure ->
             if (failure != null) {
                 bounded.completeExceptionally(failure)
             } else if (!bounded.complete(null)) {
                 dispatch {
-                    // A successful late acknowledgement owns a client-side progress registration.
+                    // A successful late acknowledgment owns a client-side progress registration.
                     // Retire it without reattaching cancellation to work that outlived the deadline.
                     if (!closed.get()) {
                         send(

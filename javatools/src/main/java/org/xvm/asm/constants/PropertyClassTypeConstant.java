@@ -61,7 +61,7 @@ import static org.xvm.util.Handy.writeMagnitude;
  * is TerminalTypeConstant(Outer).
  */
 public class PropertyClassTypeConstant
-        extends AbstractDependantTypeConstant {
+        extends AbstractDependentTypeConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**

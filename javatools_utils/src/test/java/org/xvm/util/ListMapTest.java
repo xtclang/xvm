@@ -74,7 +74,7 @@ public class ListMapTest {
         assertEquals(original.hashCode(), copy.hashCode(), "a copy must hash like its original");
     }
 
-    // ----- ordering and basic map behaviour -------------------------------------------------------
+    // ----- ordering and basic map behavior -------------------------------------------------------
 
     @Test
     public void preservesInsertionOrder() {

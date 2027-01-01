@@ -24,7 +24,7 @@ class JsonBuilder<JsonType extends JsonStruct, Id extends Int | String> {
     /**
      * Merge the specified `Doc` into the entry in this builder with the specified `Id`.
      *
-     * The exact behaviour and merge rules will differ depending on the type of JSON value the
+     * The exact behavior and merge rules will differ depending on the type of JSON value the
      * builder builds.
      */
     @Abstract protected void merge(Id id, Doc doc);

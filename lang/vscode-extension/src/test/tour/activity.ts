@@ -268,7 +268,7 @@ export class Activity implements vscode.Disposable {
             if (!background) this.happened(`the server's ${entry.operation}`, true);
         } else if ((entry.kind === 'compiler-queue' || entry.kind === 'javatools') && !background) {
             if (entry.event === 'submitted' || entry.event === 'start') this.compiles.set(key, { what: entry.operation, since: Date.now(), pid });
-            if (entry.event === 'end' || entry.event === 'removed' || entry.event === 'cancel-or-failure-signalled') this.compiles.delete(key);
+            if (entry.event === 'end' || entry.event === 'removed' || entry.event === 'cancel-or-failure-signaled') this.compiles.delete(key);
             this.happened(`the compiler's ${entry.operation}`, true);
         }
     }

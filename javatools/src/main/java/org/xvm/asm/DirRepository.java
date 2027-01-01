@@ -51,7 +51,7 @@ import static org.xvm.util.Severity.WARNING;
  * and against the live keySet() view getModuleNames() hands out, which throws
  * ConcurrentModificationException (and can spin or silently drop entries).
  *
- * A coarse per-repository lock is the right granularity here, not a pessimisation: this is a
+ * A coarse per-repository lock is the right granularity here, not a pessimization: this is a
  * directory-scan cache consulted once per module lookup, not a hot inner loop. Note that swapping
  * in concurrent maps, or copy-on-write with a volatile swap, would NOT be sufficient on its own,
  * because ModuleInfo.ensureModule() ALSO lazily deserializes ("if (module == null) module =

@@ -369,7 +369,7 @@ public class MethodConstant
     public TypeConstant resolveFormalType(FormalConstant constFormal) {
         MethodStructure method = (MethodStructure) getComponent();
         if (method != null) {
-            // look for a name match only amongst the method's formal type parameters
+            // look for a name match only among the method's formal type parameters
             // and replace it with this method's formal type parameter type
             for (int i = 0, c = method.getTypeParamCount(); i < c; i++) {
                 Parameter param = method.getParam(i);

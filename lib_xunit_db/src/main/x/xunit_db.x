@@ -8,7 +8,7 @@
  * there is an @Inject annotated type that implements the `oodb` module's `RootSchema` interface.
  *
  * The minimal requirement to use XUnit DB is to declare it as a module import. The default
- * behaviour will be to create a single shared instance of a test database for all tests. The
+ * behavior will be to create a single shared instance of a test database for all tests. The
  * `@DatabaseTest` annotation can be used to control the scope and configuration of a test
  * database instance.
  */

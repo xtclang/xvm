@@ -204,7 +204,7 @@ interface ResourceRegistry
      * Create a `ResourceRegistry.Resource` wrapping the specified `resource` value.
      *
      * @param resource  the resource value
-     * @param behavior  the behaviour to use if a resource with the same key is already registered
+     * @param behavior  the behavior to use if a resource with the same key is already registered
      * @param observer  an optional `Observer` to register with the resource
      */
     static <ResourceType> Resource<ResourceType, ResourceType> resource(
@@ -218,7 +218,7 @@ interface ResourceRegistry
      *
      * @param resource  the resource value
      * @param name      the resource name
-     * @param behavior  the behaviour to use if a resource with the same key is already registered
+     * @param behavior  the behavior to use if a resource with the same key is already registered
      * @param observer  an optional `Observer` to register with the resource
      */
     static <ResourceType> Resource<ResourceType, ResourceType> resource(
@@ -302,7 +302,7 @@ interface ResourceRegistry
      * @param type      the resource `Type`
      * @param resource  the resource
      * @param name      the resource name
-     * @param behavior  the behaviour to use if a resource with the same key is already registered
+     * @param behavior  the behavior to use if a resource with the same key is already registered
      * @param observer  an optional `Observer` to register with the resource
      */
     static const Resource<RegisterAs, ResourceType extends RegisterAs>(

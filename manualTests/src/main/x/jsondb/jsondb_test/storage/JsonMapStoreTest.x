@@ -418,9 +418,9 @@ class JsonMapStoreTest {
         assert store.model == Medium;
         assert store.isValueOffHeap("Two");
 
-        // entry "One" will still be in memory as we lazily move to disc
+        // entry "One" will still be in memory as we lazily move to disk
         assert store.isValueOffHeap("One") == False;
-        // after updating entry "one" it should now be on disc
+        // after updating entry "one" it should now be on disk
         schema.mapData.put("One", "Value-One-Updated");
         assert store.isValueOffHeap("One");
     }
@@ -559,7 +559,7 @@ class JsonMapStoreTest {
         store.model = Medium;
 
         schema.people.put(key, person);
-        // should have gone to disc
+        // should have gone to disk
         assert store.isValueOffHeap(key);
 
         // force the model to be Small

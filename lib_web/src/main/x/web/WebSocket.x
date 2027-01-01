@@ -158,7 +158,7 @@
      * is invoked with [PolicyViolation] instead.
      *
      * Successful completion does not guarantee that the peer has received or processed the message.
-     * Applications requiring confirmation from the peer must implement an acknowledgement protocol.
+     * Applications requiring confirmation from the peer must implement an acknowledgment protocol.
      *
      * @param msg  the Message to send to the peer
      */

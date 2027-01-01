@@ -14,7 +14,7 @@ module OO
         void jump(Int cm)
             {
             assert:arg cm > 0 && cm < 1000;
-            console.print($"{color} frog jumps {cm} centimeteres!");
+            console.print($"{color} frog jumps {cm} centimeters!");
             }
         @Override
         void close(Exception? cause = Null)

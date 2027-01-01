@@ -10,7 +10,7 @@ import org.xvm.lsp.model.SymbolInfo
 import java.util.concurrent.CancellationException
 
 /**
- * What an editor is told when the Ecstasy compiler itself analyses a document.
+ * What an editor is told when the Ecstasy compiler itself analyzes a document.
  *
  * Gradle supplies compiled XDK modules as declared test inputs. Missing libraries fail the suite
  * instead of silently skipping compiler coverage.
@@ -85,7 +85,7 @@ class XdkAdapterTest {
     }
 
     /**
-     * Compilations are serialised, so concurrent requests are answered correctly rather than racing
+     * Compilations are serialized, so concurrent requests are answered correctly rather than racing
      * through a compiler that was never built for two at once.
      */
     @Test

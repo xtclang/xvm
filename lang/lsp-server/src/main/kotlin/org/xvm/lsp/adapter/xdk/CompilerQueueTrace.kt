@@ -88,7 +88,7 @@ internal class CompilerQueueTrace {
                         } else if (failure != null) {
                             // Cancellation signals do not prove that cooperative compiler work has
                             // returned.
-                            log(span, "cancel-or-failure-signalled")
+                            log(span, "cancel-or-failure-signaled")
                         }
                     }
                 }

@@ -3070,7 +3070,7 @@ Check these in both editors:
    LSP tracing and open the server log using Control+Option+X, then L on macOS (Ctrl+Alt+X, then L
    elsewhere). Check that initialization advertises `window.workDoneProgress`. Request references
    on a widely used source declaration. For a request lasting long enough, verify progress is
-   created only after initialization, begins after creation acknowledgement and ends on completion.
+   created only after initialization, begins after creation acknowledgment and ends on completion.
    Check that its detail identifies the source/workspace, then updates with the active compiler
    operation/source and queued count. Concurrent reference and workspace-check notifications are
    separate requests and may show the same shared compiler work; they do not imply duplicate compiles.

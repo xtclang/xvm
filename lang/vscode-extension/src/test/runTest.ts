@@ -124,7 +124,7 @@ async function main(): Promise<void> {
             // --disable-extensions stops third-party extensions (anything that
             // claims `.x` — e.g. Logos parser-generator extensions) from
             // preempting our language registration; that way the test asserts
-            // OUR behaviour, not the intersection of the user's installed
+            // OUR behavior, not the intersection of the user's installed
             // extensions and ours.
             launchArgs: [workspaceFile ?? fixturesPath, '--disable-extensions',
                 `--user-data-dir=${profile}`, '--skip-welcome', '--skip-release-notes',

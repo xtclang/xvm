@@ -6,7 +6,7 @@
 // directly. This keeps `npm run test:vscode` (and the Gradle task that
 // invokes it) platform-independent — same command, same script, every OS.
 //
-// Behaviour by platform:
+// Behavior by platform:
 //   * macOS / Windows: launch node ./out/test/runTest.js directly. Electron
 //     has no true headless mode on these platforms, so a VS Code window
 //     pops up briefly during the test. Acceptable for local dev.

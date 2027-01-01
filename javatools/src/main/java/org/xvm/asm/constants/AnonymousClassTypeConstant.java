@@ -56,7 +56,7 @@ import static org.xvm.util.Handy.writeMagnitude;
  * {@code Map<Key, Value>.iterator().Iterator:1<Map.Key>}.
  */
 public class AnonymousClassTypeConstant
-        extends AbstractDependantChildTypeConstant {
+        extends AbstractDependentChildTypeConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**

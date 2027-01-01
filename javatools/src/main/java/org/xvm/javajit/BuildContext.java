@@ -4053,7 +4053,7 @@ public class BuildContext {
         }
 
         case TypeParameter: {
-            // look for a match only amongst the method's formal type parameters
+            // look for a match only among the method's formal type parameters
             TypeParameterConstant typeParam = (TypeParameterConstant) formalConst;
             MethodConstant        methodId  = typeParam.getMethod();
 

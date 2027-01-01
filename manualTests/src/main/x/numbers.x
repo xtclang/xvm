@@ -396,7 +396,7 @@ module TestNumbers {
      * BFloat16 is the top half of a float32, so encoding it is a truncation and the only question
      * is how it rounds. It used to "round" by multiplying the value by 1.001957, which leaves
      * exactly representable values alone -- so round trips looked clean -- while moving 12.5% of
-     * the values that actually need rounding to the wrong neighbour.
+     * the values that actually need rounding to the wrong neighbor.
      */
     void testBFloat16() {
         console.print("\n** testBFloat16()");
@@ -417,11 +417,11 @@ module TestNumbers {
         assert n12 == one;
 
         // exactly halfway between #3F80 (1.0) and #3F81 (1.0078125): ties go to the even
-        // neighbour, which is 1.0
+        // neighbor, which is 1.0
         BFloat16 tie = 1.00390625;
         assert tie == one;
 
-        // a value the old encoder sent to the wrong neighbour: it gave -1.5703125 (#BFC9) where
+        // a value the old encoder sent to the wrong neighbor: it gave -1.5703125 (#BFC9) where
         // the nearest BFloat16 is -1.578125 (#BFCA)
         BFloat16 near = -1.5748398;
         assert near == -1.578125;
@@ -527,7 +527,7 @@ module TestNumbers {
         Dec64 hd = 0.5;
         assert (hd.atanh().toFloat64() - 0.5493061443340549).abs() < 0.000000001;
 
-        // the neighbouring inverse hyperbolics
+        // the neighboring inverse hyperbolics
         assert (h.asinh() - 0.48121182505960347).abs() < 0.000000001;
         Float64 two = 2.0;
         assert (two.acosh() - 1.3169578969248166).abs() < 0.000000001;

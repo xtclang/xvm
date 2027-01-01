@@ -46,7 +46,7 @@ import static org.xvm.util.Handy.writeMagnitude;
  * <br/>where T3 is {@code TerminalTypeConstant(Parent)}
  */
 public class VirtualChildTypeConstant
-        extends AbstractDependantChildTypeConstant {
+        extends AbstractDependentChildTypeConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**

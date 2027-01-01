@@ -2021,7 +2021,7 @@ public class Frame
         }
 
         case TypeParameter: {
-            // look for a match only amongst the method's formal type parameters
+            // look for a match only among the method's formal type parameters
             TypeParameterConstant constParam = (TypeParameterConstant) constFormal;
             MethodConstant        idMethod   = constParam.getMethod();
 

@@ -589,7 +589,7 @@ class NavigationTest : TreeSitterTestBase() {
     @TestInstance(TestInstance.Lifecycle.PER_CLASS)
     inner class DocumentLinkTests {
         /**
-         * One row per syntactic position the URL detector must recognise (line/block/doc comment,
+         * One row per syntactic position the URL detector must recognize (line/block/doc comment,
          * string literal, trailing-punctuation strip). Assertions are uniform; a new comment- or
          * string-node type costs one extra row instead of a new method.
          */

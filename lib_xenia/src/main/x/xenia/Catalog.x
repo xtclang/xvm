@@ -274,7 +274,7 @@ const Catalog(WebApp webApp, WebServiceInfo[] services, Class[] sessionAnnos) {
         UriTemplate template;
 
         /**
-         * The number of required `UriParameters` that are needed to "fulfil" this endpoint.
+         * The number of required `UriParameters` that are needed to "fulfill" this endpoint.
          */
          Int requiredParamCount;
 

@@ -2,7 +2,7 @@
  * ## XUnit Extension Mechanism
  *
  * XUnit uses the concept of extensions for almost everything. This allows test developers for
- * customize the execution of tests to suit their uses-cases. For example adding behaviour to
+ * customize the execution of tests to suit their uses-cases. For example adding behavior to
  * execute before or after tests, parameterized tests, intercepting fixture construction, etc.
  *
  * The `Extension` interface is basically a marker, that indicates that a type is an extension.
@@ -109,7 +109,7 @@
  * ** @AfterAll annotated methods and functions will execute
  * ** AfterAllCallback extensions will execute
  *
- * * Test methods throw an exception, this is normal failed test behaviour, so all remaining
+ * * Test methods throw an exception, this is normal failed test behavior, so all remaining
  *   phases will execute.
  *
  * * AfterTestInvocationCallback extensions throw an exception

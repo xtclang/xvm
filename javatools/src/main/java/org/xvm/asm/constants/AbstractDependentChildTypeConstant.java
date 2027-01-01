@@ -22,8 +22,8 @@ import static org.xvm.asm.ErrorListener.silent;
 /**
  * A base class for TypeConstants based on the parent's type and a child class structure.
  */
-public abstract class AbstractDependantChildTypeConstant
-        extends AbstractDependantTypeConstant {
+public abstract class AbstractDependentChildTypeConstant
+        extends AbstractDependentTypeConstant {
     // ----- constructors --------------------------------------------------------------------------
 
     /**
@@ -32,7 +32,7 @@ public abstract class AbstractDependantChildTypeConstant
      * @param pool        the ConstantPool that will contain this Constant
      * @param typeParent  the parent's type
      */
-    public AbstractDependantChildTypeConstant(ConstantPool pool, TypeConstant typeParent) {
+    public AbstractDependentChildTypeConstant(ConstantPool pool, TypeConstant typeParent) {
         super(pool, typeParent);
     }
 
@@ -45,7 +45,7 @@ public abstract class AbstractDependantChildTypeConstant
      *
      * @throws IOException  if an issue occurs reading the Constant value
      */
-    public AbstractDependantChildTypeConstant(ConstantPool pool, Format format, DataInput in)
+    public AbstractDependentChildTypeConstant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
         super(pool, format, in);
     }

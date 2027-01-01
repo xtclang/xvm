@@ -124,7 +124,7 @@ public class ParserTest {
 
     @Test
     public void testNestingUnderTheLimitStillParses() {
-        // a quarter of the budget: a parenthesised expression spends more than one level, since
+        // a quarter of the budget: a parenthesized expression spends more than one level, since
         // it passes the expression guard and the prefix guard on the way down
         ErrorList errlist  = new ErrorList(5);
         int       cNesting = Parser.MAX_NESTING_DEPTH / 4;

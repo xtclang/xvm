@@ -63,7 +63,7 @@ tasks.withType<XtcRunTask>().configureEach {
  * }
  *
  * in your project settings, or defined in the build file (if you can, it is recommended to keep it in
- * settings (for a best-practise example, please see the xtc-template-app project)), the build will look
+ * settings (for a best-practice example, please see the xtc-template-app project)), the build will look
  * for the artifact in any local caches, and if not found, then ask the mavenCentral artifact repo
  * to if it knows about it and downloads/caches it. Basically, for any artifact on which you depend,
  * you need to know group, id and version, to fully resolve it. Sometimes you are only interested in

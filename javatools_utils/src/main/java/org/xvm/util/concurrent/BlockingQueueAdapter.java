@@ -262,7 +262,7 @@ public class BlockingQueueAdapter<E> implements BlockingQueue<E> {
                         unwait(thread, parker);
                         return null;
                     } else if (parker.get() == null) {
-                        // we were signalled but didn't get a value; re-push/park
+                        // we were signaled but didn't get a value; re-push/park
                         awaiting.push(parker = new AtomicReference<>(thread));
                     }
                     // else; no value and no signal; just re-park
@@ -271,7 +271,7 @@ public class BlockingQueueAdapter<E> implements BlockingQueue<E> {
         } while (value == null);
 
         if (parker.get() == thread && !parker.compareAndSet(thread, null)) {
-            // we were signalled independent of getting a value; pass it along
+            // we were signaled independent of getting a value; pass it along
             signal();
         }
 
@@ -291,7 +291,7 @@ public class BlockingQueueAdapter<E> implements BlockingQueue<E> {
             // ourselves from awaiting to avoid building up garbage
             awaiting.remove(parker);
         } else {
-            // we were concurrently signalled and thus also removed from awaiting; but since we're
+            // we were concurrently signaled and thus also removed from awaiting; but since we're
             // not taking a value (and were signaled) we need to pass that signal along to another
             // waiting thread
             signal();

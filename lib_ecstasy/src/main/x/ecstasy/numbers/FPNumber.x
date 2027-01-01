@@ -339,7 +339,7 @@
      * floating-point number in the format of `x` that compares greater than `x`. If `x` is the
      * negative number of least magnitude in `x`’s format, `nextUp(x)` is `−0`. `nextUp(±0)` is the
      * positive number of least magnitude in `x`’s format. `nextUp(+∞)` is `+∞`, and `nextUp(−∞)` is
-     * the finite negative number largest in magnitude. When `x` is a non-signalling `NaN`, then the
+     * the finite negative number largest in magnitude. When `x` is a non-signaling `NaN`, then the
      * result is `NaN`.
      *
      * @return the next representable floating point value that follows this value, if there is one

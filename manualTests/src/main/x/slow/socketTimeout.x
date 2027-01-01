@@ -75,12 +75,12 @@ module socketTimeout {
                     |LOST WAKE-UP: the read stayed parked for {waited} under a {budget} Timeout
                     |(it only unblocked when the peer closed the socket).
                     |
-                    |The fiber's deadline was not honoured while it was parked in
+                    |The fiber's deadline was not honored while it was parked in
                     |xRTSocket.invokeReadBytesImpl's waitForIO(): the timeout wake-up is
                     |intermittently lost and the read only resumes on socket activity / EOF.
                     ;
         }
 
-        console.print("PASS — all deadlines honoured");
+        console.print("PASS — all deadlines honored");
     }
 }

@@ -2591,7 +2591,7 @@ public class TypeCompositionStatement
                         return;
                     }
 
-                    // replace a possibly synthetic (type dependant) identity with an absolute one
+                    // replace a possibly synthetic (type dependent) identity with an absolute one
                     idSuper = constructSuper.getIdentityConstant();
 
                     (listContribs = ensureList(listContribs)).add(contrib);

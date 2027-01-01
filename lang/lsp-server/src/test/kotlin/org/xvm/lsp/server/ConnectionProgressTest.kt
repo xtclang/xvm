@@ -20,11 +20,11 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Controls progress creation acknowledgements, completion, cancellation and close races. Each token must own
+ * Controls progress creation acknowledgments, completion, cancellation and close races. Each token must own
  * only its request, report live details and finish once without canceling shared compiler work.
  */
 class ConnectionProgressTest {
-    /** Controls client acknowledgements, reporting and expiry independently of real-time scheduling. */
+    /** Controls client acknowledgments, reporting and expiry independently of real-time scheduling. */
     private class Session : AutoCloseable {
         val dispatcher = Executors.newSingleThreadExecutor()
         val client = mock(LanguageClient::class.java)
@@ -185,7 +185,7 @@ class ConnectionProgressTest {
     }
 
     @Test
-    fun `server tokens wait for handshake and create acknowledgement and cancel only owned work`() {
+    fun `server tokens wait for handshake and create acknowledgment and cancel only owned work`() {
         Session().use { session ->
             val unreported = CompletableFuture<String>()
             session.progress.track("Before handshake", null, unreported)

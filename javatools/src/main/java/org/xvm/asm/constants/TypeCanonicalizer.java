@@ -132,7 +132,7 @@ class TypeCanonicalizer {
         if (type instanceof ParameterizedTypeConstant) {
             return withoutParameters(type.getUnderlyingType());
         }
-        if (type instanceof AbstractDependantTypeConstant) {
+        if (type instanceof AbstractDependentTypeConstant) {
             return type.getCanonicalType();
         }
         return type.isModifyingType()

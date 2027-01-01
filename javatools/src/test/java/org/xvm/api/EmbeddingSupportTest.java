@@ -870,7 +870,7 @@ public class EmbeddingSupportTest {
         for (int i = 0; i < 3; i++) {
             CountDownLatch waiting = new CountDownLatch(1);
             ErrorList      errs    = new ErrorList(25);
-            Control        control = support.run(module, signallingConsole("waiting", waiting), null, null, errs);
+            Control        control = support.run(module, signalingConsole("waiting", waiting), null, null, errs);
             assertNotNull(control, () -> "Closing did not start: " + errs.getErrors());
             Await.run(() -> waiting.await());
 
@@ -909,7 +909,7 @@ public class EmbeddingSupportTest {
             CompletableFuture<String> line    = new CompletableFuture<>();
             ErrorList                 errs    = new ErrorList(25);
             Control                   control = support.runMethod(input(), "Ending", null,
-                    EntryPoint.RUN, signallingConsole("waiting", waiting), _ -> line.join(),
+                    EntryPoint.RUN, signalingConsole("waiting", waiting), _ -> line.join(),
                     rootDir.toFile(), errs);
             assertNotNull(control, () -> "Ending did not start: " + errs.getErrors());
             Await.run(() -> waiting.await());
@@ -1048,7 +1048,7 @@ public class EmbeddingSupportTest {
     /**
      * A console that counts down the latch when a line containing the text is printed.
      */
-    private static PrintWriter signallingConsole(String text, CountDownLatch printed) {
+    private static PrintWriter signalingConsole(String text, CountDownLatch printed) {
         return new PrintWriter(new StringWriter(), true) {
             @Override
             public void println(char[] chars) {

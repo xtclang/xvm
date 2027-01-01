@@ -5,7 +5,7 @@ package org.xvm.util;
  */
 public interface Notifier {
     /**
-     * Block the caller's thread until it is signalled, interrupted or the
+     * Block the caller's thread until it is signaled, interrupted or the
      * specified time period has elapsed.
      *
      * @param cMillis the maximum time interval to wait, in milliseconds

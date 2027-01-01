@@ -814,7 +814,7 @@ abstract class TreeSitterParseTestTask
             // Fail the task once the full corpus has been processed and reported, so
             // the build surfaces every parse failure in one pass. Throwing earlier
             // would cut the failure list off mid-run; logging without throwing (the
-            // previous behaviour) let regressions accumulate silently for months.
+            // previous behavior) let regressions accumulate silently for months.
             if (failures.isNotEmpty()) {
                 throw GradleException(
                     "tree-sitter parse failed for ${failures.size} file(s) out of ${results.size}. " +

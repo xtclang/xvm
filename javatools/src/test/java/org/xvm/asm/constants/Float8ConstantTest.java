@@ -160,7 +160,7 @@ public class Float8ConstantTest {
     public void e5RoundTripsEveryBitPattern() {
         for (int i = 0x00; i <= 0xFF; ++i) {
             final int nBits = i;
-            // the non-canonical NaN payloads 0x7D/0x7E (and their negatives) canonicalise to 0x7F/0xFF
+            // the non-canonical NaN payloads 0x7D/0x7E (and their negatives) canonicalize to 0x7F/0xFF
             int nExpect = (nBits & 0x7F) >= 0x7D ? nBits | 0x7F : nBits;
             assertEquals(nExpect, Float8e5Constant.toBits(Float8e5Constant.toFloat(nBits)),
                     () -> String.format("E5M2 round trip failed for 0x%02X", nBits));

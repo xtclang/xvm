@@ -62,7 +62,7 @@ interface ExecutionLifecycle
      * @param extensions  the extensions specific to the current model
      *
      * @return the context to use to execute children of this ExecutionLifecycle and execution
-     *         of the after behaviour in the parent of this ExecutionLifecycle
+     *         of the after behavior in the parent of this ExecutionLifecycle
      */
     EngineExecutionContext execute(
             ExceptionCollector     collector,

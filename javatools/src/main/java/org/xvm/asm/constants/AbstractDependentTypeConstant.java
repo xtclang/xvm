@@ -22,7 +22,7 @@ import static org.xvm.util.Handy.writeMagnitude;
 /**
  * A base class for TypeConstants based on the parent's type.
  */
-public abstract class AbstractDependantTypeConstant
+public abstract class AbstractDependentTypeConstant
         extends TypeConstant {
     // ----- constructors --------------------------------------------------------------------------
 
@@ -32,7 +32,7 @@ public abstract class AbstractDependantTypeConstant
      * @param pool        the ConstantPool that will contain this Constant
      * @param typeParent  the parent's type
      */
-    public AbstractDependantTypeConstant(ConstantPool pool, TypeConstant typeParent) {
+    public AbstractDependentTypeConstant(ConstantPool pool, TypeConstant typeParent) {
         super(pool);
 
         if (typeParent == null) {
@@ -51,7 +51,7 @@ public abstract class AbstractDependantTypeConstant
      *
      * @throws IOException  if an issue occurs reading the Constant value
      */
-    public AbstractDependantTypeConstant(ConstantPool pool, Format format, DataInput in)
+    public AbstractDependentTypeConstant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
         super(pool);
 
@@ -304,7 +304,7 @@ public abstract class AbstractDependantTypeConstant
 
     @Override
     protected int compareDetails(Constant obj) {
-        if (!(obj instanceof AbstractDependantTypeConstant that)) {
+        if (!(obj instanceof AbstractDependentTypeConstant that)) {
             return -1;
         }
 

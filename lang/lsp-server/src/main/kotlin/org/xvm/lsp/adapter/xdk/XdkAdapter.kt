@@ -1395,7 +1395,7 @@ class XdkAdapter
             val kind: CursorKind,
         )
 
-        /** Cancelable result and queued compiler work owned by a dependent query. */
+        /** Cancellable result and queued compiler work owned by a dependent query. */
         private sealed interface QueryWork {
             val result: CompletableFuture<*>
             val task: CompilerQueueTrace.Work

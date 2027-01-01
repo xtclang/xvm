@@ -15,7 +15,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Verify authenticated routing, restart acknowledgement, isolation and cleanup without launching an IDE. */
+/** Verify authenticated routing, restart acknowledgment, isolation and cleanup without launching an IDE. */
 class ServerControlEndpointTest {
     @TempDir lateinit var directory: Path
 

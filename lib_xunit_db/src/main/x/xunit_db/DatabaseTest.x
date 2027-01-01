@@ -16,15 +16,15 @@ import oodb.RootSchema;
  * fixture and its subclasses. Alternatively, a scope of `PerTest` means that a new database
  * instance is created for each test in the annotated fixture and its subclasses.
  *
- * Database Initialisation
- * A test database can be created from a pre initialised set of database files by setting the
+ * Database Initialization
+ * A test database can be created from a pre initialized set of database files by setting the
  * `dataDir` property to the path of a directory containing the files. The directory must be an
  * embedded resource in the module as the directory property must be a compile time constant.
  *
  * Advanced Database Configuration
  * Setting the `scope` and `dataDir` properties of the `DatabaseTest` annotation is the simplest way
  * to configure a test database. More advanced use cases, for example multiple databases with
- * different configurations or initialising databases with files from the file system can be
+ * different configurations or initializing databases with files from the file system can be
  * supported using the `configs` property.
  *
  * The `configs` property specifies a function that optionally returns a `DbConfig` instance to be

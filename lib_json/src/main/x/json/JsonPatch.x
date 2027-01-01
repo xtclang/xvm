@@ -15,11 +15,11 @@ annotation JsonPatch
      *
      * If the target `Doc` is immutable, the result returned will be immutable.
      *
-     * The `options` parameter allows non-standard behaviour to be applied to the patching process.
-     * The behaviour of the default options will match the RFC6902 specification.
+     * The `options` parameter allows non-standard behavior to be applied to the patching process.
+     * The behavior of the default options will match the RFC6902 specification.
      *
      * @param target   the `Doc` to apply the patch to
-     * @param options  (optional) the options to control patching behaviour
+     * @param options  (optional) the options to control patching behavior
      *
      * @return an JSON `Doc` that is the result of applying this patch to the target JSON `Doc`
      *
@@ -91,7 +91,7 @@ annotation JsonPatch
      * @param target   the JSON value to perform the add operation on
      * @param path     the path specifying the location in the target to add value to
      * @param value    the JSON value to add
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyAdd(Doc target, JsonPointer path, Doc value, Options options) {
         return switch (target.is(_)) {
@@ -108,7 +108,7 @@ annotation JsonPatch
      * @param target   the `JsonObject` to perform the add operation on
      * @param path     the path specifying the location in the target to add value to
      * @param value    the JSON value to add
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyAddToObject(JsonObject obj, JsonPointer path, Doc value, Options options) {
         JsonPointer? remainder = path.remainder;
@@ -143,7 +143,7 @@ annotation JsonPatch
      * @param target   the `JsonArray` to perform the add operation on
      * @param path     the path specifying the location in the target to add value to
      * @param value    the JSON value to add
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyAddToArray(JsonArray array, JsonPointer path, Doc value, Options options) {
         JsonArray mutable;
@@ -195,7 +195,7 @@ annotation JsonPatch
      *
      * @param target   the JSON value to perform the remove operation on
      * @param path     the path specifying the location in the target to remove
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyRemove(Doc target, JsonPointer path, Options options) {
         return switch (target.is(_)) {
@@ -211,7 +211,7 @@ annotation JsonPatch
      *
      * @param target   the `JsonObject` to perform the remove operation on
      * @param path     the path specifying the location in the target to remove
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyRemoveFromObject(JsonObject obj, JsonPointer path, Options options) {
         JsonPointer? remainder = path.remainder;
@@ -245,7 +245,7 @@ annotation JsonPatch
      *
      * @param target   the `JsonArray` to perform the remove operation on
      * @param path     the path specifying the location in the target to remove
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyRemoveFromArray(JsonArray array, JsonPointer path, Options options) {
         assert:arg path.key != JsonPointer.AppendKey as "Cannot use append key '-' in a remove operation on a JSON array";
@@ -303,7 +303,7 @@ annotation JsonPatch
      * @param target   the JSON value to perform the replace operation on
      * @param path     the path specifying the location in the target to replace
      * @param value    the new JSON value to replace the target value
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyReplace(Doc target, JsonPointer path, Doc value, Options options) {
         return switch (target.is(_)) {
@@ -320,7 +320,7 @@ annotation JsonPatch
      * @param target   the `JsonObject` to perform the replace operation on
      * @param path     the path specifying the location in the target to replace
      * @param value    the new JSON value to replace the target value
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyReplaceToObject(JsonObject obj, JsonPointer path, Doc value, Options options) {
         JsonPointer? remainder = path.remainder;
@@ -353,7 +353,7 @@ annotation JsonPatch
      * @param target   the `JsonArray` to perform the replace operation on
      * @param path     the path specifying the location in the target to replace
      * @param value    the new JSON value to replace the target value
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyReplaceToArray(JsonArray array, JsonPointer path, Doc value, Options options) {
         assert:arg path.key != JsonPointer.AppendKey as "Cannot use append key '-' in a replace operation on a JSON array";
@@ -400,7 +400,7 @@ annotation JsonPatch
      * @param target   the JSON value to perform the move operation on
      * @param from     the `JsonPointer` specifying the location in the value to move
      * @param to       the `JsonPointer` specifying the destination of the moved value
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyMove(Doc target, JsonPointer? from, JsonPointer to, Options options) {
         assert:arg from.is(JsonPointer) as "A move operation must have a 'from' JSON pointer";
@@ -419,7 +419,7 @@ annotation JsonPatch
      * @param target   the JSON value to perform the copy operation on
      * @param from     the `JsonPointer` specifying the location in the value to copy
      * @param to       the `JsonPointer` specifying the destination of the copied value
-     * @param options  the options to control patching behaviour
+     * @param options  the options to control patching behavior
      */
     private Doc applyCopy(Doc target, JsonPointer? from, JsonPointer to, Options options) {
         assert:arg from.is(JsonPointer) as "A copy operation must have a 'from' JSON pointer";
@@ -434,7 +434,7 @@ annotation JsonPatch
      * @param target    the JSON value to perform the add operation on
      * @param path      the path specifying the location in the target to add value to
      * @param expected  the JSON value to add
-     * @param options   the options to control patching behaviour
+     * @param options   the options to control patching behavior
      *
      * @return the unmodified `target`
      *
@@ -621,7 +621,7 @@ annotation JsonPatch
     // ----- Options inner class -------------------------------------------------------------------
 
     /**
-     * A set of options that can be used to control the patching behaviour. These options typically change the
+     * A set of options that can be used to control the patching behavior. These options typically change the
      * behavior from the standard specified by https://datatracker.ietf.org/doc/html/rfc6902
      *
      * @param ensurePathExistsOnAdd     (optional) a flag to indicate that an add operation should
