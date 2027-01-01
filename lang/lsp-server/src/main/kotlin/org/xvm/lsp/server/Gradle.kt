@@ -1,6 +1,7 @@
 package org.xvm.lsp.server
 
 import org.gradle.tooling.BuildCancelledException
+import org.gradle.tooling.CancellationTokenSource
 import org.gradle.tooling.ConfigurableLauncher
 import org.gradle.tooling.GradleConnectionException
 import org.gradle.tooling.GradleConnector
@@ -13,6 +14,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 
 /** Tasks of the same name of a build tree's builds: [tasks], by their paths, with their builds' directories, and all [builds]. */
@@ -41,7 +43,8 @@ internal interface Gradle {
 
     /**
      * Runs Gradle with the [arguments] of a command line, tasks and options, for the build in [root], with [console] as its
-     * input and output. It fails with a [GradleFailure], and canceling it stops Gradle and what its tasks run.
+     * input and output. It fails with a [GradleFailure]. Canceling it asks Gradle to stop, with what its tasks run; it ends,
+     * as canceled, once Gradle has.
      */
     fun command(
         root: File,
@@ -98,8 +101,9 @@ internal object ToolingGradle : Gradle {
         root: File,
         arguments: List<String>,
         console: GradleConsole,
-    ): CompletableFuture<Unit> =
-        connected(root) { connection, prepare, _ ->
+    ): CompletableFuture<Unit> {
+        val stop = GradleConnector.newCancellationTokenSource()
+        return connected(root, stop, EndsWithGradle(stop)) { connection, prepare, _ ->
             connection
                 .newBuild()
                 .also(prepare)
@@ -109,17 +113,29 @@ internal object ToolingGradle : Gradle {
                 .setStandardError(console.errors)
                 .run()
         }
+    }
+
+    /** A run that a cancel only asks to [stop], so that it ends when Gradle does. */
+    private class EndsWithGradle(
+        private val stop: CancellationTokenSource,
+    ) : CompletableFuture<Unit>() {
+        override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
+            stop.cancel()
+            return !isDone
+        }
+    }
 
     /**
      * What [use] has Gradle do with the build in [root], on a thread of its own. [use] gives each launcher to its second
-     * parameter, which sets where the output goes and what cancels it, and has what was printed from its third.
+     * parameter, which sets where the output goes and that [stop] cancels it, and has what was printed from its third. The
+     * answer is [result].
      */
     private fun <T> connected(
         root: File,
+        stop: CancellationTokenSource = GradleConnector.newCancellationTokenSource(),
+        result: CompletableFuture<T> = CompletableFuture(),
         use: (ProjectConnection, (ConfigurableLauncher<*>) -> Unit, () -> String) -> T,
     ): CompletableFuture<T> {
-        val result = CompletableFuture<T>()
-        val stop = GradleConnector.newCancellationTokenSource()
         result.whenComplete { _, _ -> if (result.isCancelled) stop.cancel() }
         Thread.ofVirtual().name("gradle-run").start {
             // one stream, so that the end of the output is the end of both
@@ -136,7 +152,7 @@ internal object ToolingGradle : Gradle {
                     }
                 result.complete(value)
             } catch (_: BuildCancelledException) {
-                result.cancel(false)
+                result.completeExceptionally(CancellationException())
             } catch (e: GradleConnectionException) {
                 result.completeExceptionally(GradleFailure(failure(e, printed()), e))
             } catch (e: RuntimeException) {

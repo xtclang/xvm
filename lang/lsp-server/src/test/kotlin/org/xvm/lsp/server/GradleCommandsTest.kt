@@ -1,7 +1,6 @@
 package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -89,15 +88,26 @@ class GradleCommandsTest {
         val program = ProcessHandle.of(Regex("pid (\\d+)").find(client.errors())!!.groupValues[1].toLong()).get()
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
         assertThat(client.exited.awaited().exitCode).isEqualTo(1)
-        program.onExit().awaited()
+        assertThat(program.isAlive).isFalse()
         assertThat(commands.stop(StopRunParams(RUN))).isFalse()
     }
 
     @Test
     fun `a command does not run in a project that is not trusted`() {
-        client.trusted = false
-        assertThatThrownBy { start("ask") }.rootCause().hasMessageContaining("Trust this project")
-        assertThat(client.exited).isNotDone()
+        client.trust = CompletableFuture.completedFuture(false)
+        start("ask")
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1, "Trust this project to run its Gradle build"))
+    }
+
+    @Test
+    fun `a command stopped before its project is known to be trusted does not run`() {
+        val answer = CompletableFuture<Boolean>()
+        client.trust = answer
+        start("ask")
+        assertThat(commands.stop(StopRunParams(RUN))).isTrue()
+        answer.complete(true)
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1))
+        assertThat(client.output() + client.errors()).isEmpty()
     }
 
     private fun start(vararg arguments: String) {
@@ -107,7 +117,7 @@ class GradleCommandsTest {
     private class Client :
         XtcClientProtocol,
         LanguageClient by mock(LanguageClient::class.java) {
-        var trusted = true
+        var trust: CompletableFuture<Boolean> = CompletableFuture.completedFuture(true)
         val exited = CompletableFuture<RunExitedParams>()
         private val printed = mutableListOf<RunOutputParams>()
 
@@ -117,7 +127,7 @@ class GradleCommandsTest {
 
         private fun text(error: Boolean?) = synchronized(printed) { printed.filter { it.error == error }.joinToString("") { it.text } }
 
-        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = CompletableFuture.completedFuture(trusted)
+        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = trust
 
         override fun runOutput(params: RunOutputParams) {
             synchronized(printed) { printed += params }

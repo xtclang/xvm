@@ -85,8 +85,8 @@ interface XtcServerProtocol : LanguageServer {
     fun run(params: RunParams): CompletableFuture<RunResponse>
 
     /**
-     * Runs Gradle as its command line does, in a build that the user trusts; answers once it starts. Its output, input and
-     * stop are as a run's ([run]), and it exits with 0, or with 1 where Gradle fails.
+     * Runs Gradle as its command line does, in a build that the user trusts ([XtcClientProtocol.mayRunGradle]). Its output,
+     * input and stop are as a run's ([run]), and it exits with 0, or with 1 where Gradle fails, is stopped or may not run.
      */
     @JsonRequest("xtc/runGradle")
     fun runGradle(params: RunGradleParams): CompletableFuture<Void>

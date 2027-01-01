@@ -1,7 +1,6 @@
 package org.xvm.lsp.server
 
 import org.eclipse.lsp4j.services.LanguageClient
-import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.xdk.requestFailed
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunGradleParams
@@ -9,6 +8,7 @@ import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.protocol.unwrapped
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -28,50 +28,75 @@ internal class GradleCommands(
     private val gradle: GradleRuns,
     private val client: () -> LanguageClient?,
 ) {
-    /** A command that runs: what ends it, and what the client types. */
-    private class Command(
-        val input: TypedInput = TypedInput(),
-    ) {
-        @Volatile var run: CompletableFuture<Unit>? = null
+    /** A command, from the client's request to its end, and what the client types to it. */
+    private class Command {
+        val input = TypedInput()
+        private var run: CompletableFuture<Unit>? = null
+        private var stopped = false
+
+        /** Runs [gradle] and answers with its run, unless a stop came first. */
+        @Synchronized
+        fun run(gradle: () -> CompletableFuture<Unit>): CompletableFuture<Unit>? {
+            if (!stopped) run = gradle()
+            return run
+        }
+
+        @Synchronized
+        fun stop() {
+            stopped = true
+            run?.cancel(true)
+        }
     }
 
-    private val running = ConcurrentHashMap<String, Command>()
+    private val commands = ConcurrentHashMap<String, Command>()
 
-    /** Starts the command, once the client says that the user trusts its build. */
-    fun start(params: RunGradleParams): CompletableFuture<Void> =
-        gradle.allowed(params.root).composeCancellable { allowed ->
-            if (allowed) started(params) else CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
-        }
-
-    private fun started(params: RunGradleParams): CompletableFuture<Void> {
+    /** Starts the command once the client says that the user trusts its build; else it exits, saying so. */
+    fun start(params: RunGradleParams): CompletableFuture<Void> {
         val command = Command()
-        if (running.putIfAbsent(params.runId, command) != null) {
+        if (commands.putIfAbsent(params.runId, command) != null) {
             return CompletableFuture.failedFuture(requestFailed("The run ${params.runId} is already running"))
         }
-        val output = ClientOutput(params.runId, error = false)
-        val errors = ClientOutput(params.runId, error = true)
-        val run = gradle.command(File(URI(params.root)), params.arguments, GradleConsole(command.input, output, errors))
-        command.run = run
-        run.whenComplete { _, failure ->
-            command.input.end()
-            running -= params.runId
-            // a command that failed has printed why, but for one that Gradle did not start
-            val silent = failure?.takeUnless { run.isCancelled || output.printed || errors.printed }
-            (client() as? XtcClientProtocol)?.runExited(RunExitedParams(params.runId, if (failure == null) 0 else 1, silent?.message))
+        gradle.allowed(params.root).whenComplete { allowed, failure ->
+            when {
+                failure != null -> exited(params.runId, 1, failure.unwrapped().message)
+                allowed -> run(params, command)
+                else -> exited(params.runId, 1, "Trust this project to run its Gradle build")
+            }
         }
         return CompletableFuture.completedFuture(null)
     }
 
-    /** Stops the command and the programs that it runs; false when it is none of the running ones. */
-    fun stop(params: StopRunParams): Boolean =
-        params.runId
-            ?.let(running::get)
-            ?.run
-            ?.cancel(true) != null
+    private fun run(
+        params: RunGradleParams,
+        command: Command,
+    ) {
+        val output = ClientOutput(params.runId, error = false)
+        val errors = ClientOutput(params.runId, error = true)
+        val console = GradleConsole(command.input, output, errors)
+        val run = command.run { gradle.command(File(URI(params.root)), params.arguments, console) } ?: return exited(params.runId, 1)
+        run.whenComplete { _, failure ->
+            command.input.end()
+            // a command that failed has printed why, but for one that Gradle did not start
+            val silent = failure?.takeUnless { run.isCancelled || output.printed || errors.printed }
+            exited(params.runId, if (failure == null) 0 else 1, silent?.message)
+        }
+    }
+
+    private fun exited(
+        runId: String,
+        exitCode: Long,
+        error: String? = null,
+    ) {
+        commands -= runId
+        (client() as? XtcClientProtocol)?.runExited(RunExitedParams(runId, exitCode, error))
+    }
+
+    /** Stops the command, with the programs that it runs, which then exits once they have ended; false for no such command. */
+    fun stop(params: StopRunParams): Boolean = params.runId?.let(commands::get)?.stop() != null
 
     /** Gives the command what the client types; false when it is none of the running ones. */
     fun input(params: RunInputParams): Boolean {
-        val input = params.runId?.let(running::get)?.input ?: return false
+        val input = params.runId?.let(commands::get)?.input ?: return false
         params.text?.let(input::type)
         if (params.end == true) input.end()
         return true
