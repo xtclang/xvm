@@ -26,8 +26,10 @@ import org.xvm.debug.StopState
 import org.xvm.debug.ThreadState
 import org.xvm.debug.VariableState
 import org.xvm.lsp.adapter.Adapter
+import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
@@ -94,9 +96,13 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
+    /** The task that makes each source module's inputs, by module name, from the same build model ([GradleInputs]). */
+    inputTasks: () -> Map<String, XdkBuildModel.InputTask> = { emptyMap() },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
+    private val inputs = GradleInputs(client, inputTasks)
+
     private val workerIds = ConcurrentHashMap<String, Long>()
 
     /** The programs a debugger attached to, by run ID, while it is attached. */
@@ -170,9 +176,22 @@ internal class EmbeddedRuns(
     /** A client's cancellation of the request, as when VS Code's build terminal closes, stops the build. */
     fun build(params: BuildParams): CompletableFuture<BuildResponse> =
         compiler()
-            ?.buildAsync(params.module, params.rebuild == true, folder = params.folder, write = params.write == true)
+            ?.let { build(it, params.module, folder = params.folder, rebuild = params.rebuild == true, write = params.write == true) }
             ?.mapCancellable(::response)
             ?: unsupported()
+
+    /** The compiler's build of [target] and the like ([XdkAdapter.buildAsync]), once Gradle has made what it compiles from. */
+    private fun build(
+        compiler: XdkAdapter,
+        target: String?,
+        fallback: String? = null,
+        folder: String? = null,
+        rebuild: Boolean = false,
+        write: Boolean = false,
+    ): CompletableFuture<XdkBuildResult> =
+        inputs.make(compiler.builtModules(target, fallback, folder)).composeCancellable { notes ->
+            compiler.buildAsync(target, rebuild, fallback, folder, write).mapCancellable { it.copy(notes = notes) }
+        }
 
     fun run(params: RunParams): CompletableFuture<RunResponse> {
         val runId = params.runId ?: UUID.randomUUID().toString()
@@ -212,7 +231,7 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        val building = compiler.buildAsync(module, false, params.moduleName)
+        val building = build(compiler, module, params.moduleName)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
         val stopped =
@@ -965,6 +984,7 @@ internal class EmbeddedRuns(
             modules = result.modules.map { it.toProtocol() },
             diagnostics = result.diagnostics.toProtocol(),
             outputDirectory = result.modulePath.firstOrNull(),
+            notes = result.notes,
         )
 
     companion object {

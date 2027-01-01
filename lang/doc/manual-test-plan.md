@@ -2587,7 +2587,7 @@ and VS Code render them automatically from the LSP server response — no plugin
 ### 18a. Embedded build and run
 
 **Requests:** `xtc/build`, `xtc/run`, `xtc/runInput`, `xtc/stopRun`, `xtc/runLenses`,
-`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`; notifications `xtc/runOutput`, `xtc/runExited`,
+`xtc/tests`, `xtc/debugStart`, and to the client `xtc/debugTask`, `xtc/makeInputs`; notifications `xtc/runOutput`, `xtc/runExited`,
 `xtc/testEvent`, `xtc/debugMessage` (both ways), `xtc/debugEnd`
 **Mode:** VS Code `xtc.build.mode`, **Ecstasy: Select Build Mode** or the status bar's build mode (shown in a folder
 with a Gradle build); IntelliJ Settings › Languages & Frameworks › Ecstasy › Build and Run, or **Tools → Select Ecstasy Build
@@ -2597,7 +2597,8 @@ sync or reindexing; Build in Gradle mode needs the Gradle project linked in Inte
 
 Embedded is the default mode, also in a folder with a Gradle build; there, embedded builds and runs print a line saying
 that, of the Gradle build's own settings, only `xtcRun`'s method, arguments and JVM options and `xtcTest`'s JVM options
-apply, once its Gradle model is imported (X351).
+apply, once its Gradle model is imported (X351), and that Gradle then makes the files that a module is compiled from and
+no one edits.
 Fixture: `Hello.x` containing
 
 ```ecstasy

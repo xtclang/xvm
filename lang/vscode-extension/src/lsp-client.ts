@@ -14,6 +14,7 @@ import {
 } from 'vscode-languageclient/node';
 
 import { formattingSettings, nativeFormatOnSave, readServiceSettings } from './editor-settings';
+import { attachGradleInputs } from './gradle-inputs';
 import { synchronizationOptions } from './service-settings';
 import { compilerBuildModels } from './compiler-paths';
 import { BuildModel } from './build-model';
@@ -380,6 +381,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     attachEmbeddedExecution(connection);
     attachGradleProjects(connection);
     attachDebugSessions(connection);
+    attachGradleInputs(connection);
 
     activeConnectionKey = requestedKey;
     const startingClient = client;

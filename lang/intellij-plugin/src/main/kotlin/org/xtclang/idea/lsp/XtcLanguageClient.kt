@@ -17,6 +17,7 @@ import org.xtclang.idea.XtcIntelliJLanguage
 import org.xtclang.idea.dap.DebugSessions
 import org.xtclang.idea.dap.DebugTasks
 import org.xtclang.idea.run.EmbeddedRunSessions
+import org.xtclang.idea.run.GradleInputs
 import org.xtclang.idea.run.RunGutterIcons
 import org.xtclang.idea.run.TestGutterIcons
 import org.xtclang.idea.run.XtcBuildSettings
@@ -25,6 +26,8 @@ import org.xvm.lsp.protocol.DebugMessageParams
 import org.xvm.lsp.protocol.DebugTaskParams
 import org.xvm.lsp.protocol.DebugTaskResult
 import org.xvm.lsp.protocol.GradleProjectsParams
+import org.xvm.lsp.protocol.MakeInputsParams
+import org.xvm.lsp.protocol.MakeInputsResult
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
@@ -167,6 +170,9 @@ class XtcLanguageClient(
 
     /** Runs a Gradle-mode debug session's module with its Gradle task, and answers once the task has ended. */
     override fun debugTask(params: DebugTaskParams): CompletableFuture<DebugTaskResult> = DebugTasks.run(project, params)
+
+    /** Makes what the server is about to compile with the project's Gradle build, and answers once Gradle has ended. */
+    override fun makeInputs(params: MakeInputsParams): CompletableFuture<MakeInputsResult> = GradleInputs(project).make(params)
 
     /** Once the server has started, record where it logs, which only it can name, for an export after it stops. */
     override fun handleServerStatusChanged(serverStatus: ServerStatus) {

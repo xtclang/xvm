@@ -146,6 +146,7 @@ class XtcLspModelTest {
             .allMatch(entry -> ((List<?>) entry.get("inputMakers")).isEmpty()), "nothing but the plugin's and Java's tasks");
         assertEquals(List.of(":app:bundle", ":app:generate", ":app:stamp"), mains.get(":app").get("inputMakers"));
         assertEquals(":app:prepareXtcInputs", mains.get(":app").get("inputTask"));
+        assertEquals(directory.toRealPath().toFile().toURI().toString(), mains.get(":app").get("inputRoot"));
 
         final var first = run(":app:prepareXtcInputs");
         assertEquals(List.of(":app:bundle", ":app:generate", ":app:prepareXtcInputs", ":app:processXtcResources", ":app:stamp"),

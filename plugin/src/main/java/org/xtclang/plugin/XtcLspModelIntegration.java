@@ -20,6 +20,7 @@ import org.gradle.api.artifacts.component.ProjectComponentIdentifier;
 import org.gradle.api.artifacts.result.ResolvedComponentResult;
 import org.gradle.api.artifacts.result.ResolvedDependencyResult;
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult;
+import org.gradle.api.invocation.Gradle;
 import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.Copy;
 import org.gradle.api.tasks.SourceSet;
@@ -72,6 +73,7 @@ final class XtcLspModelIntegration {
             task.getSourceSetName().set(sourceSet.getName());
             task.getResourceTask().set(resources.get().getPath());
             task.getInputTask().set(buildTreePath(inputs.get()));
+            task.getInputRoot().set(project.provider(() -> outermost(project.getGradle()).getRootProject().getProjectDir().toURI().toString()));
             task.getInputMakers().set(project.provider(() ->
                 inputTasks(project, compile.get(), resources.get()).stream().map(XtcLspModelIntegration::buildTreePath).toList()));
             final var sourceDirectories = xtc.getSourceDirectories();
@@ -153,6 +155,13 @@ final class XtcLspModelIntegration {
         });
         aggregate.configure(task -> task.getReports().from(model.flatMap(XtcLspSourceSetTask::getReport)));
         prepare.configure(task -> task.dependsOn(resources));
+    }
+
+    /**
+     * The build that {@code gradle} is included in, or that one's, up to the one that Gradle was started for.
+     */
+    private static Gradle outermost(final Gradle gradle) {
+        return gradle.getParent() == null ? gradle : outermost(gradle.getParent());
     }
 
     /**

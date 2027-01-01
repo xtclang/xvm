@@ -150,7 +150,8 @@ export function buildMode(folder: vscode.WorkspaceFolder | undefined): BuildMode
 export const GRADLE_NOT_USED =
     'This folder has a Gradle build, but embedded mode builds and runs with the language server\'s compiler and XDK, ' +
     'not the build\'s. Of the build\'s settings, only xtcRun\'s method, arguments and JVM options and xtcTest\'s JVM ' +
-    'options apply, once its Gradle model is imported. ' +
+    'options apply, once its Gradle model is imported. Gradle then also makes the files that a module is compiled from ' +
+    'and no one edits. ' +
     'Choose Gradle with "Ecstasy: Select Build Mode" or the build mode in the status bar to use Gradle.';
 
 interface LspDiagnostic {
@@ -166,6 +167,8 @@ interface BuildResponse {
     modules: { name: string; uri: string; succeeded: boolean; skipped: boolean; artifact?: string }[];
     diagnostics: { uri: string; diagnostics: LspDiagnostic[] }[];
     outputDirectory?: string;
+    /** What the build did before it compiled: the Gradle tasks that made its modules' inputs. */
+    notes?: string[];
 }
 
 export interface RunResponse {
@@ -267,7 +270,7 @@ function severityLabel(severity: number | undefined): string {
 
 /** Prints module outcomes and diagnostics as `file:line:column` lines, which the terminal links to sources. */
 export function describeBuild(build: BuildResponse): string {
-    const lines: string[] = [];
+    const lines = (build.notes ?? []).map(note => `  ${note}`);
     for (const module of build.modules) {
         if (module.succeeded) {
             lines.push(`  ✓ ${module.name}${module.artifact ? ` -> ${module.artifact}` : ''}`);

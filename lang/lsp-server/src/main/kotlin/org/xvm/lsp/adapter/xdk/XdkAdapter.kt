@@ -713,6 +713,68 @@ class XdkAdapter
                 result
             }
 
+        /** What a build is asked for, in [graph]: its [order], of [module] or of the modules [within] a folder, or of all. */
+        private class BuildScope(
+            val graph: XdkProject,
+            val module: XdkSourceModule?,
+            val within: File?,
+            val order: List<XdkSourceModule>,
+        ) {
+            /** Why the server does not build it, for the module or the folder's modules, as the editors give a folder's. */
+            val refused: NoEmbeddedBuild?
+                get() =
+                    graph.noEmbedded(
+                        module?.let { listOf(it.name) }
+                            ?: within?.let { folder ->
+                                graph.modules.values
+                                    .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
+                                    .map { it.name }
+                            }
+                            ?: order.map { it.name },
+                    )
+        }
+
+        /** The [BuildScope] of [buildAsync]'s parameters; null for a [target] that names no module. Under [lifecycle]. */
+        private fun buildScope(
+            target: String?,
+            fallback: String?,
+            folder: String?,
+        ): BuildScope? {
+            val graph = project
+            val find = { name: String ->
+                graph.modules[name] ?: graph.modules.values.firstOrNull { it.uri == name || it.uri == graph.scope(name) }
+            }
+            // a root URI that names no module any more, as after its file moved, gives way to the module's name
+            val module = target?.let { find(it) ?: fallback?.let(find) }
+            if (target != null && module == null) return null
+            val within = folder?.let { XdkSources.file(it) }?.takeIf { module == null }
+            val order =
+                when {
+                    module != null -> graph.buildOrder(module.uri)
+
+                    within != null -> {
+                        val roots = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(within)) != null }
+                        val names = roots.flatMapTo(hashSetOf()) { root -> graph.buildOrder(root.uri).map { it.name } }
+                        graph.buildOrder().filter { it.name in names }
+                    }
+
+                    else -> graph.buildOrder()
+                }
+            return BuildScope(graph, module, within, order)
+        }
+
+        /** The modules, by name, that [buildAsync] would compile for the same parameters; none for a build it refuses. */
+        internal fun builtModules(
+            target: String?,
+            fallback: String? = null,
+            folder: String? = null,
+        ): List<String> =
+            synchronized(lifecycle) { buildScope(target, fallback, folder) }
+                ?.takeIf { it.refused == null }
+                ?.order
+                ?.map { it.name }
+                .orEmpty()
+
         /**
          * Compile [target] (a module name or root URI) and its source dependencies, or when [target] is null the
          * source modules of the workspace folder [folder] and their dependencies, or every source module without
@@ -730,40 +792,15 @@ class XdkAdapter
         ): CompletableFuture<XdkBuildResult> =
             synchronized(lifecycle) {
                 if (closed) return closedAdapter()
-                val graph = project
-                val inputs = dependencies
-                val find = { name: String ->
-                    graph.modules[name] ?: graph.modules.values.firstOrNull { it.uri == name || it.uri == graph.scope(name) }
-                }
-                // a root URI that names no module any more, as after its file moved, gives way to the module's name
-                val module = target?.let { find(it) ?: fallback?.let(find) }
-                if (target != null && module == null) {
-                    return CompletableFuture.failedFuture(IllegalArgumentException("Unknown source module: $target"))
-                }
-                val within = folder?.let { XdkSources.file(it) }?.takeIf { module == null }
-                val order =
-                    when {
-                        module != null -> graph.buildOrder(module.uri)
-
-                        within != null -> {
-                            val roots = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(within)) != null }
-                            val names = roots.flatMapTo(hashSetOf()) { root -> graph.buildOrder(root.uri).map { it.name } }
-                            graph.buildOrder().filter { it.name in names }
-                        }
-
-                        else -> graph.buildOrder()
-                    }
-                // the reason of what was asked for, the module or the folder's modules, as the editors give a folder's
                 val asked =
-                    module?.let { listOf(it.name) }
-                        ?: within?.let { folder ->
-                            graph.modules.values
-                                .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
-                                .map { it.name }
-                        }
-                graph.noEmbedded(asked ?: order.map { it.name })?.let { refused ->
-                    return CompletableFuture.failedFuture(requestFailed(refused.refusal))
-                }
+                    buildScope(target, fallback, folder)
+                        ?: return CompletableFuture.failedFuture(IllegalArgumentException("Unknown source module: $target"))
+                asked.refused?.let { return CompletableFuture.failedFuture(requestFailed(it.refusal)) }
+                val graph = asked.graph
+                val inputs = dependencies
+                val module = asked.module
+                val within = asked.within
+                val order = asked.order
                 val output = within ?: buildFolder(module ?: order.firstOrNull())
                 val scope = module?.uri ?: output.toURI().toString()
                 // the exact text the editor shows now, saved or not; later edits are not part of this build

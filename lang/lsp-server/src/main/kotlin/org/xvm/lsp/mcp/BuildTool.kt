@@ -77,6 +77,7 @@ internal fun buildReport(
             )
     return buildString {
         appendLine(outcome)
+        build.notes.forEach { appendLine("  $it") }
         modules.forEach { appendLine(line(it, roots)) }
         if (problems.isNotEmpty()) {
             val errors = problems.count { (it.second.severity ?: BuildDiagnostic.ERROR) == BuildDiagnostic.ERROR }

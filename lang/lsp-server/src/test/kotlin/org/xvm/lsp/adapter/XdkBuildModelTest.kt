@@ -492,6 +492,25 @@ class XdkBuildModelTest {
     }
 
     @Test
+    fun `a module whose inputs Gradle makes has the task that makes them, and no other does`() {
+        val ui = source("Ui.x", "module Ui {}")
+        val app = source("App.x", "module App {}")
+        val old = source("Old.x", "module Old {}")
+        val root = directory.toUri().toString()
+        val inputs =
+            model(
+                entry("ui", "main", listOf(ui)).with(
+                    mapOf("inputRoot" to root, "inputTask" to ":ui:prepareXtcInputs", "inputMakers" to listOf(":ui:buildGui")),
+                ),
+                entry("app", "main", listOf(app)).with(
+                    mapOf("inputRoot" to root, "inputTask" to ":app:prepareXtcInputs", "inputMakers" to emptyList<String>()),
+                ),
+                entry("old", "main", listOf(old)),
+            ).resolve()
+        assertThat(inputs.inputTasks).isEqualTo(mapOf("Ui" to XdkBuildModel.InputTask(root, ":ui:prepareXtcInputs")))
+    }
+
+    @Test
     fun `malformed overlapping and cyclic imports preserve the installed graph`() {
         CompilerTestSupport.configure()
         val root = source("Good.x", "module Good {}")

@@ -111,6 +111,8 @@ builds and runs, like IntelliJ's own setting for Gradle projects. It is stored w
 The embedded compiler is the default also in a project with a Gradle build. It builds with the
 language server's compiler and bundled XDK, so of the Gradle build's own settings only `xtcRun`'s
 method, arguments and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported;
+Gradle then also makes, before each build, the files that a module is compiled from and no one edits, such as a
+bundled web interface, and the build fails if Gradle does;
 embedded builds and runs in such a project say so in the Build tool window
 and Run console, with a link to the settings page, and a run's console says which of Gradle's
 settings it took. Choose **Gradle**

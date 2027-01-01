@@ -45,6 +45,8 @@ data class XdkBuildResult(
     val compiled: Map<File, String> = emptyMap(),
     val id: Long? = null,
     val artifacts: List<XdkDependency> = emptyList(),
+    /** What was done before the compile, for people to read ([org.xvm.lsp.protocol.BuildResponse.notes]). */
+    val notes: List<String> = emptyList(),
 )
 
 /** What an embedded build keeps of one module from the closure compile. */

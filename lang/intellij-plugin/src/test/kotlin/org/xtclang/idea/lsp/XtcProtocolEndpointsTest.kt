@@ -17,7 +17,7 @@ class XtcProtocolEndpointsTest {
         val client = messages(XtcLanguageClient::class.java)
 
         assertThat(client).containsExactlyInAnyOrderElementsOf(messages(XtcClientProtocol::class.java))
-        assertThat(client).contains("xtc/runOutput", "xtc/runExited", "xtc/testEvent", "xtc/debugMessage", "xtc/debugTask").hasSize(7)
+        assertThat(client).contains("xtc/runOutput", "xtc/runExited", "xtc/testEvent", "xtc/debugTask", "xtc/makeInputs").hasSize(8)
     }
 
     @Test

@@ -17,6 +17,23 @@ data class BuildParams(
     val write: Boolean? = null,
 )
 
+/**
+ * `xtc/makeInputs` parameters: the Gradle [tasks], by their paths in the build tree, that make files that [modules] are
+ * compiled from and that no one edits, such as a bundled web interface, all in one Gradle run in the directory [root], a
+ * file URI.
+ */
+data class MakeInputsParams(
+    val root: String = "",
+    val tasks: List<String> = emptyList(),
+    val modules: List<String> = emptyList(),
+)
+
+/** The end of an `xtc/makeInputs`: Gradle's exit code, when it has one, and the end of what it printed if it failed. */
+data class MakeInputsResult(
+    val exitCode: Int? = null,
+    val output: String? = null,
+)
+
 /** One module's outcome in an embedded build. */
 data class BuiltModule(
     val name: String = "",
@@ -39,14 +56,17 @@ data class BuildResponse(
     val modules: List<BuiltModule> = emptyList(),
     val diagnostics: List<DocumentDiagnostics> = emptyList(),
     val outputDirectory: String? = null,
+    /** What the build did before it compiled, for people to read: the Gradle tasks that made its modules' inputs. */
+    val notes: List<String> = emptyList(),
 ) {
     /**
-     * The build as a console shows it: a line for each module's outcome, `  ✓ module -> artifact`, `  - module (not
+     * The build as a console shows it: its [notes]; a line for each module's outcome, `  ✓ module -> artifact`, `  - module (not
      * built: a dependency failed)` or `  ✗ module`; then each diagnostic as `file:line:column: severity: message [code]`,
      * one-based, with the file's path where its document's URI names a local file; and `Build cancelled.` when it was.
      */
     fun summary(): List<String> =
         buildList {
+            notes.forEach { add("  $it") }
             modules.forEach { module ->
                 add(
                     when {

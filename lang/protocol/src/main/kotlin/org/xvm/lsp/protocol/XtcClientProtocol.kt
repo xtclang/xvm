@@ -54,4 +54,13 @@ interface XtcClientProtocol : LanguageClient {
     @JsonRequest("xtc/debugTask")
     fun debugTask(params: DebugTaskParams): CompletableFuture<DebugTaskResult> =
         CompletableFuture.failedFuture(UnsupportedOperationException("This client does not run debug tasks (${params.buildMode})"))
+
+    /**
+     * Runs the Gradle tasks that make what modules are about to be compiled from, as [MakeInputsParams] says, where the
+     * user sees and can stop them, and answers once they have ended; canceling the request ends them. A client that runs
+     * no Gradle leaves it out, and the modules are then compiled from the files that are there.
+     */
+    @JsonRequest("xtc/makeInputs")
+    fun makeInputs(params: MakeInputsParams): CompletableFuture<MakeInputsResult> =
+        CompletableFuture.failedFuture(UnsupportedOperationException("This client does not run Gradle"))
 }

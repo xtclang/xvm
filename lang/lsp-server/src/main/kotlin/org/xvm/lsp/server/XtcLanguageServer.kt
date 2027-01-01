@@ -205,6 +205,9 @@ class XtcLanguageServer internal constructor(
 
     /** What the Gradle project of each source module that the applied build model names runs it with. */
     private val runSettings = AtomicReference<Map<String, XdkRunSettings>>(emptyMap())
+
+    /** The task that makes each source module's inputs, by module name, from the applied build model. */
+    private val inputTasks = AtomicReference<Map<String, XdkBuildModel.InputTask>>(emptyMap())
     private val client: LanguageClient?
         get() = connectedClient.get()
 
@@ -216,7 +219,13 @@ class XtcLanguageServer internal constructor(
     internal val openRequests = ConcurrentHashMap<Any, String>()
     internal val partialResults = PartialResults(client = { client })
     private val embeddedRuns =
-        EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = workerLimits), runSettings = { runSettings.get() }) {
+        EmbeddedRuns(
+            adapter,
+            { client },
+            RunWorkerProcess(limits = workerLimits),
+            runSettings = { runSettings.get() },
+            inputTasks = { inputTasks.get() },
+        ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
         }
     private val debugSessions = DebugSessions(embeddedRuns, { client })
@@ -628,10 +637,11 @@ class XtcLanguageServer internal constructor(
 
     /**
      * Keeps what the applied build model [inputs] says of its modules, nothing without a model: what their Gradle projects
-     * run them with, which embedded runs take, and the projects, which the client hears of when they change.
+     * run them with, which embedded runs take, the tasks that make their inputs, and the projects, which the client hears of when they change.
      */
     private fun gradleModel(inputs: XdkBuildModel.Inputs?) {
         runSettings.set(inputs?.runs.orEmpty())
+        inputTasks.set(inputs?.inputTasks.orEmpty())
         gradleProjects(inputs?.projects.orEmpty())
     }
 
