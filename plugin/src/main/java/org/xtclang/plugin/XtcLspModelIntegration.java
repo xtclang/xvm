@@ -35,7 +35,7 @@ final class XtcLspModelIntegration {
 
     static void register(final Project project, final SourceSet sourceSet,
                          final TaskProvider<XtcCompileTask> compile,
-                         final TaskProvider<Copy> resources) {
+                         final TaskProvider<? extends Copy> resources) {
         final var root = project.getRootProject();
         final var rootTasks = root.getTasks();
         final var aggregate = rootTasks.findByName("exportXtcLspModel") == null

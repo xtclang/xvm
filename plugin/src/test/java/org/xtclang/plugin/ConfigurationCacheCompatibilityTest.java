@@ -195,6 +195,7 @@ class ConfigurationCacheCompatibilityTest {
         final var resources = Files.createDirectory(testProjectDir.resolve("extra-resources"));
         final var input = Files.writeString(resources.resolve("included.txt"), "first");
         Files.writeString(resources.resolve("excluded.txt"), "excluded");
+        final var removed = Files.writeString(resources.resolve("removed.txt"), "removed");
         final var sources = Files.createDirectories(testProjectDir.resolve("src/main/x"));
         Files.writeString(sources.resolve("Example.x"), "module Example {}");
         final var destination = testProjectDir.resolve("relocated-build").resolve(resourceDestination);
@@ -221,6 +222,13 @@ class ConfigurationCacheCompatibilityTest {
         assertTrue(unchanged.getOutput().contains("Configuration cache entry reused"));
         assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(":processXtcResources").getOutcome());
         assertEquals(TaskOutcome.UP_TO_DATE, unchanged.task(":compileXtc").getOutcome());
+
+        // the copy of a deleted resource goes, though others are left
+        assertTrue(Files.exists(destination.resolve("removed.txt")));
+        Files.delete(removed);
+        assertEquals(TaskOutcome.SUCCESS, runBuild("compileXtc").task(":processXtcResources").getOutcome());
+        assertFalse(Files.exists(destination.resolve("removed.txt")));
+        assertTrue(Files.exists(destination.resolve("included.txt")));
     }
 
     @Test

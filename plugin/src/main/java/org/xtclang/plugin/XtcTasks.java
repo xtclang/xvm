@@ -23,12 +23,12 @@ import java.util.Set;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.ConfigurationContainer;
 import org.gradle.api.logging.Logger;
-import org.gradle.api.tasks.Copy;
 import org.gradle.api.tasks.SourceSet;
 import org.gradle.api.tasks.TaskCollection;
 import org.gradle.api.tasks.TaskContainer;
 import org.gradle.api.tasks.TaskProvider;
 import org.gradle.language.base.plugins.LifecycleBasePlugin;
+import org.gradle.language.jvm.tasks.ProcessResources;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -105,7 +105,7 @@ public final class XtcTasks {
         final var compileTaskName = getCompileTaskName(sourceSet);
         final var compileTask = tasks.register(compileTaskName, XtcCompileTask.class, project, sourceSet);
         final var processResourcesTaskName = XtcSourceSets.getProcessResourcesTaskName(sourceSet);
-        final var processResourcesTask = tasks.register(processResourcesTaskName, Copy.class);
+        final var processResourcesTask = tasks.register(processResourcesTaskName, ProcessResources.class);
         final var classesTaskName = getClassesTaskName(sourceSet);
         final var classesTask = tasks.named(classesTaskName);
 
