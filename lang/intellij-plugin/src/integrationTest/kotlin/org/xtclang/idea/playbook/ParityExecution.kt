@@ -2061,12 +2061,13 @@ private const val SELECT_BUILD_MODE = "xtc.selectBuildMode"
 
 /**
  * Whether the Gradle build of a Build Project, [built], ran [task]: Gradle's output in the Build tool window has the task's
- * line without an outcome, such as UP-TO-DATE or NO-SOURCE, which a task that did not run has after its name.
+ * line without an outcome, such as UP-TO-DATE or NO-SOURCE, which a task that did not run has after its name; or the
+ * build cache had the task's output, of an earlier build of the same inputs.
  */
 private fun ran(
     built: JsonObject,
     task: String,
-): Boolean = built.string("text").lines().any { it.trim() == "> Task $task" }
+): Boolean = built.string("text").lines().any { it.trim() in setOf("> Task $task", "> Task $task FROM-CACHE") }
 
 /** The Gradle task that compiles a project's main Ecstasy module. */
 private const val GRADLE_COMPILE = ":compileXtc"
