@@ -588,7 +588,10 @@ internal class XdkCompileEngine(
             builds[step.module.name] =
                 CachedBuild(
                     step.key ?: BuildKey(XdkSources.Inputs.NONE, step.inputs.modules.mapValues { (_, artifact) -> artifact.revision }),
-                    step.inputs.modules,
+                    // a module that did not compile is compared by its key alone
+                    step.inputs.modules
+                        .takeIf { analysis.artifact != null }
+                        .orEmpty(),
                     analysis.artifact,
                     analysis.diagnostics,
                     analysis.documentUris,
@@ -596,7 +599,7 @@ internal class XdkCompileEngine(
         }
     }
 
-    /** Exact source inputs and dependency revisions that determine whether a compiled module can be reused. */
+    /** The exact source inputs and dependency revisions of a compile, whose outcome answers one of the same without more. */
     private data class BuildKey(
         val sources: XdkSources.Inputs,
         val dependencies: Map<String, String>,
@@ -604,7 +607,7 @@ internal class XdkCompileEngine(
 
     /**
      * Reusable build output and diagnostics indexed by the exact inputs that give them, with the [dependencies] of those
-     * inputs, which a later compile's are compared with.
+     * inputs, whose APIs a later compile's are compared with; none for a module that did not compile.
      */
     private data class CachedBuild(
         val key: BuildKey,

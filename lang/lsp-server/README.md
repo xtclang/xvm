@@ -158,8 +158,8 @@ of their dependencies (`XdkCompileEngine`'s `build`):
 - The server's planner decides each module's turn as an editor's compile does. A module that lacks
   a declared dependency is skipped. One whose own sources match its last compile's reuses that
   compile's module, unless the build asks to rebuild, if the API of every module it depends on is the
-  same too: Gradle's rule, so an edit in a method's body compiles its own module alone. Every other
-  module compiles.
+  same too: Gradle's rule, so an edit in a method's body usually compiles its own module alone. Every
+  other module compiles.
 - As each module's group finishes, the planner records its outcome, so that the next compile can
   reuse it, and turns it into the build's answer for the module. When the client cancels
   the build, the planner cancels the call. When a module's files changed on disk while it compiled,

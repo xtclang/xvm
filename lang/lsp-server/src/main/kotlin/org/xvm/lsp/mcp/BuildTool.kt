@@ -138,8 +138,8 @@ private const val DESCRIPTION =
         "server's memory, which $XTC_RUN and $XTC_TEST reuse, and says each module's outcome and the build's " +
         "errors and warnings. `write` also writes them as .xtc files to a workspace folder's build folder, as an " +
         "editor's Build does, for use outside the server, and names each file. `module` builds a module, as $XTC_STATUS " +
-        "lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module whose " +
-        "sources and dependencies an earlier compile had is reused, unless `rebuild`. It builds the files as they are " +
+        "lists it, and those it depends on; `folder` a workspace folder's modules; neither, every module. A module is " +
+        "reused when its sources and the API of what it depends on are as they were, unless `rebuild`. It builds the files as they are " +
         "on disk. A module of a folder whose Gradle build has another XDK, or whose modules replace the XDK's own, is " +
         "refused, with the reason, and so is a build that includes one: build it with Gradle."
 
