@@ -64,6 +64,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             // NOTE: The javaexec task does this automatically, but it is hard to configure it as detachable,
             //   and the ProcessBuilder solution is not Java centric, and is more extensible.
             final var streamThreads = copyProcessStreams(process, streamPlan);
+            process.getOutputStream().close(); // no input
             final int exitCode = waitForProcess(process);
             for (final var thread : streamThreads) {
                 thread.join();
@@ -117,6 +118,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             final Process process = pb.start();
             // Copy streams if needed (when inheritIO doesn't work due to Gradle redirects)
             final List<Thread> streamThreads = copyProcessStreams(process, streamPlan);
+            process.getOutputStream().close(); // no input
             final int exitCode = waitForProcess(process);
             for (final Thread thread : streamThreads) {
                 thread.join();
@@ -235,7 +237,8 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
 
     /**
      * Waits for the process as {@link #waitForProcess} does, and gives it the build's input meanwhile. The copying stops
-     * with the process, as the rest of the input is the next program's.
+     * with the process, so that what Gradle has not passed on yet is left for the next program. What is piped into Gradle
+     * may all reach the first one, and programs that run at the same time share the input in no certain way.
      */
     private int waitWithInput(final Process process) throws InterruptedException {
         final var thread = new Thread(() -> {

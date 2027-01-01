@@ -23,9 +23,6 @@ public class AttachedStrategy<T extends XtcLauncherTask<?>> extends ForkedStrate
         // Leave streams as PIPE (default) and manually copy them
         // Only a program that is run reads what the user types; a compile and a test run have no input
         final boolean copyStdin = task instanceof XtcRunTask && !(task instanceof XtcTestTask);
-        if (!copyStdin) {
-            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-        }
 
         boolean copyStdout = true;
         if (task.hasStdoutRedirect()) {

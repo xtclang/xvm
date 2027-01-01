@@ -32,7 +32,8 @@ across tasks and builds, see [Embedded Compilation](#embedded-compilation).
 Each Gradle source set gets an Ecstasy source directory and a compile task. For example, `compileXtc`
 compiles `src/main/x` into `build/xtc/main/lib`. The `compileTestXtc` task compiles `src/test/x` with
 the main modules on its module path. Use `runXtc` to run a program and `testXtc` to run its tests.
-A program that `runXtc` runs reads what you type, or what you pipe into Gradle. Tests have no input.
+A program that `runXtc` runs reads what you type, or what you pipe into Gradle. If a build runs several
+programs, piped input may all go to the first. Tests have no input.
 
 ## Configuration
 
