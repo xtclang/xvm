@@ -85,7 +85,10 @@ internal class XdkSources
                         .takeWhile { it != boundary }
                         .forEach { directory -> getOrPut(directory.parentFile) { linkedMapOf() }[directory] = SourceEntry(directory, true) }
                 }
-            }.mapValues { (_, files) -> files.values.sortedBy { it.file().name } }
+            }.mapValues { (_, files) ->
+                // as the compiler lists a directory: the order of the files is that of their contents in the module
+                files.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.file().name })
+            }
 
         val sourceUris: Map<String, String> = this.text.keys.associate { it.path to uri(it) }
 
