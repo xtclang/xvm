@@ -107,6 +107,8 @@ incompatible change to an `xtc/` message; a new message or an optional new field
 | `xtc/build` | request | Build modules and their dependencies |
 | `xtc/run` | request | Build, then run a module's entry method or its tests |
 | `xtc/stopRun`, `xtc/runInput` | request | Stop a run; send it console input |
+| `xtc/importGradle` | request | Import a Gradle build's model |
+| `xtc/runGradle` | request | Run a Gradle command, with a run's output, input and stop |
 | `xtc/runLenses` | request | A document's Run lenses |
 | `xtc/tests` | request | Each module's xunit tests, as a tree |
 | `xtc/debugStart`, `xtc/debugEnd` | request, notification | Start and end a debug (DAP) session carried over the LSP connection |
@@ -116,7 +118,7 @@ incompatible change to an `xtc/` message; a new message or an optional new field
 | `xtc/replacedLibraries` | to the client | Bundled libraries the workspace replaces, and folders that must build with Gradle |
 | `xtc/gradleProjects` | to the client | The Gradle project of each source module |
 | `xtc/debugTask` | request to the client | Run a module's Gradle task or `xtc run` under the debugger |
-| `xtc/mayRunGradle` | request to the client | Whether the server may run Gradle to make files that a build is about to compile |
+| `xtc/mayRunGradle` | request to the client | Whether the user trusts the workspace, so that the server may run its Gradle build |
 
 The message and parameter types are in [`lang/protocol`](../protocol/src/main/kotlin/org/xvm/lsp/protocol/).
 Clients other than the two editors should use only `xtc/busy`, `xtc/healthCheck`,
@@ -125,8 +127,8 @@ editors' own features and change with them.
 
 ### Embedded build and run
 
-The compiler adapter can build, run, test and debug source modules without Gradle. The editors call
-this their *embedded* build mode. Other adapters refuse these requests.
+The compiler adapter can build, run, test and debug source modules without Gradle, except that Gradle
+first makes the inputs that the imported model says it makes. The editors call this their *embedded* build mode. Other adapters refuse these requests.
 
 - A build compiles the text the server holds, including unsaved buffers. It shares the compile
   queue with editor analysis and reuses a module whose inputs have not changed.

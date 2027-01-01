@@ -1,6 +1,7 @@
 package org.xvm.lsp.server
 
 import org.gradle.tooling.BuildCancelledException
+import org.gradle.tooling.BuildException
 import org.gradle.tooling.CancellationTokenSource
 import org.gradle.tooling.ConfigurableLauncher
 import org.gradle.tooling.GradleConnectionException
@@ -43,13 +44,14 @@ internal interface Gradle {
 
     /**
      * Runs Gradle with the [arguments] of a command line, tasks and options, for the build in [root], with [console] as its
-     * input and output. It fails with a [GradleFailure]. Canceling it asks Gradle to stop, with what its tasks run; it ends,
-     * as canceled, once Gradle has.
+     * input and output. It fails with a [GradleFailure]. The end of [stop] asks Gradle to stop, with what its tasks run; the
+     * command ends, as canceled, once Gradle has.
      */
     fun command(
         root: File,
         arguments: List<String>,
         console: GradleConsole,
+        stop: CompletableFuture<*>,
     ): CompletableFuture<Unit>
 }
 
@@ -60,15 +62,19 @@ internal class GradleConsole(
     val errors: OutputStream,
 )
 
-/** A Gradle run that failed, with the end of what Gradle printed, which says what went wrong, as the message. */
+/** A Gradle run that failed, with what went wrong as the message: the end of what Gradle printed, or the reasons of [cause]. */
 internal class GradleFailure(
     message: String,
     cause: GradleConnectionException,
-) : RuntimeException(message, cause)
+) : RuntimeException(message, cause) {
+    /** Whether Gradle itself has printed what went wrong, as it does for a build that fails, not for one it cannot run. */
+    val printed = cause is BuildException
+}
 
 /**
  * Gradle by its Tooling API, in the Gradle daemon that the build's wrapper asks for, which a command line's Gradle with the
- * same Java shares.
+ * same Java shares. It runs on the Java that the build or the user's Gradle settings choose, or else on the server's, which
+ * is as new as the Ecstasy plugin needs.
  */
 internal object ToolingGradle : Gradle {
     override fun run(
@@ -101,9 +107,11 @@ internal object ToolingGradle : Gradle {
         root: File,
         arguments: List<String>,
         console: GradleConsole,
+        stop: CompletableFuture<*>,
     ): CompletableFuture<Unit> {
-        val stop = GradleConnector.newCancellationTokenSource()
-        return connected(root, stop, EndsWithGradle(stop)) { connection, prepare, _ ->
+        val source = GradleConnector.newCancellationTokenSource()
+        stop.whenComplete { _, _ -> source.cancel() }
+        return connected(root, source) { connection, prepare, _ ->
             connection
                 .newBuild()
                 .also(prepare)
@@ -115,27 +123,17 @@ internal object ToolingGradle : Gradle {
         }
     }
 
-    /** A run that a cancel only asks to [stop], so that it ends when Gradle does. */
-    private class EndsWithGradle(
-        private val stop: CancellationTokenSource,
-    ) : CompletableFuture<Unit>() {
-        override fun cancel(mayInterruptIfRunning: Boolean): Boolean {
-            stop.cancel()
-            return !isDone
-        }
-    }
-
     /**
      * What [use] has Gradle do with the build in [root], on a thread of its own. [use] gives each launcher to its second
-     * parameter, which sets where the output goes and that [stop] cancels it, and has what was printed from its third. The
-     * answer is [result].
+     * parameter, which sets where the output goes and that [stop] cancels it, and has what was printed from its
+     * third. Canceling the answer does that too.
      */
     private fun <T> connected(
         root: File,
         stop: CancellationTokenSource = GradleConnector.newCancellationTokenSource(),
-        result: CompletableFuture<T> = CompletableFuture(),
         use: (ProjectConnection, (ConfigurableLauncher<*>) -> Unit, () -> String) -> T,
     ): CompletableFuture<T> {
+        val result = CompletableFuture<T>()
         result.whenComplete { _, _ -> if (result.isCancelled) stop.cancel() }
         Thread.ofVirtual().name("gradle-run").start {
             // one stream, so that the end of the output is the end of both
@@ -146,7 +144,12 @@ internal object ToolingGradle : Gradle {
                     GradleConnector.newConnector().forProjectDirectory(root).connect().use { connection ->
                         use(
                             connection,
-                            { it.withCancellationToken(stop.token()).setStandardOutput(output).setStandardError(output) },
+                            {
+                                it
+                                    .withCancellationToken(stop.token())
+                                    .setStandardOutput(output)
+                                    .setStandardError(output)
+                            },
                             printed,
                         )
                     }
@@ -155,24 +158,30 @@ internal object ToolingGradle : Gradle {
                 result.completeExceptionally(CancellationException())
             } catch (e: GradleConnectionException) {
                 result.completeExceptionally(GradleFailure(failure(e, printed()), e))
-            } catch (e: RuntimeException) {
+            } catch (e: Throwable) {
+                // an error too, as whoever waits for the result would wait forever
                 result.completeExceptionally(e)
             }
         }
         return result
     }
 
-    /** The end of what Gradle printed, or, when it printed nothing, as when it did not start, the reasons of [failure]. */
+    /** The end of what Gradle printed and, unless that says what went wrong, the reasons of [failure]. */
     private fun failure(
         failure: GradleConnectionException,
         printed: String,
-    ): String =
-        printed
-            .trim()
-            .lines()
-            .takeLast(SHOWN_LINES)
+    ): String {
+        val end = printed.trim().lines().takeLast(SHOWN_LINES)
+        // a failure's message often has its cause's
+        val reasons =
+            generateSequence<Throwable>(failure) { it.cause }
+                .mapNotNull { it.message?.trim() }
+                .fold(emptyList<String>()) { said, reason -> if (said.any { reason in it }) said else said + reason }
+        return (if (failure is BuildException && printed.isNotBlank()) end else end + reasons)
+            .filter { it.isNotEmpty() || printed.isNotBlank() }
             .joinToString("\n")
-            .ifEmpty { generateSequence<Throwable>(failure) { it.cause }.mapNotNull { it.message }.distinct().joinToString("\n") }
+            .trim()
+    }
 
     /** How much of a failed Gradle's output its failure has. */
     private const val SHOWN_LINES = 40

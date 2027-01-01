@@ -15,6 +15,7 @@ import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.lsp.run.RunWorker
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.nio.file.Path
@@ -66,7 +67,8 @@ class GradleCommandsTest {
         start("-q", "ask", "-Pword=name")
         // the prompt ends in no new line, and comes before anything is typed
         awaitAsserted { assertThat(client.output()).isEqualTo("name åäö? ") }
-        assertThat(commands.input(RunInputParams(RUN, "Åke\n"))).isTrue()
+        // a last line may end with the input
+        assertThat(commands.input(RunInputParams(RUN, "Åke", end = true))).isTrue()
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 0))
         assertThat(client.output()).isEqualTo("name åäö? hello Åke\n")
         assertThat(client.errors()).startsWith("pid ")
@@ -81,13 +83,32 @@ class GradleCommandsTest {
     }
 
     @Test
+    fun `a command that Gradle cannot run exits with the reason`() {
+        start("--no-such-option")
+        val exited = client.exited.awaited()
+        assertThat(exited.exitCode).isEqualTo(1)
+        assertThat(client.errors() + exited.error.orEmpty()).containsOnlyOnce("Unknown command-line option '--no-such-option'")
+    }
+
+    @Test
     fun `stopping a command ends the program that it runs`() {
         start("-q", "ask", "-Pword=wait")
         commands.input(RunInputParams(RUN, "Åke\n"))
-        awaitAsserted { assertThat(client.output()).endsWith("hello Åke\n") }
-        val program = ProcessHandle.of(Regex("pid (\\d+)").find(client.errors())!!.groupValues[1].toLong()).get()
+        awaitAsserted {
+            assertThat(client.output()).endsWith("hello Åke\n")
+            assertThat(client.errors()).containsPattern(PID)
+        }
+        val program =
+            ProcessHandle
+                .of(
+                    PID
+                        .toRegex()
+                        .find(client.errors())!!
+                        .groupValues[1]
+                        .toLong(),
+                ).get()
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
-        assertThat(client.exited.awaited().exitCode).isEqualTo(1)
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
         assertThat(program.isAlive).isFalse()
         assertThat(commands.stop(StopRunParams(RUN))).isFalse()
     }
@@ -106,7 +127,7 @@ class GradleCommandsTest {
         start("ask")
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
         answer.complete(true)
-        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1))
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
         assertThat(client.output() + client.errors()).isEmpty()
     }
 
@@ -140,5 +161,8 @@ class GradleCommandsTest {
 
     private companion object {
         const val RUN = "run-1"
+
+        /** The program's line with its process ID, whole. */
+        const val PID = "pid (\\d+)\\R"
     }
 }

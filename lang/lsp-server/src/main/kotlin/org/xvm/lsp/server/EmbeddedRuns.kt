@@ -96,8 +96,8 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
-    /** Makes what the source modules are compiled from and no one edits, by the same build model. */
-    private val inputs: GradleInputs = GradleInputs(GradleRuns(client)),
+    /** Makes what the modules it is given are compiled from and no one edits, and answers what it did, for people to read. */
+    private val makeInputs: (List<String>) -> CompletableFuture<List<String>> = { CompletableFuture.completedFuture(emptyList()) },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
@@ -187,7 +187,7 @@ internal class EmbeddedRuns(
         rebuild: Boolean = false,
         write: Boolean = false,
     ): CompletableFuture<XdkBuildResult> =
-        inputs.make(compiler.builtModules(target, fallback, folder)).composeCancellable { notes ->
+        makeInputs(compiler.builtModules(target, fallback, folder)).composeCancellable { notes ->
             compiler.buildAsync(target, rebuild, fallback, folder, write).mapCancellable { it.copy(notes = notes) }
         }
 

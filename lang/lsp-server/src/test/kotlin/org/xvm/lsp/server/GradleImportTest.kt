@@ -72,7 +72,7 @@ class GradleImportTest {
 
         val last = joined.readText()
         directory.resolve("two/model.json").writeText("{}")
-        assertThatThrownBy { import() }
+        assertThatThrownBy { import() }.rootCause().hasMessageContaining("model of two cannot be used")
         directory.resolve("two/build.gradle.kts").writeText("error(\"no such build\")")
         assertThatThrownBy { import() }.rootCause().hasMessageContaining("no such build")
         assertThat(joined).hasContent(last)
@@ -82,12 +82,12 @@ class GradleImportTest {
     fun `a project that is not trusted is not imported, nor one without the plugin`() {
         assertThatThrownBy { import(trusted = false) }.rootCause().hasMessageContaining("Trust this project")
         directory.resolve("settings.gradle.kts").writeText("")
-        assertThatThrownBy { import() }.rootCause().hasMessageContaining("uses the Ecstasy plugin")
+        assertThat(import()).isNull()
         assertThat(joined).doesNotExist()
     }
 
     @Test
-    fun `a second import of a build is refused while one runs, and a canceled one stops Gradle`() {
+    fun `a second import of a build is refused while one runs, and one may start after a canceled one`() {
         val asked = mutableListOf<CompletableFuture<Boolean>>()
         val client = client { CompletableFuture<Boolean>().also(asked::add) }
         GradleRuns({ client }).use { runs ->
@@ -104,9 +104,9 @@ class GradleImportTest {
     private fun import(
         prepare: Boolean = false,
         trusted: Boolean = true,
-    ) {
+    ): Path? {
         val client = client { CompletableFuture.completedFuture(trusted) }
-        GradleRuns({ client }).use { GradleImport(it).import(ImportGradleParams(uri(directory), prepare)).awaited() }
+        return GradleRuns({ client }).use { GradleImport(it).import(ImportGradleParams(uri(directory), prepare)).awaited() }
     }
 
     private fun client(allowed: () -> CompletableFuture<Boolean>): LanguageClient =

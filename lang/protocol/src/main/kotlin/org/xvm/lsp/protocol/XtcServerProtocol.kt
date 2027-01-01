@@ -67,11 +67,11 @@ interface XtcServerProtocol : LanguageServer {
 
     /**
      * Imports what a Gradle build and the builds that it includes know of their modules, into the file
-     * `.gradle/xtc/lsp-workspace.json` of the build's directory, whose URI is the answer. Fails with Gradle's message, and
-     * then writes nothing.
+     * `.gradle/xtc/lsp-workspace.json` of the build's directory, whose URI is the answer; null where none of them has the
+     * Ecstasy plugin. Fails with the reason, Gradle's output where Gradle failed, and then leaves that file as it was.
      */
     @JsonRequest("xtc/importGradle")
-    fun importGradle(params: ImportGradleParams): CompletableFuture<String>
+    fun importGradle(params: ImportGradleParams): CompletableFuture<String?>
 
     /** Embedded build through the compiler's queue, into memory, and as files where [BuildParams.write] asks for them. */
     @JsonRequest("xtc/build")

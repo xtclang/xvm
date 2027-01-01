@@ -59,9 +59,9 @@ interface XtcClientProtocol : LanguageClient {
         CompletableFuture.failedFuture(UnsupportedOperationException("This client does not run debug tasks (${params.buildMode})"))
 
     /**
-     * Whether the server may run the Gradle build in the directory that [MayRunGradleParams] names, as it does before an
-     * embedded build of modules that are compiled from files which the build makes: whether the user trusts the workspace,
-     * which only the client knows. The server shows the run as progress, which can cancel it.
+     * Whether the server may run the Gradle build in the directory that [MayRunGradleParams] names, for an embedded build's
+     * inputs, an import or a command of the client's: whether the user trusts the workspace, which only the client knows.
+     * The server shows a run for an embedded build's inputs as progress, which can cancel it; the client shows the others.
      */
     @JsonRequest("xtc/mayRunGradle")
     fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = notImplemented()

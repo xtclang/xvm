@@ -1,6 +1,7 @@
 package org.xvm.lsp.server
 
 import org.eclipse.lsp4j.services.LanguageClient
+import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.xdk.requestFailed
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunGradleParams
@@ -9,13 +10,13 @@ import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.StopRunParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.unwrapped
-import java.io.File
+import org.xvm.lsp.run.RunWorker
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
@@ -28,24 +29,10 @@ internal class GradleCommands(
     private val gradle: GradleRuns,
     private val client: () -> LanguageClient?,
 ) {
-    /** A command, from the client's request to its end, and what the client types to it. */
+    /** A command, from the client's request to its end: what the client types to it, and its [stop], once it asks for that. */
     private class Command {
         val input = TypedInput()
-        private var run: CompletableFuture<Unit>? = null
-        private var stopped = false
-
-        /** Runs [gradle] and answers with its run, unless a stop came first. */
-        @Synchronized
-        fun run(gradle: () -> CompletableFuture<Unit>): CompletableFuture<Unit>? {
-            if (!stopped) run = gradle()
-            return run
-        }
-
-        @Synchronized
-        fun stop() {
-            stopped = true
-            run?.cancel(true)
-        }
+        val stop = CompletableFuture<Unit>()
     }
 
     private val commands = ConcurrentHashMap<String, Command>()
@@ -56,43 +43,47 @@ internal class GradleCommands(
         if (commands.putIfAbsent(params.runId, command) != null) {
             return CompletableFuture.failedFuture(requestFailed("The run ${params.runId} is already running"))
         }
-        gradle.allowed(params.root).whenComplete { allowed, failure ->
-            when {
-                failure != null -> exited(params.runId, 1, failure.unwrapped().message)
-                allowed -> run(params, command)
-                else -> exited(params.runId, 1, "Trust this project to run its Gradle build")
+        val output = ClientOutput(params.runId, error = false)
+        val errors = ClientOutput(params.runId, error = true)
+        gradle
+            .trusted(params.root)
+            .composeCancellable { build ->
+                // a stop that came first has nothing to stop
+                if (command.stop.isDone) throw CancellationException()
+                build.command(params.arguments, GradleConsole(command.input, output, errors), command.stop)
+            }.whenComplete { _, failure ->
+                command.input.end()
+                val reason = failure?.unwrapped()
+                val exitCode =
+                    when (reason) {
+                        null -> 0
+                        is CancellationException -> RunWorker.STOPPED
+                        else -> 1
+                    }
+                exited(params.runId, exitCode, reason?.let(::reason))
             }
-        }
         return CompletableFuture.completedFuture(null)
     }
 
-    private fun run(
-        params: RunGradleParams,
-        command: Command,
-    ) {
-        val output = ClientOutput(params.runId, error = false)
-        val errors = ClientOutput(params.runId, error = true)
-        val console = GradleConsole(command.input, output, errors)
-        val run = command.run { gradle.command(File(URI(params.root)), params.arguments, console) } ?: return exited(params.runId, 1)
-        run.whenComplete { _, failure ->
-            command.input.end()
-            // a command that failed has printed why, but for one that Gradle did not start
-            val silent = failure?.takeUnless { run.isCancelled || output.printed || errors.printed }
-            exited(params.runId, if (failure == null) 0 else 1, silent?.message)
-        }
-    }
+    /** What to tell of a command that ended with [failure]: nothing of a stop, nor of what Gradle has printed itself. */
+    private fun reason(failure: Throwable): String? =
+        failure.takeUnless { it is CancellationException || (it as? GradleFailure)?.printed == true }?.let { it.message ?: it.toString() }
 
     private fun exited(
         runId: String,
         exitCode: Long,
-        error: String? = null,
+        error: String?,
     ) {
         commands -= runId
         (client() as? XtcClientProtocol)?.runExited(RunExitedParams(runId, exitCode, error))
     }
 
     /** Stops the command, with the programs that it runs, which then exits once they have ended; false for no such command. */
-    fun stop(params: StopRunParams): Boolean = params.runId?.let(commands::get)?.stop() != null
+    fun stop(params: StopRunParams): Boolean {
+        val command = params.runId?.let(commands::get) ?: return false
+        command.stop.complete(Unit)
+        return true
+    }
 
     /** Gives the command what the client types; false when it is none of the running ones. */
     fun input(params: RunInputParams): Boolean {
@@ -116,9 +107,6 @@ internal class GradleCommands(
         /** The bytes of a character whose end is not printed yet. */
         private var rest = ByteArray(0)
 
-        @Volatile var printed = false
-            private set
-
         override fun write(byte: Int) = write(byteArrayOf(byte.toByte()))
 
         @Synchronized
@@ -132,7 +120,6 @@ internal class GradleCommands(
             decoder.decode(from, text, false)
             rest = ByteArray(from.remaining()).also(from::get)
             if (text.flip().isEmpty()) return
-            printed = true
             (client() as? XtcClientProtocol)?.runOutput(RunOutputParams(runId, text.toString(), error.takeIf { it }))
         }
     }

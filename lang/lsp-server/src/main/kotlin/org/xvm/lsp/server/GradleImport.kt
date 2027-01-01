@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.mapFailureCancellable
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
@@ -11,12 +12,12 @@ import org.xvm.lsp.adapter.xdk.requestFailed
 import org.xvm.lsp.protocol.ImportGradleParams
 import org.xvm.lsp.protocol.unwrapped
 import java.io.File
-import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,31 +33,33 @@ internal class GradleImport(
     private val running = ConcurrentHashMap.newKeySet<File>()
 
     /**
-     * Imports the build in the directory of [params]; the result is the file of the joined model. It fails while another
-     * import of the build runs, and writes nothing on a failure.
+     * Imports the build in the directory of [params]; the result is the file of the joined model, or null where no build has
+     * the Ecstasy plugin. It fails while another import of the build runs, and writes nothing on a failure.
      */
-    fun import(params: ImportGradleParams): CompletableFuture<Path> {
-        val root = File(URI(params.root))
+    fun import(params: ImportGradleParams): CompletableFuture<Path?> {
+        val root = GradleRuns.directory(params.root)
         if (!running.add(root)) return CompletableFuture.failedFuture(requestFailed("An import of ${root.name} is already running"))
         return gradle
-            .allowed(params.root)
-            .composeCancellable { allowed ->
-                if (allowed) {
-                    gradle.find(root, if (params.prepare) PREPARE else EXPORT)
-                } else {
-                    CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
-                }
-            }.composeCancellable { found ->
-                if (found.tasks.isEmpty()) {
-                    CompletableFuture.failedFuture(requestFailed("No build of ${root.name} uses the Ecstasy plugin"))
-                } else {
-                    gradle.run(root, found.tasks.keys.toList()).composeCancellable {
-                        CompletableFuture.completedFuture(write(root.toPath(), found))
+            .trusted(params.root)
+            .composeCancellable { build ->
+                build.find(if (params.prepare) PREPARE else EXPORT).composeCancellable { found ->
+                    if (found.tasks.isEmpty()) {
+                        CompletableFuture.completedFuture<Path?>(null)
+                    } else {
+                        build.run(found.tasks.keys.toList()).composeCancellable {
+                            CompletableFuture.completedFuture(write(root.toPath(), found))
+                        }
                     }
                 }
             }.mapFailureCancellable { failure ->
-                val reason = failure.unwrapped()
-                if (reason is GradleFailure) requestFailed("Gradle failed:\n${reason.message}") else reason
+                when (val reason = failure.unwrapped()) {
+                    is GradleFailure -> requestFailed("Gradle failed:\n${reason.message}")
+
+                    is ResponseErrorException, is CancellationException -> reason
+
+                    // of any other failure, such as of a file, the client would hear only of an internal error
+                    else -> requestFailed("The import failed: $reason")
+                }
             }.also { import -> import.whenComplete { _, _ -> running -= root } }
     }
 

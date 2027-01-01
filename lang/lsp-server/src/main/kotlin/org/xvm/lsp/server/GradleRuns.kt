@@ -2,12 +2,16 @@ package org.xvm.lsp.server
 
 import org.eclipse.lsp4j.services.LanguageClient
 import org.slf4j.LoggerFactory
+import org.xvm.lsp.adapter.composeCancellable
+import org.xvm.lsp.adapter.xdk.requestFailed
 import org.xvm.lsp.protocol.MayRunGradleParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.notImplemented
 import org.xvm.lsp.protocol.unwrapped
 import java.io.Closeable
 import java.io.File
+import java.net.URI
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
@@ -25,60 +29,92 @@ internal class GradleRuns(
     /** The client's answers and the runs that are waited for. */
     private val waiting = ConcurrentHashMap.newKeySet<CompletableFuture<*>>()
 
-    /** Whether Gradle may run the build in the directory [root], a URI; fails where the client does not know. */
-    fun allowed(root: String): CompletableFuture<Boolean> =
+    @Volatile
+    private var closed = false
+
+    /** The build in the directory [root], a URI, once the client says that the user trusts it; fails where that is not so. */
+    fun trusted(root: String): CompletableFuture<TrustedBuild> =
         waitFor((client() as? XtcClientProtocol)?.mayRunGradle(MayRunGradleParams(root)) ?: notImplemented())
+            .composeCancellable { allowed ->
+                if (allowed) {
+                    CompletableFuture.completedFuture(TrustedBuild(directory(root)))
+                } else {
+                    CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
+                }
+            }
 
-    /**
-     * Runs [tasks] of the build in [root]; the result is what Gradle printed. A run with a [title] is shown as progress with
-     * the task that runs; one without is for a request that the client shows itself.
-     */
-    fun run(
-        root: File,
-        tasks: List<String>,
-        title: String? = null,
-    ): CompletableFuture<String> {
-        logger.info("running Gradle in {}: {}", root, tasks)
-        val task = AtomicReference("Starting Gradle")
-        return waitFor(gradle.run(root, tasks, task::set))
-            .also { run -> title?.let { progress?.track(it, null, run, task::get) } }
-            // the run itself is the answer, as a cancel of a stage after it would not stop it
-            .also { run -> run.whenComplete { printed, _ -> printed?.let { logger.info("Gradle ran {}\n{}", tasks, it) } } }
-    }
+    /** A build, in the directory [root], that the user trusts, so that Gradle may run it; [trusted] gives it. */
+    inner class TrustedBuild internal constructor(
+        private val root: File,
+    ) {
+        /**
+         * Runs [tasks]; the result is what Gradle printed. A run with a [title] is shown as progress with the task that runs;
+         * one without is for a request that the client shows itself.
+         */
+        fun run(
+            tasks: List<String>,
+            title: String? = null,
+        ): CompletableFuture<String> {
+            val task = AtomicReference("Starting Gradle")
+            return logged(tasks, gradle.run(root, tasks, task::set))
+                .also { run -> title?.let { progress?.track(it, null, run, task::get) } }
+        }
 
-    /** The tasks named [name] of the builds in the build tree of [root]. */
-    fun find(
-        root: File,
-        name: String,
-    ): CompletableFuture<GradleTasks> = waitFor(gradle.find(root, name))
+        /** The tasks named [name] of the builds in the build tree. */
+        fun find(name: String): CompletableFuture<GradleTasks> = waitFor(gradle.find(root, name))
 
-    /** Runs a command line's [arguments] for the build in [root], with [console] as its input and output. */
-    fun command(
-        root: File,
-        arguments: List<String>,
-        console: GradleConsole,
-    ): CompletableFuture<Unit> {
-        logger.info("running Gradle in {}: {}", root, arguments)
-        return waitFor(gradle.command(root, arguments, console))
+        /** Runs a command line's [arguments] with [console] as its input and output, until it ends or [stop] does. */
+        fun command(
+            arguments: List<String>,
+            console: GradleConsole,
+            stop: CompletableFuture<*>,
+        ): CompletableFuture<Unit> = logged(arguments, gradle.command(root, arguments, console, stop))
+
+        /** [run] of Gradle with [arguments], which is itself the answer, as a cancel of a stage after it would not stop it. */
+        private fun <T> logged(
+            arguments: List<String>,
+            run: CompletableFuture<T>,
+        ): CompletableFuture<T> {
+            logger.info("running Gradle in {}: {}", root, arguments)
+            run.whenComplete { printed, failure ->
+                when {
+                    failure == null -> logger.info("Gradle ran {}\n{}", arguments, (printed as? String).orEmpty())
+                    run.isCancelled -> logger.info("Gradle was stopped: {}", arguments)
+                    else -> logger.warn("Gradle failed: {}", arguments, failure)
+                }
+            }
+            return waitFor(run)
+        }
     }
 
     private fun <T> waitFor(result: CompletableFuture<T>): CompletableFuture<T> {
         waiting += result
         result.whenComplete { _, _ -> waiting -= result }
+        // after it is added, so that either this or close() stops it
+        if (closed) result.cancel(true)
         return result
     }
 
-    override fun close() = waiting.toList().forEach { it.cancel(true) }
+    override fun close() {
+        closed = true
+        waiting.toList().forEach { it.cancel(true) }
+    }
 
-    private companion object {
-        val logger = LoggerFactory.getLogger(GradleRuns::class.java)
+    companion object {
+        private val logger = LoggerFactory.getLogger(GradleRuns::class.java)
+
+        /** The directory that [uri], a build's, names, which on Windows may be on another machine or in WSL. */
+        fun directory(uri: String): File = Path.of(URI(uri)).toFile()
     }
 }
 
-/** What this future ends with, its value or its failure, as a value; canceling either cancels the other. */
+/**
+ * What this future ends with, its value or its failure, as a value; its own cancel is a failure as well. Canceling the
+ * outcome cancels it.
+ */
 internal fun <T> CompletableFuture<T>.outcome(): CompletableFuture<Pair<T?, Throwable?>> {
     val outcome = CompletableFuture<Pair<T?, Throwable?>>()
     outcome.whenComplete { _, _ -> if (outcome.isCancelled) cancel(true) }
-    whenComplete { value, failure -> if (isCancelled) outcome.cancel(true) else outcome.complete(value to failure?.unwrapped()) }
+    whenComplete { value, failure -> outcome.complete(value to failure?.unwrapped()) }
     return outcome
 }

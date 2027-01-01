@@ -174,9 +174,9 @@ final class XtcLspModelIntegration {
 
     /**
      * The tasks of the build's own that {@code compile} or {@code resources} waits for, in the order of their paths, such as
-     * one that bundles a web interface or generates sources. The plugin's own tasks, those that compile the modules it depends on among
-     * them, are not, and neither are those that the Java plugin gives each source set: no XTC module is compiled from
-     * their output.
+     * one that bundles a web interface or generates sources. The plugin's own tasks, those that compile the modules it
+     * depends on among them, are not, and neither are those that the Java plugin gives each source set: no XTC module is
+     * compiled from their output.
      */
     private static List<Task> inputTasks(final Project project, final XtcCompileTask compile, final Copy resources) {
         final var own = XtcLspModelIntegration.class.getPackageName();

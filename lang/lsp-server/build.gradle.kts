@@ -230,7 +230,7 @@ dependencies {
     // lsp4j logs with java.util.logging, which the launcher routes to logback
     implementation(libs.lang.jul.to.slf4j)
 
-    // Runs the Gradle tasks that make what an embedded build compiles - bundled in fat JAR
+    // Runs Gradle for embedded builds' inputs, imports and the clients' commands - bundled in fat JAR
     implementation(libs.lang.gradle.tooling.api)
 
     // Tree-sitter JVM bindings for fast, incremental, error-tolerant parsing

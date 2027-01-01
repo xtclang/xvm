@@ -231,7 +231,7 @@ class XtcLanguageServer internal constructor(
             { client },
             RunWorkerProcess(limits = workerLimits),
             runSettings = { runSettings.get() },
-            inputs = GradleInputs(gradleRuns, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() },
+            makeInputs = GradleInputs(gradleRuns, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() }::make,
         ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
         }
@@ -643,7 +643,8 @@ class XtcLanguageServer internal constructor(
 
     /**
      * Keeps what the applied build model [inputs] says of its modules, nothing without a model: what their Gradle projects
-     * run them with, which embedded runs take, the tasks that make their inputs, and the projects, which the client hears of when they change.
+     * run them with, which embedded runs take, the tasks that make their inputs, and the projects, which the client hears
+     * of when they change.
      */
     private fun gradleModel(inputs: XdkBuildModel.Inputs?) {
         runSettings.set(inputs?.runs.orEmpty())
@@ -1689,8 +1690,8 @@ class XtcLanguageServer internal constructor(
         }
     }
 
-    override fun importGradle(params: ImportGradleParams): CompletableFuture<String> =
-        gradleImport.import(params).mapCancellable { it.toUri().toString() }
+    override fun importGradle(params: ImportGradleParams): CompletableFuture<String?> =
+        gradleImport.import(params).mapCancellable { it?.toUri()?.toString() }
 
     /** Embedded build: compiles into memory through the compiler queue, and writes the modules when asked to. */
     override fun build(params: BuildParams): CompletableFuture<BuildResponse> = embeddedRuns.build(params)

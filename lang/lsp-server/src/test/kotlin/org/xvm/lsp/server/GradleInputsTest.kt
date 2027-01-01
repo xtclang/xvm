@@ -26,7 +26,6 @@ import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.io.File
 import java.nio.file.Path
-import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createDirectories
@@ -104,19 +103,20 @@ class GradleInputsTest {
                 {
                     kept.writeText("made again")
                     removed.deleteExisting()
+                    error("a failed run's changes count too")
                 },
                 {},
             ).iterator()
         val events = mutableListOf<List<FileEvent>>()
         val gradle =
             gradle {
-                steps.next()()
-                CompletableFuture.completedFuture("")
+                runCatching(steps.next())
+                    .fold({ CompletableFuture.completedFuture("") }, { CompletableFuture.failedFuture(it) })
             }
         val client = Client { CompletableFuture.completedFuture(true) }
         val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
         val inputs = GradleInputs(GradleRuns({ client }, gradle = gradle), changed = { events += it }) { mapOf("Ui" to task) }
-        repeat(3) { inputs.make(listOf("Ui")).awaited() }
+        repeat(3) { inputs.make(listOf("Ui")).outcome().awaited() }
 
         fun event(
             file: Path,
@@ -127,6 +127,29 @@ class GradleInputsTest {
             .containsExactlyInAnyOrder(event(kept, FileChangeType.Created), event(removed, FileChangeType.Created))
         assertThat(events[1])
             .containsExactlyInAnyOrder(event(kept, FileChangeType.Changed), event(removed, FileChangeType.Deleted))
+    }
+
+    @Test
+    fun `the files that a stopped run made are reported after the next one`() {
+        val page = made.resolve("page.txt")
+        val stopped = CompletableFuture<String>()
+        val runs =
+            listOf(
+                {
+                    page.writeText("made")
+                    stopped
+                },
+                { CompletableFuture.completedFuture("") },
+            ).iterator()
+        val events = mutableListOf<List<FileEvent>>()
+        val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
+        val client = Client { CompletableFuture.completedFuture(true) }
+        val inputs = GradleInputs(GradleRuns({ client }, gradle = gradle { runs.next()() }), { events += it }) { mapOf("Ui" to task) }
+        val first = inputs.make(listOf("Ui"))
+        awaitAsserted { assertThat(page).exists() }
+        first.cancel(true)
+        inputs.make(listOf("Ui")).awaited()
+        assertThat(events.flatten()).containsExactly(FileEvent(page.toUri().toString(), FileChangeType.Created))
     }
 
     @Test
@@ -142,20 +165,22 @@ class GradleInputsTest {
     @Test
     fun `in a project that is not trusted, Gradle does not run and nothing is compiled`() {
         val untrusted = Client { CompletableFuture.completedFuture(false) }
-        assertThatThrownBy { build(unused, "Ui", untrusted).awaited() }.rootCause().hasMessageContaining("trust this project")
+        assertThatThrownBy {
+            build(unused, "Ui", untrusted).awaited()
+        }.rootCause().hasMessageContaining("so nothing was compiled: Trust this project")
         assertThat(ran).isEmpty()
     }
 
     @Test
     fun `the end of the build or of the server stops Gradle`() {
-        val canceled = CompletableFuture<String>()
-        build(gradle { canceled }, "Ui").cancel(true)
-        assertThat(canceled).isCancelled()
-
-        val left = CompletableFuture<String>()
-        assertThat(build(gradle { left }, "Ui")).isNotDone()
-        gradleRuns.close()
-        assertThat(left).isCancelled()
+        listOf<(CompletableFuture<*>) -> Unit>({ it.cancel(true) }, { gradleRuns.close() }).forEach { end ->
+            val started = CompletableFuture<Unit>()
+            val run = CompletableFuture<String>()
+            val build = build(gradle { run.also { started.complete(Unit) } }, "Ui")
+            started.awaited()
+            end(build)
+            awaitAsserted { assertThat(run).isCancelled() }
+        }
     }
 
     @Test
@@ -178,7 +203,6 @@ class GradleInputsTest {
         waiting.awaited()
         awaitAsserted { assertThat(directory.resolve("waits")).exists() }
         run.cancel(true)
-        assertThatThrownBy { run.join() }.isInstanceOf(CancellationException::class.java)
         awaitAsserted { assertThat(directory.resolve("stopped")).exists() }
     }
 
@@ -231,6 +255,7 @@ class GradleInputsTest {
                 root: File,
                 arguments: List<String>,
                 console: GradleConsole,
+                stop: CompletableFuture<*>,
             ): CompletableFuture<Unit> = error("no build runs a command")
         }
 
@@ -242,7 +267,7 @@ class GradleInputsTest {
     ): EmbeddedRuns {
         val task = XdkBuildModel.InputTask(root, TASK, true, emptyList())
         gradleRuns = GradleRuns({ client }, gradle = gradle)
-        return EmbeddedRuns(adapter, { client }, inputs = GradleInputs(gradleRuns) { mapOf("Ui" to task) })
+        return EmbeddedRuns(adapter, { client }, makeInputs = GradleInputs(gradleRuns, changed = {}) { mapOf("Ui" to task) }::make)
     }
 
     private fun build(

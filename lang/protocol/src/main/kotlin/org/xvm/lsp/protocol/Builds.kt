@@ -57,8 +57,8 @@ data class BuildResponse(
     val notes: List<String> = emptyList(),
 ) {
     /**
-     * The build as a console shows it: its [notes]; a line for each module's outcome, `  ✓ module -> artifact`, `  - module (not
-     * built: a dependency failed)` or `  ✗ module`; then each diagnostic as `file:line:column: severity: message [code]`,
+     * The build as a console shows it: its [notes]; a line for each module's outcome, `  ✓ module -> artifact`,
+     * `  - module (not built: a dependency failed)` or `  ✗ module`; then each diagnostic as `file:line:column: severity: message [code]`,
      * one-based, with the file's path where its document's URI names a local file; and `Build cancelled.` when it was.
      */
     fun summary(): List<String> =
