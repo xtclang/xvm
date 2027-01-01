@@ -15,6 +15,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -67,6 +70,18 @@ class EmbeddedCompileInputsTest {
             tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
             """);
         Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Hello.x"), "module Hello {}");
+    }
+
+    @Test
+    void anXdkWithoutTheModuleSetCallFailsTheCompile() throws IOException {
+        final var manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "0.5.0");
+        new JarOutputStream(Files.newOutputStream(project.resolve("javatools.jar")), manifest).close();
+        // also where a JVM option would have the compile fork
+        for (final String flag : List.of("-Dany=1", "-verbose:gc")) {
+            rejected(runner("-Pflag=" + flag), "The XDK is older than the Gradle plugin");
+        }
     }
 
     private GradleRunner runner(final String... more) {

@@ -1,7 +1,7 @@
 # Ecstasy Gradle Plugin
 
-The plugin compiles Ecstasy sources, runs programs and executes XUnit tests. To reuse the compiler
-across tasks and builds, see [Embedded Compilation](#embedded-compilation).
+The plugin compiles Ecstasy sources, runs programs and executes XUnit tests. Compiles
+reuse a compiler process across tasks and builds: see [Embedded Compilation](#embedded-compilation).
 
 ## Table of Contents
 
@@ -55,13 +55,13 @@ waits for it to finish. Change `executionMode` on `xtcCompile`,
 
 | Mode | Tasks | What Gradle does |
 | --- | --- | --- |
-| `ATTACHED` (default of run and test) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
-| `EMBEDDED` (default of compile) | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
-| `DETACHED` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
+| `attached` (default of run and test) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
+| `embedded` (default of compile) | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
+| `detached` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
 
 The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. `embedded`
-as the build default leaves run and test tasks in `ATTACHED` mode. Explicitly asking a run or test
-task to execute `EMBEDDED` fails, as does asking a compile task to run `DETACHED`.
+as the build default leaves run and test tasks in `attached` mode. Explicitly asking a run or test
+task to execute `embedded` fails, as does asking a compile task to run `detached`.
 
 For example, this starts a service that runs on after the build.
 
@@ -96,9 +96,9 @@ The first compile starts a separate JVM and loads the compiler and shared librar
 can reuse them, even on the next build. This saves the most time when you compile several projects
 or repeatedly rebuild a small module.
 
-It needs the XDK of the plugin's version. With an older XDK, whose compiler lacks the call that it
-uses, the compile fails and says so. To start a compiler JVM for each task instead, as older plugins
-do, add one line to `gradle.properties`, or pass it with `-P` for one build.
+Use the XDK of the plugin's version. With an older one, whose compiler lacks the call that compiles a
+set of modules, the compile fails and says so. To start a compiler JVM for each task instead, add one
+line to `gradle.properties`, or pass it with `-P` for one build.
 
 ```properties
 xtcDefaultExecutionMode=attached

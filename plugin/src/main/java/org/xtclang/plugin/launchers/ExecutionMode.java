@@ -24,10 +24,10 @@ public enum ExecutionMode {
     /**
      * Compile tasks only, and their default mode: compiles through the embedding API's module-set call, in a compiler
      * process that later builds use too and that never runs a program, with output byte-identical to {@link #ATTACHED}'s
-     * on the same Java, with assertions enabled or not. A compile runs ATTACHED, and the build says why, if a JVM option or environment variable
-     * needs a JVM of the task's own, or if the process cannot start. One whose XDK is older than the plugin, so that its
-     * javatools jar has no module-set call, fails. A run or test task set to it fails the build; as the build's default it
-     * applies to compiles, and runs and tests are {@code ATTACHED}.
+     * on the same Java, with assertions enabled or not. A compile runs ATTACHED, and the build says why, if a JVM option
+     * or environment variable needs a JVM of the task's own, or if the process cannot start. It fails if the XDK's
+     * javatools jar cannot be read, or has no module-set call, as an older XDK's may not. A run or test task set to it
+     * fails the build; as the build's default it applies to compiles, and runs and tests are {@code ATTACHED}.
      *
      * <p>With {@code embeddedKeepBetweenBuilds} off, it compiles in the Gradle daemon, in an isolated class loader that
      * the build drops when it is done. A compile then runs ATTACHED also where the daemon cannot run it: its Java is
