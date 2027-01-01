@@ -125,7 +125,8 @@ public abstract class EmbeddedRuntimeBuildService
      */
     public void logFallback(final String reason, final Logger logger) {
         logOnce("EMBEDDED compiles run ATTACHED instead: " + reason + ". The modules are the same; " +
-            XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached silences this", logger);
+            XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached or the task's executionMode silences this",
+            logger);
     }
 
     /**
@@ -141,7 +142,8 @@ public abstract class EmbeddedRuntimeBuildService
      * Logs once per build that EMBEDDED compiles do not take a setting, and how to compile so that it applies.
      */
     public void logIgnored(final String line, final LogLevel level, final Logger logger) {
-        logOnce(level, line + ". Set " + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached to use it", logger);
+        logOnce(level, line + ". Set " + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE +
+            "=attached or the task's executionMode to use it", logger);
     }
 
     /**

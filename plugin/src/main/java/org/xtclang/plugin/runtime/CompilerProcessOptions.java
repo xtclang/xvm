@@ -40,7 +40,7 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     // Java splits the environment's options at white space, and takes the quotes away
     private static final Pattern OPTION_BREAK = Pattern.compile("[\\s\"']+");
 
-    private static final Pattern OPTION_NAME = Pattern.compile("-XX:[+-]?[A-Za-z]+");
+    private static final Pattern OPTION_NAME = Pattern.compile("-XX:[+-]?[A-Za-z0-9]+");
 
     public CompilerProcessOptions {
         jvmArgs = List.copyOf(jvmArgs);

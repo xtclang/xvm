@@ -33,8 +33,9 @@ public interface XtcCompilerExtension extends XtcLauncherTaskExtension {
 
     /**
      * The maximum heap of that compiler process, as {@code -Xmx} takes it. The default is the Gradle property
-     * {@code xtcEmbeddedMaxHeap}. Without one it is a quarter of the memory, but no more than 4 GiB. A
-     * task's {@code jvmArgs} that set the maximum heap take precedence, and compiles in the daemon ignore it.
+     * {@code xtcEmbeddedMaxHeap}. Without one it is a quarter of the memory, but no more than 4 GiB, or
+     * a larger initial heap that a task's {@code jvmArgs} set. {@code jvmArgs} that set the maximum heap take
+     * precedence, and compiles in the daemon ignore it.
      */
     Property<@NotNull String> getEmbeddedMaxHeap();
 

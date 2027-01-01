@@ -133,7 +133,7 @@ xtcCompile {
 | --- | --- | --- |
 | `executionMode` | `xtcDefaultExecutionMode` | `embedded` |
 | `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
-| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB |
+| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB, or a larger initial heap in `jvmArgs` |
 | `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` (range `0` to `3`) |
 
 Use the same retention limit across projects sharing a compiler pool. Conflicting limits fail the build.
@@ -536,7 +536,7 @@ A JVM crash leaves `xtc-compiler-process-<pid>.log` in the system's temporary di
 
 For a heap error, first identify the JVM in the log. Increase `xtcEmbeddedMaxHeap` for an isolated
 embedded compiler. An explicit maximum in `jvmArgs`, such as `-Xmx2g`, takes precedence. An initial
-heap such as `-Xms64m` alone leaves the default maximum in effect. For an `ATTACHED` compile, set
+heap such as `-Xms64m` alone leaves the default maximum in effect, and a larger one raises it. For an `ATTACHED` compile, set
 `jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust `org.gradle.jvmargs`.
 
 ### Compilation Failures
