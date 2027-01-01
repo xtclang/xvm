@@ -19,11 +19,12 @@ import org.xvm.api.ModuleSetBuild;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
 
-import org.xvm.compiler.BuildRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.Version;
 
-import org.xvm.testing.Slow;
+import org.xvm.compiler.BuildRepository;
+
+import org.xvm.testing.IntegrationTest;
 
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.toMap;
@@ -42,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>The build passes the source and resource directories, the compiled modules and their version as
  * system properties.
  */
-@Slow
+@IntegrationTest
 class XdkInOneCallTest {
     @Test
     void theModulesAreThoseThatTheBuildWrites() throws IOException {
