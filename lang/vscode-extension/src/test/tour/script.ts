@@ -2147,11 +2147,8 @@ async function playWithArguments(tour: Tour, mode: 'embedded' | 'gradle'): Promi
         const running = () => vscode.tasks.taskExecutions.some(execution => execution.task.name === label);
         await tour.until('The task runs or asks which', async () => running() || await tour.ui.showing('quickInput'));
         if (!running()) await tour.ui.pick(label);
-        const played = async () => mode === 'embedded'
-            ? tour.execution('run', 'cardGame')?.text ?? ''
-            : tour.ui.terminalText();
-        await tour.until('The game plays with the named players', async () => (await played()).includes('Erin hand size'),
-            async () => (await played()).slice(-400));
+        const played = () => tour.execution('run', 'cardGame')?.text ?? '';
+        await tour.until('The game plays with the named players', () => played().includes('Erin hand size'), () => played().slice(-400));
     } finally {
         await tour.stopAll();
         await fs.rm(tour.file('.vscode/tasks.json'), { force: true });
@@ -2888,14 +2885,9 @@ async function debugging(tour: Tour): Promise<void> {
         check: async () => {
             // stopped at the breakpoint, in a program that Gradle's runXtc runs with the debugger's option
             expect(tour.pausedAt('CardCollection.x', dealing), () => JSON.stringify(tour.stopped()));
-            const tasks = vscode.tasks.taskExecutions.map(each => ({
-                name: each.task.name,
-                args: ((each.task.execution as vscode.ShellExecution | undefined)?.args ?? []).map(arg => typeof arg === 'string' ? arg : arg.value),
-            }));
             // the task of the module's Gradle project, as :runXtc at a build's root (gradle-projects.ts)
-            expect(tasks.some(each => each.args.some(arg => arg === 'runXtc' || arg.endsWith(':runXtc'))
-                && each.args.some(arg => arg.includes('xtcDebug'))),
-                () => `The tasks: ${JSON.stringify(tasks)}`);
+            const run = tour.execution('run', 'cardGame')?.text ?? '';
+            expect(/^gradle .*\brunXtc\b.*xtcDebug/m.test(run), () => `The run: ${run.slice(0, 400)}`);
         },
         after: async () => {
             await tour.stopAll();

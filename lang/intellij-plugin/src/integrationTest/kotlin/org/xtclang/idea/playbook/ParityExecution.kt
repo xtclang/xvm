@@ -1559,6 +1559,69 @@ internal fun ParityScenarios.gradleInputCases() {
 }
 
 /**
+ * X368, registered after X367 in catalog order: a run in Gradle mode, which the language server has Gradle do, takes typed
+ * input and a stop, and Gradle's daemon outlives the server. The build's own JVM options give it a daemon that no other case
+ * started.
+ */
+internal fun ParityScenarios.gradleInteractionCases() {
+    case("X368") { data ->
+        val module = data.string("module")
+        val settings = projectRoot.resolve(data.string("gradleFile"))
+        val properties = projectRoot.resolve("gradle.properties")
+        val invocations = projectRoot.resolve(data.string("invocations"))
+        val files = listOf(settings, properties, invocations)
+        files.forEach { check(!Files.exists(it)) { "X368 needs a project root without $it" } }
+        openModule(data)
+        embedded { execution, project ->
+            val console = with(driver) { utility(TourProbe::class) }
+
+            /** Runs the module, types [line] once the program asks for it, and waits until [until] holds, as [message] says. */
+            fun answer(
+                line: String,
+                message: String,
+                until: () -> Boolean,
+            ): String {
+                execution.run(project, module, uri(data.string("file")), "")
+                awaitUi("$message: the program asks", HANG_LIMIT) { data.string("prompt") in execution.output(module) }
+                awaitUi("the Run window shows the run of $module") { execution.show(project, module) }
+                console.typeInConsole(line + "\n", false)
+                awaitUi(message, HANG_LIMIT, condition = until)
+                return execution.output(module)
+            }
+
+            fun ended() = execution.exitCode(module) != Int.MIN_VALUE
+
+            fun daemon(output: String) = checkNotNull(Regex(data.string("daemon")).find(output)) { output }.groupValues[1]
+
+            try {
+                Files.writeString(settings, data.string("gradleSource"))
+                Files.writeString(properties, data.string("properties"))
+                mode(execution, project, "GRADLE")
+                val first = answer(data.string("input"), "the run reads the typed line and ends", ::ended)
+                check(execution.exitCode(module) == 0 && data.string("greeting") in first) { first }
+
+                answer(data.string("wait"), "the run goes on after its line") { data.string("waiting") in execution.output(module) }
+                execution.stop(module)
+                awaitUi("Stop ends the run", HANG_LIMIT, condition = ::ended)
+                check(execution.exitCode(module) != 0) { execution.output(module) }
+
+                val previous = protocol.server().getCurrentProcessId()
+                protocol.server().restart()
+                protocol.awaitRestart("the language server restarts", previous)
+                awaitUi("the restarted server has started", HANG_LIMIT) { protocol.serverStatus() == "started" }
+                val again = answer(data.string("input"), "the run after the restart ends", ::ended)
+                check(execution.exitCode(module) == 0) { again }
+                check(daemon(again) == daemon(first)) { "Gradle's daemon outlives the language server that started it: $first$again" }
+                val calls = Files.readAllLines(invocations).filter(String::isNotBlank)
+                check(calls.size == 3 && calls.all { data.string("gradleRun") in it }) { "$calls" }
+            } finally {
+                files.forEach(Files::deleteIfExists)
+            }
+        }
+    }
+}
+
+/**
  * Runs each of [steps], a cleanup's, on its own, so that one that fails leaves the next to run, and answers what failed,
  * each as its step names it, as one [PlaybookCleanupFailure], or null when nothing did.
  */

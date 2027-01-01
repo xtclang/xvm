@@ -112,11 +112,13 @@ async function embedded(body: (executions: Executions) => Promise<void>): Promis
     }
 }
 
-/** The Gradle build that X288 and X354 write at the folder root, which records what it is asked to do. */
+/** The Gradle build that X288, X354 and X368 write at the folder root, which records what it is asked to do. */
 interface RecordingBuild {
     gradleFile: string;
     gradleSource: string;
     invocations: string;
+    /** The build's gradle.properties, when it has one. */
+    properties?: string;
 }
 
 /**
@@ -135,10 +137,12 @@ async function withRecordingBuild(data: RecordingBuild,
     const cache = await exists(root('.gradle')) ? [] : ['.gradle'];
     try {
         await fs.writeFile(root(data.gradleFile), data.gradleSource);
+        if (data.properties) await fs.writeFile(root('gradle.properties'), data.properties);
         await showBuildFile(root(data.gradleFile));
         await body(folder, invocations);
     } finally {
         await settings.update('build.mode', original, vscode.ConfigurationTarget.Workspace);
+        if (data.properties) cache.push('gradle.properties');
         await Promise.all([data.gradleFile, data.invocations, ...cache].map(file => fs.rm(root(file), { recursive: true, force: true })));
     }
 }
@@ -2141,4 +2145,44 @@ export function gradleInputCases(): void {
             await updateCompilerConfiguration();
         }
     });
+}
+
+/**
+ * X368, registered after X367 in catalog order: a run in Gradle mode, which the language server has Gradle do, takes typed
+ * input and a stop, and Gradle's daemon outlives the server. The build's own JVM options give it a daemon that no other case
+ * started.
+ */
+export function gradleInteractionCases(): void {
+    playbook('X368', (workspace, data) => withRecordingBuild(data, (folder, invocations) => executing(async executions => {
+        await selectBuildMode(folder, 'gradle', data.statusGradle, 'Status bar shows the Gradle build');
+        const document = await workspace.module(data.file, data.source, data.module);
+
+        /** Runs the module, types [line] once the program asks for it, and waits for what [until] expects. */
+        const answer = async (line: string, until: (update: ExecutionUpdate) => boolean, message: string): Promise<ExecutionUpdate> => {
+            await executions.start('run', data.module, () => vscode.commands.executeCommand('xtc.runModule', document.uri.toString(), data.module),
+                update => update.text.includes(data.prompt), `${message}: the program asks`);
+            const terminal = vscode.window.terminals.filter(item => item.name.includes(data.module)).pop();
+            assert.ok(terminal, `A run terminal for ${data.module}`);
+            terminal.sendText(line, true);
+            return executions.await('run', data.module, until, message);
+        };
+        const daemon = (update: ExecutionUpdate) => new RegExp(data.daemon).exec(update.text)?.[1];
+
+        const first = await answer(data.input, finished, 'The run reads the typed line and ends');
+        assert.strictEqual(first.exitCode, 0, first.text);
+        assert.ok(first.text.includes(data.greeting), first.text);
+
+        await answer(data.wait, update => update.text.includes(data.waiting), 'The run goes on after its line');
+        const stopped = await executions.stop(data.module, 'Stop ends the run');
+        assert.notStrictEqual(stopped.exitCode, 0, stopped.text);
+
+        await vscode.commands.executeCommand('xtc.restartServer');
+        const again = await answer(data.input, finished, 'The run after a restart of the language server ends');
+        assert.strictEqual(again.exitCode, 0, again.text);
+        assert.ok(daemon(first), first.text);
+        assert.strictEqual(daemon(again), daemon(first), 'Gradle\'s daemon outlives the language server that started it');
+        const calls = await invocations();
+        assert.strictEqual(calls.length, 3, calls.join('\n'));
+        for (const call of calls) assert.ok(call.includes(data.gradleRun), calls.join('\n'));
+    })));
 }

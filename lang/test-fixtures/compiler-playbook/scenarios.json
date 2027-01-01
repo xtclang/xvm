@@ -11478,6 +11478,36 @@
         "limitations": []
       }
     },
+    "X368": {
+      "title": "in Gradle mode, a run's program reads the line typed into its terminal or Run console, Stop ends it with Gradle's run, and Gradle's daemon outlives the language server that started it",
+      "tags": [
+        "slow"
+      ],
+      "manual": [
+        "The program is a stand-in for the Ecstasy Gradle plugin's runXtc, which gives the program that it starts no typed input"
+      ],
+      "values": {
+        "file": "GradleAsk.x",
+        "module": "GradleAsk",
+        "source": "module GradleAsk {\n    void run() {}\n}\n",
+        "gradleFile": "settings.gradle",
+        "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Says which daemon runs it, and answers a typed line; after the line `wait` it goes on until it is stopped. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n\n    @TaskAction void answer() {\n        println \"daemon ${ProcessHandle.current().pid()}.\"\n        println 'Name?'\n        def line = System.in.newReader('UTF-8').readLine()\n        println \"Hello, $line!\"\n        if (line == 'wait') Thread.sleep(3600000)\n    }\n}\n\ngradle.rootProject { tasks.register('runXtc', StandIn) }\n",
+        "properties": "org.gradle.jvmargs=-Xmx300m\norg.gradle.daemon.idletimeout=60000\n",
+        "invocations": "gradle-invocations.txt",
+        "gradleRun": "runXtc --module=GradleAsk",
+        "statusGradle": "$(tools) Gradle build",
+        "daemon": "daemon (\\d+)\\.",
+        "prompt": "Name?",
+        "input": "Grace Hopper ✓",
+        "greeting": "Hello, Grace Hopper ✓!",
+        "wait": "wait",
+        "waiting": "Hello, wait!"
+      },
+      "intellij": {
+        "coverage": "full",
+        "limitations": []
+      }
+    },
     "CFG1": {
       "title": "removing and restoring source settings replaces the graph",
       "tags": [

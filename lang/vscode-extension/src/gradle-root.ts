@@ -6,14 +6,14 @@ import { readBuildModel, type BuildModel, type BuildSourceSet } from './build-mo
 import { realPath } from './embedded-execution';
 import { taskOf } from './gradle-projects';
 
-/** What marks the directory where a Gradle task of a folder runs: the wrapper that the task runs, or a build's settings. */
+/** What marks the directory where a Gradle task of a folder runs: the wrapper, whose Gradle the task runs, or a build's settings. */
 const ROOT_FILES = ['gradlew', 'gradlew.bat', 'settings.gradle.kts', 'settings.gradle'];
 
 /** The wrapper alone, which an included build without one of its own runs from the build that includes it. */
 const WRAPPER_FILES = ['gradlew', 'gradlew.bat'];
 
 /**
- * Where the Gradle tasks of a folder run, `./gradlew` among them: the directory [root]; and, for a folder whose build the
+ * Where the Gradle tasks of a folder run: the directory [root]; and, for a folder whose build the
  * imported Gradle model says is an included build of another, the paths in the build tree of that build's projects that
  * the model names, [projects], as `:included:app`, which address its tasks from the root of the build that includes it.
  */

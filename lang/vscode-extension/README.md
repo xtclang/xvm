@@ -184,7 +184,7 @@ active folder; in a folder with a Gradle build, the status bar shows the mode (*
 |------|-----------------|-----|
 | `embedded` (default) | The language server's compiler builds every source module in dependency order into `build/xtc/embedded/` | The server builds the module, then runs it in its execution worker JVM |
 | `auto` | Gradle when the folder has `build.gradle(.kts)` or `settings.gradle(.kts)`, embedded otherwise | Same choice |
-| `gradle` | `./gradlew build` (Rebuild: `clean build`) | `./gradlew runXtc` |
+| `gradle` | Gradle's `build` (Rebuild: `clean build`) | Gradle's `runXtc` |
 
 | Action | How |
 |--------|-----|
@@ -349,7 +349,7 @@ Test at Cursor**. The folder's [build mode](#building-and-running) decides how t
 | Mode | Run and Debug |
 |------|---------------|
 | Embedded | The language server builds the module and runs the chosen tests with xunit in a process of its own, as `xtc test` does; Debug runs them under the debugger, in a debug session as for a launch |
-| Gradle | `./gradlew testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property, and the program connects to the session |
+| Gradle | `testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property, and the program connects to the session |
 
 xunit reports each test as an event of its `json` report, which marks it passed, failed, errored or
 skipped; a failure shows its message, at the failing line of the test's file when its stack names
@@ -364,7 +364,7 @@ Each workspace folder contributes tasks under **Terminal → Run Task…**, foll
 | Mode | Tasks |
 |------|-------|
 | Embedded | **Build** and **Rebuild**, run by the language server's compiler |
-| Gradle (folder has `build.gradle.kts`) | **Build** (`./gradlew build`), **Test** (`./gradlew testXtc`), **Clean** (`./gradlew clean`) |
+| Gradle (folder has `build.gradle.kts`) | **Build** (`build`), **Test** (`testXtc`), **Clean** (`clean`), which the language server has Gradle run |
 
 Custom run tasks can be added to `.vscode/tasks.json`:
 
@@ -378,7 +378,7 @@ Custom run tasks can be added to `.vscode/tasks.json`:
     "moduleArguments": "a,b",   // optional, comma-separated; used when "args" is absent
     "moduleUri": "file:///…/MyApp.x", // optional: a source of the module, for embedded runs
     "mode": "embedded",         // optional: "embedded" or "gradle"; defaults to xtc.build.mode
-    "useGradle": true,          // legacy: true runs ./gradlew runXtc, false runs xtc run
+    "useGradle": true,          // legacy: true runs Gradle's runXtc, false runs xtc run
     "quietMode": true           // adds -q to the Gradle invocation
 }
 ```
@@ -557,7 +557,7 @@ vscode-extension/
 
 | Task | Command | What it does |
 |------|---------|--------------|
-| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 366 shared cases (X1–X366 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile; `-PplaybookHostChecks=true` adds the server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
+| **Compiler playbook** | `./gradlew :lang:vscode-extension:testCompilerPlaybook -PincludeBuildLang=true -PincludeBuildAttachLang=true -Plsp.adapter=compiler` | Runs all 368 shared cases (X1–X368 except the retired X252, X253 and X273–X275, CFG1–CFG3 and 7a.8–7a.9) in an isolated VS Code workspace/profile; `-PplaybookHostChecks=true` adds the server and packaged-JAR tests. Writes per-case reports under `build/reports/compiler-playbook/`. |
 | **Headless integration test** | `./gradlew :lang:vscode-extension:testVscodeExtension -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Spawns a real VS Code instance via `@vscode/test-electron`, loads the extension from the build tree, opens `src/test/fixtures/hello.x`, and asserts the document's `languageId === "xtc"`. The primary regression guard for the file-association pipeline. |
 | **Interactive smoke test** | `./gradlew :lang:vscode-extension:runCode -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Launches VS Code in Extension Development Host mode with `src/test/fixtures/` open. Use this to verify highlighting, hover, completion, etc. by eye. |
 | **Compile only** | `./gradlew :lang:vscode-extension:npmCompile -PincludeBuildLang=true -PincludeBuildAttachLang=true` | Runs `tsc -p ./`; fastest feedback when editing TypeScript. |
@@ -592,7 +592,7 @@ or use a comma-separated group such as `X94,X95`. After assembly, `npm run test:
 same editor selection. Unknown/empty/duplicate IDs fail before launch. Reports of a focused run
 mark excluded cases `not-selected`.
 
-All 366 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
+All 368 cases read their titles, edits, anchors, variants, expectations and manual-check notes from
 [shared data](../test-fixtures/compiler-playbook/scenarios.json), also consumed by IntelliJ.
 A type-only JSON import checks those values during compilation; the data is not bundled into the
 production extension. The catalog is a declared compilation/test input. Reports include its
