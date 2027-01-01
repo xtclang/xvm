@@ -37,8 +37,11 @@ An editor's package changes with its own sources, the build, and the compiler an
 the LSP server in each package bundles; a test source changes no package. The nightly
 publishes an editor's snapshot only when its package changed since the last nightly that published.
 
+The Gradle plugin's slow tests (plugin/build.gradle.kts) run for a pull request only when it changes what they test:
+the plugin, or the build that sets which of them run.
+
 Usage: ci-changes.py BASE [HEAD]
-Prints GitHub step outputs (key=value lines): docs-only, lang, core, mcp, intellij, vscode, reason,
+Prints GitHub step outputs (key=value lines): docs-only, plugin, lang, core, mcp, intellij, vscode, reason,
 core-fingerprint, mcp-fingerprint, intellij-fingerprint, vscode-fingerprint, and intellij-package,
 vscode-package.
 When BASE is empty or not a commit, everything is needed and every package changed.
@@ -117,6 +120,20 @@ GROUPS = (
 )
 # Documentation that a build packages, so that a change to it needs a build: the XDK's READMEs, for one.
 PACKAGED_DOCS = ("**/src/main/resources/**",)
+# What a pull request changes to need the Gradle plugin's slow tests.
+PLUGIN = (
+    "plugin/**",
+    "build-logic/**",
+    "gradle/**",
+    "gradle.properties",
+    "version.properties",
+    "xdk.properties",
+    "build.gradle.kts",
+    "settings.gradle.kts",
+    "javatools_utils/src/testFixtures/**",
+    ".github/workflows/commit.yml",
+    ".github/scripts/ci-changes.py",
+)
 # Where each group's sources refer to version catalog entries.
 CATALOG = "gradle/libs.versions.toml"
 CATALOG_USERS = {
@@ -148,6 +165,7 @@ def glob_regex(pattern):
 
 MATCHERS = [(group, [glob_regex(p) for p in patterns]) for group, patterns in GROUPS]
 PACKAGED_DOCS_MATCHERS = [glob_regex(p) for p in PACKAGED_DOCS]
+PLUGIN_MATCHERS = [glob_regex(p) for p in PLUGIN]
 
 
 def group_of(path):
@@ -221,6 +239,7 @@ def main():
         changed = {}
         paths = git("diff", "--name-only", "--no-renames", base, head).splitlines()
         docs_only = bool(paths) and all(is_unpackaged_doc(path) for path in paths)
+        plugin = any(r.match(path) for path in paths if group_of(path) != "docs" for r in PLUGIN_MATCHERS)
         # no package holds a test source
         packed = {group_of(path) for path in paths if "/src/test/" not in path}
         for path in paths:
@@ -235,6 +254,7 @@ def main():
         reason = f"changed lang input groups: {reason}" if reason else "nothing that needs a lang check changed"
     else:
         docs_only = False
+        plugin = True
         groups = [group for group, _ in GROUPS]
         packed = set(groups)
         reason = f"comparison base '{base}' unavailable: treating every lang input as changed"
@@ -249,6 +269,7 @@ def main():
         inputs[group] += catalog_entries(head, group_references)
 
     print(f"docs-only={'true' if docs_only else 'false'}")
+    print(f"plugin={'true' if plugin else 'false'}")
     print(f"lang={'true' if needed else 'false'}")
     for check in READS:
         print(f"{check}={'true' if check in needed else 'false'}")

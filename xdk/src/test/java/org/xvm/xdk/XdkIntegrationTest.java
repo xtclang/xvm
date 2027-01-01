@@ -2,9 +2,9 @@ package org.xvm.xdk;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.xvm.asm.ErrorList;
+import org.xvm.testing.IntegrationTest;
 import org.xvm.tool.Compiler;
 import org.xvm.tool.Launcher;
 import org.xvm.tool.LauncherOptions.CompilerOptions;
@@ -83,8 +83,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testCompilerWithBuilderAPI(@TempDir final Path tempDir) throws IOException {
         // Create a simple XTC source file
         String sourceCode = """
@@ -135,8 +134,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testCompilerWithParseAPI(@TempDir final Path tempDir) throws IOException {
         // Create a simple XTC source file
         String sourceCode = """
@@ -196,8 +194,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testCompilerMissingModulePath(@TempDir final Path tempDir) throws IOException {
         // Create source without providing module path (should fail to resolve ecstasy.xtc)
         String sourceCode = """
@@ -227,8 +224,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles and runs XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testRunnerOptionsBuilderAPI(@TempDir final Path tempDir) throws IOException {
         // First compile a simple module
         String sourceCode = """
@@ -287,8 +283,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles and runs XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testRunnerOptionsParseAPI(@TempDir final Path tempDir) throws IOException {
         // First compile a module
         String sourceCode = """
@@ -423,8 +418,7 @@ class XdkIntegrationTest {
     }
 
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testCompilerStrictMode(@TempDir final Path tempDir) throws IOException {
         // Test that strict mode flag is properly set and used
         String sourceCode = """
@@ -468,8 +462,7 @@ class XdkIntegrationTest {
      * to the Compiler during automatic recompilation. See Runner.java:159-167.
      */
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles and runs XTC modules; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testRunnerForwardsDeduceAndVerboseFlagsToCompiler(@TempDir final Path tempDir) throws IOException {
         // Create a source file that uses deduce to find its location
         // The key is that we run xtc run with -d on a .x file (not .xtc),
@@ -526,8 +519,7 @@ class XdkIntegrationTest {
      * needs recompilation.
      */
     @Test
-    @EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-        disabledReason = "Compiles and runs XTC modules with recompilation; enable with RUN_INTEGRATION_TESTS=true")
+    @IntegrationTest
     void testRunnerRecompilesOutOfDateModule(@TempDir final Path tempDir) throws IOException {
         // Step 1: Create and compile a module
         String sourceCodeV1 = """

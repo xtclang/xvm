@@ -11,8 +11,9 @@ import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
+
+import org.xvm.testing.IntegrationTest;
 
 /**
  * Checks which projects the plugin warns about for having no version: a project that applies the plugin and has no
@@ -20,8 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
  * a project that Gradle creates without running a build script for it, as for the accessors of a precompiled script
  * plugin that applies this plugin (xvm#767), is never checked.
  */
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-    disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
+@IntegrationTest
 class ProjectVersionWarningTest {
     private static final String WARNING = "has unspecified version";
 

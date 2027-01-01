@@ -76,7 +76,6 @@ on:
 
 env:
     ORG_GRADLE_PROJECT_xtcPluginOverrideVerboseLogging: false
-    RUN_INTEGRATION_TESTS: true
     # Keep compiler regressions and a complete retention smoke test in every applicable run: the LSP
     # tests' default tier, which leaves out the tests that start processes and the longer repetition
     # workload, and runs each parameterized test's first case only. Pull requests and master pushes run
@@ -148,6 +147,8 @@ jobs:
     #     push publishes no snapshot, which would be the last one's build again; the required
     #     "All builds complete" check still reports, and release.yml, which builds and tests what it
     #     releases, takes its success. Manual runs always build.
+    #   - plugin: the change touches the Gradle plugin or its build, so a pull request runs the plugin's
+    #     slow tests too. Every other event always runs them.
     #   - which lang checks the change needs, and a fingerprint of each check's inputs:
     #       - core (tree-sitter native libraries; LSP adapter and DSL tests)
     #       - MCP server (its tests and its tools')
@@ -166,6 +167,7 @@ jobs:
         runs-on: ubuntu-latest
         outputs:
             docs-only: ${{ steps.classify.outputs.docs-only }}
+            plugin: ${{ steps.classify.outputs.plugin }}
             lang: ${{ steps.classify.outputs.lang }}
             core: ${{ steps.classify.outputs.core }}
             mcp: ${{ steps.classify.outputs.mcp }}
@@ -498,6 +500,9 @@ jobs:
               shell: bash
               env:
                   GRADLE_OPTS: ${{ steps.versions.outputs.gradle-jvm-opts }}
+                  # The integration tests always run. The slow ones, which are the Gradle plugin's, run on every master push
+                  # and dispatch, and for a pull request that changes the plugin or its build.
+                  JAVA_TEST_TAGS: ${{ (github.event_name != 'pull_request' || needs.changes.outputs.plugin == 'true') && 'all' || '!slow' }}
                   ENABLE_SNAPSHOT_BUNDLE_BUILD: ${{ matrix.os == 'ubuntu-latest' && ((github.ref == 'refs/heads/master' && github.event_name == 'push') || (github.event_name == 'workflow_dispatch' && (github.event.inputs.publish-snapshots == true || github.event.inputs.publish-snapshots == 'true'))) }}
                   ORG_GRADLE_PROJECT_githubUsername: ${{ github.actor }}
                   ORG_GRADLE_PROJECT_githubPassword: ${{ secrets.GITHUB_TOKEN }}
@@ -512,7 +517,7 @@ jobs:
                 read -ra GRADLE_OPTIONS <<< "${{ steps.versions.outputs.gradle-options }} ${{ github.event.inputs.extra-gradle-options }}"
                 # Root check includes spotlessCheck; CI disables the local automatic spotlessApply.
                 BUILD_TASKS=(distZip check :plugin:compileJava)
-                BUILD_PROPS=(-Porg.xtclang.java.test.failFast=true -Porg.xtclang.plugin.java.lint=true)
+                BUILD_PROPS=(-Porg.xtclang.java.test.failFast=true "-Porg.xtclang.java.test.tags=$JAVA_TEST_TAGS" -Porg.xtclang.plugin.java.lint=true)
                 # Every build compiles manualTests but does not run the manual tests; check runs only its xunit_demo
                 # module, via testXtc. skip-tests detaches manualTests from this build, so it is not compiled and
                 # xunit_demo does not run. The manual tests step below is skipped too.

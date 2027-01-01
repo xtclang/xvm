@@ -16,16 +16,16 @@ import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import org.xvm.testing.IntegrationTest;
+
 /**
  * Exercises real plugin tasks through configuration-cache storage and reuse.
  */
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-    disabledReason = "Runs TestKit Gradle builds; enable with RUN_INTEGRATION_TESTS=true")
+@IntegrationTest
 class ConfigurationCacheCompatibilityTest {
     @TempDir
     Path testProjectDir;

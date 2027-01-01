@@ -1,4 +1,4 @@
-package org.xvm.tool;
+package org.xvm.xdk;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -11,11 +11,12 @@ import java.util.Arrays;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xvm.asm.BuildInfo;
 import org.xvm.testing.Await;
+import org.xvm.testing.IntegrationTest;
+import org.xvm.tool.XtcProjectCreator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,24 +28,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>These tests create actual projects and run {@code ./gradlew tasks} to verify
  * the build files are syntactically correct and the project structure is valid.
  *
- * <p><b>DISABLED BY DEFAULT</b>: These tests spawn separate Gradle processes for each
- * generated project, which downloads dependencies, the Gradle wrapper, and configures
- * the project from scratch. With an empty cache, this adds several minutes to the build.
- *
- * <p>Requirements:
- * <ul>
- *   <li>The XTC plugin must be available in mavenLocal() - run {@code ./gradlew publishLocal} first</li>
- *   <li>Network access for Gradle wrapper download (first run only)</li>
- * </ul>
- *
- * <p>Enable these tests by setting environment variable: {@code RUN_INTEGRATION_TESTS=true}
- *
- * // TODO: Consider running these tests in CI on a scheduled basis (nightly) rather than on every build
- * // TODO: Consider using TestKit with a shared Gradle home to speed up repeated runs
- * // TODO: Consider caching the Gradle wrapper and dependencies in CI
+ * <p>Each project's build is a Gradle process of its own, which takes the XTC plugin from a Maven repository that holds
+ * the jar of this build. The first run downloads the Gradle wrapper.
  */
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true",
-    disabledReason = "Spawns multiple Gradle builds which are slow with empty cache")
+@IntegrationTest
 public class XtcProjectCreatorIntegrationTest {
 
     @TempDir
@@ -58,7 +45,7 @@ public class XtcProjectCreatorIntegrationTest {
         var result = creator.create();
         assertTrue(result.success(), "Project creation should succeed: " + result.message());
 
-        addMavenLocalToProject(projectPath);
+        addPluginRepository(projectPath);
 
         var gradleResult = runGradle(projectPath, "tasks");
         assertEquals(0, gradleResult.exitCode(),
@@ -73,7 +60,7 @@ public class XtcProjectCreatorIntegrationTest {
         var result = creator.create();
         assertTrue(result.success(), "Project creation should succeed: " + result.message());
 
-        addMavenLocalToProject(projectPath);
+        addPluginRepository(projectPath);
 
         var gradleResult = runGradle(projectPath, "tasks");
         assertEquals(0, gradleResult.exitCode(),
@@ -88,7 +75,7 @@ public class XtcProjectCreatorIntegrationTest {
         XtcProjectCreator.Result result = creator.create();
         assertTrue(result.success(), "Project creation should succeed: " + result.message());
 
-        addMavenLocalToProject(projectPath);
+        addPluginRepository(projectPath);
 
         GradleResult gradleResult = runGradle(projectPath, "tasks");
         assertEquals(0, gradleResult.exitCode(),
@@ -103,7 +90,7 @@ public class XtcProjectCreatorIntegrationTest {
         var result = creator.create();
         assertTrue(result.success(), "Project creation should succeed: " + result.message());
 
-        addMavenLocalToProject(projectPath);
+        addPluginRepository(projectPath);
 
         var gradleResult = runGradle(projectPath, "tasks");
         assertEquals(0, gradleResult.exitCode(),
@@ -111,35 +98,54 @@ public class XtcProjectCreatorIntegrationTest {
     }
 
     /**
-     * Create a project creator using the current build's XTC version.
-     * This ensures tests use the locally-published plugin version.
+     * Create a project creator for the version of this build, which the plugin repository holds.
      */
     private XtcProjectCreator createProjectCreator(Path projectPath, XtcProjectCreator.ProjectType type, boolean multiModule) {
-        // Use the actual XDK version from this build so it matches what was published to mavenLocal
         return new XtcProjectCreator(projectPath, type, multiModule, BuildInfo.getXdkVersion(), null);
     }
 
     /**
-     * Add mavenLocal() to the project's settings.gradle.kts so it can find
-     * the locally-built XTC plugin during testing.
+     * Write a Maven repository with this build's XTC plugin, and make it the project's first plugin repository.
      */
-    private void addMavenLocalToProject(Path projectPath) throws IOException {
+    private void addPluginRepository(Path projectPath) throws IOException {
+        var version = BuildInfo.getXdkVersion();
+        var repository = tempDir.resolve("repository");
+        var plugin = repository.resolve("org/xtclang/xtc-plugin/" + version + "/xtc-plugin-" + version);
+        var marker = repository.resolve("org/xtclang/xtc-plugin/org.xtclang.xtc-plugin.gradle.plugin/" + version +
+            "/org.xtclang.xtc-plugin.gradle.plugin-" + version + ".pom");
+        Files.createDirectories(plugin.getParent());
+        Files.createDirectories(marker.getParent());
+        Files.copy(Path.of(System.getProperty("xdkTest.xtcPluginJar")), Path.of(plugin + ".jar"));
+        Files.writeString(Path.of(plugin + ".pom"), pom("org.xtclang", "xtc-plugin", version, ""));
+        Files.writeString(marker, pom("org.xtclang.xtc-plugin", "org.xtclang.xtc-plugin.gradle.plugin", version, """
+            <packaging>pom</packaging>
+            <dependencies>
+                <dependency>
+                    <groupId>org.xtclang</groupId>
+                    <artifactId>xtc-plugin</artifactId>
+                    <version>%s</version>
+                </dependency>
+            </dependencies>
+            """.formatted(version)));
+
         var settingsFile = projectPath.resolve("settings.gradle.kts");
         var content = Files.readString(settingsFile);
+        var repositories = "pluginManagement {\n    repositories {\n";
+        assertTrue(content.contains(repositories), content);
+        Files.writeString(settingsFile, content.replace(repositories,
+            repositories + "        maven(uri(\"" + repository.toUri() + "\"))\n"));
+    }
 
-        // Add mavenLocal() as first repository in pluginManagement
-        String modified = content.replace(
-            "pluginManagement {\n    repositories {",
-            "pluginManagement {\n    repositories {\n        mavenLocal()"
-        );
-
-        // Also add to dependencyResolutionManagement if present
-        modified = modified.replace(
-            "dependencyResolutionManagement {\n    repositories {",
-            "dependencyResolutionManagement {\n    repositories {\n        mavenLocal()"
-        );
-
-        Files.writeString(settingsFile, modified);
+    private static String pom(String group, String artifact, String version, String more) {
+        return """
+            <project xmlns="http://maven.apache.org/POM/4.0.0">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>%s</groupId>
+            <artifactId>%s</artifactId>
+            <version>%s</version>
+            %s
+            </project>
+            """.formatted(group, artifact, version, more);
     }
 
     /**
@@ -150,14 +156,10 @@ public class XtcProjectCreatorIntegrationTest {
             ? "gradlew.bat"
             : "gradlew";
 
-        // the plugin is in the build's Maven local repository, which CI moves with -Dmaven.repo.local
-        Stream<String> mavenRepoLocal = Stream.ofNullable(System.getProperty("maven.repo.local"))
-            .map(repository -> "-Dmaven.repo.local=" + repository);
-        String[] command = Stream.of(
+        String[] command = Stream.concat(
             Stream.of(projectPath.resolve(gradlewName).toString(), "--no-daemon"),
-            mavenRepoLocal,
             Arrays.stream(tasks)
-        ).flatMap(arguments -> arguments).toArray(String[]::new);
+        ).toArray(String[]::new);
 
         var pb = new ProcessBuilder(command);
         pb.directory(projectPath.toFile());

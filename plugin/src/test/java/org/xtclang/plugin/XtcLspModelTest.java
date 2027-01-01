@@ -44,7 +44,8 @@ import org.xtclang.plugin.internal.XtcLauncherDefaults;
 import org.xtclang.plugin.tasks.XtcLspSourceSetTask;
 
 /**
- * Exercise the real plugin's evaluated model and producers without compiling XTC modules.
+ * Exercise the real plugin's evaluated model and producers without compiling XTC modules. It starts Gradle builds, but is
+ * no IntegrationTest, so that a local build and the release's build, which run the default tests, run it too.
  */
 class XtcLspModelTest {
     @TempDir

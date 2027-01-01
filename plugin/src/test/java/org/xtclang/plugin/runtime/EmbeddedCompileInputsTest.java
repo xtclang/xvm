@@ -1,5 +1,6 @@
 package org.xtclang.plugin.runtime;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -22,12 +23,14 @@ import org.gradle.testkit.runner.TaskOutcome;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-@EnabledIfEnvironmentVariable(named = "RUN_INTEGRATION_TESTS", matches = "true")
+import org.xvm.testing.IntegrationTest;
+import org.xvm.testing.Slow;
+
+@IntegrationTest
 class EmbeddedCompileInputsTest {
     @TempDir
     Path project;
@@ -76,6 +79,40 @@ class EmbeddedCompileInputsTest {
     private static void rejected(final GradleRunner runner, final String diagnostic) {
         final String output = runner.buildAndFail().getOutput();
         assertTrue(output.contains(diagnostic), output);
+    }
+
+    // EmbeddedByteIdentityTest, a slow test, compares ecstasy and more kinds of projects
+    @Test
+    void everyWayToCompileWritesTheSameBytes() throws IOException {
+        Files.writeString(project.resolve("src/main/x/Hello.x"), """
+            module Hello {
+                const Point(Int x, Int y) {
+                    Point twice() = new Point(x * 2, y * 2);
+                }
+            }
+            """);
+        Files.writeString(project.resolve("src/main/x/User.x"), """
+            module User {
+                package hello import Hello;
+
+                Int sum() {
+                    hello.Point p = new hello.Point(1, 2).twice();
+                    return p.x + p.y;
+                }
+            }
+            """);
+        final Path lib = project.resolve("build/xtc/main/lib");
+        runner("-PxtcDefaultExecutionMode=attached").build();
+        final byte[] hello = Files.readAllBytes(lib.resolve("Hello.xtc"));
+        final byte[] user = Files.readAllBytes(lib.resolve("User.xtc"));
+        for (final boolean keep : List.of(true, false)) {
+            final var embedded = runner("--rerun-tasks", "-PxtcEmbeddedKeepBetweenBuilds=" + keep).build();
+            assertEquals(TaskOutcome.SUCCESS, embedded.task(":compileXtc").getOutcome());
+            assertFalse(embedded.getOutput().contains("run ATTACHED instead"), embedded.getOutput());
+            assertEquals(keep, embedded.getOutput().contains("Using compiler process"), embedded.getOutput());
+            assertArrayEquals(hello, Files.readAllBytes(lib.resolve("Hello.xtc")));
+            assertArrayEquals(user, Files.readAllBytes(lib.resolve("User.xtc")));
+        }
     }
 
     @Test
@@ -216,6 +253,7 @@ class EmbeddedCompileInputsTest {
         rejected(runner(files, flag, tests, "-PxtcDefaultExecutionMode=attached"), "REPOSITORY-03");
     }
 
+    @Slow
     @Test
     void jvmOptionsAndTheEnvironmentRerunOnlyAStrictEmbeddedCompileThatTheyCanFail() throws IOException {
         Files.writeString(project.resolve("options"), "-Dmodule.name=a");
@@ -238,6 +276,7 @@ class EmbeddedCompileInputsTest {
         assertEquals(TaskOutcome.SUCCESS, runner("-Pflag=@options").build().task(":compileXtc").getOutcome());
     }
 
+    @Slow
     @Test
     void validateModesAndUntrackedLauncherOptionsOnAnUnchangedTask() throws IOException {
         runner().build();

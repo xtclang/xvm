@@ -112,6 +112,10 @@ val warningsAsErrors   = xdkProperties.boolean("$pprefix.warningsAsErrors", true
 val showTestStdout     = xdkProperties.boolean("$pprefix.test.stdout", false)
 val failFastTests      = xdkProperties.boolean("$pprefix.test.failFast", false)
 
+// Which tests run, by their JUnit tags (javatools_utils' IntegrationTest and Slow): default leaves out both kinds, all
+// runs every test, and any other value is a tag expression, such as integration, or !slow for all but the slow ones.
+val testTags           = xdkProperties.stringValue("$pprefix.test.tags", "default")
+
 /* JVM args composed lazily */
 val defaultJvmArgs: Provider<List<String>> =
     enablePreview.zip(enableNativeAccess) { preview, native ->
@@ -197,8 +201,14 @@ tasks.withType<Test>().configureEach {
     inputs.property("defaultJvmArgs", defaultJvmArgs)
     inputs.property("showTestStdout", showTestStdout)
     inputs.property("failFastTests", failFastTests)
-    // Tests gated by @EnabledIfEnvironmentVariable must re-run when the gate flips, not stay UP-TO-DATE.
-    inputs.property("runIntegrationTests", providers.environmentVariable("RUN_INTEGRATION_TESTS").orElse(""))
+    // The tags are an input of the task, so a run of other tests is never taken for this one
+    useJUnitPlatform {
+        when (testTags) {
+            "default" -> excludeTags("integration", "slow")
+            "all" -> {}
+            else -> includeTags(testTags)
+        }
+    }
     // Skip all tests when -PskipAllTests is set (configuration cache safe)
     onlyIf(SkipAllTestsSpec(project.hasProperty("skipAllTests")))
 }

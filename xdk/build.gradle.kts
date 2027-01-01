@@ -131,11 +131,26 @@ subprojects {
     }
 }
 
+/** This build's XTC plugin, which the projects that XtcProjectCreatorIntegrationTest creates apply. */
+val testXtcPlugin = configurations.register("testXtcPlugin") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    isTransitive = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+        attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.JAR))
+    }
+}
+
 dependencies {
     xdkJavaTools(libs.javatools)
     // Test dependencies for integration tests
     testImplementation(libs.javatools)
     testImplementation(libs.javatools.utils)
+    // the tags of the tests, and the wait for the Gradle builds that they start (org.xvm.testing)
+    testImplementation(testFixtures(libs.javatools.utils))
+    testXtcPlugin("org.xtclang:xtc-plugin")
     xdkJavaToolsJitBridge(libs.javatools.jitbridge)
     xtcModule(libs.bundles.xdk.libraries)
 }
@@ -518,10 +533,24 @@ tasks.withType<Tar>().configureEach {
     archiveExtension = "tar.gz"
 }
 
+/** The XTC plugin's jar for the tests, by content: a rebuilt jar with the same classes runs no test again. */
+abstract class XtcPluginJar : CommandLineArgumentProvider {
+    @get:Classpath
+    abstract val jar: ConfigurableFileCollection
+
+    override fun asArguments(): List<String> = listOf("-DxdkTest.xtcPluginJar=" + jar.singleFile)
+}
+
 // Configure test task to run integration tests after XDK is fully built
 tasks.test {
     // Tests require the XDK to be fully installed with all XTC libraries
     dependsOn(tasks.installDist)
+    // The modules that the tests compile against and run, so that a change to a library runs the tests again. The
+    // installed javatools jar is that of the test class path.
+    inputs.files(tasks.installDist.map { install -> fileTree(install.destinationDir) { include("**/*.xtc") } })
+        .withPropertyName("installedModules")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add(objects.newInstance<XtcPluginJar>().apply { jar.from(testXtcPlugin) })
 
     // Set working directory for tests
     workingDir = projectDir
