@@ -40,6 +40,8 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
     // Java splits the environment's options at white space, and takes the quotes away
     private static final Pattern OPTION_BREAK = Pattern.compile("[\\s\"']+");
 
+    private static final Pattern OPTION_NAME = Pattern.compile("-XX:[+-]?[A-Za-z]+");
+
     public CompilerProcessOptions {
         jvmArgs = List.copyOf(jvmArgs);
         maxHeap = effectiveMaxHeap(jvmArgs, maxHeap);
@@ -98,7 +100,7 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
         }
         for (final String arg : jvmArgs) {
             if (!reusable(arg)) {
-                final String what = arg.startsWith("@") ? "a Java argument file" : "a task JVM option";
+                final String what = arg.startsWith("@") ? "a Java argument file" : "the task's " + name(arg);
                 return Optional.of(what + " needs a JVM of the task's own");
             }
         }
@@ -124,6 +126,12 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
             .map(name -> name + '=' + System.getenv(name))
             .collect(Collectors.joining("\n"));
         return options.isEmpty() ? "" : RuntimeFingerprint.sha256(options);
+    }
+
+    // without the value, which may be a secret, and which only a -XX option sets apart
+    private static String name(final String arg) {
+        final var name = OPTION_NAME.matcher(arg);
+        return name.lookingAt() ? name.group() : "JVM option";
     }
 
     private static boolean setsMaximum(final String arg) {

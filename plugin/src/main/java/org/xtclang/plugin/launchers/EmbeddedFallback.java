@@ -77,8 +77,8 @@ public final class EmbeddedFallback {
         try (var jar = new ZipFile(javatoolsJar)) {
             return jar.getEntry(API_ENTRY) != null ? Optional.empty() :
                 Optional.of("The XDK is older than the Gradle plugin: its " + javatoolsJar.getName() + " has no module-set" +
-                    " compile API, which embedded compiles need. Use the XDK of the plugin's version, or compile with " +
-                    XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached");
+                    " compile API, which embedded compiles need. Use the XDK of the plugin's version, or compile attached, with " +
+                    XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached or the task's executionMode");
         } catch (final IOException e) {
             return Optional.of(unreadable(javatoolsJar, e));
         }

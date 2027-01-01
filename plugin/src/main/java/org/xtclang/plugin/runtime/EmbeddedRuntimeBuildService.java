@@ -24,6 +24,7 @@ import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.XtcPluginConstants;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
@@ -123,7 +124,8 @@ public abstract class EmbeddedRuntimeBuildService
      * Logs why an EMBEDDED compile runs ATTACHED instead, once per build for each reason.
      */
     public void logFallback(final String reason, final Logger logger) {
-        logOnce("EMBEDDED compiles run ATTACHED instead: " + reason, logger);
+        logOnce("EMBEDDED compiles run ATTACHED instead: " + reason + ". The modules are the same; " +
+            XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached silences this", logger);
     }
 
     /**
@@ -133,6 +135,13 @@ public abstract class EmbeddedRuntimeBuildService
     public void logStartFailure(final CompilerProcessStartException e, final Logger logger) {
         logOnce(LogLevel.WARN, "EMBEDDED compiles run ATTACHED instead, where embeddedMaxHeap does not apply: " +
             e.getMessage(), logger);
+    }
+
+    /**
+     * Logs once per build that EMBEDDED compiles do not take a setting, and how to compile so that it applies.
+     */
+    public void logIgnored(final String line, final LogLevel level, final Logger logger) {
+        logOnce(level, line + ". Set " + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached to use it", logger);
     }
 
     /**

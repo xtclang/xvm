@@ -33,6 +33,7 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
+import org.gradle.api.logging.LogLevel;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -588,6 +589,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     /**
      * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback});
      * the build says once why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     * Fails where no EMBEDDED compile can use the XDK's javatools jar ({@link EmbeddedFallback#unusable}).
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
@@ -615,16 +617,17 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                 "they configure a forked compile's JVM", logger);
         }
         if (!getRebuild().get()) {
-            service.logOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
-                " forked compiles only", logger);
+            service.logIgnored("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
+                " forked compiles only", LogLevel.LIFECYCLE, logger);
         }
         if (getShowVersion().get() || getVerbose().get()) {
-            service.logOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
-                "showVersion and verbose apply to forked compiles only", logger);
+            service.logIgnored("EMBEDDED compiles print neither the compiler's version nor its progress: " +
+                "showVersion and verbose apply to forked compiles only", LogLevel.LIFECYCLE, logger);
         }
         if (hasOutputRedirects()) {
-            service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
-                " forked compiles only", logger);
+            // the files that the build asks for are not written
+            service.logIgnored("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
+                " forked compiles only", LogLevel.WARN, logger);
         }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }
