@@ -74,7 +74,7 @@ internal object EmbeddedExecution {
     ): EmbeddedRunProcessHandler {
         val editsSent = editsSent(project)
         return EmbeddedRunProcessHandler(
-            EmbeddedRunSessions.getInstance(project),
+            ServerRunSessions.getInstance(project),
             { server(project).thenCombine(editsSent) { server, _ -> server } },
             request,
             label,
@@ -92,7 +92,7 @@ internal object EmbeddedExecution {
     ): ProcessHandler {
         val root = checkNotNull(project.basePath) { "${project.name} has no directory whose Gradle build could run" }
         return GradleRunProcessHandler(
-            EmbeddedRunSessions.getInstance(project),
+            ServerRunSessions.getInstance(project),
             { server(project) },
             RunGradleParams(Path.of(root).toUri().toString(), arguments),
         ).also { missingTask(it, project) }
@@ -148,7 +148,7 @@ internal object BuildSettingsLink : Filter {
  * chose, so a session is registered before its run is requested.
  */
 @Service(Service.Level.PROJECT)
-class EmbeddedRunSessions {
+class ServerRunSessions {
     private val sessions = ConcurrentHashMap<String, Session>()
 
     interface Session {
@@ -199,6 +199,6 @@ class EmbeddedRunSessions {
     }
 
     companion object {
-        fun getInstance(project: Project): EmbeddedRunSessions = project.getService(EmbeddedRunSessions::class.java)
+        fun getInstance(project: Project): ServerRunSessions = project.getService(ServerRunSessions::class.java)
     }
 }

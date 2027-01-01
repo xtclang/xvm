@@ -17,8 +17,8 @@ import org.eclipse.lsp4j.PublishDiagnosticsParams
 import org.xtclang.idea.XtcIntelliJLanguage
 import org.xtclang.idea.dap.DebugSessions
 import org.xtclang.idea.dap.DebugTasks
-import org.xtclang.idea.run.EmbeddedRunSessions
 import org.xtclang.idea.run.RunGutterIcons
+import org.xtclang.idea.run.ServerRunSessions
 import org.xtclang.idea.run.TestGutterIcons
 import org.xtclang.idea.run.XtcBuildSettings
 import org.xvm.lsp.protocol.ConfigurationSections
@@ -120,7 +120,7 @@ class XtcLanguageClient(
         if (!project.isDisposed) {
             // a project that never ran has no runs; while the plugin unloads, its services are gone, which getService
             // reports by failing
-            project.getServiceIfCreated(EmbeddedRunSessions::class.java)?.endAll("The Ecstasy language server stopped")
+            project.getServiceIfCreated(ServerRunSessions::class.java)?.endAll("The Ecstasy language server stopped")
             // a project that never debugged has no sessions, and its service is not created while it closes
             project.getServiceIfCreated(DebugSessions::class.java)?.endAll("The Ecstasy language server stopped, ending the debug session")
             project.getServiceIfCreated(CompilerImportService::class.java)?.endAll("The Ecstasy language server stopped")
@@ -138,12 +138,12 @@ class XtcLanguageClient(
 
     /** Output of an embedded run, for the console registered under its run ID. */
     override fun runOutput(params: RunOutputParams) {
-        if (!project.isDisposed) EmbeddedRunSessions.getInstance(project).output(params)
+        if (!project.isDisposed) ServerRunSessions.getInstance(project).output(params)
     }
 
     /** An event of the tests of an embedded run, for the test console registered under its run ID. */
     override fun testEvent(params: TestEventParams) {
-        if (!project.isDisposed) EmbeddedRunSessions.getInstance(project).tested(params)
+        if (!project.isDisposed) ServerRunSessions.getInstance(project).tested(params)
     }
 
     /**
@@ -160,7 +160,7 @@ class XtcLanguageClient(
     }
 
     override fun runExited(params: RunExitedParams) {
-        if (!project.isDisposed) EmbeddedRunSessions.getInstance(project).exited(params)
+        if (!project.isDisposed) ServerRunSessions.getInstance(project).exited(params)
     }
 
     /** A DAP message of a debug session, for the process its debugger connects through. */

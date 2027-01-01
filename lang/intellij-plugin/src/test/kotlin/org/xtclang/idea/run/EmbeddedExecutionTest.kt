@@ -91,7 +91,7 @@ class EmbeddedExecutionTest {
         assertThat(XtcBuildSettings.gradleNotUsed(root)).contains("not the build's", "only xtcRun's method, arguments and JVM options")
         assertThat(XtcBuildSettings.gradleNotUsed(root.resolve("plain"))).isNull()
 
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val handler = handler(sessions, server, XtcBuildSettings.gradleNotUsed(root))
         handler.startNotify()
@@ -150,7 +150,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `sessions receive their own run's events until it exits or the server stops`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val first = Recorder()
         val second = Recorder()
         sessions.register("a", first)
@@ -166,7 +166,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `a run streams output and finishes with the program's exit code`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val handler = handler(sessions, server)
         handler.startNotify()
@@ -181,7 +181,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `a failed build reports its diagnostics and runs nothing`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions, RunResponse(null, BuildResponse(modules = listOf(BuiltModule("App", "")))))
         val handler = handler(sessions, server)
         handler.startNotify()
@@ -192,7 +192,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `stop asks the server to stop the run and waits for its exit`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val handler = handler(sessions, server)
         handler.startNotify()
@@ -208,7 +208,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `stop during the build asks the server at once, once, and the canceled build's exit ends the run`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         // the run's build has not answered
         val building = CompletableFuture<RunResponse>()
         val server = FakeServer(sessions, building = building)
@@ -227,7 +227,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `typed lines reach the server after the run request, and Send EOF ends the input`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val handler = handler(sessions, server)
         // typed before the run request exists: it must still follow it
@@ -253,7 +253,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `a server that stops ends the run`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val handler = handler(sessions, server)
         handler.startNotify()
@@ -267,7 +267,7 @@ class EmbeddedExecutionTest {
 
     @Test
     fun `a Gradle run shows its command, tells Gradle's errors apart, and ends with its exit code`() {
-        val sessions = EmbeddedRunSessions()
+        val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
         val request = RunGradleParams("file:///work/", listOf("-q", "runXtc", "--module=App"))
         val handler =
@@ -287,7 +287,7 @@ class EmbeddedExecutionTest {
     }
 
     private fun handler(
-        sessions: EmbeddedRunSessions,
+        sessions: ServerRunSessions,
         server: FakeServer,
         notice: String? = null,
     ) = RecordingHandler(
@@ -296,7 +296,7 @@ class EmbeddedExecutionTest {
         }, RunParams("file:///work/App.x"), "App", notice, consoleCharset = { UTF_8 }),
     )
 
-    private class Recorder : EmbeddedRunSessions.Session {
+    private class Recorder : ServerRunSessions.Session {
         val events = mutableListOf<String>()
 
         override fun output(
@@ -316,7 +316,7 @@ class EmbeddedExecutionTest {
 
     /** The requests a run makes, answered as a language server would; everything else is unsupported. */
     private class FakeServer(
-        sessions: EmbeddedRunSessions,
+        sessions: ServerRunSessions,
         private val response: RunResponse? = null,
         /** The answer to the run request, which a test completes itself, as of a run that still builds. */
         private val building: CompletableFuture<RunResponse>? = null,

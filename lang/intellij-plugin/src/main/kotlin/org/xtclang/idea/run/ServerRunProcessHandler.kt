@@ -23,16 +23,16 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * A run of the language server's as a process: its output and its exit arrive as notifications for the run ID chosen
  * here. Stop asks the server to stop the run, which still reports the exit; a stop before the request is sent is asked of
- * the server as soon as it is, and one before the server is there starts nothing. Lines typed into the console go to the program, also before it starts; Send EOF
- * ends its input.
+ * the server as soon as it is, and one before the server is there starts nothing. Lines typed into the console go to the
+ * program, also before it starts; Send EOF ends its input.
  */
 internal abstract class ServerRunProcessHandler(
-    private val sessions: EmbeddedRunSessions,
+    private val sessions: ServerRunSessions,
     private val server: () -> CompletableFuture<XtcServerProtocol>,
     /** The console writes typed input in its configured encoding. */
     private val consoleCharset: () -> Charset,
 ) : ProcessHandler(),
-    EmbeddedRunSessions.Session {
+    ServerRunSessions.Session {
     /** Says what runs, before it starts. */
     protected abstract fun introduce()
 
@@ -155,7 +155,7 @@ internal abstract class ServerRunProcessHandler(
  * stopped before its program started.
  */
 internal class EmbeddedRunProcessHandler(
-    sessions: EmbeddedRunSessions,
+    sessions: ServerRunSessions,
     server: () -> CompletableFuture<XtcServerProtocol>,
     private val request: RunParams,
     private val label: String,
@@ -184,7 +184,7 @@ internal class EmbeddedRunProcessHandler(
 
 /** A run of Gradle as a process: the language server runs it ([request]), and it ends once Gradle has. */
 internal class GradleRunProcessHandler(
-    sessions: EmbeddedRunSessions,
+    sessions: ServerRunSessions,
     server: () -> CompletableFuture<XtcServerProtocol>,
     private val request: RunGradleParams,
     consoleCharset: () -> Charset = { EncodingManager.getInstance().defaultConsoleEncoding },
