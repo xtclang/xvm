@@ -148,7 +148,7 @@ class SublimeSyntaxGenerator(
         appendLine("    - match: '\\b0[bB][01][01_]*\\b'")
         appendLine("      scope: constant.numeric.binary.xtc")
         appendLine("    # Float")
-        appendLine("    - match: '\\b[0-9][0-9_]*\\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\\b'")
+        appendLine("    - match: '(?:\\b[0-9][0-9_]*|(?<!\\.))\\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\\b'")
         appendLine("      scope: constant.numeric.float.xtc")
         appendLine("    # Integer")
         appendLine("    - match: '\\b[0-9][0-9_]*\\b'")

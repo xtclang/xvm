@@ -1293,6 +1293,14 @@ class Lexer
                 buf.add(ch);
                 legal = True;
             }
+        } else if (!explicitlyInt && !eof && match('.')) {
+            // the whole part of a number such as ".5" is optional
+            if (nextDigit()) {
+                rewind();
+                buf.add('0');
+                legal = True;
+            }
+            rewind();
         }
 
         PossibleSuffix: if (legal && radix == 10) {

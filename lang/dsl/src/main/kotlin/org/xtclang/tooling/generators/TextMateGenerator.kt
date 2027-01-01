@@ -161,7 +161,7 @@ class TextMateGenerator(
                             // Float
                             addJsonObject {
                                 put("name", "constant.numeric.float.xtc")
-                                put("match", "\\b[0-9][0-9_]*\\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\\b")
+                                put("match", "(?:\\b[0-9][0-9_]*|(?<!\\.))\\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\\b")
                             }
                             // Integer
                             addJsonObject {

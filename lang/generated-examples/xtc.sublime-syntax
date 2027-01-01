@@ -93,7 +93,7 @@ contexts:
     - match: '\b0[bB][01][01_]*\b'
       scope: constant.numeric.binary.xtc
     # Float
-    - match: '\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\b'
+    - match: '(?:\b[0-9][0-9_]*|(?<!\.))\.[0-9][0-9_]*([eE][+-]?[0-9]+)?\b'
       scope: constant.numeric.float.xtc
     # Integer
     - match: '\b[0-9][0-9_]*\b'

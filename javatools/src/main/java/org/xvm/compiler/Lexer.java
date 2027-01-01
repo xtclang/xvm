@@ -1627,6 +1627,11 @@ public class Lexer
             }
         }
 
+        if (otherResults != null && radix == 10 && isNextFraction()) {
+            // the whole part of a number such as ".5" is optional
+            return PackedInteger.ZERO;
+        }
+
         PackedInteger pi = eatDigits(fNeg, radix, null);
 
         PossibleSuffix: if (radix == 10 && source.hasNext()) {
@@ -1725,6 +1730,20 @@ public class Lexer
         } else {
             return -1;
         }
+    }
+
+    /**
+     * @return true iff the next characters are a decimal point and a decimal digit
+     */
+    private boolean isNextFraction() {
+        Source source = m_source;
+        if (!source.hasNext()) {
+            return false;
+        }
+
+        boolean fFraction = source.next() == '.' && isNextCharDigit(10);
+        source.rewind();
+        return fFraction;
     }
 
     protected boolean isNextCharDigit(int radix) {
