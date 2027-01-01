@@ -331,8 +331,8 @@ public class Compiler extends Launcher<CompilerOptions> {
         var     verStamp = opts.getVersion();
         log(INFO, "Output-path={}, force-rebuild={}", outputLoc, fRebuild);
 
-        var mapTargets     = new LinkedHashMap<File, Node>();
-        int cSystemModules = 0;
+        var     mapTargets = new LinkedHashMap<File, Node>();
+        boolean fTurtle    = false;
         for (ModuleInfo moduleInfo : targets) {
             log(INFO, "Loading and parsing sources for module: {}",
                     moduleInfo.getQualifiedModuleName());
@@ -340,9 +340,7 @@ public class Compiler extends Launcher<CompilerOptions> {
             // short-circuit the compilation of any up-to-date modules
             if (fRebuild || !moduleInfo.isUpToDate()) {
                 mapTargets.put(moduleInfo.getSourceFile(), node);
-                if (moduleInfo.isSystemModule()) {
-                    ++cSystemModules;
-                }
+                fTurtle |= moduleInfo.getQualifiedModuleName().equals(Constants.TURTLE_MODULE);
             } else if (verStamp.isPresent() && !verStamp.get().equals(moduleInfo.getModuleVersion())) {
                 // recompile is not required, but the version stamp needs to be added
                 log(INFO, "Stamping version {} onto module: {}", verStamp.get(),
@@ -364,7 +362,9 @@ public class Compiler extends Launcher<CompilerOptions> {
         ensureLibraryRepo();
         checkErrors("repository setup");
 
-        if (cSystemModules == 0) {
+        // targets that include the turtle link the system modules as they compile; any others link
+        // the library's first, and an ecstasy that they compile then replaces the library's
+        if (!fTurtle) {
             log(INFO, "Pre-loading and linking system libraries");
             prelinkSystemLibraries(repoLib);
         }

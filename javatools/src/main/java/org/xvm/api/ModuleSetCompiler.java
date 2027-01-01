@@ -1397,9 +1397,10 @@ final class ModuleSetCompiler {
             ModuleRepository repoLib = ensureLibraryRepo();
             checkErrors("repository setup");
 
-            // a group that compiles a system module from source links it as it compiles it, as the
-            // command line does when it is among its targets
-            if (group.stream().map(Unit::name).noneMatch(name -> name.equals(ECSTASY_MODULE) || name.equals(TURTLE_MODULE))) {
+            // a group that compiles the turtle from source links the system modules as it compiles
+            // them, as the command line does when it is among its targets; any other links the
+            // library's first, and an ecstasy that it compiles then replaces the library's
+            if (group.stream().map(Unit::name).noneMatch(TURTLE_MODULE::equals)) {
                 prelinkSystemLibraries(repoLib);
             }
             checkErrors("system library linking");
