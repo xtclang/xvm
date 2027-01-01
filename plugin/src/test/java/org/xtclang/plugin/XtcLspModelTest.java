@@ -23,6 +23,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -33,6 +34,7 @@ import com.sun.net.httpserver.HttpServer;
 import groovy.json.JsonSlurper;
 
 import org.gradle.testkit.runner.BuildResult;
+import org.gradle.testkit.runner.BuildTask;
 import org.gradle.testkit.runner.GradleRunner;
 import org.gradle.testkit.runner.TaskOutcome;
 import org.gradle.testkit.runner.UnexpectedBuildFailure;
@@ -102,6 +104,57 @@ class XtcLspModelTest {
         final var changed = run("prepareXtcLspModel");
         assertTrue(changed.getOutput().contains("Configuration cache entry reused"));
         assertEquals("A CHANGED RESOURCE", Files.readString(directory.resolve("relocated/processed-assets/data.txt")).strip());
+    }
+
+    @Test
+    void theInputTaskRunsWhatTheBuildMakesForTheCompileAndCompilesNothing() throws IOException {
+        write("settings.gradle.kts", "rootProject.name = \"model-test\"\ninclude(\"library\", \"app\")\n");
+        write("build.gradle.kts", "plugins { id(\"org.xtclang.xtc-plugin\") apply false }\n");
+        write("library/build.gradle.kts", "plugins { id(\"org.xtclang.xtc-plugin\") }\nversion = \"1.0\"\n");
+        write("app/build.gradle.kts", """
+            plugins { id("org.xtclang.xtc-plugin") }
+            version = "1.0"
+            dependencies { add("xtcModule", project(":library")) }
+            val bundle = tasks.register<Copy>("bundle") {
+                from("web")
+                into(layout.buildDirectory.dir("bundled"))
+            }
+            val generate = tasks.register<Copy>("generate") {
+                from("templates")
+                into(layout.buildDirectory.dir("generated/x"))
+            }
+            val stamp = tasks.register<Copy>("stamp") {
+                from("stamps")
+                into(layout.buildDirectory.dir("stamped"))
+            }
+            sourceSets.main {
+                xtc.srcDir(generate)
+                resources.srcDir(bundle)
+            }
+            tasks.named("compileXtc") { dependsOn(stamp) }
+            """);
+        write("library/src/main/x/Library.x", "module Library {}");
+        write("app/src/main/x/App.x", "module App { package lib import Library; }");
+        write("app/templates/Generated.x", "module Generated {}");
+        write("app/web/index.html", "first");
+        write("app/stamps/stamp.txt", "stamp");
+
+        run("exportXtcLspModel");
+        final var mains = sourceSets().stream().filter(entry -> entry.get("sourceSet").equals("main"))
+            .collect(Collectors.toMap(entry -> entry.get("projectPath"), Function.identity()));
+        assertTrue(sourceSets().stream().filter(entry -> entry.get("projectPath").equals(":library"))
+            .allMatch(entry -> ((List<?>) entry.get("inputMakers")).isEmpty()), "nothing but the plugin's and Java's tasks");
+        assertEquals(List.of(":app:bundle", ":app:generate", ":app:stamp"), mains.get(":app").get("inputMakers"));
+        assertEquals(":app:prepareXtcInputs", mains.get(":app").get("inputTask"));
+
+        final var first = run(":app:prepareXtcInputs");
+        assertEquals(List.of(":app:bundle", ":app:generate", ":app:prepareXtcInputs", ":app:processXtcResources", ":app:stamp"),
+            first.getTasks().stream().map(BuildTask::getPath).sorted().toList());
+        write("app/web/index.html", "second");
+        final var second = run(":app:prepareXtcInputs");
+        assertTrue(second.getOutput().contains("Configuration cache entry reused"));
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":app:generate").getOutcome());
+        assertEquals("second", Files.readString(directory.resolve("app/build/xtc/main/resources/index.html")));
     }
 
     @Test

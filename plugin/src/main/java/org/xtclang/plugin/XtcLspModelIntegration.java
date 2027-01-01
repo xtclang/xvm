@@ -4,6 +4,7 @@ import static org.xtclang.plugin.XtcPluginConstants.XDK_CONFIG_NAME_INCOMING;
 import static org.xtclang.plugin.XtcPluginConstants.XDK_CONFIG_NAME_INCOMING_ZIP;
 
 import java.io.File;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import org.gradle.api.Project;
+import org.gradle.api.Task;
 import org.gradle.api.artifacts.FileCollectionDependency;
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier;
 import org.gradle.api.artifacts.component.ModuleComponentSelector;
@@ -50,6 +52,14 @@ final class XtcLspModelIntegration {
                 task.setDescription("Prepare processed XTC resources and refresh the IDE input model");
                 task.dependsOn(aggregate);
             }) : rootTasks.named("prepareXtcLspModel");
+        // What a language server that compiles the source set itself needs Gradle for. The compile's own dependencies are
+        // asked, not only the resources', as a build can make compileXtc wait for a task of its own.
+        final var inputs = project.getTasks().register(sourceSet.getTaskName("prepare", "XtcInputs"), task -> {
+            task.setGroup("IDE");
+            task.setDescription("Make what the " + sourceSet.getName() + " source set's modules are compiled from, without compiling them.");
+            task.dependsOn(resources);
+            task.dependsOn(project.provider(() -> inputTasks(project, compile.get(), resources.get())));
+        });
         final var model = project.getTasks().register(sourceSet.getTaskName("export", "XtcLspInputs"), XtcLspSourceSetTask.class, task -> {
             final var compilation = compile.get();
             final var xtc = (XtcSourceDirectorySet) sourceSet.getExtensions().getByName("xtc");
@@ -61,6 +71,9 @@ final class XtcLspModelIntegration {
             task.getBuildFile().set(project.getBuildFile().toURI().toString());
             task.getSourceSetName().set(sourceSet.getName());
             task.getResourceTask().set(resources.get().getPath());
+            task.getInputTask().set(buildTreePath(inputs.get()));
+            task.getInputMakers().set(project.provider(() ->
+                inputTasks(project, compile.get(), resources.get()).stream().map(XtcLspModelIntegration::buildTreePath).toList()));
             final var sourceDirectories = xtc.getSourceDirectories();
             final var resourceDirectories = sourceSet.getResources().getSourceDirectories();
             task.getSourceRoots().set(sourceDirectories.getElements().map(files -> files.stream().map(file -> file.getAsFile().toURI().toString()).toList()));
@@ -140,6 +153,32 @@ final class XtcLspModelIntegration {
         });
         aggregate.configure(task -> task.getReports().from(model.flatMap(XtcLspSourceSetTask::getReport)));
         prepare.configure(task -> task.dependsOn(resources));
+    }
+
+    /**
+     * The path that runs {@code task} from the root of a composite build too.
+     */
+    private static String buildTreePath(final Task task) {
+        final var project = task.getProject().getBuildTreePath();
+        return (project.endsWith(":") ? project : project + ":") + task.getName();
+    }
+
+    /**
+     * The tasks of the build's own that {@code compile} or {@code resources} waits for, in the order of their paths, such as
+     * one that bundles a web interface or generates sources. The plugin's own tasks, those that compile the modules it depends on among
+     * them, are not, and neither are those that the Java plugin gives each source set: no XTC module is compiled from
+     * their output.
+     */
+    private static List<Task> inputTasks(final Project project, final XtcCompileTask compile, final Copy resources) {
+        final var own = XtcLspModelIntegration.class.getPackageName();
+        final var java = XtcSourceSets.getSourceSets(project).stream()
+            .flatMap(set -> Stream.of(set.getClassesTaskName(), set.getCompileJavaTaskName(), set.getProcessResourcesTaskName()))
+            .collect(Collectors.toSet());
+        return Stream.of(compile, resources)
+            .<Task>flatMap(task -> task.getTaskDependencies().getDependencies(task).stream())
+            .filter(task -> !task.equals(resources) && !task.getClass().getPackageName().startsWith(own))
+            .filter(task -> !(task.getProject().equals(project) && java.contains(task.getName())))
+            .distinct().sorted(Comparator.comparing(Task::getPath)).toList();
     }
 
     /**
