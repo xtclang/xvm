@@ -5,6 +5,7 @@ client notification xtc/runExited(RunExitedParams)
 client notification xtc/runOutput(RunOutputParams)
 client notification xtc/testEvent(TestEventParams)
 client request xtc/debugTask(DebugTaskParams) -> DebugTaskResult
+client request xtc/mayRunGradle(MayRunGradleParams) -> Boolean
 server notification xtc/debugEnd(DebugSessionParams)
 server notification xtc/debugMessage(DebugMessageParams)
 server request xtc/build(BuildParams) -> BuildResponse
@@ -46,6 +47,7 @@ type BuildRelatedInformation message: String
 type BuildResponse cancelled: boolean
 type BuildResponse diagnostics: List<DocumentDiagnostics>
 type BuildResponse modules: List<BuiltModule>
+type BuildResponse notes: List<String>
 type BuildResponse outputDirectory: String
 type BuildResponse succeeded: boolean
 type BuiltModule artifact: String
@@ -79,6 +81,7 @@ type HeapReportResponse dump: String
 type HeapReportResponse dumpPath: String
 type HeapReportResponse path: String
 type HeapReportResponse summary: String
+type MayRunGradleParams root: String
 type ModuleTests module: String
 type ModuleTests tests: ServerTest
 type ModuleTests uri: String
