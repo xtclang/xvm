@@ -2120,6 +2120,9 @@ export function gradleInputCases(): void {
                     await fs.writeFile(root(data.resource), data.editedResource);
                     await run(data.editedResourceOutput, 'The run after an edit of a resource ends');
                     await fs.writeFile(module.fsPath, data.editedSource);
+                    // the module is open, and a run compiles the text that the editor has, which it reads from the file again
+                    const text = () => vscode.workspace.textDocuments.find(document => document.uri.toString() === module.toString())?.getText();
+                    await eventually(async () => text(), value => value === data.editedSource, 'The editor has the edited module');
                     await run(data.editedSourceOutput, 'The run after an edit of the module ends');
 
                     await debugging(async debug => {
