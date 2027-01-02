@@ -155,9 +155,10 @@ Changing the toolchain, XDK or JVM arguments can start a new process. If the bui
 
 #### Differences from the command line
 
-With `rebuild = false`, a module whose file is newer than everything in its source and resource
-directories is kept, as in a forked compile, even if the compiler changed. Use Gradle's `--info` for
-compiler activity.
+With `rebuild = false`, a module whose file is at least as new as everything in its source and resource
+directories is kept, as in a forked compile, even if the compiler changed. Unlike a forked compile, an
+embedded one also compiles a module again if it compiled one that the module imports. Use Gradle's
+`--info` for compiler activity.
 
 `showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile. `verbose` prints what
 became of each module and the files written, in place of the command line's stages.
@@ -537,8 +538,9 @@ A JVM crash leaves `xtc-compiler-process-<pid>.log` in the system's temporary di
 
 For a heap error, first identify the JVM in the log. Increase `xtcEmbeddedMaxHeap` for an isolated
 embedded compiler. An explicit maximum in `jvmArgs`, such as `-Xmx2g`, takes precedence. An initial
-heap such as `-Xms64m` alone leaves the default maximum in effect, and a larger one raises it. For an `ATTACHED` compile, set
-`jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust `org.gradle.jvmargs`.
+heap such as `-Xms64m` alone leaves the default maximum in effect, and a larger one raises it. For an
+`attached` compile, set `jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust
+`org.gradle.jvmargs`.
 
 ### Compilation Failures
 

@@ -582,7 +582,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     /**
      * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback});
-     * the build says once why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     * the build says once why, and once that a compile in the daemon does not take a task's JVM arguments.
      * Fails where no EMBEDDED compile can use the XDK's javatools jar ({@link EmbeddedFallback#unusable}).
      */
     private ExecutionStrategy createEmbeddedStrategy() {

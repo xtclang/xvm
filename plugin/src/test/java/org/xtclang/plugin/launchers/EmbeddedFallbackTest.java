@@ -25,8 +25,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.xtclang.plugin.launchers.EmbeddedFallback.Daemon;
 
 /**
- * The reasons for which an EMBEDDED compile runs ATTACHED instead, each against a javatools jar made for it, and the
- * real javatools jar, which has what they read.
+ * The reasons for which an EMBEDDED compile runs ATTACHED instead, or fails, and the real javatools jar, which has what
+ * the checks read.
  */
 class EmbeddedFallbackTest {
     private static final long HEAP = 2L << 30;

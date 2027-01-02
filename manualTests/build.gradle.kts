@@ -259,7 +259,7 @@ xtcCompile {
      * STDOUT/STDERR REDIRECTION (Configuration Cache Compatible)
      * ============================================================================
      *
-     * By default, forked processes inherit I/O from the parent (console output).
+     * By default, the compiler's output goes to the console, in every mode but detached.
      * You can redirect stdout/stderr to files using several approaches:
      *
      * 1. Simple string path with timestamp placeholder (= for simple types):
