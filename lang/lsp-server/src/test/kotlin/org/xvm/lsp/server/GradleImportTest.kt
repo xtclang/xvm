@@ -3,17 +3,11 @@ package org.xvm.lsp.server
 import com.google.gson.JsonParser
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
-import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.Mockito.mock
 import org.xvm.lsp.protocol.ImportGradleParams
-import org.xvm.lsp.protocol.MayRunGradleParams
-import org.xvm.lsp.protocol.RunExitedParams
-import org.xvm.lsp.protocol.RunOutputParams
-import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.net.URI
@@ -117,7 +111,11 @@ class GradleImportTest {
     fun `the client is asked about the build that Gradle runs, which a project of it does not name`() {
         val project = directory.resolve("one/app").createDirectories()
         val asked = CompletableFuture<String>()
-        val client = client({ asked.complete(it) }) { CompletableFuture.completedFuture(false) }
+        val client =
+            GradleClient { root ->
+                asked.complete(root)
+                CompletableFuture.completedFuture(false)
+            }
         GradleRuns({ client }).use { runs ->
             assertThatThrownBy { runs.trusted(uri(project)).awaited() }.rootCause().hasMessageContaining("is not trusted")
             assertThat(Path.of(URI(asked.awaited()))).isEqualTo(project.parent.toRealPath())
@@ -164,7 +162,7 @@ class GradleImportTest {
     @Test
     fun `a second import of a build is refused while one runs, and one may start after a canceled one`() {
         val asked = CopyOnWriteArrayList<CompletableFuture<Boolean>>()
-        val client = client { CompletableFuture<Boolean>().also(asked::add) }
+        val client = GradleClient { CompletableFuture<Boolean>().also(asked::add) }
         GradleRuns({ client }).use { runs ->
             val imports = GradleImport(runs)
             val params = ImportGradleParams(uri(directory))
@@ -182,21 +180,9 @@ class GradleImportTest {
         prepare: Boolean = false,
         trusted: Boolean = true,
     ): Path? {
-        val client = client { CompletableFuture.completedFuture(trusted) }
+        val client = GradleClient { CompletableFuture.completedFuture(trusted) }
         return GradleRuns({ client }).use { GradleImport(it).import(ImportGradleParams(uri(directory), prepare)).awaited() }
     }
-
-    private fun client(
-        asked: (String) -> Unit = {},
-        allowed: () -> CompletableFuture<Boolean>,
-    ): LanguageClient =
-        object : XtcClientProtocol, LanguageClient by mock(LanguageClient::class.java) {
-            override fun mayRunGradle(params: MayRunGradleParams) = allowed().also { asked(params.root) }
-
-            override fun runOutput(params: RunOutputParams) = Unit
-
-            override fun runExited(params: RunExitedParams) = Unit
-        }
 
     private fun uri(path: Path): String = path.toUri().toString()
 

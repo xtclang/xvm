@@ -108,8 +108,9 @@ async function pickTaskFolder(folders: readonly vscode.WorkspaceFolder[]): Promi
 }
 
 /** What tells a definition from others, without what else tasks.json says of its task, such as its label. */
-function definitionKey({ moduleName, methodName, moduleArguments, args, moduleUri, mode, useGradle, quietMode, folder }: XtcTaskDefinition): string {
-    return JSON.stringify({ moduleName, methodName, moduleArguments, args, moduleUri, mode, useGradle, quietMode, folder });
+function definitionKey(definition: XtcTaskDefinition): string {
+    return JSON.stringify(definition,
+        ['moduleName', 'methodName', 'moduleArguments', 'args', 'moduleUri', 'mode', 'useGradle', 'quietMode', 'folder']);
 }
 
 /** The folder of the window's [folders] that [definition] names. */

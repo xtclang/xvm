@@ -1,20 +1,17 @@
 package org.xvm.lsp.server
 
 import org.assertj.core.api.Assertions.assertThat
-import org.eclipse.lsp4j.services.LanguageClient
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.Mockito.mock
 import org.xvm.lsp.protocol.MayRunGradleParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.StopRunParams
-import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.run.RunWorker
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
@@ -163,9 +160,7 @@ class GradleCommandsTest {
         commands.start(RunGradleParams(directory.toUri().toString(), arguments.toList(), RUN)).awaited()
     }
 
-    private class Client :
-        XtcClientProtocol,
-        LanguageClient by mock(LanguageClient::class.java) {
+    private class Client : GradleClient() {
         var trust: CompletableFuture<Boolean> = CompletableFuture.completedFuture(true)
         val asked = CompletableFuture<Unit>()
         val exited = CompletableFuture<RunExitedParams>()

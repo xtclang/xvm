@@ -269,14 +269,14 @@ class EmbeddedExecutionTest {
     fun `a Gradle run shows its command, tells Gradle's errors apart, and ends with its exit code`() {
         val sessions = ServerRunSessions()
         val server = FakeServer(sessions)
-        val request = RunGradleParams("file:///work/", listOf("-q", "runXtc", "--module=App"))
+        val request = RunGradleParams("file:///work/", listOf("-q", "runXtc", "--module=App"), "gradle-run")
         val handler =
             RecordingHandler(
                 GradleRunProcessHandler(sessions, { CompletableFuture.completedFuture(server.proxy) }, request) { UTF_8 },
             )
         handler.startNotify()
         val run = server.gradleRuns.awaited()!!
-        assertThat(run).isEqualTo(request.copy(runId = run.runId))
+        assertThat(run).isEqualTo(request)
         sessions.output(RunOutputParams(run.runId, "Hello\n"))
         sessions.output(RunOutputParams(run.runId, "Task 'runXtc' not found\n", error = true))
         sessions.exited(RunExitedParams(run.runId, 1))

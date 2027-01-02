@@ -188,13 +188,13 @@ internal class GradleRunProcessHandler(
     server: () -> CompletableFuture<XtcServerProtocol>,
     private val request: RunGradleParams,
     consoleCharset: () -> Charset = { EncodingManager.getInstance().defaultConsoleEncoding },
-) : ServerRunProcessHandler(sessions, server, consoleCharset, request.runId.ifEmpty { UUID.randomUUID().toString() }) {
+) : ServerRunProcessHandler(sessions, server, consoleCharset, request.runId) {
     override fun introduce() = system("gradle ${request.arguments.joinToString(" ")}")
 
     override fun request(
         server: XtcServerProtocol,
         runId: String,
-    ): CompletableFuture<String?> = server.runGradle(request.copy(runId = runId)).thenApply { null }
+    ): CompletableFuture<String?> = server.runGradle(request).thenApply { null }
 }
 
 /**

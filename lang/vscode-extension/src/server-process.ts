@@ -11,9 +11,6 @@ const END_LIMIT_MS = 10_000;
 export class ServerProcess {
     private running: ChildProcess | undefined;
 
-    /** Gets what the process that starts next prints to its standard error, from its start. */
-    onError: (chunk: Buffer) => void = () => undefined;
-
     constructor(private readonly command: string, private readonly args: readonly string[], private readonly cwd: string,
                 private readonly endLimitMs = END_LIMIT_MS, private readonly environment: NodeJS.ProcessEnv = {}) {}
 
@@ -22,13 +19,14 @@ export class ServerProcess {
         return this.running;
     }
 
-    /** Starts the process, for the language client, which leaves its end to [end], as it does that of one before it. */
-    start(): Promise<ChildProcessInfo> {
+    /**
+     * Starts the process, for the language client, which leaves its end to [end], as it does that of one before it; [onError]
+     * gets what the process prints to its standard error.
+     */
+    start(onError: (chunk: Buffer) => void = () => undefined): Promise<ChildProcessInfo> {
         this.end();
         const started = spawn(this.command, this.args, { cwd: this.cwd, env: { ...process.env, ...this.environment } });
         this.running = started;
-        // that of this start, as the last of it may come once the next has begun
-        const onError = this.onError;
         started.stderr.on('data', onError);
         return new Promise((resolve, reject) => {
             started.once('spawn', () => resolve({ process: started, detached: true }));

@@ -75,7 +75,8 @@ internal class GradleCommands(
                         is CancellationException -> RunWorker.STOPPED
                         else -> 1
                     }
-                exited(params.runId, exitCode, reason?.let(::reason))
+                commands -= params.runId
+                (client() as? XtcClientProtocol)?.runExited(RunExitedParams(params.runId, exitCode, reason?.let(::reason)))
             }
         return CompletableFuture.completedFuture(null)
     }
@@ -83,15 +84,6 @@ internal class GradleCommands(
     /** What to tell of a command that ended with [failure]: nothing of a stop, nor of what Gradle has printed itself. */
     private fun reason(failure: Throwable): String? =
         failure.takeUnless { it is CancellationException || (it as? GradleFailure)?.printed == true }?.let { it.message ?: it.toString() }
-
-    private fun exited(
-        runId: String,
-        exitCode: Long,
-        error: String?,
-    ) {
-        commands -= runId
-        (client() as? XtcClientProtocol)?.runExited(RunExitedParams(runId, exitCode, error))
-    }
 
     /** Stops the command, with the programs that it runs, which then exits once they have ended; false for no such command. */
     fun stop(params: StopRunParams): Boolean {

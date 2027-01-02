@@ -10,17 +10,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
-import org.mockito.Mockito.mock
 import org.xvm.lsp.adapter.CompilerTestSupport
 import org.xvm.lsp.adapter.xdk.XdkAdapter
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.BuildParams
 import org.xvm.lsp.protocol.BuildResponse
-import org.xvm.lsp.protocol.MayRunGradleParams
-import org.xvm.lsp.protocol.RunExitedParams
-import org.xvm.lsp.protocol.RunOutputParams
-import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.notImplemented
 import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
@@ -113,7 +108,7 @@ class GradleInputsTest {
                 runCatching(steps.next())
                     .fold({ CompletableFuture.completedFuture("") }, { CompletableFuture.failedFuture(it) })
             }
-        val client = Client { CompletableFuture.completedFuture(true) }
+        val client = GradleClient()
         val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
         val inputs = GradleInputs(GradleRuns({ client }, gradle = gradle), changed = { events += it }) { mapOf("Ui" to task) }
         repeat(3) { inputs.make(listOf("Ui")).outcome().awaited() }
@@ -143,7 +138,7 @@ class GradleInputsTest {
             ).iterator()
         val events = mutableListOf<List<FileEvent>>()
         val task = XdkBuildModel.InputTask(root, TASK, true, listOf(made.toFile()))
-        val client = Client { CompletableFuture.completedFuture(true) }
+        val client = GradleClient()
         val inputs = GradleInputs(GradleRuns({ client }, gradle = gradle { runs.next()() }), { events += it }) { mapOf("Ui" to task) }
         val first = inputs.make(listOf("Ui"))
         awaitAsserted { assertThat(page).exists() }
@@ -155,7 +150,7 @@ class GradleInputsTest {
     @Test
     fun `without a client that lets Gradle run, the build uses the files that are there and says so`() {
         made.resolve("page.txt").writeText("there")
-        listOf(null, Client { notImplemented() }).forEach { client ->
+        listOf(null, GradleClient { notImplemented() }).forEach { client ->
             val built = build(unused, "Ui", client).awaited()
             assertThat(built.succeeded).isTrue()
             assertThat(built.notes).containsExactly("Gradle did not run $TASK for Ui: the build uses the files that are there")
@@ -164,7 +159,7 @@ class GradleInputsTest {
 
     @Test
     fun `in a project that is not trusted, Gradle does not run and nothing is compiled`() {
-        val untrusted = Client { CompletableFuture.completedFuture(false) }
+        val untrusted = GradleClient { CompletableFuture.completedFuture(false) }
         assertThatThrownBy {
             build(unused, "Ui", untrusted).awaited()
         }.rootCause().hasMessageContaining("so nothing was compiled: Gradle may not run in")
@@ -267,7 +262,7 @@ class GradleInputsTest {
 
     private fun runs(
         gradle: Gradle,
-        client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
+        client: LanguageClient? = GradleClient(),
     ): EmbeddedRuns {
         val task = XdkBuildModel.InputTask(root, TASK, true, emptyList())
         gradleRuns = GradleRuns({ client }, gradle = gradle)
@@ -277,7 +272,7 @@ class GradleInputsTest {
     private fun build(
         gradle: Gradle,
         module: String?,
-        client: LanguageClient? = Client { CompletableFuture.completedFuture(true) },
+        client: LanguageClient? = GradleClient(),
     ): CompletableFuture<BuildResponse> = runs(gradle, client).build(BuildParams(module))
 
     private fun reused(gradle: Gradle): Boolean =
@@ -296,17 +291,6 @@ class GradleInputsTest {
             .apply { writeText(text) }
             .toUri()
             .toString()
-
-    private class Client(
-        private val allowed: () -> CompletableFuture<Boolean>,
-    ) : XtcClientProtocol,
-        LanguageClient by mock(LanguageClient::class.java) {
-        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = allowed()
-
-        override fun runOutput(params: RunOutputParams) = Unit
-
-        override fun runExited(params: RunExitedParams) = Unit
-    }
 
     private companion object {
         const val TASK = ":ui:prepareXtcInputs"

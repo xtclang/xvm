@@ -7,6 +7,7 @@ import com.google.gson.JsonParser
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.composeCancellable
+import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.mapFailureCancellable
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.requestFailed
@@ -51,9 +52,7 @@ internal class GradleImport(
                                 found.builds.any { Files.exists(it.toPath().resolve(MODEL)) }
                         CompletableFuture.completedFuture(if (left) write(root.toPath(), found) else null)
                     } else {
-                        build.run(found.tasks.keys.toList()).composeCancellable {
-                            CompletableFuture.completedFuture(write(root.toPath(), found))
-                        }
+                        build.run(found.tasks.keys.toList()).mapCancellable { write(root.toPath(), found) }
                     }
                 }
             }.mapFailureCancellable { failure ->

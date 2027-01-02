@@ -719,20 +719,9 @@ class XdkAdapter
             val module: XdkSourceModule?,
             val within: File?,
             val order: List<XdkSourceModule>,
-        ) {
             /** Why the server does not build it, for the module or the folder's modules, as the editors give a folder's. */
-            val refused: NoEmbeddedBuild?
-                get() =
-                    graph.noEmbedded(
-                        module?.let { listOf(it.name) }
-                            ?: within?.let { folder ->
-                                graph.modules.values
-                                    .filter { XdkLibraryReplacement.folderOf(it, listOf(folder)) != null }
-                                    .map { it.name }
-                            }
-                            ?: order.map { it.name },
-                    )
-        }
+            val refused: NoEmbeddedBuild?,
+        )
 
         /** The [BuildScope] of [buildAsync]'s parameters; null for a [target] that names no module. Under [lifecycle]. */
         private fun buildScope(
@@ -748,19 +737,21 @@ class XdkAdapter
             val module = target?.let { find(it) ?: fallback?.let(find) }
             if (target != null && module == null) return null
             val within = folder?.let { XdkSources.file(it) }?.takeIf { module == null }
+            val roots =
+                within?.let { root -> graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(root)) != null } }
             val order =
                 when {
                     module != null -> graph.buildOrder(module.uri)
 
-                    within != null -> {
-                        val roots = graph.modules.values.filter { XdkLibraryReplacement.folderOf(it, listOf(within)) != null }
+                    roots != null -> {
                         val names = roots.flatMapTo(hashSetOf()) { root -> graph.buildOrder(root.uri).map { it.name } }
                         graph.buildOrder().filter { it.name in names }
                     }
 
                     else -> graph.buildOrder()
                 }
-            return BuildScope(graph, module, within, order)
+            val asked = module?.let(::listOf) ?: roots ?: order
+            return BuildScope(graph, module, within, order, graph.noEmbedded(asked.map { it.name }))
         }
 
         /** The modules, by name, that [buildAsync] would compile for the same parameters; none for a build it refuses. */

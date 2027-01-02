@@ -193,7 +193,11 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     const debugArgs = process.execArgv.some(arg => /^--(debug|inspect)(-brk)?(=|$)/.test(arg))
         ? ['-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,quiet=y,address=5005'] : [];
     const serverProcess = new ServerProcess(javaExecutable, [...debugArgs, ...jvmArgs], context.extensionPath);
-    const serverOptions: ServerOptions = () => serverProcess.start();
+    const serverOptions: ServerOptions = () => {
+        // that of this start, as its last output may come once the next has begun
+        const id = launch;
+        return serverProcess.start(chunk => logs.append(id, chunk.toString()));
+    };
 
     const clientOptions: LanguageClientOptions = {
         documentSelector: [{ scheme: 'file', language: 'xtc' }, { scheme: 'ecstasy-library', language: 'xtc' }],
@@ -381,7 +385,6 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         protected override async createMessageTransports(encoding: string): Promise<MessageTransports> {
             const id = logs.begin(`Java: ${javaExecutable}\nArguments: ${jvmArgs.join(' ')}\n`);
             launch = id;
-            serverProcess.onError = chunk => logs.append(id, chunk.toString());
             const transports = await super.createMessageTransports(encoding);
             serverProcess.current?.once('exit', (code, signal) => logs.finish(id, `\nProcess exited: code=${code}, signal=${signal ?? 'none'}\n`));
             return transports;

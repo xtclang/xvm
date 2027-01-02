@@ -21,6 +21,7 @@ import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.net.URI
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -95,7 +96,7 @@ internal object EmbeddedExecution {
         return GradleRunProcessHandler(
             ServerRunSessions.getInstance(project),
             { server(project) },
-            RunGradleParams(Path.of(root).toUri().toString(), arguments, runId.orEmpty()),
+            RunGradleParams(Path.of(root).toUri().toString(), arguments, runId ?: UUID.randomUUID().toString()),
         ).also { missingTask(it, project) }
     }
 

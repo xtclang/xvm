@@ -5,6 +5,7 @@ import org.eclipse.lsp4j.FileEvent
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.xvm.lsp.adapter.composeCancellable
+import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.requestFailed
 import java.io.File
@@ -52,7 +53,7 @@ internal class GradleInputs(
         // not on the connection's thread, as the folders may be large
         return CompletableFuture.supplyAsync { runs(modules, inputTasks) }.composeCancellable { runs ->
             runs.fold(CompletableFuture.completedFuture(emptyList())) { before, run ->
-                before.composeCancellable { notes -> make(run).thenNote(notes) }
+                before.composeCancellable { notes -> make(run).mapCancellable { notes + it } }
             }
         }
     }
@@ -72,9 +73,6 @@ internal class GradleInputs(
                 Run(root, inputs.map { it.path }.distinct(), made, inputs.flatMap { it.resources }.distinct())
             }
     }
-
-    private fun CompletableFuture<String>.thenNote(notes: List<String>) =
-        composeCancellable { CompletableFuture.completedFuture(notes + it) }
 
     private fun make(run: Run): CompletableFuture<String> =
         gradle.trusted(run.root).outcome().composeCancellable { (build, failure) ->
