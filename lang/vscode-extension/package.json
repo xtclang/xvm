@@ -946,7 +946,7 @@
         "playwright-core": "^1.66.1",
         "sharp": "^0.35.6",
         "typescript": "^6.0.3",
-        "typescript-eslint": "^8.77.0",
+        "typescript-eslint": "^8.79.0",
         "yauzl": "^3.4.0"
     },
     "overrides": {
