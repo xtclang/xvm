@@ -1326,7 +1326,12 @@ internal fun ParityScenarios.gradleDebugCases() {
                 val kept = JsonParser.parseString(debugger.state(project, module)).asJsonObject
                 check(kept["suspended"]?.asBoolean == true) { "The session did not outlive the module's editor: $kept" }
 
-                resumeToExit(data.int("exitCode"))
+                // a line typed in the Debug console goes to the program through Gradle
+                debugger.resume(project, module)
+                awaitConsole("the program asks for a line", data.string("prompt"))
+                with(driver) { utility(TourProbe::class) }.typeInConsole(data.string("input") + "\n", true)
+                val ended = debugger.awaitState(project, module, "the program reads the line and exits", HANG_LIMIT) { it.has("exitCode") }
+                check(ended.int("exitCode") == data.int("exitCode")) { "Debug session: $ended" }
                 awaitConsole("the rest of the program's output reaches the Debug console", data.string("after"))
             }
 

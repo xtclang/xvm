@@ -1464,14 +1464,20 @@ export function gradleDebugCases(): void {
             await fs.writeFile(module.fsPath, data.source);
             await selectBuildMode(folder, 'gradle', data.statusGradle, 'Status bar shows the Gradle build');
             // the Gradle task ends with its program
-            const exit = await taskExit(`Debug ${data.module}`, () => debugging(async debug => {
-                debug.add(lineBreakpoint(module, data.breakpointLine));
-                await debug.launch(module, data.module);
-                await debug.stopped('Gradle runs the program, which stops at the breakpoint');
-                await debug.atBreakpoint(module, data.breakpointLine, data.frames);
-                await debug.continueToExit(data.exitCode, 'Continue runs the program to its exit, which ends the session');
-            }));
-            assert.strictEqual(exit, 0, 'Gradle task exit code');
+            await executing(async executions => {
+                const exit = await taskExit(`Debug ${data.module}`, () => debugging(async debug => {
+                    debug.add(lineBreakpoint(module, data.breakpointLine));
+                    await debug.launch(module, data.module);
+                    await debug.stopped('Gradle runs the program, which stops at the breakpoint');
+                    await debug.atBreakpoint(module, data.breakpointLine, data.frames);
+                    // without a frame, a line typed in the Debug Console is the program's input, which it reads once it asks
+                    await debug.request('evaluate', { expression: data.input, context: 'repl' });
+                    await debug.continueToExit(data.exitCode, 'Continue runs the program, which reads the line, to its exit, which ends the session');
+                }));
+                assert.strictEqual(exit, 0, 'Gradle task exit code');
+                const ran = await executions.await('run', data.module, finished, 'The Gradle task ends');
+                assert.ok(ran.text.includes(data.after), ran.text);
+            });
 
             await executing(async executions => {
                 await taskExit(`Debug ${data.module}`, () => debugging(async debug => {
