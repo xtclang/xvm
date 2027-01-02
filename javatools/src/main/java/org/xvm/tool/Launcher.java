@@ -794,9 +794,8 @@ public abstract class Launcher<T extends LauncherOptions>
      *                  {@link #configureLibraryRepo}
      */
     protected void prelinkSystemLibraries(ModuleRepository reposLib) {
-        for (String moduleName : List.of(ECSTASY_MODULE, TURTLE_MODULE)) {
-            linkSystemLibrary(reposLib, moduleName);
-        }
+        List.of(ECSTASY_MODULE, TURTLE_MODULE)
+                .forEach(moduleName -> linkSystemLibrary(reposLib, moduleName));
     }
 
     /**
