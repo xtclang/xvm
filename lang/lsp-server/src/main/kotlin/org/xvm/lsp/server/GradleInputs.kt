@@ -47,15 +47,29 @@ internal class GradleInputs(
      * with the end of Gradle's output, when a task does, as a build from older files would hide that.
      */
     fun make(modules: List<String>): CompletableFuture<List<String>> {
-        val inputTasks = tasks()
+        val inputTasks = tasks().filterKeys(modules::contains)
+        if (inputTasks.isEmpty()) return CompletableFuture.completedFuture(emptyList())
+        // not on the connection's thread, as the folders may be large
+        return CompletableFuture.supplyAsync { runs(modules, inputTasks) }.composeCancellable { runs ->
+            runs.fold(CompletableFuture.completedFuture(emptyList())) { before, run ->
+                before.composeCancellable { notes -> make(run).thenNote(notes) }
+            }
+        }
+    }
+
+    /** The runs that make the inputs of those of [modules] whose task has something to do, in their order. */
+    private fun runs(
+        modules: List<String>,
+        inputTasks: Map<String, XdkBuildModel.InputTask>,
+    ): List<Run> {
+        // the modules of a source set have one task, whose folders are searched once
+        val needed = inputTasks.values.toSet().filterTo(HashSet()) { it.needed() }
         return modules
-            .filter { inputTasks[it]?.needed() == true }
+            .filter { inputTasks[it] in needed }
             .groupBy { inputTasks.getValue(it).root }
             .map { (root, made) ->
                 val inputs = made.map(inputTasks::getValue)
                 Run(root, inputs.map { it.path }.distinct(), made, inputs.flatMap { it.resources }.distinct())
-            }.fold(CompletableFuture.completedFuture(emptyList())) { before, run ->
-                before.composeCancellable { notes -> make(run).thenNote(notes) }
             }
     }
 
