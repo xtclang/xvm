@@ -82,7 +82,8 @@ class EmbeddedFallbackTest {
                 "-XX:+HeapDumpOnOutOfMemoryError", "-XX:HeapDumpPath=secret", "-XX:ErrorFile=secret",
                 "-XX:+LogCompilation", "-XX:+LogVMOutput", "-XX:LogFile=secret", "@secret",
                 "--patch-module=secret", "-XX:MaxMetaspaceSize=secret", "-XX:ReservedCodeCacheSize=32msecret",
-                "-XX:MaxRAMPercentage=secret", "-XX:Flags=secret", "-Xmx1gsecret")) {
+                "-XX:MaxRAMPercentage=secret", "-XX:Flags=secret", "-Xmx1gsecret",
+                "-Djdk.serialFilter=secret", "-Djdk.serialFilterFactory=secret")) {
             final String reason = EmbeddedFallback.processReason(List.of("-Xss4m", arg)).orElseThrow();
             assertTrue(reason.contains("needs a JVM of the task's own"), reason);
             assertFalse(reason.contains("secret"), reason);

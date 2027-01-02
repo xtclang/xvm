@@ -142,7 +142,8 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
         return setsMaximum(arg) || INITIAL.matcher(arg).matches() || NON_HEAP_SIZE.matcher(arg).matches()
             || arg.equals("-ea") || arg.equals("-da") || arg.equals("--enable-preview")
             || arg.equals("--enable-native-access=ALL-UNNAMED")
-            || arg.startsWith("-D");
+            // the process gets its compiles as serialized objects, which a filter of the task's could refuse
+            || arg.startsWith("-D") && !arg.startsWith("-Djdk.serialFilter");
     }
 
     /**
