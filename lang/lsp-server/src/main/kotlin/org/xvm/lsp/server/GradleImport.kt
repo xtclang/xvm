@@ -46,7 +46,9 @@ internal class GradleImport(
             .composeCancellable { build ->
                 build.find(if (params.prepare) PREPARE else EXPORT).composeCancellable { found ->
                     if (found.tasks.isEmpty()) {
-                        val left = (found.builds + root).any { build -> MODELS.any { Files.exists(build.toPath().resolve(it)) } }
+                        val left =
+                            Files.exists(root.toPath().resolve(WORKSPACE_MODEL)) ||
+                                found.builds.any { Files.exists(it.toPath().resolve(MODEL)) }
                         CompletableFuture.completedFuture(if (left) write(root.toPath(), found) else null)
                     } else {
                         build.run(found.tasks.keys.toList()).composeCancellable {
@@ -83,13 +85,10 @@ internal class GradleImport(
                 add("sourceSets", JsonArray().apply { models.forEach { addAll(it.getAsJsonArray("sourceSets")) } })
                 add("buildRoots", JsonArray().apply { found.builds.forEach { add(it.toURI().toString()) } })
             }
-        val written = writeWhole(root.resolve(WORKSPACE_MODEL), GSON.toJson(joined) + "\n")
-        // a client that has one of the other builds open as well reads what an earlier import of it left
-        (found.builds - found.tasks.values.toSet())
-            .flatMap { build -> MODELS.map(build.toPath()::resolve) }
-            .filter { Files.exists(it) && !Files.isSameFile(it, written) }
-            .forEach(Files::delete)
-        return written
+        // what an export left in a build that has the plugin no more, which a client reads once that build is open itself; not
+        // a joined one, which may have the modules of builds that the build includes
+        (found.builds - found.tasks.values.toSet()).forEach { Files.deleteIfExists(it.toPath().resolve(MODEL)) }
+        return writeWhole(root.resolve(WORKSPACE_MODEL), GSON.toJson(joined) + "\n")
     }
 
     /** The model that the plugin wrote of [build], which fails as one that the server cannot use does. */
@@ -132,9 +131,6 @@ internal class GradleImport(
 
         /** The joined model of a build tree, in its outermost build's directory. */
         const val WORKSPACE_MODEL = ".gradle/xtc/lsp-workspace.json"
-
-        /** What a client reads of a build: the joined model or, without one, the build's own. */
-        private val MODELS = listOf(WORKSPACE_MODEL, MODEL)
 
         /** The plugin's task that writes [MODEL]. */
         private const val EXPORT = "exportXtcLspModel"

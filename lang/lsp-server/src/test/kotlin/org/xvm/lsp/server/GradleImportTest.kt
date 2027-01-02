@@ -141,8 +141,10 @@ class GradleImportTest {
     fun `an import deletes the model of an included build that no longer has the plugin`() {
         import()
         directory.resolve("two/build.gradle.kts").writeText("")
+        val own = directory.resolve("two").resolve(GradleImport.WORKSPACE_MODEL).apply { writeText("{}") }
         import()
         assertThat(directory.resolve("two").resolve(GradleImport.MODEL)).doesNotExist()
+        assertThat(own).exists()
         assertThat(directory.resolve("one").resolve(GradleImport.MODEL)).exists()
         assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).hasSize(1)
     }
