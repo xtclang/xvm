@@ -217,10 +217,6 @@ public abstract class XtcLauncherTask<E extends XtcLauncherTaskExtension> extend
         return stderrPath.isPresent();
     }
 
-    public boolean hasOutputRedirects() {
-        return hasStdoutRedirect() || hasStderrRedirect();
-    }
-
     @Input
     @Optional
     public Property<@NotNull String> getStdoutPath() {

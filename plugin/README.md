@@ -157,8 +157,10 @@ Changing the toolchain, XDK or JVM arguments can start a new process. If the bui
 
 An embedded task compiles all its source modules whenever Gradle runs the task. The compiler's own
 `rebuild = false` timestamp check applies only to forked compilation. Gradle can still skip the task
-or restore a cached result. Use Gradle's `--info` for compiler activity. The command-line flags
-`verbose` and `showVersion` and file redirects `stdoutPath` and `stderrPath` apply to forked tasks.
+or restore a cached result. Use Gradle's `--info` for compiler activity.
+
+`showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile. `verbose` prints what
+became of each module and the files written, in place of the command line's stages.
 
 Run and test tasks always use their own JVMs.
 
@@ -542,8 +544,8 @@ heap such as `-Xms64m` alone leaves the default maximum in effect, and a larger 
 ### Compilation Failures
 
 Read the first module diagnostic. The compiler names the failing module and any modules skipped
-because an import failed. Use `--info` to inspect the module path. For a command-line compile,
-`verbose = true` on `xtcCompile` also enables compiler progress output.
+because an import failed. Use `--info` to inspect the module path. `verbose = true` on `xtcCompile`
+also prints the compiler's progress.
 
 With `strict = true`, a warning is an error. For example, `REPOSITORY-03` means the compiler
 could not use the requested directory for its on-disk module index. Set `-Dxtc.cache.directory`

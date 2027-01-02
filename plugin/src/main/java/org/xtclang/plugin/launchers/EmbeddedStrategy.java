@@ -13,6 +13,7 @@ import org.xtclang.plugin.XtcRunModule;
 import org.xtclang.plugin.runtime.CompilerProcessOptions;
 import org.xtclang.plugin.runtime.CompilerProcessStartException;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 import org.xtclang.plugin.runtime.EmbeddedRuntimeBuildService;
 import org.xtclang.plugin.tasks.XtcCompileTask;
 import org.xtclang.plugin.tasks.XtcRunTask;
@@ -104,7 +105,10 @@ public class EmbeddedStrategy implements ExecutionStrategy {
             task.getQualifiedOutputName().get(),
             semanticVersion,
             task.getTimestamp().getOrNull(),
-            task.getIncompletePublication()
+            task.getIncompletePublication(),
+            new Printing(task.getVerbose().get(), task.getShowVersion().get(),
+                task.hasStdoutRedirect() ? ForkedStrategy.configuredRedirectFile(task, true) : null,
+                task.hasStderrRedirect() ? ForkedStrategy.configuredRedirectFile(task, false) : null)
         );
     }
 }

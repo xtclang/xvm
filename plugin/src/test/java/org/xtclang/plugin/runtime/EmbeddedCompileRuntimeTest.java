@@ -50,6 +50,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 import org.xvm.testing.Await;
 
@@ -406,7 +407,7 @@ class EmbeddedCompileRuntimeTest {
                 final Path out = dir.resolve(warnings);
                 final var request = new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
                     List.of(modules()), List.of(source.toFile()),
-                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir));
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir), Printing.DEFAULT);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
                     service.compile(runtime, request, true, recording(logged));
@@ -435,7 +436,7 @@ class EmbeddedCompileRuntimeTest {
                 final Path out = dir.resolve(warnings);
                 final var request = new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
                     List.of(core, input.toFile()), List.of(source.toFile()),
-                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir));
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir), Printing.DEFAULT);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
                     service.compile(runtime, request, true, recording(logged));
@@ -599,7 +600,7 @@ class EmbeddedCompileRuntimeTest {
             // a timestamp that is not one ends the leased call with an exception, as a compiler failure would
             final var throwing = new EmbeddedCompileRequest(dir.resolve("b").toFile(),
                 dir.resolve("resources").toFile(), List.of(modules()), List.of(dir.resolve("src/Hello.x").toFile()),
-                false, false, false, "1.0", "not a time", marker(dir));
+                false, false, false, "1.0", "not a time", marker(dir), Printing.DEFAULT);
             assertThrows(RuntimeException.class, () -> service.compile(runtime, throwing, true,
                 LOG));
             assertEquals(List.of(), moduleCompilers(compile));
@@ -846,7 +847,7 @@ class EmbeddedCompileRuntimeTest {
     private EmbeddedCompileRequest request(final List<File> modulePath, final Path out, final List<Path> sources,
             final boolean qualifiedOutputName) {
         return new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(), modulePath,
-            sources.stream().map(Path::toFile).toList(), false, false, qualifiedOutputName, "1.0", null, marker(dir));
+            sources.stream().map(Path::toFile).toList(), false, false, qualifiedOutputName, "1.0", null, marker(dir), Printing.DEFAULT);
     }
 
     // of its own for each request, as a compile task has none left from an earlier compile

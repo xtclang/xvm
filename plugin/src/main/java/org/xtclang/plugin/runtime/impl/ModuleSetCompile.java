@@ -58,6 +58,8 @@ final class ModuleSetCompile {
     private final EmbeddedCompilers.Lease lease;
     private final CountDownLatch cancelled;
     private final List<SourceModule> modules;
+    // the level of what the compile prints only if its task is verbose
+    private final Level progress;
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
@@ -74,6 +76,7 @@ final class ModuleSetCompile {
         this.split = split;
         this.lease = lease;
         this.cancelled = cancelled;
+        this.progress = request.printing().verbose() ? Level.LIFECYCLE : Level.INFO;
         final File resourceDir = request.resourceDir();
         final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         this.modules = request.sourceFiles().stream()
@@ -100,6 +103,9 @@ final class ModuleSetCompile {
      * @return for each module that did not compile, its name and why; empty if all compiled and were written
      */
     List<String> compile() {
+        if (request.printing().showVersion()) {
+            log.add(Level.LIFECYCLE, XdkVersion.describe(split.core()));
+        }
         // every module compiles, and the task's cancel cancels the call: the group that compiles stops, and no other is
         // planned
         final var planner = new Planner() {
@@ -119,7 +125,7 @@ final class ModuleSetCompile {
             public void finished(final Done done) {
                 // no turn: one that did not load, or that needs a module that failed
                 final Long turn = turns.remove(done.outcome().sourceModule());
-                log.add(Level.INFO, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
+                log.add(progress, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
                     status(done.outcome()) +
                     (turn == null ? ", without a turn" : ", " + millisSince(turn) + " ms after its turn"));
             }
@@ -150,7 +156,7 @@ final class ModuleSetCompile {
                 .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
             dropCompiler();
         }
-        log.add(Level.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+        log.add(progress, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
             millisSince(start) + " ms, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused");
@@ -219,7 +225,7 @@ final class ModuleSetCompile {
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());
-            build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+            build.write(outputDir, naming).forEach(file -> log.add(progress, "[plugin] [EMBEDDED] Wrote " + file));
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);
@@ -246,7 +252,7 @@ final class ModuleSetCompile {
             case ERROR, FATAL -> Level.ERROR;
             case WARNING -> Level.WARN;
             case INFO -> Level.LIFECYCLE;
-            default -> Level.INFO;
+            default -> progress;
         }, error.toString(), thrown(error)));
     }
 

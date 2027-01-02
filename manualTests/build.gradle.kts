@@ -213,12 +213,12 @@ xtcCompile {
      */
 
     /*
-     * Displays XTC runtime version (should be semanticVersion of this XDK), default is "false". ATTACHED compiles only.
+     * Displays XTC runtime version (should be semanticVersion of this XDK), default is "false"
      */
     showVersion = false
 
     /*
-     * Run the XTC command in its built-in verbose mode (default: false). ATTACHED compiles only.
+     * Run the XTC command in its built-in verbose mode (default: false).
      */
     verbose = false
 
@@ -242,7 +242,7 @@ xtcCompile {
      * STDOUT/STDERR REDIRECTION (Configuration Cache Compatible)
      * ============================================================================
      *
-     * ATTACHED compiles only: they inherit I/O from the parent (console output).
+     * By default, forked processes inherit I/O from the parent (console output).
      * You can redirect stdout/stderr to files using several approaches:
      *
      * 1. Simple string path with timestamp placeholder (= for simple types):

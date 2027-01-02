@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Timeout;
 
 import org.xtclang.plugin.runtime.CompilerProcess.CompilerProcessException;
 import org.xtclang.plugin.runtime.CompilerProcess.Limits;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 import org.xvm.testing.Await;
 
@@ -274,6 +275,6 @@ class CompilerProcessTest {
 
     private static EmbeddedCompileRequest request(final String what, final List<File> sources) {
         final var file = new File("unused");
-        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null, file);
+        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null, file, Printing.DEFAULT);
     }
 }

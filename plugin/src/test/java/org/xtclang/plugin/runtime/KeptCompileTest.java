@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 import org.xvm.testing.Await;
 
@@ -222,7 +223,7 @@ class KeptCompileTest {
             "module Hello { void run() { @Inject Console console; console.print(\"Hello\"); } }");
         return new EmbeddedCompileRequest(dir.resolve(out).toFile(), dir.resolve("resources").toFile(),
             List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null,
-            EmbeddedCompileRuntimeTest.marker(dir));
+            EmbeddedCompileRuntimeTest.marker(dir), Printing.DEFAULT);
     }
 
     private static CompilerProcessOptions process(final String maxHeap) {

@@ -620,15 +620,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             service.logIgnored("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
                 " forked compiles only", LogLevel.LIFECYCLE, logger);
         }
-        if (getShowVersion().get() || getVerbose().get()) {
-            service.logIgnored("EMBEDDED compiles print neither the compiler's version nor its progress: " +
-                "showVersion and verbose apply to forked compiles only", LogLevel.LIFECYCLE, logger);
-        }
-        if (hasOutputRedirects()) {
-            // the files that the build asks for are not written
-            service.logIgnored("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
-                " forked compiles only", LogLevel.WARN, logger);
-        }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }
 

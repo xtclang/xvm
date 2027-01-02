@@ -66,6 +66,12 @@ class EmbeddedCompileInputsTest {
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
+                if (project.hasProperty('printed')) {
+                    verbose = true
+                    showVersion = true
+                    stdoutPath = "logs/${project.property('printed')}.log"
+                    stderrPath = "logs/${project.property('printed')}-err.log"
+                }
             }
             tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
             """);
@@ -193,6 +199,24 @@ class EmbeddedCompileInputsTest {
         runner(executionMode, "-Pqualified").build();
         assertEquals(Set.of("hello.test.org.xtc"), modules(lib));
         assertTrue(Files.exists(unrelated));
+    }
+
+    @Test
+    void whatACompilePrintsGoesToItsTasksFilesInEitherMode() throws IOException {
+        Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { Int wrong() = \"text\"; }");
+        final Path logs = project.resolve("logs");
+        final var versions = new HashSet<String>();
+        for (final String mode : List.of("attached", "embedded")) {
+            final String build = runner("-PxtcDefaultExecutionMode=" + mode, "-Pprinted=" + mode).buildAndFail().getOutput();
+            final List<String> printed = Files.readAllLines(logs.resolve(mode + ".log"));
+            final String error = printed.stream().filter(line -> line.startsWith("Error: ") && line.contains("COMPILER-43"))
+                .findFirst().orElseThrow(() -> new AssertionError(printed));
+            assertFalse(build.contains(error.substring("Error: ".length())), build);
+            assertEquals("", Files.readString(logs.resolve(mode + "-err.log")));
+            printed.stream().filter(line -> line.startsWith("xdk version ")).forEach(versions::add);
+        }
+        assertEquals(1, versions.size(), versions::toString);
+        assertTrue(Files.readString(logs.resolve("embedded.log")).contains("Hello: failed"));
     }
 
     private static Set<String> modules(final Path lib) throws IOException {
