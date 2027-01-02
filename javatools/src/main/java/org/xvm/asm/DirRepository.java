@@ -33,6 +33,8 @@ import java.util.function.BiConsumer;
 
 import org.jetbrains.annotations.NotNull;
 
+import org.xvm.asm.constants.ModuleConstant;
+
 import static java.util.Objects.requireNonNull;
 
 import static org.xvm.asm.ErrorListener.NOWHERE;
@@ -143,11 +145,10 @@ public class DirRepository
             throw new IOException("repository is read-only: " + this);
         }
 
+        ensureCache();
+
         String name = module.getIdentityConstant().getName();
-        ModuleInfo info = modulesByName.get(name);
-        File file = (info == null)
-                ? new File(m_dir, module.getIdentityConstant().getUnqualifiedName() + ".xtc")
-                : info.file;
+        File   file = fileFor(module.getIdentityConstant());
 
         if (file.exists() && !file.delete()) {
             throw new IOException("unable to delete " + file);
@@ -156,7 +157,7 @@ public class DirRepository
         module.getFileStructure().writeTo(file);
 
         if (file.exists()) {
-            info = createModuleInfo(file);
+            ModuleInfo info = createModuleInfo(file);
             modulesByName.put(name, info);
             modulesByFile.put(file, info);
         } else {
@@ -235,7 +236,11 @@ public class DirRepository
 
             newModulesByFile.put(file, info);
             if (!info.err) {
-                modulesByName.put(info.name, info);
+                // of two files with the same module, the newer one has what was compiled last, such
+                // as after a compile with "--qualify" and one without, unless the files were copied
+                // or restored without their times; a later file wins a tie
+                modulesByName.merge(info.name, info,
+                        (prev, next) -> prev.timestamp > next.timestamp ? prev : next);
             }
         }
 
@@ -243,6 +248,36 @@ public class DirRepository
         if (fWriteCache) {
             writeCache();
         }
+    }
+
+    /**
+     * Determine the file to store a module in: the one that the module is loaded from, whatever its
+     * name, or for a new module, the one named after it.
+     *
+     * @param idModule  the identity of the module
+     *
+     * @return the file, which may not exist yet
+     *
+     * @throws IOException if the file contains another module
+     */
+    private File fileFor(ModuleConstant idModule)
+            throws IOException {
+        String     name = idModule.getName();
+        ModuleInfo info = modulesByName.get(name);
+        File       file = info == null
+                ? new File(m_dir, idModule.getUnqualifiedName() + ".xtc")
+                : info.file;
+        if (file.exists()) {
+            // the name may be another module's with the same unqualified name, or with one that
+            // differs only in case where the file system ignores that; and another module may have
+            // been written to the file since the directory was scanned
+            ModuleInfo other = createModuleInfo(file);
+            if (!other.err && !other.name.equals(name)) {
+                throw new IOException("unable to store module " + name + ": " + file +
+                        " contains module " + other.name);
+            }
+        }
+        return file;
     }
 
     private void clearCache() {

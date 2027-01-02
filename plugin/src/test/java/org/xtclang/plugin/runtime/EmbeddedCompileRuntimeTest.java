@@ -24,6 +24,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -795,6 +796,32 @@ class EmbeddedCompileRuntimeTest {
             assertEquals(List.of(), service.compile(runtime, request(List.of(sdk, other.toFile()), out,
                 user), true, LOG));
             assertTrue(Files.isRegularFile(out.resolve("User.xtc")));
+        } finally {
+            service.close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a.xtc", "z.xtc"})
+    void ofTwoFilesWithTheSameModuleTheNewestIsCompiledAgainst(final String newest) throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final var libraries = Files.createDirectories(dir.resolve("libraries"));
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            for (final String name : List.of("a.xtc", "z.xtc")) {
+                final boolean isNewest = name.equals(newest);
+                final var library = Files.createDirectories(dir.resolve("library-" + name));
+                final Path source = Files.writeString(library.resolve("Main.x"),
+                    isNewest ? "module Main { Int value() = 1; }\n" : "module Main { Int alternative() = 2; }\n");
+                assertEquals(List.of(), service.compile(runtime, request(List.of(modules()), library, source), true, LOG));
+                final Path module = Files.move(library.resolve("Main.xtc"), libraries.resolve(name));
+                Files.setLastModifiedTime(module, FileTime.fromMillis(isNewest ? 2_000 : 1_000));
+            }
+            final Path user = Files.writeString(Files.createDirectories(dir.resolve("user")).resolve("User.x"),
+                "module User { package main import Main; Int run() = main.value(); }\n");
+
+            assertEquals(List.of(), service.compile(runtime,
+                request(List.of(modules(), libraries.toFile()), dir.resolve("out"), user), true, LOG));
         } finally {
             service.close();
         }
