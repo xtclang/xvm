@@ -67,6 +67,7 @@ class EmbeddedCompileInputsTest {
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
                 if (project.hasProperty('stamp')) { xtcVersion = project.property('stamp') }
+                if (project.hasProperty('time')) { timestamp = project.property('time') }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
                 if (project.hasProperty('printed')) {
                     verbose = true
@@ -230,6 +231,14 @@ class EmbeddedCompileInputsTest {
         final String damaged = runner("-PxtcDefaultRebuild=false", "-Pstamp=1.0.2").build().getOutput();
         assertTrue(damaged.contains("Compiled 1 of 2 module(s)"), damaged);
         assertArrayEquals(Files.readAllBytes(project.resolve("build/copied/User.xtc")), Files.readAllBytes(user));
+
+        // a stamp that no kept module gets, or loses
+        for (final String compiled : List.of("-Ptime=2026-01-01T00:00:00Z", "-Ptime=2026-01-02T00:00:00Z",
+                "-Plenient")) {
+            final String restamped = runner("-PxtcDefaultRebuild=false", compiled).build().getOutput();
+            assertTrue(restamped.contains("Compiled 2 of 2 module(s)"), restamped);
+        }
+        assertArrayEquals(bytes, Files.readAllBytes(user));
 
         final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
         Files.setLastModifiedTime(hello, FileTime.fromMillis(Files.getLastModifiedTime(user).toMillis() + 1000));

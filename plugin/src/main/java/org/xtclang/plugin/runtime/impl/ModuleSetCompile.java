@@ -42,6 +42,7 @@ import org.xvm.api.ModuleSetBuild.Status;
 import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
+import org.xvm.asm.ModuleStructure;
 import org.xvm.asm.Version;
 import org.xvm.compiler.Compiler;
 import org.xvm.tool.ModuleInfo;
@@ -230,15 +231,33 @@ final class ModuleSetCompile {
             .max().orElse(0);
     }
 
+    // null for one that cannot be kept
     private @Nullable Kept read(final Path file) {
         try {
             final var earlier = new ModuleFile(Files.readAllBytes(file));
-            return new Kept(earlier.read().getIdentityConstant().getName(), earlier.bytes(), Files.getLastModifiedTime(file));
+            final ModuleStructure module = earlier.read();
+            return hasOldStamp(module)
+                ? null
+                : new Kept(module.getIdentityConstant().getName(), earlier.bytes(), Files.getLastModifiedTime(file));
         } catch (final IOException | RuntimeException e) {
             // such as one of another version of the file format, after a change of javatools
             delete(file, "it cannot be read: " + e);
             return null;
         }
+    }
+
+    // A module that is kept gets the compile's version, but no other stamp is changed or taken away. The time of the
+    // compile, which differs in each, is no reason to compile.
+    private boolean hasOldStamp(final ModuleStructure module) {
+        final Options options = options();
+        if (options.version().isEmpty() && module.getVersion() != null) {
+            return true;
+        }
+        if (TIMESTAMP_NOW.equalsIgnoreCase(request.timestamp())) {
+            return module.getTimestamp() == null;
+        }
+        return !Objects.equals(module.getTimestamp(),
+            options.timestamp().map(module.getConstantPool()::ensureTimeConstant).orElse(null));
     }
 
     private void delete(final Path file, final String reason) {
