@@ -155,13 +155,13 @@ Changing the toolchain, XDK or JVM arguments can start a new process. If the bui
 
 #### Differences from the command line
 
-With `rebuild = false`, a module is kept if all that it was made from is the same as when it was compiled,
-except for the compiler: its sources, the resources, the libraries on the module path and the task's
-settings. A forked compile looks only at whether the module's file is as new as its sources and resources.
-An embedded one compares content, with a record that the last embedded compile left in
+With `rebuild = false`, a task keeps its modules if nothing that they were made from changed, except for the
+compiler: the sources, the resources, the libraries on the module path and the task's settings. Otherwise it
+compiles all of them. A forked compile decides for each module, by whether its file is as new as its sources
+and resources. An embedded one compares content, with a record that the last embedded compile left in
 `build/xtc/<sourceSet>/.xtc-compiled`. Without that record, as after a forked compile or a restore from the
-build cache, or with `outputFilenames` for a module, it compiles once more than it would need to. Warnings of
-a kept module are not repeated. Use Gradle's `--info` for compiler activity.
+build cache, or if the task has `outputFilenames`, it compiles them. Warnings of kept modules are not
+repeated. Use Gradle's `--info` for compiler activity.
 
 `showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile, except that what the
 compiler prints by itself, not as a diagnostic, stays in the build's log if the compile runs in the daemon. `verbose` prints what
@@ -669,7 +669,7 @@ the next compile rebuilds them.
 Before it compiles, a task that compiles all its modules deletes those of the build before, so that none
 stays whose source is gone or whose file name changed, as with `qualifiedOutputName`. A failed compile
 therefore leaves no older modules. With `rebuild = false`, a forked compile keeps them, and an embedded one
-those that [are up to date](#differences-from-the-command-line).
+if they [are up to date](#differences-from-the-command-line).
 
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned

@@ -11,12 +11,10 @@ import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
@@ -38,7 +36,6 @@ import org.xvm.api.ModuleSetBuild.ModuleFile;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.api.ModuleSetBuild.Status;
-import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
@@ -48,7 +45,6 @@ import org.xvm.util.Severity;
 import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.CompileLog.Level;
 import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
-import org.xtclang.plugin.runtime.impl.CompileRecord.Inputs;
 
 /**
  * One EMBEDDED compile, on a module compiler that it has leased: the {@code compileModuleSet} call for the modules of its
@@ -56,10 +52,6 @@ import org.xtclang.plugin.runtime.impl.CompileRecord.Inputs;
  * logger, which the task's thread gives it to once the compile is done.
  */
 final class ModuleSetCompile {
-    // a module that is as its sources and libraries make it: its file, and what it imports of the modules of this compile
-    private record Kept(byte[] bytes, Set<String> imports) {
-    }
-
     private static final int DEFAULT_ERROR_LIMIT = 100;
 
     // what the compiler reports for an exception that it caught: the module-set call, and code generation; it reports the
@@ -72,15 +64,11 @@ final class ModuleSetCompile {
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
     private final CountDownLatch cancelled;
-    private final List<File> resources;
     private final List<SourceModule> modules;
     // the level of what the compile prints only if its task is verbose
     private final Level progress;
-    private final Map<SourceModule, String> sources = new IdentityHashMap<>();
-    private final Map<SourceModule, Kept> kept = new IdentityHashMap<>();
-    // of each module that had its turn, those of this set
-    private final Map<SourceModule, Set<String>> imports = new IdentityHashMap<>();
-    private @Nullable Inputs inputs;
+    // the digest of what it compiles from; null if that cannot be read
+    private @Nullable String inputs;
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
@@ -99,13 +87,10 @@ final class ModuleSetCompile {
         this.cancelled = cancelled;
         this.progress = request.printing().verbose() ? Level.LIFECYCLE : Level.INFO;
         final File resourceDir = request.resourceDir();
-        this.resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
+        final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         this.modules = request.sourceFiles().stream()
             .map(source -> SourceModule.of(source, resources, new ErrorList(DEFAULT_ERROR_LIMIT)))
             .toList();
-        for (int i = 0; i < modules.size(); i++) {
-            sources.put(modules.get(i), request.sourceFiles().get(i).getPath());
-        }
     }
 
     /**
@@ -141,8 +126,7 @@ final class ModuleSetCompile {
                     turn.imports().entrySet().stream()
                         .map(needed -> needed.getKey() + " (" + status(needed.getValue()) + ")")
                         .collect(Collectors.joining(", ", "[", "]")));
-                imports.put(turn.sourceModule(), Set.copyOf(turn.imports().keySet()));
-                return keepIfUpToDate(turn);
+                return Plan.COMPILE;
             }
 
             @Override
@@ -166,9 +150,14 @@ final class ModuleSetCompile {
         try {
             // before anything is deleted, as they may be refused
             final Options options = options();
-            inputs = inputs();
+            inputs = CompileRecord.inputs(request, split);
             if (!request.rebuild()) {
-                findKept();
+                if (isUnchanged()) {
+                    log.add(progress, "[plugin] [EMBEDDED] Kept " + modules.size() + " module(s), as nothing that they are" +
+                        " made from changed");
+                    return List.of();
+                }
+                discardModules();
             }
             build = lease.compiler().compileModuleSet(
                 new ModuleSet(modules, lease.inputRepository(split.input(), errs,
@@ -202,91 +191,54 @@ final class ModuleSetCompile {
     }
 
     /**
-     * Finds the modules that can be kept: those whose file, and all that the compile which wrote it made it from, are the
-     * same as then ({@link CompileRecord}). Deletes the other modules in the output directory, before the compile looks for
-     * imports there: no source may make them any more, or they may be damaged.
+     * Whether the output directory holds what the last compile wrote there ({@link CompileRecord}), from the same as now,
+     * and this compiler can read it, which it may not after a change of the file format.
      */
-    private void findKept() {
-        final Path output = request.outputDir().toPath();
-        final CompileRecord earlier = inputs == null
-            ? null
-            : CompileRecord.read(recordFile(), line -> log.add(Level.INFO, line));
-        final var files = new HashSet<String>();
-        if (earlier == null) {
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Every module compiles: no record of an earlier compile");
-        } else if (!earlier.shared().equals(inputs.shared())) {
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Every module compiles: a library, a resource or a setting changed");
-        } else {
-            for (final SourceModule module : modules) {
-                final CompileRecord.Module made = earlier.modules().get(source(module));
-                final byte[] bytes = made != null && made.sources().equals(inputs.sources().get(source(module)))
-                    ? read(output.resolve(made.file()), made.content())
-                    : null;
-                if (bytes != null) {
-                    kept.put(module, new Kept(bytes, made.imports()));
-                    files.add(made.file());
-                }
-            }
+    private boolean isUnchanged() {
+        final CompileRecord last = CompileRecord.read(recordFile());
+        if (last == null || !last.inputs().equals(inputs)) {
+            return false;
         }
-        for (final File file : Objects.requireNonNullElse(request.outputDir().listFiles(DirRepository.ModulesOnly), new File[0])) {
-            if (!files.contains(file.getName())) {
-                delete(file.toPath());
-            }
-        }
-    }
-
-    // null for a file with other content, or that this compiler cannot read, as after a change of the file format
-    private byte @Nullable [] read(final Path file, final String content) {
         try {
-            final var module = new ModuleFile(Files.readAllBytes(file));
-            if (content.equals(CompileRecord.digest(module.bytes()))) {
-                module.read();
-                return module.bytes();
+            if (!last.outputs().equals(CompileRecord.outputs(request.outputDir()))) {
+                return false;
             }
-            log.add(Level.INFO, "[plugin] [EMBEDDED] " + file + " is not as it was written");
+            for (final File file : CompileRecord.moduleFiles(request.outputDir())) {
+                new ModuleFile(Files.readAllBytes(file.toPath())).read();
+            }
+            return true;
         } catch (final IOException | RuntimeException e) {
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Cannot keep " + file + ": " + e);
+            log.add(Level.INFO, "[plugin] [EMBEDDED] Cannot keep the modules in " + request.outputDir() + ": " + e);
+            return false;
         }
-        return null;
     }
 
-    private void delete(final Path file) {
+    // as the task does before it compiles with rebuild = true
+    private void discardModules() {
+        for (final File file : CompileRecord.moduleFiles(request.outputDir())) {
+            try {
+                Files.delete(file.toPath());
+            } catch (final IOException e) {
+                throw new UncheckedIOException("Cannot delete " + file, e);
+            }
+        }
+    }
+
+    // without a record the next compile keeps nothing, which is no reason for this one to fail
+    private void record() {
         try {
-            Files.delete(file);
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Deleted " + file + ", which cannot be kept");
+            // none if one of them changed during the compile, which may have read either
+            if (inputs != null && inputs.equals(CompileRecord.inputs(request, split))) {
+                new CompileRecord(inputs, CompileRecord.outputs(request.outputDir())).write(recordFile());
+            }
         } catch (final IOException e) {
-            throw new UncheckedIOException("Cannot delete " + file, e);
+            log.add(Level.INFO, "[plugin] [EMBEDDED] The next compile cannot keep the modules in " + request.outputDir() +
+                ": " + e);
         }
     }
 
     private Path recordFile() {
         return request.publicationMarker().toPath().resolveSibling(".xtc-compiled");
-    }
-
-    private String source(final SourceModule module) {
-        return sources.get(module);
-    }
-
-    // null if they cannot all be read, when every module compiles, which reports what it cannot read itself
-    private @Nullable Inputs inputs() {
-        try {
-            return Inputs.of(request, split);
-        } catch (final IOException e) {
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Every module compiles, as an input cannot be read: " + e);
-            return null;
-        }
-    }
-
-    /**
-     * Keeps a module that {@link #findKept} found, unless it imports another module of this set than before, such as one
-     * whose source is new or gone, or one that compiles again.
-     */
-    private Plan keepIfUpToDate(final Turn turn) {
-        final Kept earlier = kept.get(turn.sourceModule());
-        return earlier != null && earlier.imports().equals(turn.imports().keySet())
-                && turn.imports().values().stream().allMatch(imported -> imported.status() == Status.REUSED)
-            ? Plan.reuse(earlier.bytes())
-            : Plan.COMPILE;
     }
 
     private void dropCompiler() {
@@ -345,20 +297,13 @@ final class ModuleSetCompile {
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());
-            build.write(outputDir, naming).forEach(file -> log.add(progress, "[plugin] [EMBEDDED] Wrote " + file));
-            for (final Outcome outcome : build.outcomes()) {
-                if (outcome.file() != null) {
-                    final Path file = outputDir.toPath().resolve(outcome.fileName(naming));
-                    if (outcome.status() == Status.REUSED) {
-                        // as it was: the call gives it its version again, which can write it in another order
-                        Files.write(file, bytes(outcome));
-                    }
-                    // a source that was edited since must be newer than its module for a later forked compile
-                    Files.setLastModifiedTime(file, started);
-                }
+            for (final File file : build.write(outputDir, naming)) {
+                log.add(progress, "[plugin] [EMBEDDED] Wrote " + file);
+                // a source that was edited since must be newer than its module for a later forked compile
+                Files.setLastModifiedTime(file.toPath(), started);
             }
-            if (inputs != null) {
-                record(build, naming).write(recordFile());
+            if (failures.isEmpty()) {
+                record();
             }
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
@@ -366,19 +311,6 @@ final class ModuleSetCompile {
             log.add(Level.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
         }
         return List.copyOf(failures);
-    }
-
-    // of the module's file
-    private byte[] bytes(final Outcome outcome) {
-        return outcome.status() == Status.REUSED ? kept.get(outcome.sourceModule()).bytes() : outcome.file().bytes();
-    }
-
-    private CompileRecord record(final ModuleSetBuild build, final Naming naming) {
-        return new CompileRecord(inputs.shared(), build.outcomes().stream()
-            .filter(outcome -> outcome.file() != null)
-            .collect(Collectors.toMap(outcome -> source(outcome.sourceModule()), outcome -> new CompileRecord.Module(
-                outcome.fileName(naming), CompileRecord.digest(bytes(outcome)),
-                inputs.sources().get(source(outcome.sourceModule())), imports.get(outcome.sourceModule())))));
     }
 
     // each module that did not compile, and why

@@ -210,7 +210,7 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
-    void withoutRebuildModulesAreKeptWhileAllTheyWereMadeFromIsTheSame() throws IOException {
+    void withoutRebuildModulesAreKeptWhileNothingTheyAreMadeFromChanges() throws IOException {
         final Path sources = project.resolve("src/main/x");
         Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
         runner().build();
@@ -218,27 +218,47 @@ class EmbeddedCompileInputsTest {
         final byte[] bytes = Files.readAllBytes(user);
         // not by time: one that is touched is the same
         Files.setLastModifiedTime(sources.resolve("User.x"), FileTime.fromMillis(System.currentTimeMillis() + 5000));
-        compiles(0);
+        keeps();
         assertArrayEquals(bytes, Files.readAllBytes(user));
 
         for (final String setting : List.of("-Pstamp=1.0.1", "-Ptime=2026-01-01T00:00:00Z", "-Ptime=now", "-Plenient")) {
-            compiles(2, setting);
+            compiles(setting);
         }
         // a setting that is refused costs no module
         rejected(runner("-PxtcDefaultRebuild=false", "-Ptime=yesterday"), "yesterday");
         assertEquals(Set.of("Hello.xtc", "User.xtc"), modules(user.getParent()));
-        compiles(2);
+        compiles();
         assertArrayEquals(bytes, Files.readAllBytes(user));
 
         // a damaged file is no module to import, also with a newer source
         Files.writeString(user, "not a module");
         Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; Int added() = 1; }");
-        compiles(1);
+        compiles();
 
         // an older file with other content
         final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
         Files.setLastModifiedTime(hello, FileTime.fromMillis(0));
-        compiles(2);
+        compiles();
+        keeps();
+    }
+
+    /** The compiler takes the other sources of a linked module from beside the file, and a directory with its entries. */
+    @Test
+    void withoutRebuildALinkedModulesSourcesAndAnEmbeddedDirectorysEntriesCount() throws IOException {
+        final Path shared = Files.createDirectories(project.resolve("shared/Linked"));
+        Files.writeString(shared.resolveSibling("Linked.x"), "module Linked { Directory assets = ./assets/; }");
+        Files.writeString(shared.resolve("Part.x"), "class Part { Int number() = 1; }");
+        final Path assets = Files.createDirectories(shared.resolveSibling("assets"));
+        Files.writeString(assets.resolve("one.txt"), "one");
+        Files.createSymbolicLink(project.resolve("src/main/x/Linked.x"), shared.resolveSibling("Linked.x"));
+        runner().build();
+        keeps();
+
+        Files.writeString(shared.resolve("Part.x"), "class Part { Int number() = 2; }");
+        compiles("--rerun");
+        Files.createDirectory(assets.resolve("empty"));
+        compiles("--rerun");
+        keeps();
     }
 
     @Test
@@ -270,10 +290,15 @@ class EmbeddedCompileInputsTest {
         assertFalse(modules(project.resolve("build/xtc/main/lib")).contains("User.xtc"));
     }
 
-    private void compiles(final int count, final String... arguments) {
+    private void compiles(final String... arguments) {
         final var all = Stream.concat(Stream.of("-PxtcDefaultRebuild=false"), Stream.of(arguments)).toArray(String[]::new);
         final String output = runner(all).build().getOutput();
-        assertTrue(output.contains("Compiled " + count + " of 2 module(s)"), output);
+        assertTrue(output.contains("Compiled 2 of 2 module(s)"), output);
+    }
+
+    private void keeps() {
+        final String output = runner("-PxtcDefaultRebuild=false", "--rerun").build().getOutput();
+        assertTrue(output.contains("Kept 2 module(s)"), output);
     }
 
     @Test
