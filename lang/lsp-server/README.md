@@ -118,7 +118,7 @@ incompatible change to an `xtc/` message; a new message or an optional new field
 | `xtc/replacedLibraries` | to the client | Bundled libraries the workspace replaces, and folders that must build with Gradle |
 | `xtc/gradleProjects` | to the client | The Gradle project of each source module |
 | `xtc/debugTask` | request to the client | Run a module's Gradle task or `xtc run` under the debugger |
-| `xtc/mayRunGradle` | request to the client | Whether the user trusts the workspace, so that the server may run its Gradle build |
+| `xtc/mayRunGradle` | request to the client | Whether the user trusts a Gradle build, which may be outside the workspace, so that the server may run it |
 
 The message and parameter types are in [`lang/protocol`](../protocol/src/main/kotlin/org/xvm/lsp/protocol/).
 Clients other than the two editors should use only `xtc/busy`, `xtc/healthCheck`,

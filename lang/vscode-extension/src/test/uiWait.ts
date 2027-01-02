@@ -32,7 +32,7 @@ export interface UnderWay { server?: boolean; lenses?: boolean; recent?: boolean
 /** The DAP requests that wait for a program, which a Gradle task may start, and not for the adapter's own work. */
 const PROGRAM_REQUESTS = new Set(['launch', 'attach']);
 
-/** A process's task, as Gradle's, which prints into a terminal of its own. */
+/** A process's task, as `xtc run`'s, which prints into a terminal of its own. */
 function processTask(execution: vscode.TaskExecution): boolean {
     return execution.task.execution instanceof vscode.ShellExecution || execution.task.execution instanceof vscode.ProcessExecution;
 }

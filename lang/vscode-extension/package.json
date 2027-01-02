@@ -369,7 +369,7 @@
                     },
                     "folder": {
                         "type": "string",
-                        "description": "The workspace folder of a build, test or clean task, as a URI, in a window of several"
+                        "description": "The task's workspace folder, as a URI, in a window of several"
                     },
                     "quietMode": {
                         "type": "boolean",

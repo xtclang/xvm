@@ -378,6 +378,7 @@ Custom run tasks can be added to `.vscode/tasks.json`:
     "moduleArguments": "a,b",   // optional, comma-separated; used when "args" is absent
     "moduleUri": "file:///…/MyApp.x", // optional: a source of the module, for embedded runs
     "mode": "embedded",         // optional: "embedded" or "gradle"; defaults to xtc.build.mode
+    "folder": "file:///…/MyApp", // optional: the task's folder, in a window of several
     "useGradle": true,          // legacy: true runs Gradle's runXtc, false runs xtc run
     "quietMode": true           // adds -q to the Gradle invocation
 }
@@ -692,8 +693,8 @@ restoration. Omit `--shared-process` for separate application instances. See the
 
 Compiler workspace synchronization aggregates nested composite builds' inputs, watches for Gradle
 refreshes and exports, and handles a project or folder closed during an import. Explicit settings and
-the last accepted inputs survive a failed refresh. A late daemon publication after
-cancellation is guarded by import identity; the configuration cache is reused across identities.
+the last accepted inputs survive a failed refresh: the language server writes the joined model only
+after Gradle has succeeded.
 Automatic exports require an initial imported report; VS Code uses public Gradle task events in
 trusted local workspaces.
 

@@ -68,7 +68,8 @@ interface XtcServerProtocol : LanguageServer {
     /**
      * Imports what a Gradle build and the builds that it includes know of their modules, into the file
      * `.gradle/xtc/lsp-workspace.json` of the build's directory, whose URI is the answer; null where none of them has the
-     * Ecstasy plugin. Fails with the reason, Gradle's output where Gradle failed, and then leaves that file as it was.
+     * Ecstasy plugin and no model is left from when one had it, which else gives way to one without modules. Fails with the
+     * reason, Gradle's output where Gradle failed, and then leaves that file as it was.
      */
     @JsonRequest("xtc/importGradle")
     fun importGradle(params: ImportGradleParams): CompletableFuture<String?>
@@ -86,7 +87,8 @@ interface XtcServerProtocol : LanguageServer {
 
     /**
      * Runs Gradle as its command line does, in a build that the user trusts ([XtcClientProtocol.mayRunGradle]). Its output,
-     * input and stop are as a run's ([run]), and it exits with 0, or with 1 where Gradle fails, is stopped or may not run.
+     * input and stop are as a run's ([run]). It exits with 0, with 143 where it is stopped, or with 1 where Gradle fails or
+     * may not run.
      */
     @JsonRequest("xtc/runGradle")
     fun runGradle(params: RunGradleParams): CompletableFuture<Void>

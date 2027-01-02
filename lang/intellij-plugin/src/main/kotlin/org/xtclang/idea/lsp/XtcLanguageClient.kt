@@ -135,7 +135,7 @@ class XtcLanguageClient(
         super.dispose()
     }
 
-    /** Output of an embedded run, for the console registered under its run ID. */
+    /** Output of a run, embedded or Gradle's, for the console registered under its run ID. */
     override fun runOutput(params: RunOutputParams) {
         if (!project.isDisposed) ServerRunSessions.getInstance(project).output(params)
     }

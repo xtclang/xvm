@@ -18,7 +18,7 @@ import java.util.concurrent.CompletableFuture
  * message's name on two methods does not start.
  */
 interface XtcClientProtocol : LanguageClient {
-    /** Output of an embedded run, for the console of its run ID. */
+    /** Output of a run, embedded or Gradle's, for the console of its run ID. */
     @JsonNotification("xtc/runOutput")
     fun runOutput(params: RunOutputParams)
 

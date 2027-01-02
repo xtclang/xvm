@@ -8,7 +8,8 @@ import org.gradle.tooling.provider.model.ToolingModelBuilder;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Tells a language server, by Gradle's Tooling API, that a build has the tasks that export its compiler inputs, and where.
+ * Tells a language server, by Gradle's Tooling API, that a build has the tasks that export its compiler inputs, and
+ * where.
  * Gradle's own model of a project's tasks would configure every task of the build, and fail where one cannot be.
  */
 final class XtcLspExportModel implements ToolingModelBuilder {

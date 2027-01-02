@@ -153,6 +153,9 @@ sessions take the module's run settings from its Gradle project's `xtcRun`: the 
 of its `module { ... }`, where the run configuration leaves them empty, and its `jvmArgs`. Tests take
 `xtcTest`'s `jvmArgs`. The run's output says which settings it took, before the program's own output.
 
+Before each embedded build, Gradle also makes the files that a module is compiled from and no one edits, such as a
+bundled web interface or the build's copy of the resources. If Gradle fails, so does the build.
+
 Embedded runs, tests and debug sessions always use the interpreter. Where `xtcRun`, or `xtcTest` for tests, sets
 `jit = true`, the output says that the interpreter is used instead. To use the JIT, run in Gradle mode.
 
