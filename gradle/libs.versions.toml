@@ -63,7 +63,7 @@ lang-kotlin = "2.5.0"
 lang-kotlinx-serialization = "1.13.0"
 lang-ktlint = "1.8.0"
 lang-detekt = "2.0.0-alpha.8"
-lang-pmd = "7.30.0"
+lang-pmd = "7.31.0"
 
 # =============================================================================
 # Lang tooling - LSP, DAP & logging
@@ -139,7 +139,7 @@ lang-jsoup = "1.24.1"
 lang-intellij-netty = "4.2.22.Final"
 lang-intellij-opentelemetry = "1.69.1"
 lang-intellij-jackson = "3.3.1"
-lang-intellij-lz4 = "1.16.0"
+lang-intellij-lz4 = "1.17.1"
 
 [plugins]
 
