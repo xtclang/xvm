@@ -1442,12 +1442,14 @@ export function gradleProjectCases(): void {
                 () => vscode.commands.executeCommand('xtc.runModule', module.toString(), data.module)), 0, 'Gradle run exit code');
 
             // the build compiles the saved module: a type error fails it, and the Build task's problem matcher shows
-            // it in Problems (the file is never opened, so the language server reports nothing for it)
+            // it in Problems, beside the language server's own report of the error, which does not end with the source
+            // text, as the printed line does
             assert.deepStrictEqual(vscode.languages.getDiagnostics(module), [], 'No problems before the broken build');
             await fs.writeFile(module.fsPath, data.broken);
             assert.notStrictEqual(await build(), 0, 'Broken Gradle build exit code');
             await eventually(async () => vscode.languages.getDiagnostics(module),
-                values => values.some(item => diagnosticCode(item) === data.brokenCode && item.range.start.line === data.brokenLine),
+                values => values.some(item => diagnosticCode(item) === data.brokenCode && item.range.start.line === data.brokenLine
+                    && item.message.endsWith('")')),
                 'The build error in Problems');
         });
     });
