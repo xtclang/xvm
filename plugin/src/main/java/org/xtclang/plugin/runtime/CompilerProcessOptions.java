@@ -143,7 +143,8 @@ public record CompilerProcessOptions(String javaExecutable, List<String> jvmArgs
             || arg.equals("-ea") || arg.equals("-da") || arg.equals("--enable-preview")
             || arg.equals("--enable-native-access=ALL-UNNAMED")
             // the process gets its compiles as serialized objects, which a filter of the task's could refuse
-            || arg.startsWith("-D") && !arg.startsWith("-Djdk.serialFilter");
+            // directly, or in a file of security properties
+            || arg.startsWith("-D") && !arg.startsWith("-Djdk.serialFilter") && !arg.startsWith("-Djava.security.properties");
     }
 
     /**
