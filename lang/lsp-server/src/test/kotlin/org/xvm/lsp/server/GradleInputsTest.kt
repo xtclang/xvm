@@ -167,7 +167,7 @@ class GradleInputsTest {
         val untrusted = Client { CompletableFuture.completedFuture(false) }
         assertThatThrownBy {
             build(unused, "Ui", untrusted).awaited()
-        }.rootCause().hasMessageContaining("so nothing was compiled: Trust this project")
+        }.rootCause().hasMessageContaining("so nothing was compiled: Gradle may not run in")
         assertThat(ran).isEmpty()
     }
 

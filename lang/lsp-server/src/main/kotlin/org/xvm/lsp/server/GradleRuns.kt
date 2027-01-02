@@ -41,12 +41,13 @@ internal class GradleRuns(
         waitFor(
             // not on the connection's thread, as the directory may be on a slow disk
             CompletableFuture.supplyAsync { real(directory(root)).let { it to buildRoot(it) } }.composeCancellable { (real, build) ->
-                val asked = MayRunGradleParams(build.toURI().toString())
+                // a path's URI, as a file's own has a network folder's server in the path, which VS Code refuses
+                val asked = MayRunGradleParams(build.toPath().toUri().toString())
                 ((client() as? XtcClientProtocol)?.mayRunGradle(asked) ?: notImplemented()).composeCancellable { allowed ->
                     if (allowed) {
                         CompletableFuture.completedFuture(TrustedBuild(real))
                     } else {
-                        CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
+                        CompletableFuture.failedFuture(requestFailed("Gradle may not run in $build, as it is not trusted"))
                     }
                 }
             },
@@ -88,7 +89,13 @@ internal class GradleRuns(
             run.whenComplete { printed, failure ->
                 when {
                     failure == null -> logger.info("Gradle ran {}\n{}", arguments, (printed as? String).orEmpty())
+
                     run.isCancelled -> logger.info("Gradle was stopped: {}", arguments)
+
+                    // such as a failed test, which is no fault of the server's
+                    (failure.unwrapped() as? GradleFailure)?.printed == true ->
+                        logger.info("Gradle failed: {}\n{}", arguments, failure.message)
+
                     else -> logger.warn("Gradle failed: {}", arguments, failure)
                 }
             }

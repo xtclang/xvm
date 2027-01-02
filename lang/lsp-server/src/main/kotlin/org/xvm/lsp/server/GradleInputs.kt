@@ -105,8 +105,14 @@ internal class GradleInputs(
                         ?.let(changed)
                     when (failure) {
                         null -> CompletableFuture.completedFuture("Gradle ran $run")
+
                         is CancellationException -> failed("Gradle's $run was canceled, so nothing was compiled")
-                        else -> failed("Gradle's $run failed, so nothing was compiled:\n${failure.message ?: failure}")
+
+                        else ->
+                            failed(
+                                "Gradle's $run failed, so nothing was compiled. If the build has changed since its import, " +
+                                    "import it again.\n${failure.message ?: failure}",
+                            )
                     }
                 }
         }

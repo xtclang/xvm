@@ -26,7 +26,6 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
 /** The import of a build tree by a real Gradle: a build without the Ecstasy plugin that includes two with its tasks. */
-@Tag("slow")
 class GradleImportTest {
     @TempDir lateinit var directory: Path
 
@@ -60,6 +59,7 @@ class GradleImportTest {
     }
 
     @Test
+    @Tag("slow")
     fun `an import joins the models of all builds that have one, and a failed one leaves the last`() {
         import()
         val model = JsonParser.parseString(joined.readText()).asJsonObject
@@ -82,6 +82,7 @@ class GradleImportTest {
     }
 
     @Test
+    @Tag("slow")
     fun `an import configures no task but the export where the plugin says where that is`() {
         // the other has an older plugin, which says nothing of its export
         listOf("one").forEach { name ->
@@ -118,7 +119,7 @@ class GradleImportTest {
         val asked = CompletableFuture<String>()
         val client = client({ asked.complete(it) }) { CompletableFuture.completedFuture(false) }
         GradleRuns({ client }).use { runs ->
-            assertThatThrownBy { runs.trusted(uri(project)).awaited() }.rootCause().hasMessageContaining("Trust this project")
+            assertThatThrownBy { runs.trusted(uri(project)).awaited() }.rootCause().hasMessageContaining("is not trusted")
             assertThat(Path.of(URI(asked.awaited()))).isEqualTo(project.parent.toRealPath())
         }
         // where Gradle looks for no settings above
@@ -127,6 +128,7 @@ class GradleImportTest {
     }
 
     @Test
+    @Tag("slow")
     fun `an import once no build has the plugin leaves a model without modules`() {
         import()
         directory.resolve("settings.gradle.kts").writeText("")
@@ -138,6 +140,7 @@ class GradleImportTest {
     }
 
     @Test
+    @Tag("slow")
     fun `an import deletes the model of an included build that no longer has the plugin`() {
         import()
         directory.resolve("two/build.gradle.kts").writeText("")
@@ -150,8 +153,9 @@ class GradleImportTest {
     }
 
     @Test
+    @Tag("slow")
     fun `a project that is not trusted is not imported, nor one without the plugin`() {
-        assertThatThrownBy { import(trusted = false) }.rootCause().hasMessageContaining("Trust this project")
+        assertThatThrownBy { import(trusted = false) }.rootCause().hasMessageContaining("is not trusted")
         directory.resolve("settings.gradle.kts").writeText("")
         assertThat(import()).isNull()
         assertThat(joined).doesNotExist()
@@ -168,7 +172,8 @@ class GradleImportTest {
             assertThatThrownBy { imports.import(params).awaited() }.rootCause().hasMessageContaining("already running")
             awaitAsserted { assertThat(asked).hasSize(1) }
             first.cancel(true)
-            assertThat(asked.single()).isCancelled()
+            // the client may have been asked just before its answer was waited for
+            awaitAsserted { assertThat(asked.single()).isCancelled() }
             assertThat(imports.import(params)).isNotDone()
         }
     }

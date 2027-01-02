@@ -23,7 +23,6 @@ import java.util.concurrent.CompletableFuture
 import kotlin.io.path.writeText
 
 /** A client's own commands, run by a real Gradle whose task runs a program that asks for a name. */
-@Tag("slow")
 class GradleCommandsTest {
     @TempDir lateinit var directory: Path
 
@@ -63,6 +62,7 @@ class GradleCommandsTest {
     fun close() = runs.close()
 
     @Test
+    @Tag("slow")
     fun `a command has the client as its console and exits as Gradle does`() {
         start("-q", "ask", "-Pword=name")
         // the prompt ends in no new line, and comes before anything is typed
@@ -76,6 +76,7 @@ class GradleCommandsTest {
     }
 
     @Test
+    @Tag("slow")
     fun `what is typed before an expected command starts reaches it`() {
         commands.expect(RUN)
         assertThat(commands.input(RunInputParams(RUN, "Åke\n"))).isTrue()
@@ -88,6 +89,7 @@ class GradleCommandsTest {
     }
 
     @Test
+    @Tag("slow")
     fun `a command that fails says why and exits with 1`() {
         start("nothing")
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1))
@@ -95,6 +97,7 @@ class GradleCommandsTest {
     }
 
     @Test
+    @Tag("slow")
     fun `a command that Gradle cannot run exits with the reason`() {
         start("--no-such-option")
         val exited = client.exited.awaited()
@@ -103,6 +106,7 @@ class GradleCommandsTest {
     }
 
     @Test
+    @Tag("slow")
     fun `stopping a command ends the program that it runs`() {
         start("-q", "ask", "-Pword=wait")
         commands.input(RunInputParams(RUN, "Åke\n"))
@@ -129,7 +133,8 @@ class GradleCommandsTest {
     fun `a command does not run in a project that is not trusted`() {
         client.trust = CompletableFuture.completedFuture(false)
         start("ask")
-        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1, "Trust this project to run its Gradle build"))
+        assertThat(client.exited.awaited())
+            .isEqualTo(RunExitedParams(RUN, 1, "Gradle may not run in ${directory.toRealPath()}, as it is not trusted"))
     }
 
     @Test
@@ -140,8 +145,18 @@ class GradleCommandsTest {
         client.asked.awaited()
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
-        assertThat(answer).isCancelled()
+        // the client may have been asked just before its answer was waited for
+        awaitAsserted { assertThat(answer).isCancelled() }
         assertThat(client.output() + client.errors()).isEmpty()
+    }
+
+    @Test
+    fun `the server's end stops a command that waits for the client's answer`() {
+        client.trust = CompletableFuture()
+        start("ask")
+        client.asked.awaited()
+        runs.close()
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
     }
 
     private fun start(vararg arguments: String) {
