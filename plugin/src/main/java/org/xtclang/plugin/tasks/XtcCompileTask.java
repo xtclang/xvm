@@ -379,9 +379,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return new TreeMap<>(Map.of(
             "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
             "rebuild", getRebuild().get().toString(),
-            // which keeps modules by the rule of an attached compile
-            "fallback", keep && !getRebuild().get() && EmbeddedFallback.processReason(getAllJvmArgs().get()).isPresent()
-                ? "attached" : "",
             "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
             "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
             "javaEnvironment", tracked ? CompilerProcessOptions.environmentDigest() : ""));
@@ -604,7 +601,19 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
                 toolchainJavaVersion.getOrElse(0));
         final String java = resolveJavaExecutable();
-        final var forked = new AttachedStrategy<>(logger, java);
+        final var forked = new AttachedStrategy<>(logger, java) {
+            // it would keep a module by its time alone, such as one with an older timestamp, which this task then has
+            // as its own, up to date, when it can run embedded again
+            @Override
+            public int execute(final XtcCompileTask task) {
+                try {
+                    discardModules(task.getOutputDirectoryInternal().getAsFile().toPath());
+                } catch (final IOException e) {
+                    throw failure(e, "Cannot delete the modules of {}", task.getPath());
+                }
+                return super.execute(task);
+            }
+        };
         if (reason.isPresent()) {
             service.logFallback(reason.get(), logger);
             return forked;
