@@ -105,7 +105,8 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path, "");
-            return path.toFile();
+            // where a link leads now, also if it leads elsewhere once this is written
+            return path.toRealPath().toFile();
         } catch (final IOException e) {
             throw failure(e, "Cannot write the compiler's output to {}: {}", path, e);
         }
