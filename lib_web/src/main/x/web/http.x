@@ -141,6 +141,65 @@ package http {
     }
 
     /**
+     * A `ServerErrorHandler` gives the answer to a request that an HTTP server answers by itself,
+     * before routing it, which no handler sees: the 421 (Misdirected Request) for a request that no
+     * route takes, which includes an HTTP/1.0 request with no "Host" header, and the error answers
+     * for a request that the server cannot read or refuses, such as the 400 (Bad Request) for a
+     * request that is not HTTP or whose path is ambiguous. It is called with the answer's status,
+     * and returns the answer's headers and body; it can also log or count the requests that it
+     * answers.
+     *
+     * The server sends the answer with "Content-Length" and "Connection: close", and with a
+     * "Content-Type" of `text/plain; charset=utf-8` unless the headers have one; the body is sent
+     * in UTF-8. A header replaces the server's own field of that name, such as "Date". Each name
+     * must be a token, a value may hold no control character but the tab and no character above
+     * U+00FF, and the headers may not set "Connection", "Content-Length" or "Transfer-Encoding",
+     * which are the server's; together they take at most 8 KiB. When the handler throws, or gives
+     * an answer that breaks those rules, the server logs why and sends its own answer instead. For
+     * a 505 (HTTP Version Not Supported), the handler is called with a 400 (Bad Request).
+     *
+     * The answers of a request that a route has taken are the application's, and the handler does
+     * not see them.
+     */
+    typedef immutable function (Header.Entry[] headers, String body) (HttpStatus)
+            as ServerErrorHandler;
+
+    /**
+     * `ServerSettings` holds the settings of an HTTP server's binding, which are fixed when the
+     * server binds. A setting that is `Null` keeps the server's default.
+     *
+     * @param idleTimeout        (optional) how long a connection may stay silent before the server
+     *                           closes it, at least one second; the default is 30 seconds
+     * @param requestHeaderSize  (optional) the most bytes that the request line and the headers of
+     *                           a request may take together, from 1 KiB to 1 MiB; the default is
+     *                           8 KiB. The server answers a request whose line alone is longer with
+     *                           a 414 (URI Too Long), and one whose headers take it over with a 431
+     *                           (Request Header Fields Too Large)
+     * @param onError            (optional) the answers to the requests that the server answers by
+     *                           itself, before routing them (see [ServerErrorHandler]); by default
+     *                           they are the server's own
+     */
+    const ServerSettings(Duration?           idleTimeout       = Null,
+                         Int?                requestHeaderSize = Null,
+                         ServerErrorHandler? onError           = Null) {
+        assert() {
+            if (Duration timeout ?= idleTimeout) {
+                assert:arg timeout >= Duration.Second
+                        as $"Idle timeout {timeout} is less than one second";
+            }
+            if (Int size ?= requestHeaderSize) {
+                assert:arg 1Ki <= size <= 1Mi
+                        as $"Request header size {size} is not from 1 KiB to 1 MiB";
+            }
+        }
+    }
+
+    /**
+     * The settings of a binding that sets none: each is the server's default.
+     */
+    static ServerSettings DefaultSettings = new ServerSettings();
+
+    /**
      * Validate the passed string as a file extension. This is based on the HTTP token definition,
      * as illustrated in [validToken], but with a reduced set of non-alpha-numeric characters, based
      * on the characters that ASCII DOS allowed back in the dark ages.

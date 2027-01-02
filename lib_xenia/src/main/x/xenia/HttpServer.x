@@ -11,7 +11,9 @@ import web.Protocol;
 import web.Scheme;
 import web.WebSocket;
 
+import web.http.DefaultSettings;
 import web.http.HostInfo;
+import web.http.ServerSettings;
 
 /**
  * An injectable HTTP/HTTPS server.
@@ -45,8 +47,14 @@ interface HttpServer
      *                      proxies, but only if the server cannot be reached by a client without
      *                      going through these reverse proxies; the default is that there are no
      *                      trusted reverse proxies (or that a client can reach the server directly)
+     * @param settings      (optional) the binding's settings: how long a connection may stay
+     *                      silent, how large a request's headers may be, and the answers to the
+     *                      requests that the server answers by itself (see [ServerSettings]); the
+     *                      default keeps the server's own
      */
-    void bind(HostInfo binding, ProxyCheck reverseProxy = NoTrustedProxies);
+    void bind(HostInfo       binding,
+              ProxyCheck     reverseProxy = NoTrustedProxies,
+              ServerSettings settings     = DefaultSettings);
 
     /**
      * Unbind the server from the specified address and ports.

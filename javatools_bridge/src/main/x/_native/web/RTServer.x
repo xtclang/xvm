@@ -1,3 +1,5 @@
+import ecstasy.collections.CaseInsensitive;
+
 import ecstasy.io.BinaryInput;
 
 import libcrypto.Algorithm;
@@ -17,7 +19,10 @@ import libweb.Protocol;
 import libweb.Scheme;
 import libweb.WebSocket;
 
+import libweb.http.DefaultSettings;
 import libweb.http.HostInfo;
+import libweb.http.ServerErrorHandler;
+import libweb.http.ServerSettings;
 
 /**
  * The native HttpServer service implementation.
@@ -34,7 +39,8 @@ service RTServer
     // ----- network bindings ----------------------------------------------------------------------
 
     @Override
-    void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies) {
+    void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies,
+              ServerSettings settings=DefaultSettings) {
         // at the moment we only support a single mapping
         assert bindings.empty as "Multiple bindings are not supported";
 
@@ -43,7 +49,15 @@ service RTServer
             bindAddr = bindAddr.toString();
         }
 
-        bindImpl(binding, bindAddr, binding.httpPort, binding.httpsPort);
+        // a negative value keeps Jetty's default
+        Int idleMillis        = settings.idleTimeout?.milliseconds : -1;
+        Int requestHeaderSize = settings.requestHeaderSize ?: -1;
+        ErrorWrapper? onError = Null;
+        if (ServerErrorHandler handler ?= settings.onError) {
+            onError = new ErrorWrapper(handler);
+        }
+        bindImpl(binding, bindAddr, binding.httpPort, binding.httpsPort, idleMillis,
+                 requestHeaderSize, onError);
         bindings = bindings.put(binding, reverseProxy);
         assert bindings.is(immutable);
     }
@@ -247,7 +261,8 @@ service RTServer
 
     // ----- native implementations all run on the service context ---------------------------------
 
-    private void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort)      = TODO("Native");
+    private void bindImpl(HostInfo binding, String bindAddr, UInt16 httpPort, UInt16 httpsPort,
+                          Int idleMillis, Int requestHeaderSize, ErrorWrapper? onError)              = TODO("Native");
     private void addRouteImpl(String hostName, UInt16 httpPort, UInt16 httpsPort,
                               HandlerWrapper wrapper, KeyStore? keystore, String? tlsKey)            = TODO("Native");
     private Boolean replaceRouteImpl(String hostName, HandlerWrapper wrapper)                        = TODO("Native");
@@ -295,6 +310,61 @@ service RTServer
         }
     }
 
+    /**
+     * The bridge from the native server to the application's [ServerErrorHandler], which gives the
+     * answers to the requests that the server answers by itself, before routing them.
+     */
+    service ErrorWrapper(ServerErrorHandler onError) {
+
+        /**
+         * This is the method called by the native server for a request that it answers by itself.
+         * It checks that the server can send the handler's headers as they are: each name a token,
+         * no control character in a value but the tab, no character above U+00FF, none of the
+         * headers that the server sets itself, and at most 8 KiB together. The native server sends
+         * its own answer instead if this method throws.
+         *
+         * @param status  the code of the answer's status
+         *
+         * @return the names of the answer's headers, their values, and the answer's body
+         *
+         * @throws IllegalArgument if the server cannot send the headers
+         */
+        Tuple<String[], String[], String> answer(Int status) {
+            (Header.Entry[] headers, String body) = onError(HttpStatus.of(status));
+
+            // the native code takes reified arrays
+            String[] names  = new String[];
+            String[] values = new String[];
+            Int      size   = 0;
+            for (Header.Entry entry : headers) {
+                String name  = entry[0];
+                String value = entry[1];
+                if (String reason := Header.isInvalidHeaderName(name)) {
+                    throw new IllegalArgument(reason);
+                }
+                assert:arg !ServerHeaders.any(own -> CaseInsensitive.areEqual(own, name))
+                        as $"Header {name.quoted()} is the server's";
+                for (Char char : value) {
+                    Int codepoint = char.codepoint;
+                    assert:arg codepoint == 0x09 || 0x20 <= codepoint <= 0xFF && codepoint != 0x7F
+                            as $|Header {name.quoted()} contains a prohibited character in its\
+                                | value: {char.quoted()}
+                               ;
+                }
+                size += name.size + value.size + 4; // ": " and CRLF
+                names.add(name);
+                values.add(value);
+            }
+            assert:arg size <= 8Ki as $"The headers take {size} bytes; at most 8 KiB are allowed";
+            return (names.freeze(inPlace=True), values.freeze(inPlace=True), body);
+        }
+
+        /**
+         * The headers that the server sets on each answer itself.
+         */
+        static String[] ServerHeaders = ["Connection", Header.ContentLength, Header.TransferEncoding];
+    }
+
     // ----- interfaces ----------------------------------------------------------------------------
 
     /**
@@ -307,7 +377,8 @@ service RTServer
 
         static ProxyCheck NoTrustedProxies = _ -> False;
 
-        void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies);
+        void bind(HostInfo binding, ProxyCheck reverseProxy=NoTrustedProxies,
+                  ServerSettings settings=DefaultSettings);
         Boolean unbind(HostInfo binding);
         @RO Map<HostInfo, ProxyCheck> bindings;
 

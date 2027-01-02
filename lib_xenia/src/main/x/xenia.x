@@ -25,7 +25,9 @@ module xenia.xtclang.org {
     import web.WebApp;
     import web.WebService;
 
+    import web.http.DefaultSettings;
     import web.http.HostInfo;
+    import web.http.ServerSettings;
 
     /**
      * The clock used within this module.
@@ -90,14 +92,18 @@ module xenia.xtclang.org {
      * Create and start an HTTP/HTTPS server for the specified web application. If a `keystore` is
      * not specified, a temporary one will be created with a self-signed certificate.
      *
-     * @param webApp     the WebApp to dispatch the HTTP requests to
-     * @param route      (optional) the HostInfo for request routing
-     * @param binding    (optional) the HostInfo for server binding; defaults to the `route`
-     * @param keystore   (optional) the keystore to use for tls certificates and encryption
-     * @param tlsKey     (optional) the name of the key pair in the keystore to use for Tls; if not
-     *                   specified, the first key pair will be used
-     * @param extras     (optional) a map of WebService classes for processing requests for the
-     *                   corresponding paths (see [HttpHandler])
+     * @param webApp          the WebApp to dispatch the HTTP requests to
+     * @param route           (optional) the HostInfo for request routing
+     * @param binding         (optional) the HostInfo for server binding; defaults to the `route`
+     * @param keystore        (optional) the keystore to use for tls certificates and encryption
+     * @param tlsKey          (optional) the name of the key pair in the keystore to use for Tls; if
+     *                        not specified, the first key pair will be used
+     * @param extras          (optional) a map of WebService classes for processing requests for
+     *                        the corresponding paths (see [HttpHandler])
+     * @param isTrustedProxy  (optional) the check for the trusted reverse proxies (see
+     *                        [HttpServer.bind])
+     * @param settings        (optional) the binding's settings, such as how long a connection may
+     *                        stay silent; the default keeps the server's own (see [ServerSettings])
      *
      * @return a function that allows to shutdown the server
      */
@@ -108,11 +114,12 @@ module xenia.xtclang.org {
                                   String?                   tlsKey         = Null,
                                   HttpHandler.CatalogExtras extras         = [],
                                   HttpServer.ProxyCheck     isTrustedProxy = HttpServer.NoTrustedProxies,
+                                  ServerSettings            settings       = DefaultSettings,
                                  ) {
         @Inject HttpServer server;
         binding ?:= route;
         try {
-            server.bind(binding, isTrustedProxy);
+            server.bind(binding, isTrustedProxy, settings);
 
             EnsureKeystore:
             if (keystore == Null) {
