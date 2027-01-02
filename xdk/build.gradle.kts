@@ -555,3 +555,35 @@ tasks.test {
     // Set working directory for tests
     workingDir = projectDir
 }
+
+/**
+ * What XdkInOneCallTest compiles, and the modules that it compares the result with.
+ */
+class XdkModules(
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val sources: FileCollection,
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val resources: FileCollection,
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) val modules: FileCollection,
+    @get:Input val version: String
+) : CommandLineArgumentProvider {
+    override fun asArguments() = listOf(
+        "-Dxdk.test.sources=${sources.filter { it.isDirectory }.asPath}",
+        "-Dxdk.test.resources=${resources.filter { it.isDirectory }.asPath}",
+        "-Dxdk.test.modules=${modules.asPath}",
+        "-Dxdk.test.version=$version"
+    )
+}
+
+val xdkSources = files()
+val xdkResources = files()
+subprojects {
+    plugins.withType<XtcPlugin> {
+        val main = extensions.getByType<SourceSetContainer>().named(SourceSet.MAIN_SOURCE_SET_NAME)
+        xdkSources.from(main.map { (it.extensions.getByName("xtc") as SourceDirectorySet).sourceDirectories })
+        xdkResources.from(main.map { it.resources.sourceDirectories })
+    }
+}
+
+tasks.test {
+    jvmArgumentProviders.add(XdkModules(xdkSources, xdkResources, configurations.xtcModule.get(),
+        XtcCompileTask.semanticVersion(artifactVersion)))
+}
