@@ -148,8 +148,8 @@ internal class EmbeddedRuns(
      */
     private class TaskRun(
         val kind: DebugTask,
-        /** The ID of the task's Gradle command, which takes the program's input. */
-        val gradleRunId: String,
+        /** The ID of the task's Gradle command, which takes the program's input; null for tests, which read none. */
+        val inputRunId: String?,
         val task: CompletableFuture<DebugTaskResult>,
         val server: ServerSocket,
         /** The Gradle setting that asks for the JIT, which cannot be debugged, as a message names it; null for none, or for `xtc`. */
@@ -369,7 +369,7 @@ internal class EmbeddedRuns(
                 ),
             )
         val jitSetBy = runSettings()[module]?.takeIf { kind == DebugTask.GRADLE }?.jitSetBy(tests = target.tests != null)
-        val run = TaskRun(kind, gradleRunId, task, server, jitSetBy)
+        val run = TaskRun(kind, gradleRunId.takeIf { target.tests == null }, task, server, jitSetBy)
         taskRuns[runId] = run
         task.whenComplete { _, _ -> started() }
         // a task that ends before its program connects ends the wait
@@ -600,7 +600,7 @@ internal class EmbeddedRuns(
      */
     fun input(params: RunInputParams): Boolean {
         val runId = params.runId ?: return false
-        taskRuns[runId]?.let { return gradleInput(params.copy(runId = it.gradleRunId)) }
+        taskRuns[runId]?.let { run -> return run.inputRunId?.let { gradleInput(params.copy(runId = it)) } == true }
         synchronized(inputLock) {
             val id = workerIds[runId]
             if (id != null) {
