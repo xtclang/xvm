@@ -683,15 +683,15 @@ public class ConstantPool
     }
 
     /**
-     * Given the specified floating point value (stored in a byte array), obtain a Float128Constant
-     * that represents it.
+     * Given the raw bits of a binary128 value, obtain a Float128Constant that represents it.
      *
-     * @param abVal  the floating point value encoded in 16 bytes (128 bits)
+     * @param nHiBits  the high 64 bits
+     * @param nLoBits  the low 64 bits
      *
      * @return a Float128Constant for the passed floating point value
      */
-    public Float128Constant ensureFloat128Constant(byte[] abVal) {
-        return register(new Float128Constant(this, abVal));
+    public Float128Constant ensureFloat128Constant(long nHiBits, long nLoBits) {
+        return register(new Float128Constant(this, nHiBits, nLoBits));
     }
 
     /**

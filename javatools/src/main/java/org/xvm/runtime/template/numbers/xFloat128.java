@@ -345,7 +345,7 @@ public class xFloat128
 
         long[] words = new long[(n.getSignedByteSize() + 7) / 8];
         for (int i = 0; i < words.length; ++i) {
-            words[i] = n.and(PackedInteger.UINT8_MAX).getLong();
+            words[i] = n.and(PackedInteger.UINT64_MAX).getLong();
             n = n.shr(64);
         }
         Result out = new Result();

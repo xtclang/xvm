@@ -57,7 +57,10 @@ internal fun annotationIdentity(
 
         is Float64Constant -> scalar(value.value.toRawBits().toString())
 
-        is Float128Constant -> bytes(value.value)
+        is Float128Constant -> {
+            val hex = HexFormat.of()
+            scalar(hex.toHexDigits(value.highBits) + hex.toHexDigits(value.lowBits))
+        }
 
         is FPNConstant -> bytes(value.value)
 

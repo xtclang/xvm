@@ -504,10 +504,10 @@ public abstract class xUnconstrainedInteger
         int i = words.length - 1;
         PackedInteger n = PackedInteger.valueOf(words[i]);
         if (!f_fSigned && words[i] < 0) {
-            n = n.and(PackedInteger.UINT8_MAX);
+            n = n.and(PackedInteger.UINT64_MAX);
         }
         while (i > 0) {
-            n = n.shl(64).or(PackedInteger.valueOf(words[--i]).and(PackedInteger.UINT8_MAX));
+            n = n.shl(64).or(PackedInteger.valueOf(words[--i]).and(PackedInteger.UINT64_MAX));
         }
         return makeInt(n);
     }

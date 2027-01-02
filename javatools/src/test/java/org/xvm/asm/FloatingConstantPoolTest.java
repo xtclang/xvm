@@ -32,6 +32,7 @@ import org.xvm.type.Decimal64;
 
 import org.xvm.util.PackedInteger;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -152,7 +153,7 @@ public class FloatingConstantPoolTest {
             pool.ensureIntConstant(PackedInteger.ZERO, format);
             pool.ensureIntConstant(PackedInteger.valueOf(12345), format);
         }
-        pool.ensureFloat128Constant(new byte[16]);
+        pool.ensureFloat128Constant(0, 0);
         for (int length : new int[] {4, 8, 16, 32, 64}) {
             pool.ensureFloatNConstant(new byte[length]);
             pool.ensureDecNConstant(new byte[length]);
@@ -219,6 +220,28 @@ public class FloatingConstantPoolTest {
         assertEquals(0xFFFF_0000_0000_0000L, infinity.toFloat128Constant().getHighBits());
         assertEquals(Decimal128.NEG_INFINITY, infinity.getDecimal(Constant.Format.Dec128));
         assertEquals(0x7FFF_8000_0000_0000L, nan.toFloat128Constant().getHighBits());
+    }
+
+    @Test
+    public void binary128WordsAreHighFirst() throws IOException {
+        ConstantPool pool = new FileStructure("test").getConstantPool();
+        long high = 0xBFFF_0123_4567_89ABL;
+        long low  = 0xCDEF_0000_0000_0001L;
+        Float128Constant value = pool.ensureFloat128Constant(high, low);
+        long[] words = value.getValue();
+        assertArrayEquals(new long[] {high, low}, words);
+        words[0] = words[1] = 0;
+        assertEquals(high, value.getHighBits());
+        assertEquals(low, value.getLowBits());
+        assertSame(value, pool.ensureFloat128Constant(high, low));
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        ((Constant) value).assemble(new DataOutputStream(bytes));
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+        assertEquals(Constant.Format.Float128.ordinal(), in.readUnsignedByte());
+        assertEquals(high, in.readLong());
+        assertEquals(low, in.readLong());
+        assertEquals(-1, in.read());
     }
 
     @Test

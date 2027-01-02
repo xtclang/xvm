@@ -141,7 +141,7 @@ record FloatingPointLiteral(boolean negative, PackedInteger significand, int dec
             case Dec128 -> {
                 PackedInteger bits = decimalBits(34, 12, 6176);
                 yield new Decimal128(bits.shr(64).getLong(),
-                        bits.and(PackedInteger.UINT8_MAX).getLong());
+                        bits.and(PackedInteger.UINT64_MAX).getLong());
             }
             default -> throw new IllegalArgumentException(format.name());
         };

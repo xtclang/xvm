@@ -16,9 +16,6 @@ import org.xvm.type.Float128;
 import org.xvm.util.Hash;
 import org.xvm.util.PackedInteger;
 
-import static org.xvm.util.Handy.byteArrayToHexString;
-import static org.xvm.util.Handy.byteArrayToLong;
-import static org.xvm.util.Handy.toByteArray;
 import static org.xvm.util.PackedInteger.ONE;
 import static org.xvm.util.PackedInteger.ZERO;
 
@@ -40,25 +37,20 @@ public class Float128Constant
      */
     public Float128Constant(ConstantPool pool, Format format, DataInput in)
             throws IOException {
-        super(pool);
-
-        byte[] ab = new byte[16];
-        in.readFully(ab);
-        m_abVal = ab;
+        this(pool, in.readLong(), in.readLong());
     }
 
     /**
-     * Construct a constant whose value is a 126-bit binary floating point.
+     * Construct a constant from the raw bits of a 128-bit binary floating-point value.
      *
-     * @param pool   the ConstantPool that will contain this Constant
-     * @param abVal  the floating point value, provided as an array of 16 bytes
+     * @param pool     the ConstantPool that will contain this Constant
+     * @param nHiBits  the high 64 bits
+     * @param nLoBits  the low 64 bits
      */
-    public Float128Constant(ConstantPool pool, byte[] abVal) {
+    public Float128Constant(ConstantPool pool, long nHiBits, long nLoBits) {
         super(pool);
-        if (abVal == null || abVal.length != 16) {
-            throw new ArithmeticException("Float128Constant requires an array of 16 bytes");
-        }
-        m_abVal = abVal;
+        m_nHiBits = nHiBits;
+        m_nLoBits = nLoBits;
     }
 
     // ----- type-specific methods -----------------------------------------------------------------
@@ -89,13 +81,11 @@ public class Float128Constant
     private PackedInteger significand() {
         long high = (getHighBits() & FRACTION) | (exponent() == 0 ? 0 : 1L << 48);
         return PackedInteger.valueOf(high).shl(64)
-                .or(PackedInteger.valueOf(getLowBits()).and(PackedInteger.UINT8_MAX));
+                .or(PackedInteger.valueOf(getLowBits()).and(PackedInteger.UINT64_MAX));
     }
 
     private Float128Constant withHigh(long high) {
-        byte[] bytes = m_abVal.clone();
-        toByteArray(high, bytes, 0);
-        return getConstantPool().ensureFloat128Constant(bytes);
+        return getConstantPool().ensureFloat128Constant(high, m_nLoBits);
     }
 
     private Float128Constant result(boolean negative, PackedInteger n, PackedInteger d, int scale) {
@@ -175,33 +165,31 @@ public class Float128Constant
     }
 
     private Float128Constant invalid() {
-        return fromBits(getConstantPool(), PackedInteger.SINT16_MAX);
+        return fromBits(getConstantPool(), PackedInteger.INT128_MAX);
     }
 
     static Float128Constant fromBits(ConstantPool pool, PackedInteger bits) {
-        byte[] bytes = new byte[16];
-        toByteArray(bits.shr(64).getLong(), bytes, 0);
-        toByteArray(bits.and(PackedInteger.UINT8_MAX).getLong(), bytes, 8);
-        return pool.ensureFloat128Constant(bytes);
+        return pool.ensureFloat128Constant(bits.shr(64).getLong(),
+                bits.and(PackedInteger.UINT64_MAX).getLong());
     }
 
     public long getLowBits() {
-        return byteArrayToLong(m_abVal, 8);
+        return m_nLoBits;
     }
 
     public long getHighBits() {
-        return byteArrayToLong(m_abVal, 0);
+        return m_nHiBits;
     }
 
     // ----- ValueConstant methods -----------------------------------------------------------------
 
     /**
      * {@inheritDoc}
-     * @return  the constant's value as a byte array, which must be treated as an immutable
+     * @return the raw bits in a new two-element array, high word first
      */
     @Override
-    public byte[] getValue() {
-        return m_abVal;
+    public long[] getValue() {
+        return new long[] {m_nHiBits, m_nLoBits};
     }
 
     // ----- Constant methods ----------------------------------------------------------------------
@@ -230,11 +218,6 @@ public class Float128Constant
     @Override
     public Format getFormat() {
         return Format.Float128;
-    }
-
-    @Override
-    protected Object getLocator() {
-        return getValue();
     }
 
     @Override
@@ -268,7 +251,8 @@ public class Float128Constant
             return sign + "0.0";
         }
 
-        String fraction = HexFormat.of().formatHex(m_abVal, 2, 16);
+        HexFormat hex = HexFormat.of();
+        String fraction = hex.toHexDigits(m_nHiBits, 12) + hex.toHexDigits(m_nLoBits);
         int end = fraction.length();
         while (end > 1 && fraction.charAt(end - 1) == '0') {
             --end;
@@ -283,19 +267,21 @@ public class Float128Constant
     protected void assemble(DataOutput out)
             throws IOException {
         out.writeByte(getFormat().ordinal());
-        out.write(m_abVal);
+        out.writeLong(m_nHiBits);
+        out.writeLong(m_nLoBits);
     }
 
     @Override
     public String getDescription() {
-        return "bytes=" + byteArrayToHexString(m_abVal);
+        HexFormat hex = HexFormat.of();
+        return "bytes=0x" + hex.toHexDigits(m_nHiBits) + hex.toHexDigits(m_nLoBits);
     }
 
     // ----- Object methods ------------------------------------------------------------------------
 
     @Override
     public int computeHashCode() {
-        return Hash.of(m_abVal);
+        return Hash.of(m_nLoBits, Hash.of(m_nHiBits));
     }
 
     private static final long FRACTION = 0x0000_FFFF_FFFF_FFFFL;
@@ -303,7 +289,11 @@ public class Float128Constant
     // ----- fields --------------------------------------------------------------------------------
 
     /**
-     * The constant value.
+     * The high word of the constant value.
      */
-    private final byte[] m_abVal;
+    private final long m_nHiBits;
+    /**
+     * The low word of the constant value.
+     */
+    private final long m_nLoBits;
 }

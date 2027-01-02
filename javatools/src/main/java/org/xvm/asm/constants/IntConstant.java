@@ -169,11 +169,11 @@ public class IntConstant
      */
     public static PackedInteger getMinLimit(Format format) {
         return switch (format) {
-            case Int16  -> PackedInteger.SINT2_MIN;
-            case Int32  -> PackedInteger.SINT4_MIN;
-            case Int64  -> PackedInteger.SINT8_MIN;
-            case Int128 -> PackedInteger.SINT16_MIN;
-            case IntN   -> PackedInteger.SINTN_MIN;     // note: just an arbitrary limit; no such limit in Ecstasy
+            case Int16  -> PackedInteger.INT16_MIN;
+            case Int32  -> PackedInteger.INT32_MIN;
+            case Int64  -> PackedInteger.INT64_MIN;
+            case Int128 -> PackedInteger.INT128_MIN;
+            case IntN   -> PackedInteger.INTN_MIN;      // note: just an arbitrary limit; no such limit in Ecstasy
             case UInt16, UInt32, UInt64, UInt128, UIntN -> PackedInteger.ZERO;
             default -> throw new IllegalStateException();
         };
@@ -193,15 +193,15 @@ public class IntConstant
      */
     public static PackedInteger getMaxLimit(Format format) {
         return switch (format) {
-            case Int16   -> PackedInteger.SINT2_MAX;
-            case Int32   -> PackedInteger.SINT4_MAX;
-            case Int64   -> PackedInteger.SINT8_MAX;
-            case Int128  -> PackedInteger.SINT16_MAX;
-            case IntN    -> PackedInteger.SINTN_MAX;    // note: just an arbitrary limit; no such limit in Ecstasy
-            case UInt16  -> PackedInteger.UINT2_MAX;
-            case UInt32  -> PackedInteger.UINT4_MAX;
-            case UInt64  -> PackedInteger.UINT8_MAX;
-            case UInt128 -> PackedInteger.UINT16_MAX;
+            case Int16   -> PackedInteger.INT16_MAX;
+            case Int32   -> PackedInteger.INT32_MAX;
+            case Int64   -> PackedInteger.INT64_MAX;
+            case Int128  -> PackedInteger.INT128_MAX;
+            case IntN    -> PackedInteger.INTN_MAX;     // note: just an arbitrary limit; no such limit in Ecstasy
+            case UInt16  -> PackedInteger.UINT16_MAX;
+            case UInt32  -> PackedInteger.UINT32_MAX;
+            case UInt64  -> PackedInteger.UINT64_MAX;
+            case UInt128 -> PackedInteger.UINT128_MAX;
             case UIntN   -> PackedInteger.UINTN_MAX;    // note: just an arbitrary limit; no such limit in Ecstasy
             default -> throw new IllegalStateException();
         };
@@ -278,10 +278,10 @@ public class IntConstant
     public IntConstant validate(PackedInteger n) {
         if (n.compareTo(getMinLimit()) < 0 || n.compareTo(getMaxLimit()) > 0) {
             n = n.and(switch (byteSize()) {
-                case 2  -> PackedInteger.UINT2_MAX;
-                case 4  -> PackedInteger.UINT4_MAX;
-                case 8  -> PackedInteger.UINT8_MAX;
-                case 16 -> PackedInteger.UINT16_MAX;
+                case 2  -> PackedInteger.UINT16_MAX;
+                case 4  -> PackedInteger.UINT32_MAX;
+                case 8  -> PackedInteger.UINT64_MAX;
+                case 16 -> PackedInteger.UINT128_MAX;
                 default -> throw new IllegalStateException("Unexpected byte size: " + byteSize());
             });
         }

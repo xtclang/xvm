@@ -22,7 +22,6 @@ import org.xvm.util.PackedInteger;
 
 import static org.xvm.util.Handy.hexitValue;
 import static org.xvm.util.Handy.readMagnitude;
-import static org.xvm.util.Handy.toByteArray;
 import static org.xvm.util.Handy.writeMagnitude;
 
 /**
@@ -633,10 +632,7 @@ public class LiteralConstant
 
         Decimal128.Result out = new Decimal128.Result();
         long low = getDecimalN().toFloat128(out);
-        byte[] bytes = new byte[16];
-        toByteArray(out.getHigh(), bytes, 0);
-        toByteArray(low, bytes, 8);
-        return getConstantPool().ensureFloat128Constant(bytes);
+        return getConstantPool().ensureFloat128Constant(out.getHigh(), low);
     }
 
     /**
