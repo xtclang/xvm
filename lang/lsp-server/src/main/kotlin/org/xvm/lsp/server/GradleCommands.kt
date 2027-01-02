@@ -40,13 +40,13 @@ internal class GradleCommands(
     /** The commands that the client was asked to start and has not yet, which hold what is typed until it does. */
     private val expected = ConcurrentHashMap<String, Command>()
 
-    /** Takes input for the command [runId] from now on, until it starts and ends, or [client] has ended the task that starts it. */
-    fun expect(
-        runId: String,
-        client: CompletableFuture<*>,
-    ) {
+    /**
+     * Takes input for the command [runId] from now on, until it starts and ends. To be called before the client is asked to
+     * start it; the answer is to be called once the client has ended the task that starts it, which then starts no more.
+     */
+    fun expect(runId: String): () -> Unit {
         expected[runId] = Command()
-        client.whenComplete { _, _ -> expected -= runId }
+        return { expected -= runId }
     }
 
     /** Starts the command once the client says that the user trusts its build; else it exits, saying so. */

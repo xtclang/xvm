@@ -98,8 +98,8 @@ internal class EmbeddedRuns(
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
     /** Gives a Gradle command of the client's what the user types; false when no such command runs. */
     private val gradleInput: (RunInputParams) -> Boolean = { false },
-    /** Says the run ID of a Gradle command that a task of the client's, which ends with the future, is to start. */
-    private val expectGradle: (String, CompletableFuture<*>) -> Unit = { _, _ -> },
+    /** Says the run ID of a Gradle command that the client is to start, before it is asked to; the answer ends that. */
+    private val expectGradle: (String) -> () -> Unit = { {} },
     /** Makes what the modules it is given are compiled from and no one edits, and answers what it did, for people to read. */
     private val makeInputs: (List<String>) -> CompletableFuture<List<String>> = { CompletableFuture.completedFuture(emptyList()) },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
@@ -353,6 +353,8 @@ internal class EmbeddedRuns(
         val debug = "connect:$LOOPBACK:${server.localPort},suspend,token=$token"
         val module = taskModule(target)
         val gradleRunId = UUID.randomUUID().toString()
+        // what is typed before the client's task has started Gradle; tests read no input
+        val started = if (kind == DebugTask.GRADLE && target.tests == null) expectGradle(gradleRunId) else ({})
         val task =
             client.debugTask(
                 DebugTaskParams(
@@ -369,8 +371,7 @@ internal class EmbeddedRuns(
         val jitSetBy = runSettings()[module]?.takeIf { kind == DebugTask.GRADLE }?.jitSetBy(tests = target.tests != null)
         val run = TaskRun(kind, gradleRunId, task, server, jitSetBy)
         taskRuns[runId] = run
-        // typed before the client's task has started Gradle
-        if (kind == DebugTask.GRADLE) expectGradle(gradleRunId, task)
+        task.whenComplete { _, _ -> started() }
         // a task that ends before its program connects ends the wait
         task.whenComplete { _, _ -> val _ = runCatching { server.close() } }
         val listener =

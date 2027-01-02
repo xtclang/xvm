@@ -77,15 +77,13 @@ class GradleCommandsTest {
 
     @Test
     fun `what is typed before an expected command starts reaches it`() {
-        val task = CompletableFuture<Unit>()
-        commands.expect(RUN, task)
+        commands.expect(RUN)
         assertThat(commands.input(RunInputParams(RUN, "Åke\n"))).isTrue()
         start("-q", "ask", "-Pword=name")
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 0))
         assertThat(client.output()).endsWith("hello Åke\n")
 
-        commands.expect("never", task)
-        task.complete(Unit)
+        commands.expect("never")()
         assertThat(commands.input(RunInputParams("never", "late"))).isFalse()
     }
 
@@ -139,6 +137,7 @@ class GradleCommandsTest {
         val answer = CompletableFuture<Boolean>()
         client.trust = answer
         start("ask")
+        client.asked.awaited()
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
         assertThat(answer).isCancelled()
@@ -153,6 +152,7 @@ class GradleCommandsTest {
         XtcClientProtocol,
         LanguageClient by mock(LanguageClient::class.java) {
         var trust: CompletableFuture<Boolean> = CompletableFuture.completedFuture(true)
+        val asked = CompletableFuture<Unit>()
         val exited = CompletableFuture<RunExitedParams>()
         private val printed = mutableListOf<RunOutputParams>()
 
@@ -162,7 +162,7 @@ class GradleCommandsTest {
 
         private fun text(error: Boolean?) = synchronized(printed) { printed.filter { it.error == error }.joinToString("") { it.text } }
 
-        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = trust
+        override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = trust.also { asked.complete(Unit) }
 
         override fun runOutput(params: RunOutputParams) {
             synchronized(printed) { printed += params }
