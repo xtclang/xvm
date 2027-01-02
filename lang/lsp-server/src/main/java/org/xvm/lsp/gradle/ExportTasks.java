@@ -4,6 +4,7 @@ import java.io.Serializable;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Objects;
 
 import org.gradle.tooling.BuildAction;
 import org.gradle.tooling.BuildController;
@@ -38,17 +39,25 @@ public final class ExportTasks implements BuildAction<ExportTasks.Found> {
         var         all   = new ArrayList<GradleBuild>();
         all.add(root);
         all.addAll(root.getEditableBuilds().getAll());
-        for (GradleBuild build : all) {
-            String directory = build.getBuildIdentifier().getRootDir().getPath();
-            if (found.builds().contains(directory)) {
-                continue;
-            }
-            found.builds().add(directory);
-            GradleProject project = controller.findModel(build.getRootProject(), GradleProject.class);
-            if (project != null) {
-                project.getTasks().stream().filter(each -> each.getName().equals(task))
-                        .forEach(each -> found.tasks().put(each.getBuildTreePath(), directory));
-            }
+        var builds = new LinkedHashMap<String, GradleBuild>();
+        all.forEach(build -> builds.putIfAbsent(build.getBuildIdentifier().getRootDir().getPath(), build));
+        found.builds().addAll(builds.keySet());
+        builds.forEach((directory, build) -> {
+            // a project that has the plugin answers, which the root project need not be
+            build.getProjects().getAll().stream()
+                    .map(project -> controller.findModel(project, ExportTask.class))
+                    .filter(Objects::nonNull).findFirst()
+                    .ifPresent(export -> found.tasks().put(export.getRootPath() + task, directory));
+        });
+        if (found.tasks().isEmpty()) {
+            // an older plugin has no such model. This one configures every task of the build
+            builds.forEach((directory, build) -> {
+                GradleProject project = controller.findModel(build.getRootProject(), GradleProject.class);
+                if (project != null) {
+                    project.getTasks().stream().filter(each -> each.getName().equals(task))
+                            .forEach(each -> found.tasks().put(each.getBuildTreePath(), directory));
+                }
+            });
         }
         return found;
     }

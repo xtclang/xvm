@@ -79,6 +79,43 @@ class GradleImportTest {
     }
 
     @Test
+    fun `an import configures no task but the export where the plugin says where that is`() {
+        listOf("one", "two").forEach { name ->
+            val script = directory.resolve("$name/build.gradle.kts")
+            script.writeText(
+                """
+                import org.gradle.tooling.provider.model.ToolingModelBuilder
+                import org.gradle.tooling.provider.model.ToolingModelBuilderRegistry
+
+                class Export(val rootPath: String) : java.io.Serializable
+
+                abstract class Exports @javax.inject.Inject constructor(registry: ToolingModelBuilderRegistry) {
+                    init {
+                        registry.register(object : ToolingModelBuilder {
+                            override fun canBuild(name: String) = name == "org.xvm.lsp.gradle.ExportTask"
+                            override fun buildAll(name: String, project: Project): Any = Export(project.buildTreePath + ":")
+                        })
+                    }
+                }
+                objects.newInstance<Exports>()
+                tasks.register("runXtc") { error("runXtc was configured") }
+
+                """.trimIndent() + script.readText(),
+            )
+        }
+        assertThat(import()).isNotNull()
+        assertThat(joined).exists()
+    }
+
+    @Test
+    fun `an import once no build has the plugin leaves a model without modules`() {
+        import()
+        directory.resolve("settings.gradle.kts").writeText("")
+        assertThat(import()).isEqualTo(joined)
+        assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).isEmpty()
+    }
+
+    @Test
     fun `a project that is not trusted is not imported, nor one without the plugin`() {
         assertThatThrownBy { import(trusted = false) }.rootCause().hasMessageContaining("Trust this project")
         directory.resolve("settings.gradle.kts").writeText("")

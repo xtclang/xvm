@@ -9,6 +9,7 @@ import org.gradle.api.Project;
 import org.gradle.api.component.AdhocComponentWithVariants;
 import org.gradle.api.component.SoftwareComponentFactory;
 import org.gradle.api.plugins.JavaBasePlugin;
+import org.gradle.tooling.provider.model.ToolingModelBuilderRegistry;
 
 import org.jetbrains.annotations.NotNull;
 
@@ -34,15 +35,18 @@ public class XtcPlugin implements Plugin<@NotNull Project> {
     @SuppressWarnings("ClassCanBeRecord")
     static class XtcProjectPlugin implements Plugin<@NotNull Project> {
         private final AdhocComponentWithVariants xtcComponent;
+        private final ToolingModelBuilderRegistry models;
 
         @Inject
-        XtcProjectPlugin(final SoftwareComponentFactory softwareComponentFactory) {
+        XtcProjectPlugin(final SoftwareComponentFactory softwareComponentFactory, final ToolingModelBuilderRegistry models) {
+            this.models = models;
             this.xtcComponent = softwareComponentFactory.adhoc(XtcPluginConstants.XTC_COMPONENT_NAME);
         }
 
         @Override
         public void apply(final @NotNull Project project) {
             new XtcProjectDelegate(project, xtcComponent).apply(project);
+            models.register(new XtcLspExportModel());
         }
     }
 }
