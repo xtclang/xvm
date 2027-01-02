@@ -47,7 +47,7 @@ internal class GradleInputs(
      * with the end of Gradle's output, when a task does, as a build from older files would hide that.
      */
     fun make(modules: List<String>): CompletableFuture<List<String>> {
-        val inputTasks = tasks().filterKeys(modules::contains)
+        val inputTasks = tasks().filterKeys(modules.toSet()::contains)
         if (inputTasks.isEmpty()) return CompletableFuture.completedFuture(emptyList())
         // not on the connection's thread, as the folders may be large
         return CompletableFuture.supplyAsync { runs(modules, inputTasks) }.composeCancellable { runs ->
