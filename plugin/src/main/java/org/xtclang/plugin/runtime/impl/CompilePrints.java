@@ -84,7 +84,8 @@ final class CompilePrints extends OutputStream {
         }
 
         private void end(final Level level, final ByteArrayOutputStream line) {
-            log.log(level, line.toString(StandardCharsets.UTF_8).stripTrailing(), null);
+            // the carriage return is part of the end of a line on Windows
+            log.log(level, line.toString(StandardCharsets.UTF_8).replaceFirst("\r$", ""), null);
             line.reset();
         }
 

@@ -40,7 +40,8 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         }
     }
 
-    private final Printing printing;
+    private final @Nullable File stdout;
+    private final @Nullable File stderr;
     private final CompileLog log;
     // what each file gets
     private final Map<File, List<Line>> lines = new LinkedHashMap<>();
@@ -52,17 +53,16 @@ final class CompileOutput implements CompileLog, AutoCloseable {
      * @param log      gets what goes to no file: the plugin's own details, and without a file for standard output, all
      */
     CompileOutput(final Printing printing, final CompileLog log) {
-        this.printing = printing;
         this.log = log;
-        create(printing.stderr());
-        create(printing.stdout());
+        this.stderr = create(printing.stderr());
+        this.stdout = create(printing.stdout());
     }
 
     @Override
     public void log(final Level level, final String message, final @Nullable Throwable thrown) {
         final File file = switch (level) {
-            case ERROR, WARN, LIFECYCLE -> printing.stdout();
-            case STDERR -> printing.stderr();
+            case ERROR, WARN, LIFECYCLE -> stdout;
+            case STDERR -> stderr;
             case INFO, DEBUG -> null;
         };
         if (file == null) {
@@ -87,14 +87,16 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         });
     }
 
-    private static void create(final @Nullable File file) {
+    // the file itself, by which two names of one file are the same
+    private static @Nullable File create(final @Nullable File file) {
         if (file == null) {
-            return;
+            return null;
         }
         final Path path = file.toPath().toAbsolutePath();
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path, "");
+            return path.toRealPath().toFile();
         } catch (final IOException e) {
             throw failure(e, "Cannot write the compiler's output to {}: {}", path, e);
         }
