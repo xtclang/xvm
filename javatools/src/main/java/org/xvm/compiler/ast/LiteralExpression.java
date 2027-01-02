@@ -1,7 +1,5 @@
 package org.xvm.compiler.ast;
 
-import java.math.BigDecimal;
-
 import org.xvm.asm.Constant;
 import org.xvm.asm.Constant.Format;
 import org.xvm.asm.ConstantPool;
@@ -141,16 +139,12 @@ public class LiteralExpression
             break;
 
         case LIT_DEC:
+        case LIT_FLOAT:
         case LIT_DECA:
         case LIT_DEC32:
         case LIT_DEC64:
         case LIT_DEC128:
         case LIT_DECN:
-            BigDecimal dec = (BigDecimal) tokNumber.getValue();
-            oValue = fNegate ? dec.negate() : dec;
-            break;
-
-        case LIT_FLOAT:
         case LIT_FLOAT8E4:
         case LIT_FLOAT8E5:
         case LIT_BFLOAT16:
@@ -159,8 +153,16 @@ public class LiteralExpression
         case LIT_FLOAT64:
         case LIT_FLOAT128:
         case LIT_FLOATN:
-            // it's just a string
-            oValue = getSource().toString(tokenPrefix.getStartPosition(), tokNumber.getEndPosition());
+            // keep the lexer's integer value, including any multiplier, as in -Float128:1Ki
+            if (tokNumber.getValue() instanceof PackedInteger n) {
+                oValue = fNegate ? n.negate() : n;
+                break;
+            }
+
+            // the merged source span may include a type prefix, as in -Dec128:1
+            String number = tokNumber.getString(getSource());
+            oValue = !fNegate ? number : number.startsWith("-") ? number.substring(1)
+                    : "-" + (number.startsWith("+") ? number.substring(1) : number);
             break;
 
         default:
@@ -363,7 +365,9 @@ public class LiteralExpression
             throw new IllegalStateException(literal.getId().name() + "=" + literal.getValue());
         }
 
-        return pool.ensureLiteralConstant(format, literal.getString(getSource()), literal.getValue());
+        String text = format != Format.FPLiteral && literal.getValue() instanceof String s
+                ? s : literal.getString(getSource());
+        return pool.ensureLiteralConstant(format, text, literal.getValue());
     }
 
     // ----- debugging assistance ------------------------------------------------------------------

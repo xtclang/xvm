@@ -6,6 +6,7 @@ import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.MethodStructure;
+import org.xvm.asm.Op;
 
 import org.xvm.asm.constants.LiteralConstant;
 import org.xvm.asm.constants.PropertyConstant;
@@ -14,7 +15,6 @@ import org.xvm.asm.constants.TypeConstant;
 import org.xvm.compiler.Lexer;
 import org.xvm.compiler.Source;
 import org.xvm.compiler.Token;
-import org.xvm.compiler.Token.Id;
 
 import org.xvm.runtime.ClassTemplate;
 import org.xvm.runtime.Container;
@@ -25,11 +25,12 @@ import org.xvm.runtime.TypeComposition;
 
 import org.xvm.runtime.template.xBoolean;
 import org.xvm.runtime.template.xConst;
-import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xOrdered;
 
 import org.xvm.runtime.template.text.xString;
 import org.xvm.runtime.template.text.xString.StringHandle;
+
+import org.xvm.type.DecimalN;
 
 import org.xvm.util.PackedInteger;
 
@@ -105,17 +106,17 @@ public class xIntLiteral
     public int construct(Frame frame, MethodStructure constructor, TypeComposition clazz,
                          ObjectHandle hParent, ObjectHandle[] ahVar, int iReturn) {
         StringHandle hText = (StringHandle) ahVar[0];
-        String       sText = hText.getStringValue();
-
-        PackedInteger pi;
-        try {
-            pi = parsePackedInteger(sText);
-        } catch (NumberFormatException e) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid number \"" + sText + "\""));
+        if (constructor.getParamCount() == 2) {
+            IntNHandle value = (IntNHandle) ahVar[1];
+            return frame.assignValue(iReturn, makeIntLiteral(value.getValue(), hText));
         }
 
-        return frame.assignValue(iReturn, makeIntLiteral(pi, hText));
+        Frame next = xNumber.parse(frame, xIntN.INSTANCE.getStructure(), hText, Op.A_STACK);
+        next.addContinuation(caller -> {
+            IntNHandle value = (IntNHandle) caller.popStack();
+            return caller.assignValue(iReturn, makeIntLiteral(value.getValue(), hText));
+        });
+        return frame.callInitialized(next);
     }
 
     @Override
@@ -301,6 +302,11 @@ public class xIntLiteral
             IntNHandle    hLiteral = (IntNHandle) hTarget;
             PackedInteger piValue  = hLiteral.getValue();
 
+            if (template instanceof xDecN decimal) {
+                return frame.assignValue(iReturn,
+                        decimal.makeHandle(DecimalN.fromInteger(piValue.getBigInteger(), 0)));
+            }
+
             if (template instanceof xConstrainedInteger templateTo) {
                 return templateTo.convertLong(frame, piValue, true, iReturn);
             }
@@ -394,38 +400,6 @@ public class xIntLiteral
             }
 
             return ((PackedInteger) tokLit.getValue()).getBigInteger();
-        }
-    }
-
-    /**
-     * Parse the specified text into a PackedInteger value.
-     *
-     * @throws NumberFormatException  if parsing failed
-     */
-    public static PackedInteger parsePackedInteger(String sText) {
-        try {
-            return new PackedInteger(Long.parseLong(sText));
-        } catch (NumberFormatException e) {
-            if (sText.isEmpty()) {
-                throw e;
-            }
-            boolean   fNeg   = false;
-            ErrorList errs   = new ErrorList(5);
-            Lexer     lexer  = new Lexer(new Source(sText), errs);
-            Token     tokLit = lexer.next();
-            if (tokLit.getId() == Id.SUB) {
-                fNeg = true;
-                tokLit = lexer.next();
-            }
-
-            if (errs.hasSeriousErrors() || tokLit.getId() != Token.Id.LIT_INT) {
-                throw e;
-            }
-
-            PackedInteger pi = (PackedInteger) tokLit.getValue();
-            return fNeg
-                    ? pi.negate()
-                    : pi;
         }
     }
 

@@ -11,6 +11,7 @@ import org.xtclang.ecstasy.numbers.Bit;
 import org.xtclang.ecstasy.numbers.Dec128;
 import org.xtclang.ecstasy.numbers.Dec32;
 import org.xtclang.ecstasy.numbers.Dec64;
+import org.xtclang.ecstasy.numbers.Float128;
 import org.xtclang.ecstasy.numbers.Float16;
 import org.xtclang.ecstasy.numbers.Float32;
 import org.xtclang.ecstasy.numbers.Float64;
@@ -45,6 +46,7 @@ import org.xvm.asm.constants.ClassConstant;
 import org.xvm.asm.constants.DecimalConstant;
 import org.xvm.asm.constants.DecoratedClassConstant;
 import org.xvm.asm.constants.EnumValueConstant;
+import org.xvm.asm.constants.Float128Constant;
 import org.xvm.asm.constants.Float16Constant;
 import org.xvm.asm.constants.Float32Constant;
 import org.xvm.asm.constants.Float64Constant;
@@ -137,7 +139,7 @@ public final class nUtil {
                         long lowValue = Int128.$fromBigInteger(ctx, i.getBigInteger());
                         yield Int128.$box(lowValue, ctx.i0);
                     }
-                    case IntN    -> IntN.$box(i.getBigInteger());
+                    case IntN    -> IntN.$box(Builder.integerWords(i));
                     case UInt16  -> UInt16.$box(i.getInt());
                     case UInt32  -> UInt32.$box(i.getInt());
                     case UInt64  -> UInt64.$box(i.getLong());
@@ -145,7 +147,7 @@ public final class nUtil {
                         long lowValue = UInt128.$fromBigInteger(ctx, i.getBigInteger());
                         yield UInt128.$box(lowValue, ctx.i0);
                     }
-                    case UIntN   -> UIntN.$box(i.getBigInteger());
+                    case UIntN   -> UIntN.$box(Builder.integerWords(i));
                     default      -> throw Exception.$illegalState(ctx,
                                     "Unsupported IntConstant type " + constant.getFormat());
                 };
@@ -178,6 +180,9 @@ public final class nUtil {
 
             case Float64Constant floatConstant:
                 return Float64.$box(floatConstant.getValue());
+
+            case Float128Constant floatConstant:
+                return Float128.$box(floatConstant.getLowBits(), floatConstant.getHighBits());
 
             case RegisterConstant registerConstant:
                 return Register.$box(ctx, registerConstant.getRegisterIndex());

@@ -4,17 +4,10 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 
 import org.xvm.compiler.Token;
-
-import org.xvm.type.Decimal128;
-import org.xvm.type.Decimal32;
-import org.xvm.type.Decimal64;
 
 import org.xvm.util.Hash;
 import org.xvm.util.PackedInteger;
@@ -116,8 +109,7 @@ public class IntConstant
             if (pint.compareTo(PackedInteger.ZERO) < 0) {
                 throw new IllegalStateException("illegal unsigned value: " + pint);
             }
-            if (pint.getUnsignedByteSize() > cBytes
-                    || format == Format.UInt64 && pint.compareTo(PackedInteger.SINT16_MAX) > 0) {
+            if (pint.compareTo(getMaxLimit(format)) > 0) {
                 throw new IllegalStateException("value exceeds " + cBytes + " bytes: " + pint);
             }
         } else if (pint.getSignedByteSize() > cBytes) {
@@ -177,11 +169,11 @@ public class IntConstant
      */
     public static PackedInteger getMinLimit(Format format) {
         return switch (format) {
-            case Int16  -> PackedInteger.SINT2_MIN;
-            case Int32  -> PackedInteger.SINT4_MIN;
-            case Int64  -> PackedInteger.SINT8_MIN;
-            case Int128 -> PackedInteger.SINT16_MIN;
-            case IntN   -> PackedInteger.SINTN_MIN;     // note: just an arbitrary limit; no such limit in Ecstasy
+            case Int16  -> PackedInteger.INT16_MIN;
+            case Int32  -> PackedInteger.INT32_MIN;
+            case Int64  -> PackedInteger.INT64_MIN;
+            case Int128 -> PackedInteger.INT128_MIN;
+            case IntN   -> PackedInteger.INTN_MIN;      // note: just an arbitrary limit; no such limit in Ecstasy
             case UInt16, UInt32, UInt64, UInt128, UIntN -> PackedInteger.ZERO;
             default -> throw new IllegalStateException();
         };
@@ -201,15 +193,15 @@ public class IntConstant
      */
     public static PackedInteger getMaxLimit(Format format) {
         return switch (format) {
-            case Int16   -> PackedInteger.SINT2_MAX;
-            case Int32   -> PackedInteger.SINT4_MAX;
-            case Int64   -> PackedInteger.SINT8_MAX;
-            case Int128  -> PackedInteger.SINT16_MAX;
-            case IntN    -> PackedInteger.SINTN_MAX;    // note: just an arbitrary limit; no such limit in Ecstasy
-            case UInt16  -> PackedInteger.UINT2_MAX;
-            case UInt32  -> PackedInteger.UINT4_MAX;
-            case UInt64  -> PackedInteger.UINT8_MAX;
-            case UInt128 -> PackedInteger.UINT16_MAX;
+            case Int16   -> PackedInteger.INT16_MAX;
+            case Int32   -> PackedInteger.INT32_MAX;
+            case Int64   -> PackedInteger.INT64_MAX;
+            case Int128  -> PackedInteger.INT128_MAX;
+            case IntN    -> PackedInteger.INTN_MAX;     // note: just an arbitrary limit; no such limit in Ecstasy
+            case UInt16  -> PackedInteger.UINT16_MAX;
+            case UInt32  -> PackedInteger.UINT32_MAX;
+            case UInt64  -> PackedInteger.UINT64_MAX;
+            case UInt128 -> PackedInteger.UINT128_MAX;
             case UIntN   -> PackedInteger.UINTN_MAX;    // note: just an arbitrary limit; no such limit in Ecstasy
             default -> throw new IllegalStateException();
         };
@@ -286,10 +278,10 @@ public class IntConstant
     public IntConstant validate(PackedInteger n) {
         if (n.compareTo(getMinLimit()) < 0 || n.compareTo(getMaxLimit()) > 0) {
             n = n.and(switch (byteSize()) {
-                case 2  -> PackedInteger.UINT2_MAX;
-                case 4  -> PackedInteger.UINT4_MAX;
-                case 8  -> PackedInteger.UINT8_MAX;
-                case 16 -> PackedInteger.UINT16_MAX;
+                case 2  -> PackedInteger.UINT16_MAX;
+                case 4  -> PackedInteger.UINT32_MAX;
+                case 8  -> PackedInteger.UINT64_MAX;
+                case 16 -> PackedInteger.UINT128_MAX;
                 default -> throw new IllegalStateException("Unexpected byte size: " + byteSize());
             });
         }
@@ -979,6 +971,10 @@ public class IntConstant
         if (typeOut.equals(pool.typeDec128())) {
             return toDecConstant(Format.Dec128);
         }
+        if (typeOut.equals(pool.typeFloat128())) {
+            return Float128Constant.fromBits(pool,
+                    FloatingPointLiteral.integer(m_pint).binaryBits(15, 112));
+        }
         if (typeOut.equals(pool.typeFloat32())) {
             return toFloat32Constant();
         }
@@ -1082,12 +1078,8 @@ public class IntConstant
      */
     public static DecimalConstant toDecConstant(Format format, PackedInteger pi, ConstantPool pool) {
         return switch (format) {
-            case Dec32  -> pool.ensureDecConstant(
-                    new Decimal32(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL32)));
-            case Dec64  -> pool.ensureDecConstant(
-                   new Decimal64(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL64)));
-            case Dec128 -> pool.ensureDecConstant(
-                   new Decimal128(new BigDecimal(pi.getBigInteger(), MathContext.DECIMAL128)));
+            case Dec32, Dec64, Dec128 ->
+                pool.ensureDecConstant(FloatingPointLiteral.integer(pi).toDecimal(format));
             default -> null; // the error will be reported by the compiler
         };
     }

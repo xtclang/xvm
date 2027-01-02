@@ -57,7 +57,24 @@ const Float128
      */
     @Override
     construct(String text) {
-        construct Float128(new FPLiteral(text).toFloat128().bits);
+        (Boolean success, Float128 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Float128(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid Float128
+     * @return the parsed Float128, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Float128 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, ok ? literal.toFloat128() : zero(), reason, pos;
     }
 
     // ----- Numeric interface ---------------------------------------------------------------------
@@ -69,12 +86,12 @@ const Float128
 
     @Override
     static Float128 zero() {
-        TODO return 0.0;
+        return new Float128(#0000_0000_0000_0000_0000_0000_0000_0000);
     }
 
     @Override
     static Float128 one() {
-        TODO return 1.0;
+        return 1.0;
     }
 
     // ----- Number operations ---------------------------------------------------------------------

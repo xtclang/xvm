@@ -64,7 +64,7 @@ public class GP_Neg
     protected void buildOptimizedUnary(BuildContext bctx,
                                        CodeBuilder  code,
                                        RegisterInfo regTarget) {
-        buildPrimitiveNeg(bctx, code, regTarget);
+        buildJavaPrimitiveNeg(bctx, code, regTarget);
     }
 
     @Override

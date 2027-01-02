@@ -1,6 +1,5 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
 
 import org.xtclang.ecstasy.text.String;
@@ -63,8 +62,13 @@ public class UInt128 extends UIntNumber {
     }
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        return new BigDecimal($asBigInteger());
+    protected long $lowWord() {
+        return $lowValue;
+    }
+
+    @Override
+    protected long $highWord(long low) {
+        return $highValue;
     }
 
     /**

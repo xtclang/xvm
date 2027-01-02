@@ -1,8 +1,5 @@
 package org.xvm.runtime.template.numbers;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import org.xvm.asm.ClassStructure;
 import org.xvm.asm.Constant;
 
@@ -50,22 +47,6 @@ public class xFloat32
     public FloatHandle makeHandle(double dValue) {
         // handles store doubles; round here to preserve Float32 identity
         return super.makeHandle((float) dValue);
-    }
-
-    @Override
-    protected double toFloat64(double d) {
-        if (!Double.isFinite(d)) {
-            return d;
-        }
-
-        // match the JIT bridge's Float32.$toBigDecimal(); use the shortest float32 decimal image
-        // so native conversions see the same rounded text value
-        return toBigDecimal(d).doubleValue();
-    }
-
-    @Override
-    protected BigDecimal toBigDecimal(double d) {
-        return new BigDecimal(Float.toString((float) d), MathContext.DECIMAL32);
     }
 
     @Override

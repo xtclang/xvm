@@ -31,15 +31,11 @@
 
     @Override
     Signum sign.get() {
-        // TODO this is correct for the default 0 encoding, but not for all members of the 0 cohort
-        eachBit: for (Bit bit : bits) {
-            if (bit == 1) {
-                if (!eachBit.first) {
-                    return negative ? Negative : Positive;
-                }
-            }
+        // A non-canonical BID coefficient also represents zero.
+        if (finite && significand.sign == Zero) {
+            return Zero;
         }
-        return Zero;
+        return negative ? Negative : Positive;
     }
 
     // ----- FPNumber properties -------------------------------------------------------------------
@@ -86,7 +82,7 @@
     @RO Int precision.get() {
         // from IEEE 754-2008:
         //   p = 9×k/32−2
-        return 9 * byteLength / 32 - 2;
+        return 9 * bitLength / 32 - 2;
     }
 
     @Override

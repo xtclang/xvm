@@ -1558,7 +1558,8 @@ public class Lexer
             }
             if (piExp != null) {
                 long lExp = piExp.getLong();
-                if (lExp > 6144 || lExp < (1 - 6144)) {
+                // include the 33 subnormal exponent steps below Dec128's minimum normal
+                if (lExp > 6144 || lExp < -6176) {
                     log(Severity.ERROR, ILLEGAL_NUMBER, lStartPos,
                         lStartPos, lPosEnd);
                 } else {

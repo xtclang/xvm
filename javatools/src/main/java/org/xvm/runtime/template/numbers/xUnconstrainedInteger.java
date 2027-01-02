@@ -14,10 +14,10 @@ import org.xvm.asm.constants.TypeConstant;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
+import org.xvm.runtime.ObjectHandle.JavaLong;
 import org.xvm.runtime.TypeComposition;
 
 import org.xvm.runtime.template.xBoolean;
-import org.xvm.runtime.template.xException;
 import org.xvm.runtime.template.xOrdered;
 
 import org.xvm.runtime.template.collections.xArray;
@@ -25,6 +25,8 @@ import org.xvm.runtime.template.collections.xArray;
 import org.xvm.runtime.template.numbers.xIntLiteral.IntNHandle;
 
 import org.xvm.runtime.template.text.xString;
+
+import org.xvm.type.DecimalN;
 
 import org.xvm.util.PackedInteger;
 
@@ -83,18 +85,6 @@ public abstract class xUnconstrainedInteger
         }
 
         return super.createConstHandle(frame, constant);
-    }
-
-    @Override
-    protected int constructFromString(Frame frame, String sText, int iReturn) {
-        PackedInteger pi;
-        try {
-            pi = xIntLiteral.parsePackedInteger(sText);
-        } catch (NumberFormatException e) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid number \"" + sText + "\""));
-        }
-        return frame.assignValue(iReturn, makeInt(pi));
     }
 
     @Override
@@ -291,6 +281,16 @@ public abstract class xUnconstrainedInteger
             // default argument: checkBounds = False;
             return invokeNative1(frame, method, hTarget, xBoolean.FALSE, iReturn);
 
+        case "toFloat128":
+            return frame.assignValue(iReturn, xFloat128.INSTANCE.makeHandle(
+                    ((IntNHandle) hTarget).getValue(), f_fSigned));
+
+        case "toDecN": {
+            PackedInteger n = ((IntNHandle) hTarget).getValue();
+            return frame.assignValue(iReturn,
+                    xDecN.INSTANCE.makeHandle(DecimalN.fromInteger(n.getBigInteger(), 0)));
+        }
+
         case "toIntN": {
             ObjectHandle hResult = hTarget;
             if (!f_fSigned) {
@@ -392,10 +392,10 @@ public abstract class xUnconstrainedInteger
 
     @Override
     public int invokeShl(Frame frame, ObjectHandle hTarget, ObjectHandle hArg, int iReturn) {
-        PackedInteger pi1 = ((IntNHandle) hTarget).getValue();
-        PackedInteger pi2 = ((IntNHandle) hArg).getValue();
+        PackedInteger pi = ((IntNHandle) hTarget).getValue();
+        int           c  = (int) ((JavaLong) hArg).getValue();
 
-        return frame.assignValue(iReturn, makeInt(pi1.shl(pi2)));
+        return frame.assignValue(iReturn, makeInt(pi.shl(c)));
     }
 
     @Override
@@ -404,18 +404,18 @@ public abstract class xUnconstrainedInteger
             // for unsigned values we perform an unsigned right shift
             return invokeShrAll(frame, hTarget, hArg, iReturn);
         }
-        PackedInteger pi1 = ((IntNHandle) hTarget).getValue();
-        PackedInteger pi2 = ((IntNHandle) hArg).getValue();
+        PackedInteger pi = ((IntNHandle) hTarget).getValue();
+        int           c  = (int) ((JavaLong) hArg).getValue();
 
-        return frame.assignValue(iReturn, makeInt(pi1.shr(pi2)));
+        return frame.assignValue(iReturn, makeInt(pi.shr(c)));
     }
 
     @Override
     public int invokeShrAll(Frame frame, ObjectHandle hTarget, ObjectHandle hArg, int iReturn) {
-        PackedInteger pi1 = ((IntNHandle) hTarget).getValue();
-        PackedInteger pi2 = ((IntNHandle) hArg).getValue();
+        PackedInteger pi = ((IntNHandle) hTarget).getValue();
+        int           c  = (int) ((JavaLong) hArg).getValue();
 
-        return frame.assignValue(iReturn, makeInt(pi1.ushr(pi2)));
+        return frame.assignValue(iReturn, makeInt(pi.ushr(c)));
     }
 
     @Override
@@ -495,6 +495,21 @@ public abstract class xUnconstrainedInteger
      */
     protected IntNHandle makeInt(PackedInteger pi) {
         return new IntNHandle(getCanonicalClass(), pi, null);
+    }
+
+    /**
+     * Adapt a little-endian conversion result to the interpreter's integer handle.
+     */
+    protected IntNHandle makeInt(long[] words) {
+        int i = words.length - 1;
+        PackedInteger n = PackedInteger.valueOf(words[i]);
+        if (!f_fSigned && words[i] < 0) {
+            n = n.and(PackedInteger.UINT64_MAX);
+        }
+        while (i > 0) {
+            n = n.shl(64).or(PackedInteger.valueOf(words[--i]).and(PackedInteger.UINT64_MAX));
+        }
+        return makeInt(n);
     }
 
     // ----- fields --------------------------------------------------------------------------------

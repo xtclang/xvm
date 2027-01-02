@@ -21,6 +21,38 @@ const Bit(IntLiteral literal)
      */
     static IntLiteral MaxValue = 1;
 
+    // ----- constructors --------------------------------------------------------------------------
+
+    /**
+     * Construct a bit from its `String` representation.
+     */
+    construct(String text) {
+        (Boolean success, Bit value, Number.ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Bit(value.literal);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Parse a Bit value from the passed String.
+     *
+     * @param text   the string value
+     *
+     * @return True iff the passed String value represents a legal Bit value
+     * @return the parsed Bit, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Bit value, Number.ParseFailure failure, Int offset)
+            parse(String text) {
+        (Boolean ok, Int n, Number.ParseFailure reason, Int pos) =
+                IntNumber.parseInt(text, Null, MinValue, MaxValue);
+        return ok, n == 0 ? 0 : 1, reason, pos;
+    }
+
     // ----- properties ----------------------------------------------------------------------------
 
     /**

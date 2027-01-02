@@ -19,7 +19,7 @@ public abstract class xIntNumber
                 "Int8",  "Int16",  "Int32",  "Int64",  "Int128",  "IntN",
                 "UInt8", "UInt16", "UInt32", "UInt64", "UInt128", "UIntN",
 
-                "Float16", "Float32", "Float64", "FloatN",
+                "Float16", "Float32", "Float64", "Float128", "FloatN",
 
                 "Dec32", "Dec64", "Dec128", "DecN",
 

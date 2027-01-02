@@ -16,6 +16,58 @@ public abstract class IntNumber
         implements Sequential {
 
     /**
+     * @return the low word of a fixed-width integer
+     */
+    protected long $lowWord() {
+        throw new UnsupportedOperationException();
+    }
+
+    /**
+     * @return the high word, extending smaller integers to 128 bits
+     */
+    protected long $highWord(long low) {
+        return this instanceof UIntNumber ? 0 : low >> 63;
+    }
+
+    @Override
+    public int toDec32$p(Ctx ctx) {
+        return (int) $toDecimal(ctx, 32);
+    }
+
+    @Override
+    public long toDec64$p(Ctx ctx) {
+        return $toDecimal(ctx, 64);
+    }
+
+    @Override
+    public long toDec128$p(Ctx ctx) {
+        return $toDecimal(ctx, 128);
+    }
+
+    private long $toDecimal(Ctx ctx, int bits) {
+        long lo = $lowWord();
+        return org.xvm.type.Number.integerToDecimal(ctx, lo, $highWord(lo),
+                !(this instanceof UIntNumber), bits);
+    }
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return (float) $toBinary(true);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return $toBinary(false);
+    }
+
+    private double $toBinary(boolean single) {
+        long lo = $lowWord();
+        long hi = $highWord(lo);
+        return org.xvm.type.Number.integerToBinary(lo, hi,
+                hi < 0 && !(this instanceof UIntNumber), single);
+    }
+
+    /**
      * Native implementation of:
      *     {@code Number add(Number n)}
      */
@@ -163,5 +215,14 @@ public abstract class IntNumber
     @JitGenerated
     public IntNumber xor(Ctx ctx, IntNumber that) {
         return null;
+    }
+
+    protected static long $integer(Ctx ctx, long[] words, boolean sourceSigned, int width,
+                                   boolean signed, boolean check) {
+        try {
+            return org.xvm.type.Number.integer(words, sourceSigned, ctx, width, signed, check);
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
+        }
     }
 }

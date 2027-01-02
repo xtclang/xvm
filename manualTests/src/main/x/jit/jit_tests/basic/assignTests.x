@@ -11,7 +11,7 @@ package assignTests {
         assert text.size == 1;
 
         Object number = Float:1.2;
-        assert number == Double:1.2;
+        assert number == Double:1.2000000476837158203125;
     }
 
     void testLoopReassignment() {

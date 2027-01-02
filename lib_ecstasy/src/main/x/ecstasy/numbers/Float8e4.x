@@ -61,7 +61,24 @@ const Float8e4
      */
     @Override
     construct(String text) {
-        construct Float8e4(new FPLiteral(text).toFloat8e4().bits);
+        (Boolean success, Float8e4 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Float8e4(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid Float8e4
+     * @return the parsed Float8e4, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Float8e4 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toFloat8e4(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

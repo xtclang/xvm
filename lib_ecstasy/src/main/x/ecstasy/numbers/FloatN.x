@@ -36,14 +36,34 @@ const FloatN
      */
     @Override
     construct(String text) {
-        construct FloatN(new FPLiteral(text).toFloatN().bits);
+        (Boolean success, FloatN value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct FloatN(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Use the smallest power-of-two width, starting at 16 bits, for an exact result. For a
+     * repeating binary fraction, use at least 64 bits and retain the input's significant digits.
+     *
+     * @return True iff the text represents a valid FloatN
+     * @return the parsed FloatN, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, FloatN value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, ok ? literal.toFloatN() : zero(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------
 
     @Override
     static FloatN zero() {
-        TODO return 0.0;
+        return new FloatN(#0000);
     }
 
     @Override

@@ -154,7 +154,7 @@ class CompilerCallableProofTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["Float64", "Dec64", "Float8e4", "Float8e5", "BFloat16", "Float16", "Float32"])
+    @ValueSource(strings = ["Float64", "Dec64", "Float8e4", "Float8e5", "BFloat16", "Float16", "Float32", "Float128"])
     fun `changed numeric annotation arguments cannot preserve dispatch`(type: String) {
         val first = "$type:1.5"
         val second = "$type:2.5"

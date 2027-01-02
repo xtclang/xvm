@@ -1,13 +1,8 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.MathContext;
 import java.math.RoundingMode;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
-import org.xtclang.ecstasy.OutOfBounds;
-import org.xtclang.ecstasy.nException;
 
 import org.xtclang.ecstasy.text.String;
 
@@ -15,8 +10,12 @@ import org.xvm.asm.constants.TypeConstant;
 
 import org.xvm.javajit.Ctx;
 
+import org.xvm.type.Decimal32;
+
+import org.xvm.type.Number;
+
 /**
- * Native Dec32 wrapper.
+ * Native Dec32 wrapper and IEEE 754 decimal32 operations.
  */
 public class Dec32 extends DecimalFPNumber {
     /**
@@ -46,17 +45,6 @@ public class Dec32 extends DecimalFPNumber {
     private static final int $G0_G4_INF = 0b11110 << $G4_SHIFT;
 
     /**
-     * The amount to shift the G5 bit of a 32-bit IEEE 754 decimal.
-     */
-    private static final int $G5_SHIFT = 25;
-
-    /**
-     * The value of the G5 bit that indicates that a 32-bit IEEE 754 decimal is a signaling NaN if
-     * the decimal is a NaN.
-     */
-    private static final int $G5_SIGNAL = 1 << $G5_SHIFT;
-
-    /**
      * The decimal value for positive infinity.
      */
     public static final int $POS_INFINITY = $G0_G4_INF;
@@ -73,14 +61,9 @@ public class Dec32 extends DecimalFPNumber {
     private static final int $G0_G4_NAN = 0b11111 << $G4_SHIFT;
 
     /**
-     * The decimal value for a "quiet" Not-A-Number (NaN).
+     * The decimal value for Not-A-Number (NaN).
      */
     public static final int $NaN = $G0_G4_NAN;
-
-    /**
-     * The decimal value for a signaling Not-A-Number (NaN).
-     */
-    public static final int $SNaN = $G0_G4_NAN | $G5_SIGNAL;
 
     /**
      * The value of this IEEE-754-2008 32-bit decimal contained in an {@code int}.
@@ -101,12 +84,17 @@ public class Dec32 extends DecimalFPNumber {
         return new Dec32(value);
     }
 
+    @Override
+    public java.lang.String toString() {
+        return Decimal32.format($bits);
+    }
+
     /**
      * Native implementation of:
      *     {@code String toString()}
      */
     public static String toString$p(int thi$, Ctx ctx) {
-        return String.of(ctx, $box(thi$).toString());
+        return String.of(ctx, Decimal32.format(thi$));
     }
 
     /**
@@ -114,7 +102,8 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code Int estimateStringLength()}
      */
     public static long estimateStringLength$p(int thi$, Ctx ctx) {
-        return $box(thi$).toString().length();
+        return thi$ < 0 && $isZero(thi$)
+                ? Decimal32.format(thi$).length() : $stringLength(thi$);
     }
 
     /**
@@ -123,8 +112,9 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static AppenderᐸCharᐳ appendTo$p(
             int thi$, Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : $box(thi$).toString().toCharArray()) {
-            appender = appender.add$p(ctx, c);
+        java.lang.String text = Decimal32.format(thi$);
+        for (int i = 0, n = text.length(); i < n; ++i) {
+            appender = appender.add$p(ctx, text.charAt(i));
         }
         return appender;
     }
@@ -134,7 +124,7 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code Boolean infinity.get()}
      */
     public static boolean infinity$get$p(int thi$, Ctx ctx) {
-        return $isInfinite($leftmost7Bits(thi$));
+        return $isInfinite(thi$);
     }
 
     /**
@@ -142,7 +132,7 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code Boolean finite.get()}
      */
     public static boolean finite$get$p(int thi$, Ctx ctx) {
-        return $isFinite($leftmost7Bits(thi$));
+        return $isFinite(thi$);
     }
 
     /**
@@ -150,7 +140,37 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code Boolean NaN.get()}
      */
     public static boolean NaN$get$p(int thi$, Ctx ctx) {
-        return $isNaN($leftmost7Bits(thi$));
+        return $isNaN(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int toInt(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static long $toInt(
+            int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
+        return $integer(thi$, ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt toUInt(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static long $toUInt(
+            int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
+        return $integer(thi$, ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Byte toByte(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static int $toByte(
+            int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(thi$, ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -159,7 +179,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toInt8$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 8, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -168,7 +189,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toInt16$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 16, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -177,7 +199,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toInt32$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 32, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -186,7 +209,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static long toInt64$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -195,7 +219,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static long toInt128$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 128, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -204,7 +229,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toNibble$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toNibble$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 4, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -213,7 +239,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toUInt8$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toUInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -222,7 +249,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toUInt16$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toUInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 16, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -231,7 +259,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static int toUInt32$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toUInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 32, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -240,7 +269,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static long toUInt64$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toUInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -249,7 +279,8 @@ public class Dec32 extends DecimalFPNumber {
      */
     public static long toUInt128$FP$p(
             int thi$, Ctx ctx, boolean checkBounds, boolean dfltCheckBounds, Rounding direction) {
-        return $box(thi$).toUInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 128, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -257,7 +288,7 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code IntN toIntN(Rounding direction = TowardZero)}
      */
     public static IntN toIntN$FP$p(int thi$, Ctx ctx, Rounding direction) {
-        return $box(thi$).toIntN$FP(ctx, direction);
+        return IntN.$box($words(thi$, ctx, true, direction));
     }
 
     /**
@@ -265,191 +296,79 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code UIntN toUIntN(Rounding direction = TowardZero)}
      */
     public static UIntN toUIntN$FP$p(int thi$, Ctx ctx, Rounding direction) {
-        return $box(thi$).toUIntN$FP(ctx, direction);
+        return UIntN.$box($words(thi$, ctx, false, direction));
     }
 
-    // ----- Op methods ----------------------------------------------------------------------------
+    @Override
+    protected long $toInteger(Ctx ctx, int width, boolean signed, boolean checked,
+                              Rounding direction) {
+        return $integer($bits, ctx, width, signed, checked, direction);
+    }
+
+    @Override
+    public long[] $toWords(Ctx ctx, boolean signed, Rounding direction) {
+        return $words($bits, ctx, signed, direction);
+    }
+
+    // ----- FPNumber ------------------------------------------------------------------------------
 
     /**
-     * Add two Dec32 values, each represented by an IEEE-754-2008 32-bit decimal packed into an
-     * {@code int}.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param bits1  the target IEEE-754-2008 32-bit decimal value
-     * @param bits2  the IEEE-754-2008 32-bit decimal to add to the target value
-     *
-     * @return the result of the addition as an IEEE-754-2008 32-bit decimal packed into
-     *         an {@code int}
+     * Native implementation of:
+     *     {@code Int precision.get()}
      */
-    public static int $add(Ctx ctx, int bits1, int bits2) {
-        int     leftSevenBits1 = $leftmost7Bits(bits1);
-        int     leftSevenBits2 = $leftmost7Bits(bits2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-        if (finite1 && finite2) {
-            return $toIntBits(ctx, $toBigDecimal(bits1).add($toBigDecimal(bits2)));
-        }
-        // if bits1 is finite, bits2 is infinity or Nan, so return bits2
-        // else if bits2 is finite, then bits1 is infinity or Nan, so return bits1
-        // else both sides are infinity or Nan so, if both signs are equal, return bits1
-        // (+/- infinity), else return NaN
-        return finite1 ? bits2
-                : finite2 ? bits1
-                : $isSigned(leftSevenBits1) == $isSigned(leftSevenBits2) ? bits1 : $NaN;
+    public static long $precision(int thi$, Ctx ctx) {
+        return $PRECISION;
     }
 
     /**
-     * Divide two Dec32 values, each represented by an IEEE-754-2008 32-bit decimal packed into an
-     * {@code int}.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param bits1  the target IEEE-754-2008 32-bit decimal value
-     * @param bits2  the IEEE-754-2008 32-bit decimal to add to the target value
-     *
-     * @return the result of the multiplication as an IEEE-754-2008 32-bit decimal packed into
-     *         an {@code int}
+     * Native implementation of:
+     *     {@code Int significandBitLength.get()}
      */
-    public static int $div(Ctx ctx, int bits1, int bits2) {
-        int     leftSevenBits1 = $leftmost7Bits(bits1);
-        int     leftSevenBits2 = $leftmost7Bits(bits2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            if ($isZero(bits2)) {
-                // ToDo this should be DivideByZero but that fails with a JVM verifier error
-                throw new IllegalMath(ctx).$init(ctx, "divide by zero");
-            }
-            BigDecimal bd = $toBigDecimal(bits1);
-            return $toIntBits(ctx, bd.divide($toBigDecimal(bits2), RoundingMode.DOWN));
-        }
-
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is Nan, so return Nan
-            return $NaN;
-        }
-
-        boolean signed1 = $isSigned(leftSevenBits1);
-        boolean signed2 = $isSigned(leftSevenBits2);
-        if (signed1 != signed2) {
-            // one side is positive, the other negative, either (-x * +inf == -inf)
-            // or (+x * -inf == -inf)
-            return $NEG_INFINITY;
-        } else {
-            // both sides are positive, one is infinite (x * +inf == +inf),
-            // or both sides are negative (-x * -inf == +inf)
-            return $POS_INFINITY;
-        }
+    public static long $significandBitLength(int thi$, Ctx ctx) {
+        return $SIGNIFICAND_BIT_LENGTH;
     }
 
     /**
-     * Get the modulus of two Dec32 values, each represented by an IEEE-754-2008 32-bit decimal
-     * packed into an {@code int}.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param bits1  the target IEEE-754-2008 32-bit decimal value
-     * @param bits2  the IEEE-754-2008 32-bit decimal dividend
-     *
-     * @return the result of the operation as an IEEE-754-2008 32-bit decimal packed into an
-     *         {@code int}
+     * Native implementation of:
+     *     {@code IntNumber exponent.get()}
      */
-    public static int $mod(Ctx ctx, int bits1, int bits2) {
-        int     leftSevenBits1 = $leftmost7Bits(bits1);
-        int     leftSevenBits2 = $leftmost7Bits(bits2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            BigDecimal target  = $toBigDecimal(bits1);
-            BigDecimal divisor = $toBigDecimal(bits2);
-            BigDecimal bigR    = target.remainder(divisor, MathContext.DECIMAL32);
-            return $toIntBits(ctx, bigR.signum() >= 0 ? bigR : bigR.add(divisor));
-        }
-        // either side is infinity or NaN so return NaN
-        return $NaN;
+    public static IntNumber $exponent(int thi$, Ctx ctx) {
+        return Int64.$box($exponent(thi$));
     }
 
     /**
-     * Multiply two Dec32 values, each represented by an IEEE-754-2008 32-bit decimal packed into an
-     * {@code int}.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param bits1  the target IEEE-754-2008 32-bit decimal value
-     * @param bits2  the IEEE-754-2008 32-bit decimal to add to the target value
-     *
-     * @return the result of the multiplication as an IEEE-754-2008 32-bit decimal packed into
-     *         an {@code int}
+     * Native implementation of:
+     *     {@code IntNumber significand.get()}
      */
-    public static int $mul(Ctx ctx, int bits1, int bits2) {
-        int     leftSevenBits1 = $leftmost7Bits(bits1);
-        int     leftSevenBits2 = $leftmost7Bits(bits2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            return $toIntBits(ctx, $toBigDecimal(bits1).multiply($toBigDecimal(bits2)));
-        }
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is Nan, so return Nan
-            return $NaN;
-        }
-        // either side is infinity, if signs match return +Infinity else return -Infinity
-        return $isSigned(leftSevenBits1) == $isSigned(leftSevenBits2)
-                ? $POS_INFINITY : $NEG_INFINITY;
+    public static IntNumber $significand(int thi$, Ctx ctx) {
+        return Int64.$box($significand(thi$));
     }
 
     /**
-     * Negate a Dec32 value represented by an IEEE-754-2008 32-bit decimal packed into an
-     * {@code int}.
-     *
-     * @param ctx   the current {@link Ctx}
-     * @param bits  the target IEEE-754-2008 32-bit decimal value
-     *
-     * @return the negated IEEE-754-2008 32-bit decimal packed into an {@code int}
+     * Native implementation of:
+     *     {@code (Boolean negative, Int significand, Int exponent) split()}
      */
-    public static int $neg(Ctx ctx, int bits) {
-        int leftSevenBits = $leftmost7Bits(bits);
-        return $isFinite(leftSevenBits)
-                ? $toIntBits(ctx, $toBigDecimal(bits).negate())
-                : $isNaN(leftSevenBits)
-                        ? $NaN
-                        : $isSigned(leftSevenBits) ? $POS_INFINITY : $NEG_INFINITY;
+    public static boolean $split(int thi$, Ctx ctx) {
+        ctx.i0 = $significand(thi$);
+        ctx.i1 = $exponent(thi$);
+        return thi$ < 0;
     }
 
     /**
-     * Subtract one Dec32 value from another, each represented by an IEEE-754-2008 32-bit decimal
-     * packed into an {@code int}.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param bits1  the target IEEE-754-2008 32-bit decimal value
-     * @param bits2  the IEEE-754-2008 32-bit decimal to subtract from the target value
-     *
-     * @return the result of the subtraction as an IEEE-754-2008 32-bit decimal packed into
-     *         an {@code int}
+     * Native implementation of:
+     *     {@code Dec32 round(Rounding direction = TiesToAway)}
      */
-    public static int $sub(Ctx ctx, int bits1, int bits2) {
-        int     leftSevenBits1 = $leftmost7Bits(bits1);
-        int     leftSevenBits2 = $leftmost7Bits(bits2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-        if (finite1 && finite2) {
-            return $toIntBits(ctx, $toBigDecimal(bits1).subtract($toBigDecimal(bits2)));
-        }
+    public static int $round(int thi$, Ctx ctx, Rounding direction) {
+        return $round(thi$, $mode(direction, RoundingMode.HALF_UP));
+    }
 
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is NaN, so return NaN
-            return $NaN;
-        }
-        if (finite1) {
-            // if bits1 is finite, then bits2 is +/- infinity, so return the opposite signed infinity
-            return $isSigned(leftSevenBits2) ? $POS_INFINITY : $NEG_INFINITY;
-        }
-        if (finite2) {
-            // if bits2 is finite, then bits1 is +/- infinity so return bits1
-            return bits1;
-        }
-        // else both sides are infinity, if both have the same sign return NaN, else return bits1
-        return $isSigned(leftSevenBits1) == $isSigned(leftSevenBits2) ? $NaN : bits1;
+    /**
+     * Native implementation of:
+     *     {@code (Number quotient, Number remainder) divrem(Number n)}
+     */
+    public static int $divrem(int thi$, Ctx ctx, int divisor) {
+        ctx.i0 = $remainder(thi$, divisor);
+        return $quotient(thi$, divisor);
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -463,17 +382,18 @@ public class Dec32 extends DecimalFPNumber {
     }
 
     /**
+     * Widen a decimal32 encoding without changing its quantum.
+     */
+    public static long $toDec64(int x) {
+        return Number.convD32toD64(x);
+    }
+
+    /**
      * Native implementation of:
      *     {@code Dec64 toDec64()}
      */
     public static long toDec64$p(int thi$, Ctx ctx) {
-        int leftSevenBits = $leftmost7Bits(thi$);
-        if ($isFinite(leftSevenBits)) {
-            return Dec64.$toLongBits(ctx, $toBigDecimal(thi$));
-        }
-        return $isInfinite(leftSevenBits)
-                ? $isSigned(leftSevenBits) ? Dec64.$NEG_INFINITY : Dec64.$POS_INFINITY
-                : Dec64.$NaN;
+        return Number.convD32toD64(thi$);
     }
 
     /**
@@ -481,14 +401,48 @@ public class Dec32 extends DecimalFPNumber {
      *     {@code Dec128 toDec128()}
      */
     public static long toDec128$p(int thi$, Ctx ctx) {
-        int leftSevenBits = $leftmost7Bits(thi$);
-        if ($isFinite(leftSevenBits)) {
-            return Dec128.$toLongBits(ctx, $toBigDecimal(thi$));
-        }
-        ctx.i0 = $isInfinite(leftSevenBits)
-                ? $isSigned(leftSevenBits) ? Dec128.$NEG_INFINITY_HIGH : Dec128.$POS_INFINITY_HIGH
-                : Dec128.$NaN_HIGH;
-        return 0L;
+        return Number.convD32toD128(thi$, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float16 toFloat16()}
+     */
+    public static int $toFloat16(int thi$, Ctx ctx) {
+        return Number.convD32toB16(thi$);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code BFloat16 toBFloat16()}
+     */
+    public static int $toBFloat16(int thi$, Ctx ctx) {
+        return Number.convD32toB16bf(thi$);
+    }
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return $toFloat($bits);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return $toDouble($bits);
+    }
+
+    @Override
+    public int toDec32$p(Ctx ctx) {
+        return $bits;
+    }
+
+    @Override
+    public long toDec64$p(Ctx ctx) {
+        return toDec64$p($bits, ctx);
+    }
+
+    @Override
+    public long toDec128$p(Ctx ctx) {
+        return toDec128$p($bits, ctx);
     }
 
     // ----- internal JIT support ------------------------------------------------------------------
@@ -498,15 +452,15 @@ public class Dec32 extends DecimalFPNumber {
      * in {@link org.xvm.javajit.builders.CommonBuilder#assembleConstCompare}
      * and also in {@link TypeConstant#buildCompare}
      *
-     * @param bits1  the bits of the first value
-     * @param bits2  the bits of the second value
+     * @param x  the bits of the first value
+     * @param y  the bits of the second value
      *
      * @return a negative integer if the first Dec32 is lower than the second, zero if both Dec32
      *         values are equal, or a positive integer if the first Dec32 is greater than the
      *         second.
      */
-    public static int $compare(int bits1, int bits2) {
-        return new Dec32(bits1).$compareForObjectOrder(new Dec32(bits2));
+    public static int $compare(int x, int y) {
+        return Decimal32.compare(x, y);
     }
 
     /**
@@ -517,23 +471,25 @@ public class Dec32 extends DecimalFPNumber {
      * @return {@code true} if the two Dec32 values are equal, {@code false} otherwise.
      */
     public static boolean $equals(int value1, int value2) {
-        return $compare(value1, value2) == 0;
+        return Decimal32.equals(value1, value2);
     }
 
     // ----- helper methods ------------------------------------------------------------------------
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        BigDecimal dec = $dec;
-        if (dec == null && $isFinite()) {
-            $dec = dec = $toBigDecimal($bits);
-        }
-        return dec;
+    public int $compareForObjectOrder(DecimalFPNumber that) {
+        return that instanceof Dec32 dec ? $compare($bits, dec.$bits)
+                                         : super.$compareForObjectOrder(that);
+    }
+
+    @Override
+    public int $numericHashCode() {
+        return $hashCode($bits);
     }
 
     @Override
     public int $getByteLength() {
-        return 4;
+        return $BYTE_LENGTH;
     }
 
     @Override
@@ -555,74 +511,15 @@ public class Dec32 extends DecimalFPNumber {
      * @return the significand of the decimal as an int
      */
     public int $getSignificand() {
-        int nBits = $ensureFiniteBits($bits);
-        int nToG4 = nBits >>> $G4_SHIFT;
-        int nSig  = (nToG4 & 0b011000) == 0b011000
-                ? (nToG4 & 0b000001) + 8
-                : (nToG4 & 0b000111);
-
-        // unpack the digits from the most significant declet to the least significant declet
-        nSig = nSig * 1000 + $decletToInt(nBits >>> 10);
-        return nSig * 1000 + $decletToInt(nBits);
+        return $significand($ensureFiniteBits($bits));
     }
 
     /**
      * @return the exponent of the decimal as an int
      */
+    @Override
     public int $getExponent() {
-        // a combination field is 11 bits (from bit 20 to bit 30), including 6 "pure" exponent bits
-        int nCombo = $ensureFiniteBits($bits) >>> 20;
-        int nExp   = (nCombo & 0b011000000000) == 0b011000000000
-                ? (nCombo & 0b000110000000) >>> 1
-                : (nCombo & 0b011000000000) >>> 3;
-
-        // pull the rest of the exponent bits out of "pure" exponent section of the combo bits
-        // section, and unbias the exponent
-        return (nExp | nCombo & 0b111111) - 101;
-    }
-
-    /**
-     * Convert the bits of an IEEE 754 decimal to a Java BigDecimal.
-     *
-     * @param nBits  a 32-bit value containing an IEEE 754 decimal
-     *
-     * @return a Java BigDecimal
-     */
-    public static BigDecimal $toBigDecimal(int nBits) {
-        $ensureFiniteBits(nBits);
-
-        // a combination field is 11 bits (from bit 20 to bit 30), including 6 "pure" exponent bits
-        int nCombo = nBits >>> 20;
-        int nExp   = nCombo & 0b111111;
-        int nSig;
-
-        // test G0 and G1
-        if ((nCombo & 0b011000000000) == 0b011000000000) {
-            // when the most significant five bits of G are 110xx or 1110x, the leading significand
-            // digit d0 is 8+G4, a value 8 or 9, and the leading biased exponent bits are 2*G2 + G3,
-            // a value of 0, 1, or 2
-            nExp |= ((nCombo & 0b000110000000) >>> 1);    // shift right 7, but then shift left 6
-            nSig  = ((nCombo & 0b000001000000) >>> 6) + 8;
-        } else {
-            // when the most significant five bits of G are 0xxxx or 10xxx, the leading significand
-            // digit d0 is 4*G2 + 2*G3 + G4, a value in the range 0 through 7, and the leading
-            // biased exponent bits are 2*G0 + G1, a value 0, 1, or 2; consequently if T is 0 and
-            // the most significant five bits of G are 0b00000, 0b01000, or 0b10000, then the value
-            // is 0:
-            //      v = (−1) S * (+0)
-            nExp |= (nCombo & 0b011000000000) >>> 3;    // shift right 9, but then shift left 6
-            nSig  = (nCombo & 0b000111000000) >>> 6;
-        }
-
-        // unbias the exponent
-        nExp -= 101;
-
-        // unpack the digits from the most significant declet to the least significant declet
-        nSig = ((nSig * 1000 + $decletToInt(nBits >>> 10))
-                * 1000 + $decletToInt(nBits       ))
-                * (((nBits & $SIGN_BIT) >> 31) | 1);       // apply sign
-
-        return new BigDecimal(BigInteger.valueOf(nSig), -nExp, MathContext.DECIMAL32);
+        return $exponent($ensureFiniteBits($bits));
     }
 
     /**
@@ -641,56 +538,508 @@ public class Dec32 extends DecimalFPNumber {
         return nBits;
     }
 
-    /**
-     * Convert a Java BigDecimal to an IEEE 754 32-bit decimal contained in a Java {@code int}.
-     *
-     * @param ctx  the current context
-     * @param dec  a Java BigDecimal value
-     *
-     * @return a Java {@code int} that contains a 32-bit IEEE 754 decimal value
-     *
-     * @throws nException wrapping an {@link OutOfBounds} if the value is out of range
-     */
-    public static int $toIntBits(Ctx ctx, BigDecimal dec) {
-        dec = dec.round(MathContext.DECIMAL32);
+    public static final boolean $SIGNED = Decimal32.SIGNED;
+    public static final int $BIT_LENGTH             = Decimal32.BIT_LENGTH;
+    public static final int $BYTE_LENGTH            = Decimal32.BYTE_LENGTH;
+    public static final int $RADIX                  = Decimal32.RADIX;
+    public static final int $PRECISION              = Decimal32.PRECISION;
+    public static final int $EMAX                   = Decimal32.EMAX;
+    public static final int $EMIN                   = Decimal32.EMIN;
+    public static final int $BIAS                   = Decimal32.BIAS;
+    public static final int $SIGNIFICAND_BIT_LENGTH = Decimal32.SIGNIFICAND_BIT_LENGTH;
+    public static final int $EXPONENT_BIT_LENGTH    = Decimal32.EXPONENT_BIT_LENGTH;
+    static final int $TRAILING_MASK = Decimal32.TRAILING_MASK;
+    public static final int $ZERO = Decimal32.ZERO_BITS;
+    public static final int $ONE  = Decimal32.ONE_BITS;
+    public static final int $PI   = Decimal32.PI;
+    public static final int $E    = Decimal32.E;
 
-        // get the significand
-        int nSig = dec.unscaledValue().intValueExact();
-        if (nSig < -9999999 || nSig > 9999999) {
-            OutOfBounds oob = new OutOfBounds(ctx);
-            throw oob.$init(ctx, "significand is >7 digits: " + nSig);
-        }
-
-        int nBits = 0;
-        if (nSig < 0) {
-            nBits = $SIGN_BIT;
-            nSig  = -nSig;
-        }
-
-        // bias the exponent (the scale is basically a negative exponent)
-        int nExp = 101 - dec.scale();
-        if (nExp < 0 || nExp >= 192) {
-            throw new OutOfBounds(ctx).$init(ctx,
-                    "biased exponent is out of range [0,192): " + nExp);
-        }
-
-        // store the least significant 6 bits of the exponent into the combo field starting at G5
-        // store the least significant 6 decimal digits of the significand in two 10-bit declets in T
-        nBits |=  ((nExp & 0b111111              ) << 20)
-                | ($intToDeclet(nSig / 1000 % 1000) << 10)
-                | ($intToDeclet(nSig        % 1000)      );
-
-        // the remaining significand of 8 or 9 is stored in G4 as 0 or 1, with the remaining
-        // exponent stored in G2-G3, and G0-G1 both set to 1; otherwise, the remaining significand
-        // (3 bits) is stored in G2-G4 with the remaining exponent stored in G0-G1
-        nSig  /= 1000000;
-        nBits |= nSig >= 8
-                ? (0b11000 | (nSig & 0b00001) | ((nExp & 0b11000000) >>> 5)) << 26
-                : (          (nSig & 0b00111) | ((nExp & 0b11000000) >>> 3)) << 26;
-
-        return nBits;
+    static int $combination(int x) {
+        return Decimal32.combination(x);
     }
 
+    /**
+     * Native implementation of:
+     *     {@code Boolean negative.get()}
+     */
+    public static boolean $negative(int x) {
+        return Decimal32.negative(x);
+    }
+
+    public static boolean $isFinite(int x) {
+        return Decimal32.isFinite(x);
+    }
+
+    public static boolean $isInfinite(int x) {
+        return Decimal32.isInfinite(x);
+    }
+
+    public static boolean $isNaN(int x) {
+        return Decimal32.isNaN(x);
+    }
+
+    public static boolean $isZero(int x) {
+        return Decimal32.isZero(x);
+    }
+
+    public static boolean $isCanonical(int x) {
+        return Decimal32.isCanonical(x);
+    }
+
+    public static boolean $isNormal(int x) {
+        return Decimal32.isNormal(x);
+    }
+
+    public static boolean $isSubnormal(int x) {
+        return Decimal32.isSubnormal(x);
+    }
+
+    public static int $signum(int x) {
+        return Decimal32.signum(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 abs()}
+     */
+    public static int $abs(int x) {
+        return Decimal32.abs(x);
+    }
+
+    public static int $copySign(int x, int y) {
+        return Decimal32.copySign(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 neg()}
+     */
+    public static int $neg(int x) {
+        return Decimal32.neg(x);
+    }
+
+    static int $canonical(int x) {
+        return Decimal32.canonical(x);
+    }
+
+    public static int $exponent(int x) {
+        return Decimal32.exponent(x);
+    }
+
+    public static int $significand(int x) {
+        return Decimal32.significand(x);
+    }
+
+    static int $encode(long coefficient) {
+        return Decimal32.encode(coefficient);
+    }
+
+    static int $digits(long n) {
+        return Decimal32.digits(n);
+    }
+
+    static int $finish(boolean negative, long c, int q, boolean sticky) {
+        return Decimal32.finish(negative, c, q, sticky);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 scaleByPow(Int n)}
+     */
+    public static int $scaleByPow(int x, long n) {
+        return Decimal32.scaleByPow(x, n);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 floor()}
+     */
+    public static int $floor(int x) {
+        return Decimal32.floor(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 ceil()}
+     */
+    public static int $ceil(int x) {
+        return Decimal32.ceil(x);
+    }
+
+    public static int $round(int x) {
+        return Decimal32.round(x);
+    }
+
+    public static int $round(int x, RoundingMode mode) {
+        return Decimal32.round(x, mode);
+    }
+
+    public static int $quantize(int x, int y, RoundingMode mode) {
+        return Decimal32.quantize(x, y, mode);
+    }
+
+    private static long $roundDigits(boolean negative, long c, int drop, RoundingMode mode) {
+        return Decimal32.roundDigits(negative, c, drop, mode);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 add(Dec32 n)}
+     */
+    public static int $add(int x, int y) {
+        return Decimal32.add(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 sub(Dec32 n)}
+     */
+    public static int $sub(int x, int y) {
+        return Decimal32.sub(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 mul(Dec32 n)}
+     */
+    public static int $mul(int x, int y) {
+        return Decimal32.mul(x, y);
+    }
+
+    public static int $fma(int x, int y, int z) {
+        return Decimal32.fma(x, y, z);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 div(Dec32 n)}
+     */
+    public static int $div(int x, int y) {
+        return Decimal32.div(x, y);
+    }
+
+    public static int $quotient(int x, int y) {
+        return Decimal32.quotient(x, y);
+    }
+
+    public static int $remainder(int x, int y) {
+        return Decimal32.remainder(x, y);
+    }
+
+    public static int $ieeeRemainder(int x, int y) {
+        return Decimal32.ieeeRemainder(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 mod(Dec32 n)}
+     */
+    public static int $mod(int x, int y) {
+        return Decimal32.mod(x, y);
+    }
+
+    public static boolean $isEqual(int x, int y) {
+        return Decimal32.isEqual(x, y);
+    }
+
+    public static int $hashCode(int x) {
+        return Decimal32.hashCode(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 nextUp()}
+     */
+    public static int $nextUp(int x) {
+        return Decimal32.nextUp(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 nextDown()}
+     */
+    public static int $nextDown(int x) {
+        return Decimal32.nextDown(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 sqrt()}
+     */
+    public static int $sqrt(int x) {
+        return Decimal32.sqrt(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 cbrt()}
+     */
+    public static int $cbrt(int x) {
+        return Decimal32.cbrt(x);
+    }
+
+    public static int $of(boolean negative, long significand, int exponent) {
+        return Decimal32.of(negative, significand, exponent);
+    }
+    public static int $fromLong(long value) {
+        return Number.convI64toD32(value);
+    }
+
+    public static int $fromUnsignedLong(long value) {
+        return Number.convU64toD32(value);
+    }
+
+    public static long $toLong(int x) {
+        return $toInteger(x, 64, true, false, RoundingMode.DOWN);
+    }
+
+    /**
+     * Convert to an integer of 1 to 64 bits. Unchecked conversions discard the high bits.
+     * Signed results are sign extended, unsigned results use the low bits of the returned long.
+     */
+    public static long $toInteger(
+            int x, int width, boolean signed, boolean checked, RoundingMode direction) {
+        int  q = $exponent(x);
+        long c = $significand(x);
+        if (q < 0) {
+            c = $roundDigits(x < 0, c, -q, direction);
+            q = 0;
+        }
+        return Number.integralDecimal(c, q, x < 0, width, signed, checked);
+    }
+
+    public static int $parse(java.lang.String text) {
+        return Decimal32.parse(text);
+    }
+
+    public static int $stringLength(int x) {
+        return Decimal32.stringLength(x);
+    }
+
+    public static java.lang.String $toString(int x) {
+        return Decimal32.toString(x);
+    }
+    // ----- binary conversions --------------------------------------------------------------------
+
+    /**
+     * Native implementation of:
+     *     {@code Float64 toFloat64()}
+     */
+    public static double $toDouble(int x) {
+        return Number.convD32toB64(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float32 toFloat32()}
+     */
+    public static float $toFloat(int x) {
+        return Number.convD32toB32(x);
+    }
+
+    public static int $toFloat16(int x) {
+        return (Number.convD32toB16(x) & 0xFFFF);
+    }
+
+    public static int $toBFloat16(int x) {
+        return (Number.convD32toB16bf(x) & 0xFFFF);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 toFloat8e5()}
+     */
+    public static int $toFloat8e5(int x) {
+        return Number.convD32toB8e5(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float8e4 toFloat8e4()}
+     */
+    public static int $toFloat8e4(int x) {
+        return Number.convD32toB8e4(x);
+    }
+
+    public static int $fromDouble(double value) {
+        return Number.convB64toD32(value);
+    }
+
+    public static int $fromFloat(float value) {
+        return Number.convB32toD32(value);
+    }
+
+    public static int $fromFloat16(int bits) {
+        return Number.convB16toD32(bits);
+    }
+
+    public static int $fromBFloat16(int bits) {
+        return Number.convB16bftoD32(bits);
+    }
+
+    public static int $fromFloat8e5(int bits) {
+        return Number.convB8e5toD32(bits);
+    }
+
+    public static int $fromFloat8e4(int bits) {
+        return Number.convB8e4toD32(bits);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 exp()}
+     */
+    public static int $exp(int x) {
+        return Decimal32.exp(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 log()}
+     */
+    public static int $log(int x) {
+        return Decimal32.log(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 log2()}
+     */
+    public static int $log2(int x) {
+        return Decimal32.log2(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 log10()}
+     */
+    public static int $log10(int x) {
+        return Decimal32.log10(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 pow(Dec32 n)}
+     */
+    public static int $pow(int x, int y) {
+        return Decimal32.pow(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 sin()}
+     */
+    public static int $sin(int x) {
+        return Decimal32.sin(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 cos()}
+     */
+    public static int $cos(int x) {
+        return Decimal32.cos(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 tan()}
+     */
+    public static int $tan(int x) {
+        return Decimal32.tan(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 asin()}
+     */
+    public static int $asin(int x) {
+        return Decimal32.asin(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 acos()}
+     */
+    public static int $acos(int x) {
+        return Decimal32.acos(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 atan()}
+     */
+    public static int $atan(int x) {
+        return Decimal32.atan(x);
+    }
+
+    public static int $atan2(int x, int y) {
+        return Decimal32.atan2(x, y);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 deg2rad()}
+     */
+    public static int $deg2rad(int x) {
+        return Decimal32.deg2rad(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 rad2deg()}
+     */
+    public static int $rad2deg(int x) {
+        return Decimal32.rad2deg(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 sinh()}
+     */
+    public static int $sinh(int x) {
+        return Decimal32.sinh(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 cosh()}
+     */
+    public static int $cosh(int x) {
+        return Decimal32.cosh(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 tanh()}
+     */
+    public static int $tanh(int x) {
+        return Decimal32.tanh(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 asinh()}
+     */
+    public static int $asinh(int x) {
+        return Decimal32.asinh(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 acosh()}
+     */
+    public static int $acosh(int x) {
+        return Decimal32.acosh(x);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec32 atanh()}
+     */
+    public static int $atanh(int x) {
+        return Decimal32.atanh(x);
+    }
     // ----- Object methods ------------------------------------------------------------------------
 
     @Override
@@ -701,5 +1050,22 @@ public class Dec32 extends DecimalFPNumber {
     @Override
     public boolean equals(java.lang.Object obj) {
         return obj instanceof Dec32 that && this.$bits == that.$bits;
+    }
+
+    private static long $integer(int n, Ctx ctx, int width, boolean signed,
+                                 boolean check, Rounding direction) {
+        try {
+            return Number.decimalInteger(n, ctx, width, signed, check, $mode(direction));
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
+        }
+    }
+
+    private static long[] $words(int n, Ctx ctx, boolean signed, Rounding direction) {
+        try {
+            return Number.decimalWords(n, signed, $mode(direction));
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
+        }
     }
 }

@@ -40,7 +40,29 @@ const IntN
      */
     @Override
     construct(String text) {
-        construct IntN(new IntLiteral(text).toIntN().bits);
+        (Boolean success, IntN value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        this.bits = value.bits;
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Parse an IntN value from the passed String.
+     *
+     * @param text   the string value
+     * @param radix  (optional) the radix of the passed String value, in the range `2..36`
+     *
+     * @return True iff the passed String value represents a legal IntN value
+     * @return the parsed IntN, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, IntN value, ParseFailure failure, Int offset)
+            parse(String text, Int? radix=Null) {
+        return parseWide(text, radix, False, 0, 0);
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

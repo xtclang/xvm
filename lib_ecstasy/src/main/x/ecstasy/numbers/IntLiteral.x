@@ -32,145 +32,47 @@ const IntLiteral(String text)
      */
     @Override
     construct(String text) {
-        assert:arg text.size > 0 as $"Illegal integer literal: The literal is empty";
-
-        // optional leading sign
-        Int offset = 0;
-        Int length = text.size;
-        switch (text[offset]) {
-        case '-':
-            explicitSign = Signum.Negative;
-            ++offset;
-            break;
-
-        case '+':
-            explicitSign = Signum.Positive;
-            ++offset;
-            break;
+        (Boolean success, IntN value, Number.ParseFailure failure, Int offset) = IntN.parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
         }
+        construct IntLiteral(text, value);
+    }
 
-        // optional leading format
-        if (length - offset >= 2 && text[offset] == '0') {
-            switch (text[offset+1]) {
-            case 'B', 'b':
-                radix   = 2;
-                offset += 2;
-                break;
-
-            case      'o':      // capital 'o' is not allowed; it gets confused with zero
-                radix   = 8;
-                offset += 2;
-                break;
-
-            case 'X', 'x':
-                radix   = 16;
-                offset += 2;
-                break;
-
-            default:
-                radix   = 10;
-                break;
-            }
-        }
-
-        // digits
-        UIntN magnitude = 0;
-        Int   digits    = 0;
-        NextChar: while (offset < length) {
-            Char ch = text[offset];
-            if (UInt8 n := ch.asciiHexit()) {
-                if (n >= radix) {
-                    break NextChar;
-                }
-
-                magnitude = magnitude * radix + n;
-                ++digits;
-            } else if (ch == '_') {
-                assert:arg digits > 0 as $|Illegal initial underscore character at the beginning\
-                                          | of the integer literal {text.quoted()}
-                                         ;
-            } else {
-                break NextChar;
-            }
-
-            ++offset;
-        }
-
-        // allow KI/KB, MI/MB, GI/GB TI/TB, PI/PB, EI/EB, ZI/ZB, YI/YB
-        PossibleSuffix: if (radix == 10 && offset < length) {
-            Int factorIndex;
-            switch (text[offset]) {
-            case 'K', 'k':
-                factorIndex = 0;
-                break;
-
-            case 'M', 'm':
-                factorIndex = 1;
-                break;
-
-            case 'G', 'g':
-                factorIndex = 2;
-                break;
-
-            case 'T', 't':
-                factorIndex = 3;
-                break;
-
-            case 'P', 'p':
-                factorIndex = 4;
-                break;
-
-            case 'E', 'e':
-                factorIndex = 5;
-                break;
-
-            case 'Z', 'z':
-                factorIndex = 6;
-                break;
-
-            case 'Y', 'y':
-                factorIndex = 7;
-                break;
-
-            default:
-                break PossibleSuffix;
-            }
-            ++offset;
-
-            Factor[] factors = DecimalFactor.values;    // implicitly decimal, e.g. "k"
-            if (offset < length) {
-                switch (text[offset]) {
-                case 'B', 'b':                      // explicitly decimal, e.g. "kb"
-                    ++offset;
-                    break;
-
-                case 'I', 'i':                      // explicitly binary, e.g. "ki"
-                    ++offset;
-                    factors = BinaryFactor.values;
-
-                    if (offset < length) {          // optional trailing "b", e.g. "kib"
-                        Char optionalB = text[offset];
-                        if (optionalB == 'B' || optionalB == 'b') {
-                            ++offset;
-                        }
-                    }
-                    break;
-                }
-            }
-
-            magnitude *= factors[factorIndex].factor;
-        }
-
-        assert:arg offset == length as $|Illegal character {text[offset].toSourceString()} at offset\
-                                        | {offset} in radix {radix} integer literal {text.quoted()}
-                                       ;
-
-        assert:arg digits > 0 as $|Illegal radix {radix} integer literal; literal contains\
-                                  | no valid digits: {text.quoted()}
-                                 ;
-
-        this.magnitude = magnitude;
+    private construct(String text, IntN value) {
         this.text      = text;
+        this.magnitude = value.magnitude;
+
+        // retain the explicit sign and radix even when the value is zero
+        explicitSign = switch (text[0]) {
+            case '-': Negative;
+            case '+': Positive;
+            default : Zero;
+        };
+
+        Int start = explicitSign == Zero ? 0 : 1;
+        if (text.size >= start + 2 && text[start] == '0') {
+            radix = switch (text[start+1]) {
+                case 'b', 'B': 2;
+                case 'o'     : 8;
+                case 'x', 'X': 16;
+                default      : 10;
+            };
+        }
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid IntLiteral
+     * @return the parsed IntLiteral, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, IntLiteral value, Number.ParseFailure failure, Int offset)
+            parse(String text) {
+        (Boolean ok, IntN n, Number.ParseFailure reason, Int pos) = IntN.parse(text);
+        return ok, ok ? new IntLiteral(text, n) : 0, reason, pos;
     }
 
     /**

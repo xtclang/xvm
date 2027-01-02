@@ -8,7 +8,7 @@ import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
 
-import java.util.function.DoubleUnaryOperator;
+import org.xvm.util.PackedInteger;
 
 /**
  * A representation of an IEEE-754-2008 decimal.
@@ -64,6 +64,46 @@ import java.util.function.DoubleUnaryOperator;
  * }</pre>
  */
 public abstract class Decimal {
+    // ----- shared decimal interchange tables -----------------------------------------------------
+
+    static final short[] ENCODE = new short[1000];
+    static final short[] DECODE = new short[1024];
+    static final long[]  POW10  = new long[19];
+
+    static {
+        for (int i = 0; i < ENCODE.length; ++i) {
+            ENCODE[i] = (short) intToDeclet(i);
+        }
+        for (int i = 0; i < DECODE.length; ++i) {
+            DECODE[i] = (short) decletToInt(i);
+        }
+        POW10[0] = 1;
+        for (int i = 1; i < POW10.length; ++i) {
+            POW10[i] = POW10[i - 1] * 10;
+        }
+    }
+
+    /**
+     * Decide whether to increment a truncated magnitude. The remainder is nonnegative.
+     */
+    public static boolean roundUp(RoundingMode mode, boolean negative, long quotient,
+                                  long remainder, long divisor) {
+        if (remainder == 0) {
+            return false;
+        }
+        long half = divisor - remainder;
+        return switch (mode) {
+            case DOWN        -> false;
+            case UP          -> true;
+            case CEILING     -> !negative;
+            case FLOOR       -> negative;
+            case HALF_UP     -> remainder >= half;
+            case HALF_DOWN   -> remainder > half;
+            case HALF_EVEN   -> remainder > half || remainder == half && (quotient & 1) != 0;
+            case UNNECESSARY -> throw new ArithmeticException("Rounding required");
+        };
+    }
+
     // ----- accessors -----------------------------------------------------------------------------
 
     /**
@@ -158,26 +198,6 @@ public abstract class Decimal {
     }
 
     /**
-     * @return true iff the value is a signaling NaN value
-     */
-    public boolean isSignalingNaN() {
-        // ignore sign bit S
-        // G0..G4 must all be 1 for NaN
-        // G5 must be 1 for signaling
-        return (leftmost7Bits() & 0b0111111) == 0b0111111;
-    }
-
-    /**
-     * @return true iff the value is a quiet NaN value
-     */
-    public boolean isQuietNaN() {
-        // ignore sign bit S
-        // G0..G4 must all be 1 for NaN
-        // G5 must be 0 for quiet
-        return (leftmost7Bits() & 0b0111111) == 0b0111110;
-    }
-
-    /**
      * Convert the specified BigDecimal value to the smallest Decimal form (32-bit, 64-bit, or
      * 128-bit) that can hold it.
      *
@@ -198,7 +218,7 @@ public abstract class Decimal {
     /**
      * Compare any two decimal values for equality.
      *
-     * @param that  any of a Decimal32, Decimal64, or Decimal128
+     * @param that  another decimal value of any width
      *
      * @return true iff the two values are equal in terms of their sign, significand, and exponent
      */
@@ -216,10 +236,13 @@ public abstract class Decimal {
         }
 
         if (!(this.isFinite() && that.isFinite())) {
-            return this.isSigned()       == that.isSigned()
-                && this.isInfinite()     == that.isInfinite()
-                && this.isQuietNaN()     == that.isQuietNaN()
-                && this.isSignalingNaN() == that.isSignalingNaN();
+            return this.isSigned()   == that.isSigned()
+                && this.isInfinite() == that.isInfinite()
+                && this.isNaN()      == that.isNaN();
+        }
+
+        if (this instanceof DecimalN || that instanceof DecimalN) {
+            return DecimalN.of(this).sameEncodingValue(DecimalN.of(that));
         }
 
         Decimal dec1 = this;
@@ -295,47 +318,10 @@ public abstract class Decimal {
             return 0;
         }
 
-        BigDecimal bdecThis = this.toBigDecimal();
-        BigDecimal bdecThat = that.toBigDecimal();
-        if (bdecThis == null || bdecThat == null) {
-            // sort NaN, -Infinity, finite, +Infinity
-            int nThis = this.isNaN() ? -2 : this.isFinite() ? 0 : this.isSigned() ? -1 : 1;
-            int nThat = that.isNaN() ? -2 : that.isFinite() ? 0 : that.isSigned() ? -1 : 1;
-            return nThis - nThat;
-        }
-
-        return bdecThis.compareTo(bdecThat);
+        return DecimalN.of(this).compareForObjectOrder(that);
     }
 
     // ----- operations ----------------------------------------------------------------------------
-
-    /**
-     * Apply a double-precision function to this value.
-     *
-     * <p>Values are approximated using double precision. Each operation supplies the result to
-     * return for a non-finite input.
-     *
-     * @param op            the function to apply to this value as a double
-     * @param decNonFinite  what to return when this value is not finite
-     *
-     * @return the result of the function, as a Decimal of this format
-     */
-    private Decimal applyToDouble(DoubleUnaryOperator op, Decimal decNonFinite) {
-        return isFinite()
-                ? fromBigDecimal(BigDecimal.valueOf(op.applyAsDouble(toBigDecimal().doubleValue())))
-                : decNonFinite;
-    }
-
-    /**
-     * Apply a double-precision function to this value, yielding NaN when it is not finite.
-     *
-     * @param op  the function to apply to this value as a double
-     *
-     * @return the result of the function, as a Decimal of this format
-     */
-    private Decimal applyToDouble(DoubleUnaryOperator op) {
-        return applyToDouble(op, nan());
-    }
 
     /**
      * Scale this value by a power of the radix, which for a decimal floating point type is ten.
@@ -344,233 +330,113 @@ public abstract class Decimal {
      *
      * @return this value multiplied by ten raised to the power of n
      */
-    public Decimal scaleByPow(int n) {
-        return isFinite()
-                ? fromBigDecimal(toBigDecimal().scaleByPowerOfTen(n))
-                : this;
-    }
+    public abstract Decimal scaleByPow(int n);
 
-    public Decimal abs() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().abs());
-        }
-        return isSigned() ? infinity(false) : this;
-    }
+    public abstract Decimal abs();
 
-    public Decimal neg() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().negate());
-        }
-        return infinity(!isSigned());
-    }
+    public abstract Decimal neg();
 
-    public Decimal floor() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().setScale(0, RoundingMode.FLOOR));
-        }
-        return this;
-    }
+    public abstract Decimal floor();
 
-    public Decimal ceil() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().setScale(0, RoundingMode.CEILING));
-        }
-        return this;
-    }
+    public abstract Decimal ceil();
 
-    public Decimal exp() {
-        return applyToDouble(Math::exp, isSigned() ? zero(false) : this);
-    }
+    public abstract Decimal exp();
 
-    public Decimal log() {
-        return applyToDouble(Math::log, isSigned() ? nan() : this);
-    }
+    public abstract Decimal log();
 
-    public Decimal log2() {
-        return applyToDouble(d -> Math.log(d) / LOG_2, isSigned() ? nan() : this);
-    }
+    public abstract Decimal log2();
 
-    public Decimal log10() {
-        return applyToDouble(Math::log10, isSigned() ? nan() : this);
-    }
+    public abstract Decimal log10();
 
-    public Decimal sqrt() {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().sqrt(getMathContext()));
-        }
-        return isSigned() ? nan() : this;
-    }
+    public abstract Decimal sqrt();
 
-    public Decimal cbrt() {
-        if (isFinite()) {
-            return fromBigDecimal(BigDecimal.valueOf(Math.cbrt(toBigDecimal().doubleValue())));
-        }
-        return this;
-    }
+    public abstract Decimal cbrt();
 
-    public Decimal sin() {
-        return applyToDouble(Math::sin);
-    }
+    public abstract Decimal sin();
 
-    public Decimal cos() {
-        return applyToDouble(Math::cos);
-    }
+    public abstract Decimal cos();
 
-    public Decimal tan() {
-        return applyToDouble(Math::tan);
-    }
+    public abstract Decimal tan();
 
-    public Decimal asin() {
-        return applyToDouble(Math::asin);
-    }
+    public abstract Decimal asin();
 
-    public Decimal acos() {
-        return applyToDouble(Math::acos);
-    }
+    public abstract Decimal acos();
 
-    public Decimal atan() {
-        return applyToDouble(Math::atan);
-    }
+    public abstract Decimal atan();
 
-    public Decimal sinh() {
-        return applyToDouble(Math::sinh);
-    }
+    public abstract Decimal sinh();
 
-    public Decimal cosh() {
-        return applyToDouble(Math::cosh);
-    }
+    public abstract Decimal cosh();
 
-    public Decimal tanh() {
-        return applyToDouble(Math::tanh);
-    }
+    public abstract Decimal tanh();
 
-    public Decimal asinh() {
-        return applyToDouble(d -> Math.log(d + Math.sqrt(d * d + 1.0)));
-    }
+    public abstract Decimal asinh();
 
-    public Decimal acosh() {
-        return applyToDouble(d -> Math.log(d + Math.sqrt(d * d - 1.0)));
-    }
+    public abstract Decimal acosh();
 
-    public Decimal atanh() {
-        return applyToDouble(d -> 0.5 * Math.log((1.0 + d) / (1.0 - d)));
-    }
+    public abstract Decimal atanh();
 
-    public Decimal deg2rad() {
-        return applyToDouble(Math::toRadians, this);
-    }
+    public abstract Decimal deg2rad();
 
-    public Decimal rad2deg() {
-        return applyToDouble(Math::toDegrees, this);
-    }
+    public abstract Decimal rad2deg();
 
-    public Decimal nextUp() {
-        return applyToDouble(Math::nextUp, this);
-    }
+    public abstract Decimal nextUp();
 
-    public Decimal nextDown() {
-        return applyToDouble(Math::nextDown, this);
-    }
+    public abstract Decimal nextDown();
 
-    public Decimal round(RoundingMode mode) {
-        if (isFinite()) {
-            return fromBigDecimal(toBigDecimal().setScale(0, mode));
-        }
-        return this;
-    }
+    public abstract Decimal round(RoundingMode mode);
 
-    public Decimal add(Decimal that) {
-        if (this.isFinite() && that.isFinite()) {
-            BigDecimal big1 = this.toBigDecimal();
-            BigDecimal big2 = that.toBigDecimal();
-            return fromBigDecimal(big1.add(big2, getMathContext()));
-        }
-        return isFinite()
-            ? that
-            : that.isFinite()
-                ? this
-                : this.isSigned() == that.isSigned()
-                    ? this
-                    : nan();
-    }
+    public abstract Decimal add(Decimal that);
 
-    public Decimal subtract(Decimal that) {
-        if (this.isFinite() && that.isFinite()) {
-            BigDecimal big1 = this.toBigDecimal();
-            BigDecimal big2 = that.toBigDecimal();
-            return fromBigDecimal(big1.subtract(big2, getMathContext()));
-        }
-        return isFinite()
-            ? infinity(!that.isSigned())
-            : that.isFinite()
-                ? this
-                : this.isSigned() == that.isSigned()
-                    ? nan()
-                    : this;
-    }
+    public abstract Decimal subtract(Decimal that);
 
-    public Decimal multiply(Decimal that) {
-        if (this.isFinite() && that.isFinite()) {
-            BigDecimal big1 = this.toBigDecimal();
-            BigDecimal big2 = that.toBigDecimal();
-            return fromBigDecimal(big1.multiply(big2, getMathContext()));
-        }
-        return infinity(that.isSigned() != this.isSigned());
-    }
+    public abstract Decimal multiply(Decimal that);
 
-    public Decimal divide(Decimal that) {
-        if (this.isFinite() && that.isFinite()) {
-            BigDecimal big1 = this.toBigDecimal();
-            BigDecimal big2 = that.toBigDecimal();
-            return fromBigDecimal(big1.divide(big2, getMathContext()));
-        }
-        return isFinite() ? zero(this.isSigned() != that.isSigned()) : nan();
-    }
+    public abstract Decimal divide(Decimal that);
 
-    public Decimal mod(Decimal that) {
-        if (this.isFinite() && that.isFinite()) {
-            BigDecimal big1 = this.toBigDecimal();
-            BigDecimal big2 = that.toBigDecimal();
-            BigDecimal bigR = big1.remainder(big2, getMathContext());
-            return fromBigDecimal(bigR.signum() >= 0 ? bigR : bigR.add(big2));
-        }
-        return nan();
-    }
+    public abstract Decimal mod(Decimal that);
 
-    public Decimal pow(Decimal that) {
-        if (isFinite()) {
-            if (that.isFinite()) {
-                BigDecimal big1 = this.toBigDecimal();
-                BigDecimal big2 = that.toBigDecimal();
-                return fromBigDecimal(big1.pow(big2.intValue(), getMathContext()));
-            }
-            return nan();
-        }
-        return this;
-    }
+    public abstract Decimal pow(Decimal that);
 
-    public Decimal pow(int nPow) {
-        if (isFinite()) {
-            BigDecimal big1 = toBigDecimal();
-            return fromBigDecimal(big1.pow(nPow, getMathContext()));
-        }
-        return this;
-    }
+    public abstract Decimal pow(int nPow);
 
-    public Decimal atan2(Decimal that) {
-        if (isFinite()) {
-            if (that.isFinite()) {
-                BigDecimal big1 = this.toBigDecimal();
-                BigDecimal big2 = that.toBigDecimal();
-                return fromBigDecimal(
-                    BigDecimal.valueOf(Math.atan2(big1.doubleValue(), big2.doubleValue())));
-            }
-            return that;
-        }
-        return this;
-    }
+    public abstract Decimal atan2(Decimal that);
+
+    public abstract int numericHashCode();
 
     // ----- conversions ---------------------------------------------------------------------------
+
+    /**
+     * @return the integer part, truncated toward zero, or null if the decimal is not finite
+     */
+    public abstract BigInteger toBigInteger();
+
+    /**
+     * @return the integer part, truncated toward zero, or null if the decimal is not finite
+     */
+    public PackedInteger toPackedInteger() {
+        BigInteger n = toBigInteger();
+        if (n == null) {
+            return null;
+        }
+        return n.bitLength() < 64 ? PackedInteger.valueOf(n.longValue()) : new PackedInteger(n);
+    }
+
+    /**
+     * Apply the exponent and sign to a finite decimal's unsigned significand.
+     */
+    protected BigInteger toBigInteger(BigInteger n, int exponent) {
+        // avoid building a power of ten for zero or a value smaller than one
+        if (n.signum() == 0 || exponent <= -n.bitLength()) {
+            return BigInteger.ZERO;
+        }
+        if (exponent > 0) {
+            n = n.multiply(BigInteger.TEN.pow(exponent));
+        } else if (exponent < 0) {
+            n = n.divide(BigInteger.TEN.pow(-exponent));
+        }
+        return isSigned() ? n.negate() : n;
+    }
 
     /**
      * Obtain the decimal value as a Java BigDecimal, iff the decimal is finite.
@@ -623,19 +489,7 @@ public abstract class Decimal {
     public abstract boolean equals(Object obj);
 
     @Override
-    public String toString() {
-        if (isFinite()) {
-            return isZero() && isSigned()
-                ? "-0"
-                : toBigDecimal().toString();
-        }
-
-        if (isInfinite()) {
-            return (isSigned() ? '-' : "") + "Infinity";
-        }
-
-        return isSignalingNaN() ? "sNaN" : "NaN";
-    }
+    public abstract String toString();
 
     // ----- helpers -------------------------------------------------------------------------------
 

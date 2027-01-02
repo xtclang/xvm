@@ -4,7 +4,6 @@ import java.io.DataInput;
 import java.io.DataOutput;
 import java.io.IOException;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
 
 import java.util.function.Consumer;
@@ -16,8 +15,7 @@ import org.xvm.compiler.Token;
 
 import org.xvm.type.Decimal;
 import org.xvm.type.Decimal128;
-import org.xvm.type.Decimal32;
-import org.xvm.type.Decimal64;
+import org.xvm.type.DecimalN;
 
 import org.xvm.util.Hash;
 import org.xvm.util.PackedInteger;
@@ -105,7 +103,9 @@ public class LiteralConstant
         }
 
         m_constStr = pool.ensureStringConstant(sVal);
-        m_oVal     = oVal;
+        if (oVal instanceof PackedInteger || oVal instanceof DecimalN) {
+            m_oVal = oVal;
+        }
     }
 
     /**
@@ -209,15 +209,13 @@ public class LiteralConstant
         // if the first character is '0', it is potentially part of a prefix denoting a radix
         // (note that the literal may begin with a minus sign)
         String s  = getValue();
-        int    of = s.startsWith("-") ? 1 : 0;
+        int    of = s.startsWith("-") || s.startsWith("+") ? 1 : 0;
         if (s.length() > of + 2 && s.charAt(of) == '0') {
             switch (s.charAt(of + 1)) {
             case 'B':
             case 'b':
-                assert getFormat() == Format.IntLiteral;
                 return 2;
             case 'o':
-                assert getFormat() == Format.IntLiteral;
                 return 8;
             case 'X':
             case 'x':
@@ -226,13 +224,6 @@ public class LiteralConstant
         }
 
         return 10;
-    }
-
-    private int pickFPRadixForNumericOperation(LiteralConstant const1, LiteralConstant const2) {
-        assert const1.getFormat() == Format.FPLiteral || const2.getFormat() == Format.FPLiteral;
-        return const1.getRadix() == 16 && const2.getRadix() == 16
-                ? 16
-                : 10;
     }
 
     /**
@@ -377,47 +368,74 @@ public class LiteralConstant
     }
 
     /**
-     * Obtain the BigDecimal value of the floating point literal.
-     *
-     * <p>This must not be called if the constant is not an IntLiteral or an FPLiteral.
-     *
-     * @return the BigDecimal value of the floating point literal
+     * Obtain the numeric value for literal arithmetic without rounding to a fixed precision.
      */
-    public BigDecimal getBigDecimal() {
-        assert getFormat() == Format.IntLiteral || getFormat() == Format.FPLiteral;
+    private DecimalN getDecimalN() {
+        assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
 
-        BigDecimal dec = m_oVal instanceof BigDecimal ? (BigDecimal) m_oVal : null;
-        if (dec == null) {
-            if (getFormat() == Format.IntLiteral) {
-                dec = new BigDecimal(getPackedInteger().getBigInteger());
-            } else {
-                String sLit = m_constStr.getValue();
-                // note: BigDecimal does not support hexadecimal representation of FP numbers
-                dec = getRadix() == 16
-                        ? BigDecimal.valueOf(Double.valueOf(sLit))
-                        : new BigDecimal(sLit);
-            }
-            m_oVal = dec;
+        if (m_oVal instanceof DecimalN dec) {
+            return dec;
         }
 
+        if (m_fmt == Format.IntLiteral || m_oVal instanceof PackedInteger) {
+            PackedInteger n = m_fmt == Format.IntLiteral
+                    ? getPackedInteger() : (PackedInteger) m_oVal;
+            if (n.isBig()) {
+                return DecimalN.fromInteger(n.getBigInteger(), 0);
+            }
+            long value = n.getLong();
+            boolean negative = value < 0 || value == 0 && getValue().startsWith("-");
+            return DecimalN.fromMagnitude(negative, new long[] {Math.abs(value)}, 0);
+        }
+
+        DecimalN dec = DecimalN.parse(getValue());
+        m_oVal = dec;
         return dec;
+    }
+
+    /**
+     * A binary exponent can require more decimal digits than even DecimalN can represent.
+     * Round such literals directly to the destination format.
+     */
+    private boolean isBinaryLiteral() {
+        if (m_fmt != Format.FPLiteral || m_oVal instanceof PackedInteger) {
+            return false;
+        }
+        String text = getValue();
+        return getRadix() != 10 || text.indexOf('p') >= 0 || text.indexOf('P') >= 0;
+    }
+
+    private long binaryBits(int exponentBits, int fractionBits) {
+        if (isBinaryLiteral()) {
+            FloatingPointLiteral value = FloatingPointLiteral.parse(getValue());
+            return value.binaryBits(exponentBits, fractionBits).getLong();
+        }
+        return getDecimalN().binaryBits(fractionBits, (1 << (exponentBits - 1)) - 1);
     }
 
     /**
      * Obtain the Decimal value of the floating point literal.
      *
-     * <p>This must not be called if the constant is not an IntLiteral or an FPLiteral of radix 10.
+     * <p>This must not be called if the constant is not an IntLiteral or an FPLiteral.
      *
      * @return the Decimal value of the floating point literal
      */
     public Decimal getDecimal(Format format) {
-        BigDecimal bigdec = getBigDecimal();
-        return switch (format) {
-            case Dec32  -> new Decimal32(bigdec);
-            case Dec64  -> new Decimal64(bigdec);
-            case Dec128 -> new Decimal128(bigdec);
-            default     -> throw new IllegalStateException();
-        };
+        if (isBinaryLiteral()) {
+            return FloatingPointLiteral.parse(getValue()).toDecimal(format);
+        }
+
+        DecimalN value = getDecimalN();
+        Decimal result = value.toFixed(switch (format) {
+            case Dec32  -> 32;
+            case Dec64  -> 64;
+            case Dec128 -> 128;
+            default     -> throw new IllegalArgumentException(format.name());
+        });
+        if (result.isInfinite() && value.isFinite()) {
+            throw new ArithmeticException("Decimal exponent out of range");
+        }
+        return result.isZero() ? result.zero(result.isSigned()) : result;
     }
 
     /**
@@ -428,16 +446,7 @@ public class LiteralConstant
      * @return the Java "float" value of the floating point literal
      */
     public float getFloat() {
-        if (m_oVal instanceof Float) {
-            return (Float) m_oVal;
-        }
-
-        float fl = getFormat() == Format.IntLiteral
-                ? getPackedInteger().getBigInteger().floatValue()
-                : Float.parseFloat(m_constStr.getValue());
-
-        m_oVal = fl;
-        return fl;
+        return Float.intBitsToFloat((int) binaryBits(8, 23));
     }
 
     /**
@@ -448,16 +457,7 @@ public class LiteralConstant
      * @return the Java "double" value of the floating point literal
      */
     public double getDouble() {
-        if (m_oVal instanceof Double) {
-            return (Double) m_oVal;
-        }
-
-        double dfl = getFormat() == Format.IntLiteral
-                ? getPackedInteger().getBigInteger().doubleValue()
-                : Double.parseDouble(m_constStr.getValue());
-
-        m_oVal = dfl;
-        return dfl;
+        return Double.longBitsToDouble(binaryBits(11, 52));
     }
 
     /**
@@ -566,7 +566,8 @@ public class LiteralConstant
      */
     public Float8e4Constant toFloat8e4Constant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
-        return getConstantPool().ensureFloat8e4Constant(getFloat());
+        int bits = (int) binaryBits(4, 3);
+        return getConstantPool().ensureFloat8e4Constant(Float8e4Constant.toFloat(bits));
     }
 
     /**
@@ -574,7 +575,8 @@ public class LiteralConstant
      */
     public Float8e5Constant toFloat8e5Constant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
-        return getConstantPool().ensureFloat8e5Constant(getFloat());
+        int bits = (int) binaryBits(5, 2);
+        return getConstantPool().ensureFloat8e5Constant(Float8e5Constant.toFloat(bits));
     }
 
     /**
@@ -582,7 +584,11 @@ public class LiteralConstant
      */
     public BFloat16Constant toBFloat16Constant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
-        return getConstantPool().ensureBFloat16Constant(getFloat());
+        int bits = (int) binaryBits(8, 7);
+        if ((bits & 0x7FFF) == 0x7F80 && getDecimalN().isFinite()) {
+            throw new ArithmeticException("BFloat16 out of range");
+        }
+        return getConstantPool().ensureBFloat16Constant(BFloat16Constant.toFloat(bits));
     }
 
     /**
@@ -590,7 +596,11 @@ public class LiteralConstant
      */
     public Float16Constant toFloat16Constant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
-        return getConstantPool().ensureFloat16Constant(getFloat());
+        short bits = (short) binaryBits(5, 10);
+        if ((bits & 0x7FFF) == 0x7C00 && getDecimalN().isFinite()) {
+            throw new ArithmeticException("Float16 out of range");
+        }
+        return getConstantPool().ensureFloat16Constant(Float.float16ToFloat(bits));
     }
 
     /**
@@ -615,28 +625,14 @@ public class LiteralConstant
     public Float128Constant toFloat128Constant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
 
-        byte[] ab = null;
-
-        if (m_fmt == Format.IntLiteral) {
-            PackedInteger pi = getPackedInteger();
-            if (!pi.isBig()) {
-                long l = pi.getLong();
-                if (l == 0) {
-                    ab = new byte[16];
-                    if (getValue().startsWith("-")) {
-                        ab[0] = (byte) 0x80;
-                    }
-                }
-            }
+        if (isBinaryLiteral()) {
+            PackedInteger bits = FloatingPointLiteral.parse(getValue()).binaryBits(15, 112);
+            return Float128Constant.fromBits(getConstantPool(), bits);
         }
 
-        // TODO
-
-        if (ab != null) {
-            return getConstantPool().ensureFloat128Constant(ab);
-        }
-
-        throw new UnsupportedOperationException();
+        Decimal128.Result out = new Decimal128.Result();
+        long low = getDecimalN().toFloat128(out);
+        return getConstantPool().ensureFloat128Constant(out.getHigh(), low);
     }
 
     /**
@@ -686,28 +682,7 @@ public class LiteralConstant
     public FPNConstant toDecNConstant() {
         assert m_fmt == Format.IntLiteral || m_fmt == Format.FPLiteral;
 
-        byte[] ab = null;
-
-        if (m_fmt == Format.IntLiteral) {
-            PackedInteger pi = getPackedInteger();
-            if (!pi.isBig()) {
-                long l = pi.getLong();
-                if (l == 0) {
-                    ab = new byte[4];
-                    if (getValue().startsWith("-")) {
-                        ab[0] = (byte) 0x80;
-                    }
-                }
-            }
-        }
-
-        // TODO
-
-        if (ab != null) {
-            return getConstantPool().ensureDecNConstant(ab);
-        }
-
-        throw new UnsupportedOperationException();
+        return getConstantPool().ensureDecNConstant(getDecimalN().toByteArray());
     }
 
     // ----- Constant methods ----------------------------------------------------------------------
@@ -799,42 +774,26 @@ public class LiteralConstant
 
         case "FPLiteral+IntLiteral":
         case "IntLiteral+FPLiteral":
-        case "FPLiteral+FPLiteral": {
-            LiteralConstant litThat = (LiteralConstant) that;
-            String sLit = pickFPRadixForNumericOperation(this, litThat) == 16
-                    ? Double.toHexString(this.getDouble() + litThat.getDouble())
-                    : this.getBigDecimal().add(litThat.getBigDecimal()).toString();
-            return pool.ensureLiteralConstant(Format.FPLiteral, sLit);
-        }
-
+        case "FPLiteral+FPLiteral":
         case "FPLiteral-IntLiteral":
         case "FPLiteral-FPLiteral":
-        case "IntLiteral-FPLiteral": {
-            LiteralConstant litThat = (LiteralConstant) that;
-            String sLit = pickFPRadixForNumericOperation(this, litThat) == 16
-                    ? Double.toHexString(this.getDouble() - litThat.getDouble())
-                    : this.getBigDecimal().subtract(litThat.getBigDecimal()).toString();
-            return pool.ensureLiteralConstant(Format.FPLiteral, sLit);
-        }
-
+        case "IntLiteral-FPLiteral":
         case "FPLiteral*IntLiteral":
         case "FPLiteral*FPLiteral":
-        case "IntLiteral*FPLiteral": {
-            LiteralConstant litThat = (LiteralConstant) that;
-            String sLit = pickFPRadixForNumericOperation(this, litThat) == 16
-                    ? Double.toHexString(this.getDouble() * litThat.getDouble())
-                    : this.getBigDecimal().multiply(litThat.getBigDecimal()).toString();
-            return pool.ensureLiteralConstant(Format.FPLiteral, sLit);
-        }
-
+        case "IntLiteral*FPLiteral":
         case "FPLiteral/IntLiteral":
         case "FPLiteral/FPLiteral":
         case "IntLiteral/FPLiteral": {
-            LiteralConstant litThat = (LiteralConstant) that;
-            String sLit = pickFPRadixForNumericOperation(this, litThat) == 16
-                    ? Double.toHexString(this.getDouble() / litThat.getDouble())
-                    : this.getBigDecimal().divide(litThat.getBigDecimal()).toString();
-            return pool.ensureLiteralConstant(Format.FPLiteral, sLit);
+            DecimalN left   = getDecimalN();
+            DecimalN right  = ((LiteralConstant) that).getDecimalN();
+            DecimalN result = switch (op) {
+                case ADD -> left.add(right);
+                case SUB -> left.subtract(right);
+                case MUL -> left.multiply(right);
+                case DIV -> left.divide(right);
+                default  -> throw new IllegalStateException();
+            };
+            return pool.ensureLiteralConstant(Format.FPLiteral, result.toString(), result);
         }
 
         case "FPLiteral==FPLiteral":
@@ -844,24 +803,8 @@ public class LiteralConstant
         case "FPLiteral>FPLiteral":
         case "FPLiteral>=FPLiteral":
         case "FPLiteral<=>FPLiteral": {
-            LiteralConstant litThat = (LiteralConstant) that;
-            int nOrd;
-            if (pickFPRadixForNumericOperation(this, litThat) == 16) {
-                double dflThis = this.getDouble();
-                double dflThat = litThat.getDouble();
-                // NaN has to be ordered somewhere (since we use a 3-state ordering and IEEE-754
-                // uses a 4-state ordering), so put it at "the beginning"
-                if (Double.isNaN(dflThis)) {
-                    nOrd = Double.isNaN(dflThat) ? 0 : -1;
-                } else if (Double.isNaN(dflThat)) {
-                    nOrd = 1;
-                } else {
-                    nOrd = Double.compare(dflThis, dflThat);
-                }
-            } else {
-                nOrd = this.getBigDecimal().compareTo(litThat.getBigDecimal());
-            }
-            return translateOrder(nOrd, op);
+            DecimalN right = ((LiteralConstant) that).getDecimalN();
+            return translateOrder(getDecimalN().compareForObjectOrder(right), op);
         }
 
         case "IntLiteral+Int":

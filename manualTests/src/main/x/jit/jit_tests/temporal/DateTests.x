@@ -10,6 +10,7 @@ class DateTests {
         testAdd();
         testSubDuration();
         testSubDate();
+        testInPlace();
         testPrev();
         testNext();
         testStepsTo();
@@ -107,6 +108,26 @@ class DateTests {
 
         d2 = new Date(1975, 6, 21);
         assert d1 - d2 == Duration.Day * 365;
+    }
+
+    void testInPlace() {
+        Date start = new Date(2024, 2, 28);
+        Date next  = new Date(2024, 2, 29);
+        Date date  = start;
+        date += Duration.Day;
+        assert date == next;
+        date--;
+        assert date == start;
+        date++;
+        assert date == next;
+        date -= Duration.Day;
+        assert date == start;
+
+        Date[] dates = new Date[1](start);
+        dates[0] += Duration.Day;
+        assert dates[0] == next;
+        dates[0] -= Duration.Day;
+        assert dates[0] == start;
     }
 
     void testPrev() {

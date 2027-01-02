@@ -92,7 +92,7 @@ public class IIP_Or
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget,
                                         RegisterInfo regArg) {
-        buildPrimitiveOr(bctx, code, regTarget);
+        buildJavaPrimitiveOr(bctx, code, regTarget);
     }
 
     @Override

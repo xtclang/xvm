@@ -15,11 +15,15 @@ class FPNumberTests {
         testSignedZeros();
         testPiConversions();
         testGenericDecimalEquality(Dec32:1.0, Dec32:1.00);
+        testNarrowedDecimals(-3.5, -3.5, -3.5);
         testDecimalHashCode();
+        testBinaryFields(-3.5, -3.5, -3.5, -3.5);
+        testMagnitudes(-3.5, -3.5, -3.5, -3.5, -3.5);
         testFloat16toArray();
         testFloat16ConstantLoading();
         testFloat16Rounding();
         testFloat16Storage();
+        testDecimalToFloat16(-2.5, -2.5, -2.5);
     }
 
     void test(Number n) {
@@ -60,6 +64,22 @@ class FPNumberTests {
         checkZeros(Float16.zero(), -Float16.zero());
         checkZeros(Float32.zero(), -Float32.zero());
         checkZeros(Float64.zero(), -Float64.zero());
+
+        checkZeros(Dec32.zero(), -Dec32.zero());
+        checkZeros(Dec64.zero(), -Dec64.zero());
+        checkZeros(Dec128.zero(), -Dec128.zero());
+
+        // Zeros with the maximum encoded exponent for each decimal width.
+        checkZeros(new Dec32(#5F800000), new Dec32(#DF800000));
+        checkZeros(new Dec64(#5FE0000000000000), new Dec64(#DFE0000000000000));
+        checkZeros(new Dec128(#5FFE0000000000000000000000000000),
+                   new Dec128(#DFFE0000000000000000000000000000));
+
+        // The first out-of-range coefficient in each BID format denotes zero.
+        checkZeros(new Dec32(#6CB89680), new Dec32(#ECB89680));
+        checkZeros(new Dec64(#6C7386F26FC10000), new Dec64(#EC7386F26FC10000));
+        checkZeros(new Dec128(#3041ED09BEAD87C0378D8E6400000000),
+                   new Dec128(#B041ED09BEAD87C0378D8E6400000000));
     }
 
     void checkZeros(FPNumber plus, FPNumber minus) {
@@ -83,6 +103,18 @@ class FPNumberTests {
         assert a == b;
     }
 
+    void testNarrowedDecimals(Dec32 x, Dec64 y, Dec128 z) {
+        Object a = x;
+        Object b = y;
+        Object c = z;
+        assert a == x && y == b && c == z;
+        assert a < -x && -y > b && c < -z;
+        assert -a == -x && -b == -y && -c == -z;
+        assert a + x == -7.0 && y + b == -7.0 && c + c == -7.0;
+        (Dec128 quotient, Dec128 remainder) = c /% z;
+        assert quotient == 1.0 && remainder == 0.0;
+    }
+
     void testDecimalHashCode() {
         Dec32 a32 = 1.0;
         Dec32 b32 = 1.00;
@@ -98,6 +130,22 @@ class FPNumberTests {
 
         assert (Dec64:0.0).hashCode() == (Dec64:-0.000).hashCode();
         assert Dec64.PositiveNaN.hashCode() == Dec64.NegativeNaN.hashCode();
+    }
+
+    void testBinaryFields(Float16 f16, BFloat16 bf16, Float32 f32, Float64 f64) {
+        // -3.5 = -1.11₂ × 2¹. The stored exponent is the bias plus one.
+        assert f16.exponent.toInt()  == 16   && f16.significand.toInt()  == 0x300;
+        assert bf16.exponent.toInt() == 128  && bf16.significand.toInt() == 0x60;
+        assert f32.exponent.toInt()  == 128  && f32.significand.toInt()  == 0x600000;
+        assert f64.exponent.toInt()  == 1024 && f64.significand.toInt()  == 0xC000000000000;
+    }
+
+    void testMagnitudes(Float8e4 e4, Float8e5 e5, Dec32 d32, Dec64 d64, Dec128 d128) {
+        assert e4.abs()   == -e4   && !e4.magnitude.negative;
+        assert e5.abs()   == -e5   && !e5.magnitude.negative;
+        assert d32.abs()  == -d32  && !d32.magnitude.negative;
+        assert d64.abs()  == -d64  && !d64.magnitude.negative;
+        assert d128.abs() == -d128 && !d128.magnitude.negative;
     }
 
     void testFloat16toArray() {
@@ -130,7 +178,7 @@ class FPNumberTests {
     }
 
     void testFloat16Storage() {
-        // a load and store must not quiet a signaling NaN or change its payload
+        // a load and store must preserve every bit of a NaN
         Byte[] halfBits  = [0xFC, 0x01];
         Byte[] brainBits = [0xFF, 0x81];
         Float16  half  = new Float16(halfBits);
@@ -145,9 +193,21 @@ class FPNumberTests {
 
         Float16  h = -2.5;
         BFloat16 b = -2.5;
+        halves[0] = h;
+        brains[0] = b;
+        assert halves[0] == h && brains[0] == b;
+        assert halves[1] == half && brains[1] == brain;
+        assert h.toBitArray().toFloat16() == h;
+        assert b.toBitArray().toBFloat16() == b;
         assert h < -1.0 && b < -1.0;
         assert h.abs() == 2.5 && b.abs() == 2.5;
         assert h - 1.0 == -3.5 && b - 1.0 == -3.5;
+    }
+
+    void testDecimalToFloat16(Dec32 d32, Dec64 d64, Dec128 d128) {
+        assert d32.toFloat16() == -2.5 && d32.toBFloat16() == -2.5;
+        assert d64.toFloat16() == -2.5 && d64.toBFloat16() == -2.5;
+        assert d128.toFloat16() == -2.5 && d128.toBFloat16() == -2.5;
     }
 
     void testExponentBitLength() {
@@ -181,12 +241,12 @@ class FPNumberTests {
     }
 
     void testPrecision() {
-        assert Dec32.one().precision == 26;
-        testPrecisionDecimalFPNumber(Dec32.one(), 26);
-        assert Dec64.one().precision == 56;
-        testPrecisionDecimalFPNumber(Dec64.one(), 56);
-        assert Dec128.one().precision == 116;
-        testPrecisionDecimalFPNumber(Dec128.one(), 116);
+        assert Dec32.one().precision == 7;
+        testPrecisionDecimalFPNumber(Dec32.one(), 7);
+        assert Dec64.one().precision == 16;
+        testPrecisionDecimalFPNumber(Dec64.one(), 16);
+        assert Dec128.one().precision == 34;
+        testPrecisionDecimalFPNumber(Dec128.one(), 34);
 
         assert Float16.one().precision == 11;
         testPrecisionBinaryFPNumber(Float16.one(), 11);
@@ -241,12 +301,12 @@ class FPNumberTests {
     }
 
     void testSignificandBitLength() {
-        assert Dec32.one().significandBitLength == 25;
-        testSignificandBitLengthDecimalFPNumber(Dec32.one(), 25);
-        assert Dec64.one().significandBitLength == 55;
-        testSignificandBitLengthDecimalFPNumber(Dec64.one(), 55);
-        assert Dec128.one().significandBitLength == 115;
-        testSignificandBitLengthDecimalFPNumber(Dec128.one(), 115);
+        assert Dec32.one().significandBitLength == 20;
+        testSignificandBitLengthDecimalFPNumber(Dec32.one(), 20);
+        assert Dec64.one().significandBitLength == 50;
+        testSignificandBitLengthDecimalFPNumber(Dec64.one(), 50);
+        assert Dec128.one().significandBitLength == 110;
+        testSignificandBitLengthDecimalFPNumber(Dec128.one(), 110);
 
         assert Float16.one().significandBitLength == 10;
         testSignificandBitLengthBinaryFPNumber(Float16.one(), 10);

@@ -98,20 +98,16 @@ public class ArrayᐸBFloat16ᐳ
         return BFloat16.$box(getElement$pi(ctx, index.$value));
     }
 
-    public short getElement$pi(Ctx ctx, long index) {
-        return (short) $getElement$pi(ctx, index);
+    public int getElement$pi(Ctx ctx, long index) {
+        return (int) $getElement$pi(ctx, index);
     }
 
     public void setElement(Ctx ctx, Int64 index, Object value) {
         super.setElement$pi(ctx, index.$value, ((BFloat16) value).$value);
     }
 
-    public void setElement$p(Ctx ctx, long index, short value) {
+    public void setElement$p(Ctx ctx, long index, int value) {
         setElement$pi(ctx, index, value);
-    }
-
-    public void setElement$pi(Ctx ctx, long index, short value) {
-        super.setElement$pi(ctx, index, value);
     }
 
     public IteratorᐸBFloat16ᐳ iterator(Ctx ctx) {
@@ -123,11 +119,11 @@ public class ArrayᐸBFloat16ᐳ
         return add$p(ctx, ((BFloat16) element).$value);
     }
 
-    public ArrayᐸBFloat16ᐳ add$p(Ctx ctx, short value) {
+    public ArrayᐸBFloat16ᐳ add$p(Ctx ctx, int value) {
         return super.add$p(ctx, value);
     }
 
-    public ArrayᐸBFloat16ᐳ insert$p(Ctx ctx, long index, short value) {
+    public ArrayᐸBFloat16ᐳ insert$p(Ctx ctx, long index, int value) {
         if (index < 0 || index > size$get$p(ctx)) {
             throw $oob(ctx, index);
         }

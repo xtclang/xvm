@@ -120,7 +120,7 @@ public abstract class OpInPlaceAssign
         RegisterInfo regTarget = bctx.ensureRegister(code, m_nTarget);
 
         TypeConstant typeResult;
-        if (regTarget.cd().isPrimitive()) {
+        if (usesPrimitiveBinaryOp(regTarget)) {
             if (!regTarget.isSingle()) {
                 throw new UnsupportedOperationException(toName(getOpCode()) + " operation on multi-slot");
             }

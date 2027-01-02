@@ -92,6 +92,9 @@ public class Move
             // assignment replaces any narrowing inferred for the destination's previous value
             assert typeFrom.isA(typeInferred.getBaseType());
             type = typeFrom;
+        } else if (!typeTo.isJitPrimitive() && typeFrom.isJitPrimitive() && typeFrom.isA(typeTo)) {
+            // VAR followed by MOV can box a primitive just like a VAR_I initializer
+            type = typeFrom;
         } else {
             // this can happen inside an unreachable code
             //  (e.g.: "String s := value.is(String)" where "value" is known to be an "Int")

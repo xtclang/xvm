@@ -1,13 +1,12 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
 
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
+
+import org.xvm.type.Number;
 
 /**
  * Native Float64 wrapper.
@@ -61,11 +60,6 @@ public class Float64 extends BinaryFPNumber {
     }
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        return new BigDecimal(Double.toString($value), MathContext.DECIMAL64);
-    }
-
-    @Override
     public boolean $isInfinite() {
         return Double.isInfinite($value);
     }
@@ -89,7 +83,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toInt8$FP$p(double thi$, Ctx ctx,
                                   boolean checkBounds, boolean dfltCheckBounds,
                                   Rounding direction) {
-        return $box(thi$).toInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 8, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -99,7 +94,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toInt16$FP$p(double thi$, Ctx ctx,
                                    boolean checkBounds, boolean dfltCheckBounds,
                                    Rounding direction) {
-        return $box(thi$).toInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 16, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -109,7 +105,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toInt32$FP$p(double thi$, Ctx ctx,
                                    boolean checkBounds, boolean dfltCheckBounds,
                                    Rounding direction) {
-        return $box(thi$).toInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 32, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -119,7 +116,8 @@ public class Float64 extends BinaryFPNumber {
     public static long toInt64$FP$p(double thi$, Ctx ctx,
                                     boolean checkBounds, boolean dfltCheckBounds,
                                     Rounding direction) {
-        return $box(thi$).toInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -129,7 +127,8 @@ public class Float64 extends BinaryFPNumber {
     public static long toInt128$FP$p(double thi$, Ctx ctx,
                                      boolean checkBounds, boolean dfltCheckBounds,
                                      Rounding direction) {
-        return $box(thi$).toInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 128, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -139,7 +138,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toNibble$FP$p(double thi$, Ctx ctx,
                                     boolean checkBounds, boolean dfltCheckBounds,
                                    Rounding direction) {
-        return $box(thi$).toNibble$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 4, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -149,7 +149,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toUInt8$FP$p(double thi$, Ctx ctx,
                                    boolean checkBounds, boolean dfltCheckBounds,
                                    Rounding direction) {
-        return $box(thi$).toUInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -159,7 +160,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toUInt16$FP$p(double thi$, Ctx ctx,
                                     boolean checkBounds, boolean dfltCheckBounds,
                                     Rounding direction) {
-        return $box(thi$).toUInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 16, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -169,7 +171,8 @@ public class Float64 extends BinaryFPNumber {
     public static int toUInt32$FP$p(double thi$, Ctx ctx,
                                     boolean checkBounds, boolean dfltCheckBounds,
                                     Rounding direction) {
-        return $box(thi$).toUInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return (int) $integer(thi$, ctx, 32, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -179,7 +182,8 @@ public class Float64 extends BinaryFPNumber {
     public static long toUInt64$FP$p(double thi$, Ctx ctx,
                                      boolean checkBounds, boolean dfltCheckBounds,
                                      Rounding direction) {
-        return $box(thi$).toUInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -189,7 +193,8 @@ public class Float64 extends BinaryFPNumber {
     public static long toUInt128$FP$p(double thi$, Ctx ctx,
                                       boolean checkBounds, boolean dfltCheckBounds,
                                       Rounding direction) {
-        return $box(thi$).toUInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+        return $integer(thi$, ctx, 128, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
@@ -197,7 +202,7 @@ public class Float64 extends BinaryFPNumber {
      *     {@code IntN toIntN(Rounding direction = TowardZero)}
      */
     public static IntN toIntN$FP$p(double thi$, Ctx ctx, Rounding direction) {
-        return $box(thi$).toIntN$FP(ctx, direction);
+        return IntN.$box($words(thi$, ctx, true, direction));
     }
 
     /**
@@ -205,7 +210,7 @@ public class Float64 extends BinaryFPNumber {
      *     {@code UIntN toUIntN(Rounding direction = TowardZero)}
      */
     public static UIntN toUIntN$FP$p(double thi$, Ctx ctx, Rounding direction) {
-        return $box(thi$).toUIntN$FP(ctx, direction);
+        return UIntN.$box($words(thi$, ctx, false, direction));
     }
 
     /**
@@ -213,12 +218,7 @@ public class Float64 extends BinaryFPNumber {
      *     {@code Dec32 toDec32()}
      */
     public static int toDec32$p(double thi$, Ctx ctx) {
-        if (Double.isFinite(thi$)) {
-            return Dec32.$toIntBits(ctx, $box(thi$).$toBigDecimal());
-        }
-        return Double.isInfinite(thi$)
-                ? Double.doubleToRawLongBits(thi$) < 0 ? Dec32.$NEG_INFINITY : Dec32.$POS_INFINITY
-                : Dec32.$NaN;
+        return Number.convB64toD32(thi$);
     }
 
     /**
@@ -226,12 +226,7 @@ public class Float64 extends BinaryFPNumber {
      *     {@code Dec64 toDec64()}
      */
     public static long toDec64$p(double thi$, Ctx ctx) {
-        if (Double.isFinite(thi$)) {
-            return Dec64.$toLongBits(ctx, $box(thi$).$toBigDecimal());
-        }
-        return Double.isInfinite(thi$)
-                ? Double.doubleToRawLongBits(thi$) < 0 ? Dec64.$NEG_INFINITY : Dec64.$POS_INFINITY
-                : Dec64.$NaN;
+        return Number.convB64toD64(thi$);
     }
 
     /**
@@ -239,15 +234,12 @@ public class Float64 extends BinaryFPNumber {
      *     {@code Dec128 toDec128()}
      */
     public static long toDec128$p(double thi$, Ctx ctx) {
-        if (Double.isFinite(thi$)) {
-            return Dec128.$toLongBits(ctx, $box(thi$).$toBigDecimal());
-        }
-        ctx.i0 = Double.isInfinite(thi$)
-                ? Double.doubleToRawLongBits(thi$) < 0
-                        ? Dec128.$NEG_INFINITY_HIGH
-                        : Dec128.$POS_INFINITY_HIGH
-                : Dec128.$NaN_HIGH;
-        return 0L;
+        return Number.convB64toD128(thi$, ctx);
+    }
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return (float) $value;
     }
 
     /**
@@ -255,7 +247,12 @@ public class Float64 extends BinaryFPNumber {
      *     {@code Float32 toFloat32()}
      */
     public static float toFloat32$p(double thi$, Ctx ctx) {
-        return (float) thi$;
+        return Number.convB64toB32(thi$);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return $value;
     }
 
     /**

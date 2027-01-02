@@ -141,7 +141,7 @@ public abstract class OpPropInPlaceAssign
      */
     protected TypeConstant buildInPlaceAssign(BuildContext bctx, CodeBuilder code,
                                               RegisterInfo regTarget, int argValue) {
-        if (regTarget.cd().isPrimitive()) {
+        if (usesPrimitiveBinaryOp(regTarget)) {
             if (!regTarget.isSingle()) {
                 throw new UnsupportedOperationException(toName(getOpCode()) + " on multi-slot");
             }
@@ -149,7 +149,7 @@ public abstract class OpPropInPlaceAssign
         }
 
         TypeConstant typeTarget = regTarget.type();
-        if (typeTarget.isXvmPrimitive()) {
+        if (typeTarget.isJitPrimitive()) {
             if (typeTarget.isA(bctx.pool().typeNumber())) {
                 return buildOptimizedNumber(bctx, code, regTarget, argValue);
             }

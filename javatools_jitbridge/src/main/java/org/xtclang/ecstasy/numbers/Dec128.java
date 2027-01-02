@@ -1,43 +1,33 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.MathContext;
 import java.math.RoundingMode;
 
 import org.xtclang.ecstasy.AppenderᐸCharᐳ;
-import org.xtclang.ecstasy.OutOfBounds;
 
 import org.xtclang.ecstasy.text.String;
 
-import org.xvm.asm.constants.TypeConstant;
-
 import org.xvm.javajit.Ctx;
 
+import org.xvm.type.Decimal128;
+
+import org.xvm.type.Number;
+
 /**
- * Native Dec128 wrapper.
+ * Native Dec128 wrapper and IEEE 754 decimal128 operations.
+ *
+ * <p>The JIT passes each value low word first. Operations producing a Dec128 return its
+ * low word and store its high word in {@link Ctx#i0}. Only boxing creates a Dec128.
  */
 public class Dec128 extends DecimalFPNumber {
     /**
      * The most significant 64-bits of a decimal value for positive zero.
      */
-    public static final long $POS_ZERO_MS64BITS = 0x2208000000000000L;
+    public static final long $POS_ZERO_MS64BITS = Decimal128.POS_ZERO_MS64BITS;
     /**
-     * The most significant 64-bits of a decimal value for positive zero.
+     * The most significant 64-bits of a decimal value for negative zero.
      */
-    public static final long $NEG_ZERO_MS64BITS = 0xA208000000000000L;
-    /**
-     * Zero, in a BigInteger format.
-     */
-    private static final BigInteger $BIGINT_ZERO = BigInteger.ZERO;
-    /**
-     * One thousand, in a BigInteger format.
-     */
-    private static final BigInteger $BIGINT_THOUSAND = BigInteger.valueOf(1000);
-    /**
-     * One million million (10^18), in a BigInteger format.
-     */
-    private static final BigInteger $BIGINT_10_TO_18TH = new BigInteger("1000000000000000000");
+    public static final long $NEG_ZERO_MS64BITS = Decimal128.POS_ZERO_MS64BITS | Long.MIN_VALUE;
 
     /**
      * The sign bit for the high 64 bits of a 128-bit IEEE 754 decimal.
@@ -72,17 +62,6 @@ public class Dec128 extends DecimalFPNumber {
     private static final long $G0_G4_NAN = 0b11111L << $G4_SHIFT;
 
     /**
-     * The amount to shift the G5 bit in the high 64 bits of a 128-bit IEEE 754 decimal.
-     */
-    private static final int $G5_SHIFT = 57;
-
-    /**
-     * The value of the G5 bit in the high 64 bits of a 128-bit IEEE 754 decimal that indicates that
-     * the decimal is a signaling NaN, if the decimal is a NaN.
-     */
-    private static final long $G5_SIGNAL = 1L << $G5_SHIFT;
-
-    /**
      * The high 64 bits of the 128-bit decimal value for positive infinity.
      */
     public static final long $POS_INFINITY_HIGH = $G0_G4_INF;
@@ -93,14 +72,9 @@ public class Dec128 extends DecimalFPNumber {
     public static final long $NEG_INFINITY_HIGH = $SIGN_BIT | $G0_G4_INF;
 
     /**
-     * The decimal value for a "quiet" Not-A-Number (NaN).
+     * The decimal value for Not-A-Number (NaN).
      */
     public static final long $NaN_HIGH = $G0_G4_NAN;
-
-    /**
-     * The decimal value for a signaling Not-A-Number (NaN).
-     */
-    public static final long $SNaN_HIGH = $G0_G4_NAN | $G5_SIGNAL;
 
     /**
      * A 64-bit Java {@code long} containing the high 64 bits of an IEEE-754-2008 128-bit decimal
@@ -137,20 +111,26 @@ public class Dec128 extends DecimalFPNumber {
         return new Dec128(lowBits, highBits);
     }
 
+    @Override
+    public java.lang.String toString() {
+        return Decimal128.format($lowBits, $highBits);
+    }
+
     /**
      * Native implementation of:
      *     {@code String toString()}
      */
-    public static String toString$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        return String.of(ctx, $box(thi$Lo, thi$Hi).toString());
+    public static String toString$p(long lo, long hi, Ctx ctx) {
+        return String.of(ctx, Decimal128.format(lo, hi));
     }
 
     /**
      * Native implementation of:
      *     {@code Int estimateStringLength()}
      */
-    public static long estimateStringLength$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        return $box(thi$Lo, thi$Hi).toString().length();
+    public static long estimateStringLength$p(long lo, long hi, Ctx ctx) {
+        return hi < 0 && $isZero(lo, hi)
+                ? Decimal128.format(lo, hi).length() : $stringLength(lo, hi);
     }
 
     /**
@@ -158,9 +138,10 @@ public class Dec128 extends DecimalFPNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public static AppenderᐸCharᐳ appendTo$p(
-            long thi$Lo, long thi$Hi, Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : $box(thi$Lo, thi$Hi).toString().toCharArray()) {
-            appender = appender.add$p(ctx, c);
+            long lo, long hi, Ctx ctx, AppenderᐸCharᐳ appender) {
+        java.lang.String text = Decimal128.format(lo, hi);
+        for (int i = 0, n = text.length(); i < n; ++i) {
+            appender = appender.add$p(ctx, text.charAt(i));
         }
         return appender;
     }
@@ -169,470 +150,875 @@ public class Dec128 extends DecimalFPNumber {
      * Native implementation of:
      *     {@code Boolean infinity.get()}
      */
-    public static boolean infinity$get$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        return $isInfinite($leftmost7Bits(thi$Lo, thi$Hi));
+    public static boolean infinity$get$p(long lo, long hi, Ctx ctx) {
+        return $infinite(hi);
     }
 
     /**
      * Native implementation of:
      *     {@code Boolean finite.get()}
      */
-    public static boolean finite$get$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        return $isFinite($leftmost7Bits(thi$Lo, thi$Hi));
+    public static boolean finite$get$p(long lo, long hi, Ctx ctx) {
+        return $finite(hi);
     }
 
     /**
      * Native implementation of:
      *     {@code Boolean NaN.get()}
      */
-    public static boolean NaN$get$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        return $isNaN($leftmost7Bits(thi$Lo, thi$Hi));
+    public static boolean NaN$get$p(long lo, long hi, Ctx ctx) {
+        return $nan(hi);
+    }
+
+    public static final boolean $SIGNED = Decimal128.SIGNED;
+    public static final int $BIT_LENGTH             = Decimal128.BIT_LENGTH;
+    public static final int $BYTE_LENGTH            = Decimal128.BYTE_LENGTH;
+    public static final int $RADIX                  = Decimal128.RADIX;
+    public static final int $PRECISION              = Decimal128.PRECISION;
+    public static final int $EMAX                   = Decimal128.EMAX;
+    public static final int $EMIN                   = Decimal128.EMIN;
+    public static final int $BIAS                   = Decimal128.BIAS;
+    public static final int $SIGNIFICAND_BIT_LENGTH = Decimal128.SIGNIFICAND_BIT_LENGTH;
+    public static final int $EXPONENT_BIT_LENGTH    = Decimal128.EXPONENT_BIT_LENGTH;
+    public static final int $MIN_EXPONENT           = Decimal128.MIN_EXPONENT;
+    public static final int $MAX_EXPONENT           = Decimal128.MAX_EXPONENT;
+
+    static int $digits(long n) {
+        return Decimal128.digits(n);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Boolean finite.get()}
+     */
+    public static boolean $finite(long hi) {
+        return Decimal128.finite(hi);
+    }
+
+    public static boolean $infinite(long hi) {
+        return Decimal128.infinite(hi);
+    }
+
+    public static boolean $nan(long hi) {
+        return Decimal128.nan(hi);
+    }
+
+    public static boolean $isZero(long lo, long hi) {
+        return Decimal128.isZero(lo, hi);
+    }
+
+    public static boolean $isCanonical(long lo, long hi) {
+        return Decimal128.isCanonical(lo, hi);
+    }
+
+    public static int $signum(long lo, long hi) {
+        return Decimal128.signum(lo, hi);
+    }
+
+    public static boolean $isSubnormal(long lo, long hi) {
+        return Decimal128.isSubnormal(lo, hi);
+    }
+
+    public static boolean $isNormal(long lo, long hi) {
+        return Decimal128.isNormal(lo, hi);
+    }
+
+    public static int $getExponent(long hi) {
+        return Decimal128.getExponent(hi);
+    }
+
+    static long $upper(long lo, long hi) {
+        return Decimal128.upper(lo, hi);
+    }
+
+    static long $low(long lo, long hi) {
+        return Decimal128.low(lo, hi);
+    }
+
+    static long $encode(long c) {
+        return Decimal128.encode(c);
+    }
+
+    static long $pack(Ctx ctx, boolean negative, long upper, long lower, int q) {
+        return Decimal128.pack(ctx, negative, upper, lower, q);
+    }
+
+    static long $special(Ctx ctx, boolean negative, long header) {
+        return Decimal128.special(ctx, negative, header);
+    }
+
+    public static long $canonical(Ctx ctx, long lo, long hi) {
+        return Decimal128.canonical(ctx, lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 neg()}
+     */
+    public static long $neg(Ctx ctx, long lo, long hi) {
+        return Decimal128.neg(ctx, lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 abs()}
+     */
+    public static long $abs(Ctx ctx, long lo, long hi) {
+        return Decimal128.abs(ctx, lo, hi);
+    }
+
+    public static long $copySign(Ctx ctx, long lo, long hi, long signHigh) {
+        return Decimal128.copySign(ctx, lo, hi, signHigh);
+    }
+
+    public static BigInteger $getSignificand(long lo, long hi) {
+        return Decimal128.getSignificand(lo, hi);
+    }
+
+    static long $reduce(Ctx ctx, boolean negative, long upper, long lower, int q,
+                        boolean sticky) {
+        return Decimal128.reduce(ctx, negative, upper, lower, q, sticky);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 add(Dec128 n)}
+     */
+    public static long $add(Ctx ctx, long xl, long xh, long yl, long yh) {
+        return Decimal128.add(ctx, xl, xh, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 sub(Dec128 n)}
+     */
+    public static long $sub(Ctx ctx, long xl, long xh, long yl, long yh) {
+        return Decimal128.sub(ctx, xl, xh, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 mul(Dec128 n)}
+     */
+    public static long $mul(Ctx ctx, long xl, long xh, long yl, long yh) {
+        return Decimal128.mul(ctx, xl, xh, yl, yh);
+    }
+
+    public static long $fma(long xl, long xh, Ctx ctx, long yl, long yh, long zl, long zh) {
+        return Decimal128.fma(xl, xh, ctx, yl, yh, zl, zh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 div(Dec128 n)}
+     */
+    public static long $div(Ctx ctx, long xl, long xh, long yl, long yh) {
+        return Decimal128.div(ctx, xl, xh, yl, yh);
+    }
+
+    public static long $quotient(long xl, long xh, Ctx ctx, long yl, long yh) {
+        return Decimal128.quotient(xl, xh, ctx, yl, yh);
+    }
+    /**
+     * Native implementation of:
+     *     {@code (Number quotient, Number remainder) divrem(Number n)}
+     */
+    public static long $divrem(long xl, long xh, Ctx ctx, long yl, long yh) {
+        long rl = $remainder(xl, xh, ctx, yl, yh);
+        long rh = ctx.i0;
+        long ql = $quotient(xl, xh, ctx, yl, yh);
+        ctx.i1 = rl;
+        ctx.i2 = rh;
+        return ql;
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Number remainder(Number n)}
+     */
+    public static long $remainder(long xl, long xh, Ctx ctx, long yl, long yh) {
+        return Decimal128.remainder(xl, xh, ctx, yl, yh);
+    }
+
+    public static long $ieeeRemainder(long xl, long xh, Ctx ctx, long yl, long yh) {
+        return Decimal128.ieeeRemainder(xl, xh, ctx, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 mod(Dec128 n)}
+     */
+    public static long $mod(Ctx ctx, long xl, long xh, long yl, long yh) {
+        return Decimal128.mod(ctx, xl, xh, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 floor()}
+     */
+    public static long $floor(long lo, long hi, Ctx ctx) {
+        return Decimal128.floor(lo, hi, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 ceil()}
+     */
+    public static long $ceil(long lo, long hi, Ctx ctx) {
+        return Decimal128.ceil(lo, hi, ctx);
+    }
+
+    static boolean $roundUp(Rounding direction, boolean negative, long quotient,
+                                   long remainder, long divisor) {
+        return Decimal128.roundUp(
+                $mode(direction, RoundingMode.HALF_UP), negative, quotient, remainder, divisor);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 round(Rounding direction = TiesToAway)}
+     */
+    public static long $round(long lo, long hi, Ctx ctx, Rounding direction) {
+        return Decimal128.round(lo, hi, ctx, $mode(direction, RoundingMode.HALF_UP));
+    }
+
+    public static long $quantize(long xl, long xh, Ctx ctx, long yl, long yh, Rounding direction) {
+        return Decimal128.quantize(xl, xh, ctx, yl, yh, $mode(direction, RoundingMode.HALF_UP));
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 scaleByPow(Int n)}
+     */
+    public static long $scaleByPow(long lo, long hi, Ctx ctx, long n) {
+        return Decimal128.scaleByPow(lo, hi, ctx, n);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 nextUp()}
+     */
+    public static long $nextUp(long lo, long hi, Ctx ctx) {
+        return Decimal128.nextUp(lo, hi, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 nextDown()}
+     */
+    public static long $nextDown(long lo, long hi, Ctx ctx) {
+        return Decimal128.nextDown(lo, hi, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 sqrt()}
+     */
+    public static long $sqrt(long lo, long hi, Ctx ctx) {
+        return Decimal128.sqrt(lo, hi, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 cbrt()}
+     */
+    public static long $cbrt(long lo, long hi, Ctx ctx) {
+        return Decimal128.cbrt(lo, hi, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code static <CompileType extends Number>
+     *             Ordered compare(CompileType value1, CompileType value2)}
+     */
+    public static int $compare(long xl, long xh, long yl, long yh) {
+        return Decimal128.compare(xl, xh, yl, yh);
+    }
+
+    static int $compareMagnitude(long ah, long al, int aq, long bh, long bl, int bq) {
+        return Decimal128.compareMagnitude(ah, al, aq, bh, bl, bq);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code static <CompileType extends Number>
+     *             Boolean equals(CompileType value1, CompileType value2)}
+     */
+    public static boolean $equals(long xl, long xh, long yl, long yh) {
+        return Decimal128.equals(xl, xh, yl, yh);
+    }
+
+    public static boolean $isEqual(long xl, long xh, long yl, long yh) {
+        return Decimal128.isEqual(xl, xh, yl, yh);
+    }
+    @Override
+    public int $compareForObjectOrder(DecimalFPNumber that) {
+        return that instanceof Dec128 dec
+                ? $compare($lowBits, $highBits, dec.$lowBits, dec.$highBits)
+                : super.$compareForObjectOrder(that);
+    }
+
+    @Override
+    public int $numericHashCode() {
+        return $hashCode($lowBits, $highBits);
+    }
+
+    public static int $hashCode(long lo, long hi) {
+        return Decimal128.hashCode(lo, hi);
+    }
+    // ----- FPNumber ------------------------------------------------------------------------------
+
+    /**
+     * Native implementation of:
+     *     {@code Int precision.get()}
+     */
+    public static long $precision(long lo, long hi, Ctx ctx) {
+        return $PRECISION;
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Int significandBitLength.get()}
+     */
+    public static long $significandBitLength(long lo, long hi, Ctx ctx) {
+        return $SIGNIFICAND_BIT_LENGTH;
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code IntNumber exponent.get()}
+     */
+    public static IntNumber $exponent(long lo, long hi, Ctx ctx) {
+        return Int64.$box($getExponent(hi));
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code IntNumber significand.get()}
+     */
+    public static IntNumber $significand(long lo, long hi, Ctx ctx) {
+        long upper = $upper(lo, $ensureFiniteHighBits(hi));
+        long lower = $low(lo, hi);
+        long low = upper * 1_000_000_000_000_000_000L + lower;
+        return Int128.$box(low, $binaryHigh(upper, lower, low));
+    }
+
+    static long $binaryHigh(long upper, long lower, long low) {
+        return Decimal128.binaryHigh(upper, lower, low);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code (Boolean negative, Int128 significand, Int exponent) split()}
+     */
+    public static boolean $split(long lo, long hi, Ctx ctx) {
+        long upper = $upper(lo, hi);
+        long lower = $low(lo, hi);
+        ctx.i0 = upper * 1_000_000_000_000_000_000L + lower;
+        ctx.i1 = $binaryHigh(upper, lower, ctx.i0);
+        ctx.i2 = $getExponent(hi);
+        return hi < 0;
+    }
+
+    // ----- integer conversions -------------------------------------------------------------------
+
+    /**
+     * Native implementation of:
+     *     {@code Int toInt(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static long $toInt(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code UInt toUInt(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static long $toUInt(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Byte toByte(Boolean checkBounds = False, Rounding direction = TowardZero)}
+     */
+    public static int $toByte(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Int8 toInt8(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toInt8$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                  boolean checkBounds, boolean dfltCheckBounds,
-                                  Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toInt8$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 8, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Int16 toInt16(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toInt16$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                   boolean checkBounds, boolean dfltCheckBounds,
-                                   Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toInt16$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 16, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Int32 toInt32(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toInt32$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                   boolean checkBounds, boolean dfltCheckBounds,
-                                   Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toInt32$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 32, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Int64 toInt64(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static long toInt64$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                    boolean checkBounds, boolean dfltCheckBounds,
-                                    Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static long toInt64$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 64, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Int128 toInt128(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static long toInt128$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                     boolean checkBounds, boolean dfltCheckBounds,
-                                     Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static long toInt128$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 128, true,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code Nibble toNibble(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toNibble$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                    boolean checkBounds, boolean dfltCheckBounds,
-                                    Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toNibble$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toNibble$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 4, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code UInt8 toUInt8(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toUInt8$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                   boolean checkBounds, boolean dfltCheckBounds,
-                                   Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUInt8$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toUInt8$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 8, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code UInt16 toUInt16(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toUInt16$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                    boolean checkBounds, boolean dfltCheckBounds,
-                                    Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUInt16$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toUInt16$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 16, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code UInt32 toUInt32(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static int toUInt32$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                    boolean checkBounds, boolean dfltCheckBounds,
-                                    Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUInt32$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static int toUInt32$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return (int) $integer(lo, hi, ctx, 32, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code UInt64 toUInt64(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static long toUInt64$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                     boolean checkBounds, boolean dfltCheckBounds,
-                                     Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUInt64$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static long toUInt64$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 64, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code UInt128 toUInt128(Boolean checkBounds = False, Rounding direction = TowardZero)}
      */
-    public static long toUInt128$FP$p(long thi$Lo, long thi$Hi, Ctx ctx,
-                                      boolean checkBounds, boolean dfltCheckBounds,
-                                      Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUInt128$FP$p(ctx, checkBounds, dfltCheckBounds, direction);
+    public static long toUInt128$FP$p(long lo, long hi, Ctx ctx, boolean checkBounds,
+            boolean dfltCheckBounds, Rounding direction) {
+        return $integer(lo, hi, ctx, 128, false,
+                checkBounds && !dfltCheckBounds, direction);
     }
 
     /**
      * Native implementation of:
      *     {@code IntN toIntN(Rounding direction = TowardZero)}
      */
-    public static IntN toIntN$FP$p(long thi$Lo, long thi$Hi, Ctx ctx, Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toIntN$FP(ctx, direction);
+    public static IntN toIntN$FP$p(long lo, long hi, Ctx ctx, Rounding direction) {
+        return IntN.$box($words(lo, hi, ctx, true, direction));
     }
 
     /**
      * Native implementation of:
      *     {@code UIntN toUIntN(Rounding direction = TowardZero)}
      */
-    public static UIntN toUIntN$FP$p(long thi$Lo, long thi$Hi, Ctx ctx, Rounding direction) {
-        return $box(thi$Lo, thi$Hi).toUIntN$FP(ctx, direction);
+    public static UIntN toUIntN$FP$p(long lo, long hi, Ctx ctx, Rounding direction) {
+        return UIntN.$box($words(lo, hi, ctx, false, direction));
     }
 
-    // ----- Op methods ----------------------------------------------------------------------------
-
-    /**
-     * Add two Dec128 values, each represented by an IEEE-754-2008 64-bit decimal packed into two
-     * {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param low1   the low 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param high1  the high 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param low2   the low 64-bits of the IEEE-754-2008 128-bit decimal to add to the target value
-     * @param high2  the high 64-bits of the IEEE-754-2008 128-bit decimal to add to the target value
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long} value
-     */
-    public static long $add(Ctx ctx, long low1, long high1, long low2, long high2) {
-        int     leftSevenBits1 = $leftmost7Bits(low1, high1);
-        int     leftSevenBits2 = $leftmost7Bits(low2, high2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-        if (finite1 && finite2) {
-            return $toLongBits(ctx, $toBigDecimal(low1, high1).add($toBigDecimal(low2, high2)));
-        }
-        // if high1 is finite, so high2 is infinity or Nan, then return high2
-        // else if high2 is finite, then high1 is infinity or Nan, so return high2
-        // else both sides are infinity or Nan so, if high2 is Nan return Nan, else return high1
-        ctx.i0 = finite1 ? high2
-                : finite2 ? high1
-                : $isNaN(leftSevenBits2) ? $NaN_HIGH : high1;
-        return 0L;
+    public static long $of(Ctx ctx, boolean negative, BigInteger significand, int exponent) {
+        return Decimal128.of(ctx, negative, significand, exponent);
+    }
+    public static long $fromLong(Ctx ctx, long value) {
+        return Number.convI64toD128(value, ctx);
     }
 
-    /**
-     * Divide two Dec128 values, each represented by an IEEE-754-2008 64-bit decimal packed into two
-     * {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param low1   the low 64-bits of the target IEEE-754-2008 128-bit decimal dividend
-     * @param high1  the high 64-bits of the target IEEE-754-2008 128-bit decimal dividend
-     * @param low2   the low 64-bits of the IEEE-754-2008 128-bit decimal divisor
-     * @param high2  the high 64-bits of the IEEE-754-2008 128-bit decimal divisor
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long} value
-     */
-    public static long $div(Ctx ctx, long low1, long high1, long low2, long high2) {
-        int     leftSevenBits1 = $leftmost7Bits(high1);
-        int     leftSevenBits2 = $leftmost7Bits(high2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            if ($isZero(low2, high2)) {
-                // ToDo this should be DivideByZero but that fails with a JVM verifier error
-                throw new IllegalMath(ctx).$init(ctx, "divide by zero");
-            }
-            BigDecimal bd = $toBigDecimal(low1, high1);
-            return $toLongBits(ctx, bd.divide($toBigDecimal(low2, high2), RoundingMode.DOWN));
-        }
-
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is Nan, so return Nan
-            ctx.i0 = $NaN_HIGH;
-            return 0L;
-        }
-
-        boolean signed1 = $isSigned(leftSevenBits1);
-        boolean signed2 = $isSigned(leftSevenBits2);
-        if (signed1 != signed2) {
-            // one side is positive, the other negative, either (-x * +inf == -inf)
-            // or (+x * -inf == -inf)
-            ctx.i0 = $NEG_INFINITY_HIGH;
-            return 0L;
-        } else {
-            // both sides are positive, one is infinite (x * +inf == +inf),
-            // or both sides are negative (-x * -inf == +inf)
-            ctx.i0 = $POS_INFINITY_HIGH;
-            return 0L;
-        }
+    public static long $fromUnsignedLong(Ctx ctx, long value) {
+        return Number.convU64toD128(value, ctx);
     }
 
-    /**
-     * Return the modulus of two Dec128 values, each represented by an IEEE-754-2008 64-bit decimal
-     * packed into two {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param low1   the low 64-bits of the target IEEE-754-2008 128-bit decimal dividend
-     * @param high1  the high 64-bits of the target IEEE-754-2008 128-bit decimal dividend
-     * @param low2   the low 64-bits of the IEEE-754-2008 128-bit decimal divisor
-     * @param high2  the high 64-bits of the IEEE-754-2008 128-bit decimal divisor
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long} value
-     */
-    public static long $mod(Ctx ctx, long low1, long high1, long low2, long high2) {
-        int     leftSevenBits1 = $leftmost7Bits(high1);
-        int     leftSevenBits2 = $leftmost7Bits(high2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            BigDecimal target  = $toBigDecimal(low1, high1);
-            BigDecimal divisor = $toBigDecimal(low2, high2);
-            BigDecimal bigR    = target.remainder(divisor, MathContext.DECIMAL128);
-            return $toLongBits(ctx, bigR.signum() >= 0 ? bigR : bigR.add(divisor));
-        }
-        // either side is infinity or NaN so return NaN
-        ctx.i0 = $NaN_HIGH;
-        return 0L;
+    @Override
+    protected long $toInteger(Ctx ctx, int width, boolean signed, boolean checked,
+                              Rounding direction) {
+        return $integer($lowBits, $highBits, ctx, width, signed, checked, direction);
     }
 
-    /**
-     * Multiply two Dec128 values, each represented by an IEEE-754-2008 64-bit decimal packed into
-     * two {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param low1   the low 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param high1  the high 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param low2   the low 64-bits of the IEEE-754-2008 128-bit decimal to multiply the target
-     *               value by
-     * @param high2  the high 64-bits of the IEEE-754-2008 128-bit decimal to multiply the target
-     *               value by
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long} value
-     */
-    public static long $mul(Ctx ctx, long low1, long high1, long low2, long high2) {
-        int     leftSevenBits1 = $leftmost7Bits(high1);
-        int     leftSevenBits2 = $leftmost7Bits(high2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-
-        if (finite1 && finite2) {
-            return $toLongBits(ctx, $toBigDecimal(low1, high1)
-                        .multiply($toBigDecimal(low2, high2)));
-        }
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is Nan, so return Nan
-            ctx.i0 = $NaN_HIGH;
-            return 0L;
-        }
-        // either side is infinity, if signs match return +Infinity else return -Infinity
-        ctx.i0 = $isSigned(leftSevenBits1) == $isSigned(leftSevenBits2)
-                    ? $POS_INFINITY_HIGH : $NEG_INFINITY_HIGH;
-        return 0L;
+    @Override
+    public long[] $toWords(Ctx ctx, boolean signed, Rounding direction) {
+        return $words($lowBits, $highBits, ctx, signed, direction);
     }
 
-    /**
-     * Negate a Dec128 value represented by an IEEE-754-2008 128-bit decimal packed into two
-     * {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx   the current {@link Ctx}
-     * @param low   the low 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param high  the high 64-bits of the target IEEE-754-2008 128-bit decimal value
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long}
-     */
-    public static long $neg(Ctx ctx, long low, long high) {
-        int leftSevenBits = $leftmost7Bits(low, high);
-        if ($isFinite(leftSevenBits)) {
-            BigDecimal big = $toBigDecimal(low, high);
-            return $toLongBits(ctx, big.negate());
+    public static long $toLong(long lo, long hi) {
+        if (!$finite(hi)) {
+            throw new ArithmeticException("Non-finite decimal");
         }
-        if ($isNaN(leftSevenBits)) {
-            ctx.i0 = high;
-            return low;
-        }
-        ctx.i0 = $isSigned(leftSevenBits)? $POS_INFINITY_HIGH : $NEG_INFINITY_HIGH;
-        return 0L;
+        return Number.convD128toI64(lo, hi, false, null);
     }
 
-    /**
-     * Subtract one Dec128 value from another, each represented by an IEEE-754-2008 64-bit decimal
-     * packed into two {@code long} values.
-     *
-     * <p>The low 64-bits of the result will be returned, the high 64-bits of the result will be set
-     * into the {@link Ctx#i0} field of the passed in context.
-     *
-     * @param ctx    the current {@link Ctx}
-     * @param low1   the low 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param high1  the high 64-bits of the target IEEE-754-2008 128-bit decimal value
-     * @param low2   the low 64-bits of the IEEE-754-2008 128-bit decimal to add to the target value
-     * @param high2  the high 64-bits of the IEEE-754-2008 128-bit decimal to add to the target value
-     *
-     * @return the low 64-bits of the resulting IEEE-754-2008 64-bit decimal packed into a
-     *         {@code long} value
-     */
-    public static long $sub(Ctx ctx, long low1, long high1, long low2, long high2) {
-        int     leftSevenBits1 = $leftmost7Bits(high1);
-        int     leftSevenBits2 = $leftmost7Bits(high2);
-        boolean finite1        = $isFinite(leftSevenBits1);
-        boolean finite2        = $isFinite(leftSevenBits2);
-        if (finite1 && finite2) {
-            return $toLongBits(ctx, $toBigDecimal(low1, high1)
-                        .subtract($toBigDecimal(low2, high2)));
-        }
-        if ($isNaN(leftSevenBits1) || $isNaN(leftSevenBits2)) {
-            // either side is NaN, so return NaN
-            ctx.i0 = $NaN_HIGH;
-            return 0L;
-        }
-        if (finite1) {
-            // low1/high1 is finite, then low2/high2 is +/- infinity, so return the opposite
-            // signed infinity
-            ctx.i0 = $isSigned(leftSevenBits2) ? $POS_INFINITY_HIGH : $NEG_INFINITY_HIGH;
-            return 0L;
-        }
-        if (finite2) {
-            // low2/high2 is finite, then low1/high1 is +/- infinity so return low1/high1
-            ctx.i0 = high1;
-            return low1;
-        }
-        // both sides are +/- infinity, if both have the same sign return NaN,
-        // else return low1/high1
-        if ($isSigned(leftSevenBits1) == $isSigned(leftSevenBits2)) {
-            ctx.i0 = $NaN_HIGH;
-            return 0L;
-        }
-        ctx.i0 = high1;
-        return low1;
+    // ----- decimal conversions -------------------------------------------------------------------
+
+    public static int $toDec32(long lo, long hi) {
+        return Number.convD128toD32(lo, hi);
     }
 
-    // ----- conversion ----------------------------------------------------------------------------
+    public static long $toDec64(long lo, long hi) {
+        return Number.convD128toD64(lo, hi);
+    }
 
     /**
      * Native implementation of:
      *     {@code Dec32 toDec32()}
      */
-    public static int toDec32$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        int leftSevenBits = $leftmost7Bits(thi$Lo, thi$Hi);
-        if ($isFinite(leftSevenBits)) {
-            return Dec32.$toIntBits(ctx, $toBigDecimal(thi$Lo, thi$Hi));
-        }
-        return $isInfinite(leftSevenBits)
-                ? $isSigned(leftSevenBits) ? Dec32.$NEG_INFINITY : Dec32.$POS_INFINITY
-                : Dec32.$NaN;
+    public static int toDec32$p(long lo, long hi, Ctx ctx) {
+        return Number.convD128toD32(lo, hi);
     }
 
     /**
      * Native implementation of:
      *     {@code Dec64 toDec64()}
      */
-    public static long toDec64$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        int leftSevenBits = $leftmost7Bits(thi$Lo, thi$Hi);
-        if ($isFinite(leftSevenBits)) {
-            return Dec64.$toLongBits(ctx, $toBigDecimal(thi$Lo, thi$Hi));
-        }
-        return $isInfinite(leftSevenBits)
-                ? $isSigned(leftSevenBits) ? Dec64.$NEG_INFINITY : Dec64.$POS_INFINITY
-                : Dec64.$NaN;
+    public static long toDec64$p(long lo, long hi, Ctx ctx) {
+        return Number.convD128toD64(lo, hi);
     }
 
     /**
      * Native implementation of:
      *     {@code Dec128 toDec128()}
      */
-    public static long toDec128$p(long thi$Lo, long thi$Hi, Ctx ctx) {
-        ctx.i0 = thi$Hi;
-        return thi$Lo;
+    public static long toDec128$p(long lo, long hi, Ctx ctx) {
+        ctx.i0 = hi;
+        return lo;
     }
-
-    // ----- internal JIT support ------------------------------------------------------------------
-
-    /**
-     * The internal compare method for two Dec128 values called by the compare methods generated
-     * in {@link org.xvm.javajit.builders.CommonBuilder#assembleConstCompare}
-     * and also in {@link TypeConstant#buildCompare}
-     *
-     * @param low1   the low 64 bits of the first value
-     * @param high1  the high 64 bits of the first value
-     * @param low2   the low bits of the second value
-     * @param high2  the high 64 bits of the second value
-     *
-     * @return a negative integer if the first Dec128 is lower than the second, zero if both Dec128
-     *         values are equal, or a positive integer if the first Dec128 is greater than the
-     *         second.
-     */
-    public static int $compare(long low1, long high1, long low2, long high2) {
-        return new Dec128(low1, high1).$compareForObjectOrder(new Dec128(low2, high2));
-    }
-
-    /**
-     * The internal equals method for two Dec128 values called by the equals methods generated
-     * in {@link org.xvm.javajit.builders.CommonBuilder#assembleConstEquals}
-     * and also in {@link TypeConstant#buildCompare}
-     *
-     * @param low1   the low 64 bits of the first Dec128
-     * @param high1  the high 64 bits of the first Dec128
-     * @param low2   the low 64 bits of the second Dec128
-     * @param high2  the high 64 bits of the second Dec128
-     *
-     * @return {@code true} if the two Dec128 values are equal, {@code false} otherwise.
-     */
-    public static boolean $equals(long low1, long high1, long low2, long high2) {
-        return $compare(low1, high1, low2, high2) == 0;
-    }
-
-    // ----- accessors -----------------------------------------------------------------------------
 
     @Override
+    public int toDec32$p(Ctx ctx) {
+        return $toDec32($lowBits, $highBits);
+    }
+
+    @Override
+    public long toDec64$p(Ctx ctx) {
+        return $toDec64($lowBits, $highBits);
+    }
+
+    @Override
+    public long toDec128$p(Ctx ctx) {
+        return toDec128$p($lowBits, $highBits, ctx);
+    }
+
+    // ----- binary conversions --------------------------------------------------------------------
+
+    /**
+     * Native implementation of:
+     *     {@code Float16 toFloat16()}
+     */
+    public static int $toFloat16(long lo, long hi, Ctx ctx) {
+        return Number.convD128toB16(lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code BFloat16 toBFloat16()}
+     */
+    public static int $toBFloat16(long lo, long hi, Ctx ctx) {
+        return Number.convD128toB16bf(lo, hi);
+    }
+
+    @Override
+    public float toFloat32$p(Ctx ctx) {
+        return $toFloat($lowBits, $highBits);
+    }
+
+    @Override
+    public double toFloat64$p(Ctx ctx) {
+        return $toDouble($lowBits, $highBits);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float64 toFloat64()}
+     */
+    public static double $toDouble(long lo, long hi) {
+        return Number.convD128toB64(lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float32 toFloat32()}
+     */
+    public static float $toFloat(long lo, long hi) {
+        return Number.convD128toB32(lo, hi);
+    }
+
+    public static int $toFloat16(long lo, long hi) {
+        return (Number.convD128toB16(lo, hi) & 0xFFFF);
+    }
+
+    public static int $toBFloat16(long lo, long hi) {
+        return (Number.convD128toB16bf(lo, hi) & 0xFFFF);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float8e5 toFloat8e5()}
+     */
+    public static int $toFloat8e5(long lo, long hi) {
+        return Number.convD128toB8e5(lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Float8e4 toFloat8e4()}
+     */
+    public static int $toFloat8e4(long lo, long hi) {
+        return Number.convD128toB8e4(lo, hi);
+    }
+
+    public static long $fromDouble(Ctx ctx, double value) {
+        return Number.convB64toD128(value, ctx);
+    }
+
+    public static long $fromFloat(Ctx ctx, float value) {
+        return Number.convB32toD128(value, ctx);
+    }
+
+    public static long $fromFloat16(Ctx ctx, int bits) {
+        return Number.convB16toD128(bits, ctx);
+    }
+
+    public static long $fromBFloat16(Ctx ctx, int bits) {
+        return Number.convB16bftoD128(bits, ctx);
+    }
+
+    public static long $fromFloat8e5(Ctx ctx, int bits) {
+        return Number.convB8e5toD128(bits, ctx);
+    }
+
+    public static long $fromFloat8e4(Ctx ctx, int bits) {
+        return Number.convB8e4toD128(bits, ctx);
+    }
+
+    public static long $parse(java.lang.String text, Ctx ctx) {
+        return Decimal128.parse(text, ctx);
+    }
+
+    public static int $stringLength(long lo, long hi) {
+        return Decimal128.stringLength(lo, hi);
+    }
+
+    public static java.lang.String $toString(long lo, long hi) {
+        return Decimal128.toString(lo, hi);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 exp()}
+     */
+    public static long $exp(long xl, long xh, Ctx ctx) {
+        return Decimal128.exp(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 log()}
+     */
+    public static long $log(long xl, long xh, Ctx ctx) {
+        return Decimal128.log(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 log2()}
+     */
+    public static long $log2(long xl, long xh, Ctx ctx) {
+        return Decimal128.log2(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 log10()}
+     */
+    public static long $log10(long xl, long xh, Ctx ctx) {
+        return Decimal128.log10(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 pow(Dec128 n)}
+     */
+    public static long $pow(long xl, long xh, Ctx ctx, long yl, long yh) {
+        return Decimal128.pow(xl, xh, ctx, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 sin()}
+     */
+    public static long $sin(long xl, long xh, Ctx ctx) {
+        return Decimal128.sin(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 cos()}
+     */
+    public static long $cos(long xl, long xh, Ctx ctx) {
+        return Decimal128.cos(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 tan()}
+     */
+    public static long $tan(long xl, long xh, Ctx ctx) {
+        return Decimal128.tan(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 asin()}
+     */
+    public static long $asin(long xl, long xh, Ctx ctx) {
+        return Decimal128.asin(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 acos()}
+     */
+    public static long $acos(long xl, long xh, Ctx ctx) {
+        return Decimal128.acos(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 atan()}
+     */
+    public static long $atan(long xl, long xh, Ctx ctx) {
+        return Decimal128.atan(xl, xh, ctx);
+    }
+
+    public static long $atan2(long xl, long xh, Ctx ctx, long yl, long yh) {
+        return Decimal128.atan2(xl, xh, ctx, yl, yh);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 deg2rad()}
+     */
+    public static long $deg2rad(long xl, long xh, Ctx ctx) {
+        return Decimal128.deg2rad(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 rad2deg()}
+     */
+    public static long $rad2deg(long xl, long xh, Ctx ctx) {
+        return Decimal128.rad2deg(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 sinh()}
+     */
+    public static long $sinh(long xl, long xh, Ctx ctx) {
+        return Decimal128.sinh(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 cosh()}
+     */
+    public static long $cosh(long xl, long xh, Ctx ctx) {
+        return Decimal128.cosh(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 tanh()}
+     */
+    public static long $tanh(long xl, long xh, Ctx ctx) {
+        return Decimal128.tanh(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 asinh()}
+     */
+    public static long $asinh(long xl, long xh, Ctx ctx) {
+        return Decimal128.asinh(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 acosh()}
+     */
+    public static long $acosh(long xl, long xh, Ctx ctx) {
+        return Decimal128.acosh(xl, xh, ctx);
+    }
+
+    /**
+     * Native implementation of:
+     *     {@code Dec128 atanh()}
+     */
+    public static long $atanh(long xl, long xh, Ctx ctx) {
+        return Decimal128.atanh(xl, xh, ctx);
+    }
+    @Override
     public int $getByteLength() {
-        return 16;
+        return $BYTE_LENGTH;
     }
 
     @Override
@@ -650,109 +1036,13 @@ public class Dec128 extends DecimalFPNumber {
         return $isZero($lowBits, $highBits);
     }
 
-    /**
-     * @return the significand of the decimal as a Java <code>BigInteger</code>
-     */
     public BigInteger $getSignificand() {
         return $getSignificand($lowBits, $highBits);
     }
 
-    /**
-     * @return the significand of the decimal as a Java <code>BigInteger</code>
-     */
-    public static BigInteger $getSignificand(long lowBits, long highBits) {
-        long nHBits = $ensureFiniteHighBits(highBits);
-        long nLBits = lowBits;
-
-        // get the first digit (most significant digit)
-        int nToG4 = (int) (nHBits >>> $G4_SHIFT);
-        int nD0   = (nToG4 & 0b011000) == 0b011000
-                ? (nToG4 & 0b000001) + 8
-                : (nToG4 & 0b000111);
-
-        // keep only the T portion of the high bits (the low bits are all part of the T portion)
-        nHBits &= $LS46BITS;
-
-        // process the remainder of the T portion in the high bits (except for the last 6 bits that
-        // overflowed from the low bits)
-        long nHSig = nD0;
-        if (nHSig != 0 || nHBits != 0) {
-            for (int of = 36; of >= 0; of -= 10) {
-                nHSig = nHSig * 1000 + $decletToInt((int) (nHBits >>> of));
-            }
-        }
-
-        // process the T portion in the low bits (including the 6 LSBs of the high bits)
-        long nLSig = 0;
-        if (nHSig != 0 || nLBits != 0) {
-            // grab the 6 bits from the 7th declet that overflowed to the "high bits" long, and
-            // combine those with the highest 4 bits from the "low bits" long
-            nHSig = nHSig * 1000 + $decletToInt((int) ((nHBits << 4) | (nLBits >>> 60)));
-
-            for (int of = 50; of >= 0; of -= 10) {
-                nLSig = nLSig * 1000 + $decletToInt((int) (nLBits >>> of));
-            }
-        }
-
-        // put the digits from the low and high bits together to form the full significand
-        BigInteger bintL = nLSig == 0 ? $BIGINT_ZERO : BigInteger.valueOf(nLSig);
-        return nHSig == 0 ? bintL : BigInteger.valueOf(nHSig).multiply($BIGINT_10_TO_18TH).add(bintL);
-    }
-
-    /**
-     * @return the exponent of the decimal as a Java <code>int</code>
-     */
+    @Override
     public int $getExponent() {
         return $getExponent($highBits);
-    }
-
-    /**
-     * Obtain the exponent of the decimal as a Java <code>int</code>
-     *
-     * @param highBits  the high 64-bits of a 128-bit IEEE-754-2008 decimal value
-     *
-     * @return the exponent of the decimal as a Java <code>int</code>
-     */
-    public static int $getExponent(long highBits) {
-        // a combination field is 17 bits (from bit 46 to bit 62), including 12 "pure" exponent bits
-        int nCombo = (int) ($ensureFiniteHighBits(highBits) >>> 46);
-        int nExp   = (nCombo & 0b0_11000_000000000000) == 0b0_11000_000000000000
-                ? (nCombo & 0b0_00110_000000000000) >>> 1
-                : (nCombo & 0b0_11000_000000000000) >>> 3;
-
-        // pull the rest of the exponent bits out of "pure" exponent section of the combo bits
-        // section, and unbias the exponent
-        return (nExp | nCombo & 0xFFF) - 6176;
-    }
-
-    // ----- conversions ---------------------------------------------------------------------------
-
-    @Override
-    public BigDecimal $toBigDecimal() {
-        BigDecimal dec = $dec;
-        if (dec == null && $isFinite()) {
-            dec = new BigDecimal($getSignificand(), -$getExponent(), MathContext.DECIMAL128);
-            $dec = dec = $isSigned() ? dec.negate() : dec;
-        }
-        return dec;
-    }
-
-    /**
-     * Convert a 128-bit IEEE-754-2008 decimal value to a {@link BigDecimal}
-     *
-     * @param low   the low 64-bits of the IEEE-754-2008 decimal value
-     * @param high  the high 64-bits of the IEEE-754-2008 decimal value
-     *
-     * @return a {@link BigDecimal} representation of the IEEE-754-2008 decimal value
-     */
-    public static BigDecimal $toBigDecimal(long low, long high) {
-        int leftSevenBits = $leftmost7Bits(low, high);
-        if ($isFinite(leftSevenBits)) {
-            BigDecimal dec = new BigDecimal($getSignificand(low, high), -$getExponent(high),
-                                            MathContext.DECIMAL128);
-            return $isSigned(leftSevenBits) ? dec.negate() : dec;
-        }
-        throw new IllegalArgumentException("Not a finite value");
     }
 
     // ----- Object methods ------------------------------------------------------------------------
@@ -787,103 +1077,20 @@ public class Dec128 extends DecimalFPNumber {
         return nHBits;
     }
 
-    /**
-     * Convert a Java BigDecimal to an IEEE 754 128-bit decimal contained in two Java {@code long}s.
-     *
-     * <p>This method will set the most significant 64-bits of the IEEE 754 128-bit decimal into the
-     * {@link Ctx#i0} field of the passed in context. The least significant 64-bits of the
-     * IEEE 754 128-bit decimal will be returned.
-     *
-     * @return the least significant 64-bits of the IEEE 754 128-bit decimal contained in a Java
-     *         {@code long} value.
-     */
-    public static long $toLongBits(Ctx ctx, BigDecimal dec) {
-        // get the sign
-        boolean fNeg;
-        switch (dec.signum()) {
-            case -1:
-                fNeg = true;
-                break;
-
-            case 0:
-                // this is cheating a little bit, but the value is zero, so just steal the bits from
-                // the well-known zero value
-                ctx.i0 = $POS_ZERO_MS64BITS;
-                return 0L;
-
-            case 1:
-                fNeg = false;
-                break;
-
-            default:
-                throw new IllegalStateException();
+    private static long $integer(long lo, long hi, Ctx ctx, int width, boolean signed,
+                                 boolean check, Rounding direction) {
+        try {
+            return Number.decimalInteger(lo, hi, ctx, width, signed, check, $mode(direction));
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
         }
+    }
 
-        // get the raw significand
-        BigInteger bint = dec.unscaledValue().abs();
-        if (bint.bitLength() > 114) {
-            // we have 113 bits for the significand, and the bitLength of a big integer includes an
-            // extra bit for a sign, so we know if the big integer needs more than 114 bits, that
-            // we can't translate that into a declet-based form that uses no more than 113 bits;
-            // note that we could still overflow, but we'll detect that only when we're done making
-            // all of the declets (because there should only be a single decimal digit value 0..9
-            // left at that point)
-            throw new OutOfBounds(ctx).$init(ctx, "significand is >34 digits: " + bint);
+    private static long[] $words(long lo, long hi, Ctx ctx, boolean signed, Rounding direction) {
+        try {
+            return Number.decimalWords(lo, hi, signed, $mode(direction));
+        } catch (ArithmeticException e) {
+            throw org.xtclang.ecstasy.Exception.$oob(ctx, e.getMessage());
         }
-
-        // get the biased exponent (the scale is basically a negative exponent)
-        int nExp = 6176 - dec.scale();
-        if (nExp < 0 || nExp >= 12288) {
-            throw new OutOfBounds(ctx).$init(ctx,
-                    "biased exponent is out of range [0,12288): " + nExp);
-        }
-
-        // now we're ready to produce the bits, starting with the 11 declets
-        long nHBits = 0;
-        long nLBits = 0;
-        for (int i = 0; i < 11 && bint.signum() > 0; ++i) {
-            BigInteger[] abintDivRem = bint.divideAndRemainder($BIGINT_THOUSAND);
-            BigInteger   bintTriad   = abintDivRem[1];
-
-            int nDeclet = $intToDeclet(bintTriad.intValue());
-            if (i < 6) {
-                nLBits |= ((long) nDeclet) << (i * 10);
-            } else if (i == 6) {
-                // split the declet across the high and low bits
-                nLBits |= ((long) nDeclet) << 60;
-                nHBits  = nDeclet >>> 4;            // rightmost 4 bits are in the "low bits" long
-            } else {
-                // declet 7 starts at bit 6 of the "high bits" long
-                nHBits |= ((long) nDeclet) << ((i - 7) * 10 + 6);
-            }
-
-            bint = abintDivRem[0];
-        }
-
-        // store the least significant 12 bits of the exponent into the combo field starting at G5
-        nHBits |=  (nExp & 0xFFFL) << 46;
-
-        // get remaining significand
-        int nSigRem = bint.intValueExact();
-        if (nSigRem > 9) {
-            throw new OutOfBounds(ctx).$init(ctx,
-                    "significand is >34 digits: " + dec.unscaledValue().abs());
-        }
-
-        // remaining significand of 8 or 9 is stored in G4 as 0 or 1, with remaining exponent stored
-        // in G2-G3, and G0-G1 both set to 1; otherwise, remaining significand (3 bits) is stored in
-        // G2-G4 with remaining exponent stored in G0-G1
-        int nGBits = nSigRem >= 8                                   // G01234
-                ? (0b11000 | (nSigRem & 0b00001) | ((nExp & 0b110000000_00000) >>> 11))
-                : (          (nSigRem & 0b00111) | ((nExp & 0b110000000_00000) >>>  9));
-        nHBits |= ((long) nGBits) << $G4_SHIFT;
-
-        // store the sign bit
-        if (fNeg) {
-            nHBits |= $SIGN_BIT;
-        }
-
-        ctx.i0 = nHBits;
-        return nLBits;
     }
 }

@@ -92,7 +92,7 @@ public class IIP_Div
     @Override
     protected void buildOptimizedBinary(BuildContext bctx, CodeBuilder code, RegisterInfo regTarget,
                                         RegisterInfo regArg) {
-        buildPrimitiveDiv(bctx, code, regTarget);
+        buildJavaPrimitiveDiv(bctx, code, regTarget);
     }
 
     @Override

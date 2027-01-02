@@ -36,19 +36,38 @@ const DecN
      */
     @Override
     construct(String text) {
-        construct DecN(new FPLiteral(text).toDecN().bits);
+        (Boolean success, DecN value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct DecN(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * Use the smallest power-of-two width, starting at 32 bits, that holds the value exactly.
+     *
+     * @return True iff the text represents a valid DecN
+     * @return the parsed DecN, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, DecN value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toDecN(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------
 
     @Override
     static DecN zero() {
-        TODO return 0.0;
+        return 0.0;
     }
 
     @Override
     static DecN one() {
-        TODO return 1.0;
+        return 1.0;
     }
 
     // ----- Number operations ---------------------------------------------------------------------
@@ -100,7 +119,7 @@ const DecN
         // from IEEE 754-2008:
         //   w    = k/16+4
         //   emax = 3×2^(w−1)
-        return 3 * (1 << byteLength / 16 + 3);
+        return IntN:3 << (exponentBitLength - 1);
     }
 
     @Override

@@ -1,7 +1,5 @@
 package org.xtclang.ecstasy.collections;
 
-import java.math.BigInteger;
-
 import java.util.Arrays;
 
 import org.xtclang.ecstasy.Exception;
@@ -270,7 +268,7 @@ public class ArrayᐸBitᐳ
         if ($delegate != null) {
             return $delegate.toIntN(ctx);
         }
-        return IntN.$box($toBigInteger(ctx, true));
+        return IntN.$box($toWords(ctx, 1));
     }
 
     /**
@@ -407,8 +405,7 @@ public class ArrayᐸBitᐳ
         if ($delegate != null) {
             return $delegate.toUIntN(ctx);
         }
-        BigInteger bi = new BigInteger(1, $toJavaByteArray(ctx));
-        return UIntN.$box(bi);
+        return UIntN.$box($toWords(ctx, 0));
     }
 
     /**
@@ -469,7 +466,7 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (int) ($storage[0] >> 56);
     }
 
     /**
@@ -484,14 +481,14 @@ public class ArrayᐸBitᐳ
         if (size != 8) {
             throw Exception.$oob(ctx, "\"size == 8\": size=" + size);
         }
-        return (int) ($storage[0] >>> 56);
+        return (int) ($storage[0] >> 56);
     }
 
     /**
      * The primitive implementation of:
      *     BFloat16 toBFloat16()
      */
-    public short toBFloat16$p(Ctx ctx) {
+    public int toBFloat16$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toBFloat16$p(ctx);
         }
@@ -506,7 +503,7 @@ public class ArrayᐸBitᐳ
      * The primitive implementation of:
      *     Float16 toFloat16()
      */
-    public short toFloat16$p(Ctx ctx) {
+    public int toFloat16$p(Ctx ctx) {
         if ($delegate != null) {
             return $delegate.toFloat16$p(ctx);
         }
@@ -744,44 +741,23 @@ public class ArrayᐸBitᐳ
     }
 
     /**
-     * Convert this bit array to a {@link BigInteger}.
-     *
-     * <p>Called by the JIT in from IntN and UIntN constructors
+     * Return the low-word-first representation for IntN and UIntN constructors.
      */
-    public BigInteger $toBigInteger(Ctx ctx, boolean signed) {
-        int bitCount = (int) size$get$p(ctx);
-
-        BigInteger bi;
-        if (bitCount == 64) {
-            if (signed) {
-                bi = BigInteger.valueOf($storage[0]);
-            } else {
-                bi = $toUnsignedBigInteger($storage[0]);
-            }
-        } else if (bitCount < 64) {
-            if (signed) {
-                bi =  BigInteger.valueOf($storage[0] >> (64 - bitCount));
-            } else {
-                bi = $toUnsignedBigInteger($storage[0] >>> (64 - bitCount));
-            }
-        } else {
-            if (signed) {
-                bi = new BigInteger($toJavaByteArray(ctx));
-            } else {
-                bi = new BigInteger(1, $toJavaByteArray(ctx));
-            }
+    public long[] $toWords(Ctx ctx, int signed) {
+        int bits = Math.toIntExact(size$get$p(ctx));
+        if (bits == 0) {
+            return new long[] {0};
         }
-        return bi;
-    }
-
-    private static BigInteger $toUnsignedBigInteger(long value) {
-        if (value >= 0L) {
-            return BigInteger.valueOf(value);
+        long[] words = new long[(bits + 63) >>> 6];
+        int shift = -bits & 63;
+        long prev = 0;
+        for (int i = 0; i < words.length; ++i) {
+            long v = $toLong(ctx, i);
+            words[words.length - 1 - i] = i == 0 && signed != 0 ? v >> shift
+                    : (v >>> shift) | (shift == 0 ? 0 : prev << -shift);
+            prev = v;
         }
-        int nHigh = (int) (value >>> 32);
-        int nLow  = (int) value;
-        return (BigInteger.valueOf(Integer.toUnsignedLong(nHigh))).shiftLeft(32).
-                add(BigInteger.valueOf(Integer.toUnsignedLong(nLow)));
+        return words;
     }
 
     // ---- Iterator implementation ----------------------------------------------------------------

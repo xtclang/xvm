@@ -1,8 +1,5 @@
 package org.xtclang._native.numbers;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
-
 import java.security.SecureRandom;
 
 import java.util.Random;
@@ -174,7 +171,7 @@ public class RTRandom extends nService {
      * Native implementation of: "Dec64&nbsp;dec64()"
      */
     public long dec64$p(Ctx ctx) {
-        return Dec64.$toLongBits(ctx, new BigDecimal(rnd().nextDouble(), MathContext.DECIMAL64));
+        return Dec64.$fromDouble(rnd().nextDouble());
     }
 
     /**

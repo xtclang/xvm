@@ -61,7 +61,7 @@ public class GP_Xor
                                      CodeBuilder  code,
                                      RegisterInfo regTarget,
                                      RegisterInfo regArg) {
-        buildPrimitiveXor(bctx, code, regTarget);
+        buildJavaPrimitiveXor(bctx, code, regTarget);
     }
 
     @Override

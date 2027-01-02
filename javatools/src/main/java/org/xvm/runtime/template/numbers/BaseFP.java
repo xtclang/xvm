@@ -8,6 +8,7 @@ import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
 
+import org.xvm.runtime.template.xEnum.EnumHandle;
 import org.xvm.runtime.template.xException;
 
 /**
@@ -78,16 +79,6 @@ public abstract class BaseFP
     }
 
     @Override
-    protected int constructFromString(Frame frame, String sText, int iReturn) {
-        try {
-            return frame.assignValue(iReturn, makeHandle(Double.valueOf(sText)));
-        } catch (NumberFormatException e) {
-            return frame.raiseException(
-                xException.illegalArgument(frame, "Invalid number \"" + sText + "\""));
-        }
-    }
-
-    @Override
     protected int constructFromBytes(Frame frame, byte[] ab, int cBytes, int iReturn) {
         return cBytes == f_cBits / 8
             ? frame.assignValue(iReturn, makeHandle(ab, cBytes))
@@ -115,6 +106,14 @@ public abstract class BaseFP
      */
     protected abstract ObjectHandle makeHandle(double dValue);
 
+    /**
+     * Preserve an omitted direction: conversions truncate, while round() uses ties away.
+     */
+    protected static RoundingMode mode(ObjectHandle direction) {
+        return direction == ObjectHandle.DEFAULT ? null
+                : Rounding.values()[((EnumHandle) direction).getOrdinal()].getMode();
+    }
+
     // ----- constants and fields ------------------------------------------------------------------
 
     /**
@@ -122,7 +121,7 @@ public abstract class BaseFP
      */
     enum Rounding {
         TiesToEven    (RoundingMode.HALF_EVEN),
-        TiesToAway    (RoundingMode.UP       ),
+        TiesToAway    (RoundingMode.HALF_UP  ),
         TowardPositive(RoundingMode.CEILING  ),
         TowardZero    (RoundingMode.DOWN     ),
         TowardNegative(RoundingMode.FLOOR    );

@@ -175,7 +175,11 @@ public class GP_DivRem
         ClassDesc    cdTarget   = regTarget.cd();
         TypeConstant typeTarget = regTarget.type();
 
-        if (cdTarget.isPrimitive()) {
+        if (NumberSupport.fp8Class(typeTarget) != null ||
+                typeTarget.isJitPrimitive() && (typeTarget.isA(bctx.pool().typeDecFPNumber()) ||
+                                                typeTarget.isA(bctx.pool().typeFloat128()))) {
+            buildFPDivRem(bctx, code, regTarget);
+        } else if (cdTarget.isPrimitive()) {
             if (!regTarget.isSingle()) {
                 throw new UnsupportedOperationException(toName(getOpCode())
                         + " operation on multi-slot");
@@ -183,11 +187,11 @@ public class GP_DivRem
             // perform a div, resulting quotient will be on the stack
             regTarget.load(code);
             bctx.loadArgument(code, m_nArgValue);
-            buildPrimitiveDiv(bctx, code, regTarget);
+            buildJavaPrimitiveDiv(bctx, code, regTarget);
             // store quotient
             bctx.storeValue(code, m_anRetValue[0], typeTarget);
             // calculate the remainder (leaving the result on the stack)
-            buildPrimitiveRemainder(bctx, code, regTarget, m_nArgValue, m_anRetValue[0]);
+            buildJavaPrimitiveRemainder(bctx, code, regTarget, m_nArgValue, m_anRetValue[0]);
             // store the remainder
             bctx.storeValue(code, m_anRetValue[1], typeTarget);
         } else if (typeTarget.isXvmPrimitive()) {
@@ -245,6 +249,48 @@ public class GP_DivRem
             bctx.storeValue(code, m_anRetValue[1], typeTarget);
         }
         return -1;
+    }
+
+    /**
+     * FP8, Float128 and decimal division round the result. Divrem needs the integral quotient
+     * and the remainder computed before any rounding of that quotient.
+     */
+    private void buildFPDivRem(BuildContext bctx, CodeBuilder code, RegisterInfo target) {
+        TypeConstant  type = target.type();
+        ClassDesc     cd   = bctx.builder.getCCDesc(type.getSingleUnderlyingClass(false).getType());
+        JitMethodDesc jmd  = findOpMethod(bctx, type).getJitDesc(bctx.typeSystem, type);
+
+        Builder.unboxIfNeeded(code, target.load(code), type);
+        bctx.loadCtx(code);
+        Builder.unboxIfNeeded(code, bctx.loadArgument(code, m_nArgValue), type);
+        code.invokestatic(cd, "$divrem", jmd.optimizedMD);
+
+        int          quotient  = m_anRetValue[0];
+        int          remainder = m_anRetValue[1];
+        RegisterInfo saved     = null;
+        if (quotient == A_IGNORE) {
+            // only the first word is on the stack, including for Dec128 and Float128
+            Builder.pop(code, jmd.optimizedMD.returnType());
+        } else {
+            bctx.loadFromContext(code, jmd, 0);
+            if (remainder != A_IGNORE && bctx.isProperty(quotient)) {
+                // a property setter can overwrite the context's remaining return slots
+                // save the remainder before the first assignment, preserving assignment order
+                bctx.loadFromContext(code, jmd, 1);
+                saved = bctx.storeTempRegister(code, remainder, type,
+                        jmd.getOptimizedReturn(1).flavor);
+            }
+            bctx.storeValue(code, quotient, type);
+        }
+
+        if (remainder != A_IGNORE) {
+            if (saved == null) {
+                bctx.loadFromContext(code, jmd, 1);
+            } else {
+                saved.load(code);
+            }
+            bctx.storeValue(code, remainder, type);
+        }
     }
 
     /**

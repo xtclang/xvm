@@ -57,7 +57,24 @@ const Float32
      */
     @Override
     construct(String text) {
-        construct Float32(new FPLiteral(text).toFloat32().bits);
+        (Boolean success, Float32 value, ParseFailure failure, Int offset) = parse(text);
+        if (!success) {
+            throw failure.exception(text, offset);
+        }
+        construct Float32(value.bits);
+    }
+
+    // ----- parsing -------------------------------------------------------------------------------
+
+    /**
+     * @return True iff the text represents a valid Float32
+     * @return the parsed Float32, or zero on failure
+     * @return the reason for failure, or None on success
+     * @return the zero-based error offset, or the length of the text on success
+     */
+    static (Boolean success, Float32 value, ParseFailure failure, Int offset) parse(String text) {
+        (Boolean ok, FPLiteral literal, ParseFailure reason, Int pos) = FPLiteral.parse(text);
+        return ok, literal.toFloat32(), reason, pos;
     }
 
     // ----- Numeric funky interface ---------------------------------------------------------------

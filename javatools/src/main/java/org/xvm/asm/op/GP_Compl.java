@@ -64,7 +64,7 @@ public class GP_Compl
     protected void buildOptimizedUnary(BuildContext bctx,
                                        CodeBuilder  code,
                                        RegisterInfo regTarget) {
-        buildPrimitiveCompl(bctx, code, regTarget);
+        buildJavaPrimitiveCompl(bctx, code, regTarget);
     }
 
     @Override

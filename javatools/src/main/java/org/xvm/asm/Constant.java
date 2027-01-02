@@ -252,7 +252,7 @@ public abstract class Constant
         case "numbers.Float64":
             return pool.ensureFloat64Constant(0.0);
         case "numbers.Float128":
-            return pool.ensureFloat128Constant(new byte[16]);
+            return pool.ensureFloat128Constant(0L, 0L);
         case "numbers.FloatN":
             throw new UnsupportedOperationException();
 

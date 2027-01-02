@@ -1,7 +1,5 @@
 package org.xtclang.ecstasy.numbers;
 
-import java.math.BigDecimal;
-
 import org.xtclang.ecstasy.text.String;
 
 import org.xvm.javajit.Ctx;
@@ -46,8 +44,8 @@ public class Int16 extends IntNumber {
     }
 
     @Override
-    public BigDecimal $toBigDecimal() {
-        return BigDecimal.valueOf($value);
+    protected long $lowWord() {
+        return $value;
     }
 
     // ----- debugging support ---------------------------------------------------------------------

@@ -13,7 +13,6 @@ import java.lang.constant.MethodHandleDesc;
 import java.lang.constant.MethodTypeDesc;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -798,7 +797,8 @@ public class CommonBuilder
         // is not present on Builder; TODO address this in a subsequent change
         switch (constant) {
         case LiteralConstant literal
-                when literal.getFormat() == Constant.Format.IntLiteral: {
+                when literal.getFormat() == Constant.Format.IntLiteral ||
+                     literal.getFormat() == Constant.Format.FPLiteral: {
             Integer      index = constants.computeIfAbsent(literal, _ -> constants.size());
             TypeConstant type  = literal.getType();
             ClassDesc    cd    = getCCDesc(type);
@@ -1432,8 +1432,9 @@ public class CommonBuilder
                             .putstatic(CD_this, name, cd);
                     } else if (constant instanceof LiteralConstant literal &&
                             (literal.getFormat() == Constant.Format.IntLiteral ||
+                             literal.getFormat() == Constant.Format.FPLiteral ||
                              literal.getFormat() == Constant.Format.Duration)) {
-                        // instantiate an IntLiteral or Duration using a String generated from a
+                        // instantiate a numeric literal or Duration using a String generated from a
                         // Java string from the LiteralConstant, and store into the static field
                         TypeConstant   type   = literal.getType();
                         ClassDesc      cd     = getCCDesc(type);
@@ -1642,6 +1643,7 @@ public class CommonBuilder
             case IdentityConstant _ -> CD_IdentityConstant;
             case LiteralConstant literal
                     when literal.getFormat() == Constant.Format.IntLiteral ||
+                         literal.getFormat() == Constant.Format.FPLiteral ||
                          literal.getFormat() == Constant.Format.Duration ->
                     getCCDesc(literal.getType());
             default -> throw new UnsupportedOperationException("unsupported constant: " + constant);
@@ -5440,25 +5442,23 @@ public class CommonBuilder
 
     protected void generateCode(MethodTypeDesc md, BuildContext bctx, CodeBuilder code) {
         String className = removeJitSuffix(bctx.className);
-        if (Arrays.stream(NO_JIT_LIST).noneMatch(className::endsWith)) {
-            // use the enclosing Ecstasy method name to cover all overloads and nested lambdas
-            MethodConstant methodId = bctx.methodStruct.getIdentityConstant();
-            while (methodId.isLambda() &&
-                    methodId.getNamespace() instanceof MethodConstant enclosingId) {
-                methodId = enclosingId;
-            }
+        // use the enclosing Ecstasy method name to cover all overloads and nested lambdas
+        MethodConstant methodId = bctx.methodStruct.getIdentityConstant();
+        while (methodId.isLambda() &&
+                methodId.getNamespace() instanceof MethodConstant enclosingId) {
+            methodId = enclosingId;
+        }
 
-            // a signature entry exempts one overload without disabling the others
-            Set<String> excluded = NO_JIT_METHODS.get(className);
-            String      name     = methodId.getName();
-            if (methodId.getNamespace() instanceof PropertyConstant prop) {
-                name = prop.getName();
-            }
-            if (excluded == null || !(excluded.contains(name) ||
-                                      excluded.contains(methodId.getSignature().getValueString()))) {
-                bctx.assembleCode(code);
-                return;
-            }
+        // a signature entry exempts one overload without disabling the others
+        Set<String> excluded = NO_JIT_METHODS.get(className);
+        String      name     = methodId.getName();
+        if (methodId.getNamespace() instanceof PropertyConstant prop) {
+            name = prop.getName();
+        }
+        if (excluded == null || !(excluded.contains(name) ||
+                                  excluded.contains(methodId.getSignature().getValueString()))) {
+            bctx.assembleCode(code);
+            return;
         }
 
         defaultLoad(code, md.returnType());
@@ -5486,12 +5486,6 @@ public class CommonBuilder
     private static final String InstanceInit = Instance + "$=";
 
     // ----- TEMPORARY -----------------------------------------------------------------------------
-
-    private static final String[] NO_JIT_LIST = new String[] {
-        "org.xtclang.ecstasy.numbers.DecN",     // TODO: constant loading
-        "org.xtclang.ecstasy.numbers.Float128", // TODO: constant loading
-        "org.xtclang.ecstasy.numbers.FloatN",   // TODO: constant loading
-    };
 
     private static final Map<String, Set<String>> NO_JIT_METHODS = Map.ofEntries(
         Map.entry("org.xtclang.ecstasy.collections.MapSet",

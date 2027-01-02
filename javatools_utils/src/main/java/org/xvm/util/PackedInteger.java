@@ -984,88 +984,88 @@ public class PackedInteger
      * The PackedInteger for the value <code>0</code>. Also used as the smallest 1-, 2-, 4-, 8-, 16-,
      * and 32-byte <b>un</b>signed integer value.
      */
-    public static final PackedInteger ZERO       = valueOf(0L);
+    public static final PackedInteger ZERO        = valueOf(0L);
     /**
      * The PackedInteger for the value <code>1</code>.
      */
-    public static final PackedInteger ONE        = valueOf(1L);
+    public static final PackedInteger ONE         = valueOf(1L);
     /**
      * The PackedInteger for the value <code>-1</code>.
      */
-    public static final PackedInteger NEG_ONE    = valueOf(-1L);
+    public static final PackedInteger NEG_ONE     = valueOf(-1L);
 
     /**
      * Smallest 1-byte (8-bit) signed integer value.
      */
-    public static final PackedInteger SINT1_MIN  = valueOf(-0x80L);
+    public static final PackedInteger INT8_MIN    = valueOf(-0x80L);
     /**
      * Smallest 2-byte (16-bit) signed integer value.
      */
-    public static final PackedInteger SINT2_MIN  = valueOf(-0x8000L);
+    public static final PackedInteger INT16_MIN   = valueOf(-0x8000L);
     /**
      * Smallest 4-byte (32-bit) signed integer value.
      */
-    public static final PackedInteger SINT4_MIN  = valueOf(-0x80000000L);
+    public static final PackedInteger INT32_MIN   = valueOf(-0x80000000L);
     /**
      * Smallest 8-byte (64-bit) signed integer value.
      */
-    public static final PackedInteger SINT8_MIN  = valueOf(-0x8000000000000000L);
+    public static final PackedInteger INT64_MIN   = valueOf(-0x8000000000000000L);
     /**
      * Smallest 16-byte (128-bit) signed integer value.
      */
-    public static final PackedInteger SINT16_MIN = new PackedInteger(new BigInteger("-8" + "0".repeat(31), 16));
+    public static final PackedInteger INT128_MIN  = new PackedInteger(new BigInteger("-8" + "0".repeat(31), 16));
     /**
      * Smallest N-byte signed integer value (arbitrary 1KB limit).
      */
-    public static final PackedInteger SINTN_MIN = new PackedInteger(new BigInteger("-8" + "0".repeat(2047), 16));
+    public static final PackedInteger INTN_MIN    = new PackedInteger(new BigInteger("-8" + "0".repeat(2047), 16));
     /**
      * Largest 1-byte (8-bit) signed integer value.
      */
-    public static final PackedInteger SINT1_MAX  = valueOf(0x7F);
+    public static final PackedInteger INT8_MAX    = valueOf(0x7F);
     /**
      * Largest 2-byte (16-bit) signed integer value.
      */
-    public static final PackedInteger SINT2_MAX  = valueOf(0x7FFF);
+    public static final PackedInteger INT16_MAX   = valueOf(0x7FFF);
     /**
      * Largest 4-byte (32-bit) signed integer value.
      */
-    public static final PackedInteger SINT4_MAX  = valueOf(0x7FFF_FFFF);
+    public static final PackedInteger INT32_MAX   = valueOf(0x7FFF_FFFF);
     /**
      * Largest 8-byte (64-bit) signed integer value.
      */
-    public static final PackedInteger SINT8_MAX  = valueOf(0x7FFF_FFFF_FFFF_FFFFL);
+    public static final PackedInteger INT64_MAX   = valueOf(0x7FFF_FFFF_FFFF_FFFFL);
     /**
      * Largest 16-byte (128-bit) signed integer value.
      */
-    public static final PackedInteger SINT16_MAX = new PackedInteger(new BigInteger("7" + "F".repeat(31), 16));
+    public static final PackedInteger INT128_MAX  = new PackedInteger(new BigInteger("7" + "F".repeat(31), 16));
     /**
      * Largest N-byte signed integer value (arbitrary 1KB limit).
      */
-    public static final PackedInteger SINTN_MAX = new PackedInteger(new BigInteger("7" + "F".repeat(2047), 16));
+    public static final PackedInteger INTN_MAX    = new PackedInteger(new BigInteger("7" + "F".repeat(2047), 16));
     /**
      * Largest 1-byte (8-bit) unsigned integer value.
      */
-    public static final PackedInteger UINT1_MAX  = valueOf(0xFF);
+    public static final PackedInteger UINT8_MAX   = valueOf(0xFF);
     /**
      * Largest 2-byte (16-bit) unsigned integer value.
      */
-    public static final PackedInteger UINT2_MAX  = valueOf(0xFFFF);
+    public static final PackedInteger UINT16_MAX  = valueOf(0xFFFF);
     /**
      * Largest 4-byte (32-bit) unsigned integer value.
      */
-    public static final PackedInteger UINT4_MAX  = valueOf(0xFFFF_FFFFL);
+    public static final PackedInteger UINT32_MAX  = valueOf(0xFFFF_FFFFL);
     /**
      * Largest 8-byte (64-bit) unsigned integer value.
      */
-    public static final PackedInteger UINT8_MAX  = new PackedInteger(new BigInteger("F".repeat(16), 16));
+    public static final PackedInteger UINT64_MAX  = new PackedInteger(new BigInteger("F".repeat(16), 16));
     /**
      * Largest 16-byte (128-bit) unsigned integer value.
      */
-    public static final PackedInteger UINT16_MAX = new PackedInteger(new BigInteger("F".repeat(32), 16));
+    public static final PackedInteger UINT128_MAX = new PackedInteger(new BigInteger("F".repeat(32), 16));
     /**
      * Largest N-byte unsigned integer value (arbitrary 1KB limit).
      */
-    public static final PackedInteger UINTN_MAX = SINTN_MAX;
+    public static final PackedInteger UINTN_MAX   = new PackedInteger(new BigInteger("F".repeat(2048), 16));
 
     /**
      * Decimal "Kilo".

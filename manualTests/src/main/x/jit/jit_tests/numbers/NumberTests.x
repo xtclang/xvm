@@ -332,9 +332,10 @@ class NumberTests {
         // Decimals
         assert Dec32.one().sign == Positive;
         testSignDecimalFPNumber(Dec32.one(), Positive);
-        // TODO - test for negative zero
-        assert Dec32.zero().sign == Positive;
-        testSignDecimalFPNumber(Dec32.zero(), Positive);
+        assert (-Dec32.zero()).sign == Zero;
+        testSignDecimalFPNumber(-Dec32.zero(), Zero);
+        assert Dec32.zero().sign == Zero;
+        testSignDecimalFPNumber(Dec32.zero(), Zero);
         assert (-Dec32.one()).sign == Negative;
         testSignDecimalFPNumber(-Dec32.one(), Negative);
         assert (Dec32.PositiveInfinity).sign == Positive;
@@ -348,9 +349,10 @@ class NumberTests {
 
         assert Dec64.one().sign == Positive;
         testSignDecimalFPNumber(Dec64.one(), Positive);
-        // TODO - test for negative zero
-        assert Dec64.zero().sign == Positive;
-        testSignDecimalFPNumber(Dec64.zero(), Positive);
+        assert (-Dec64.zero()).sign == Zero;
+        testSignDecimalFPNumber(-Dec64.zero(), Zero);
+        assert Dec64.zero().sign == Zero;
+        testSignDecimalFPNumber(Dec64.zero(), Zero);
         assert (-Dec64.one()).sign == Negative;
         testSignDecimalFPNumber(-Dec64.one(), Negative);
         assert Dec64.PositiveInfinity.sign == Positive;
@@ -364,9 +366,10 @@ class NumberTests {
 
         assert Dec128.one().sign == Positive;
         testSignDecimalFPNumber(Dec128.one(), Positive);
-        // TODO - test for negative zero
-        assert Dec128.zero().sign == Positive;
-        testSignDecimalFPNumber(Dec128.zero(), Positive);
+        assert (-Dec128.zero()).sign == Zero;
+        testSignDecimalFPNumber(-Dec128.zero(), Zero);
+        assert Dec128.zero().sign == Zero;
+        testSignDecimalFPNumber(Dec128.zero(), Zero);
         assert (-Dec128.one()).sign == Negative;
         testSignDecimalFPNumber(-Dec128.one(), Negative);
         assert Dec128.PositiveInfinity.sign == Positive;
@@ -544,6 +547,8 @@ class NumberTests {
         // Decimals
         assert Dec32.one().negative == False;
         testNegativeDecimalFPNumber(Dec32.one(), False);
+        assert (-Dec32.zero()).negative == True;
+        testNegativeDecimalFPNumber(-Dec32.zero(), True);
         assert Dec32.zero().negative == False;
         testNegativeDecimalFPNumber(Dec32.zero(), False);
         assert (-Dec32.one()).negative == True;
@@ -559,6 +564,8 @@ class NumberTests {
 
         assert Dec64.one().negative == False;
         testNegativeDecimalFPNumber(Dec64.one(), False);
+        assert (-Dec64.zero()).negative == True;
+        testNegativeDecimalFPNumber(-Dec64.zero(), True);
         assert Dec64.zero().negative == False;
         testNegativeDecimalFPNumber(Dec64.zero(), False);
         assert (-Dec64.one()).negative == True;
@@ -574,6 +581,8 @@ class NumberTests {
 
         assert Dec128.one().negative == False;
         testNegativeDecimalFPNumber(Dec128.one(), False);
+        assert (-Dec128.zero()).negative == True;
+        testNegativeDecimalFPNumber(-Dec128.zero(), True);
         assert Dec128.zero().negative == False;
         testNegativeDecimalFPNumber(Dec128.zero(), False);
         assert (-Dec128.one()).negative == True;

@@ -13,7 +13,7 @@ module TestNumbers {
         testFloat16();
         testBFloat16();
         testFloat8();
-        testBinaryZeros();
+        testSignedZeros();
         smallFloats.run();
         testDec64();
         testInfinity();
@@ -208,7 +208,7 @@ module TestNumbers {
         } catch (Exception e) {}
     }
 
-    void testBinaryZeros() {
+    void testSignedZeros() {
         void check(FPNumber plus, FPNumber minus) {
             assert plus.sign == Zero && !plus.negative;
             assert minus.sign == Zero && minus.negative;
@@ -223,6 +223,11 @@ module TestNumbers {
         check(new Float128(#00000000000000000000000000000000),
               new Float128(#80000000000000000000000000000000));
         check(new FloatN(#0000), new FloatN(#8000));
+
+        check(Dec32.zero(), -Dec32.zero());
+        check(Dec64.zero(), -Dec64.zero());
+        check(Dec128.zero(), -Dec128.zero());
+        check(new DecN(#00000000), new DecN(#80000000));
     }
 
     void testFloat64() {
@@ -272,6 +277,8 @@ module TestNumbers {
 
         Float32 n1 = 4.2;
         console.print("n1=" + n1);
+        assert n1.toFloat64() == 4.19999980926513671875;
+        assert (-Float32.zero()).toFloat64().negative;
 
         Byte[]  bytes = n1.toByteArray();
         Float32 n11   = new Float32(bytes);
@@ -1040,10 +1047,6 @@ module TestNumbers {
  *     ?11111...   NaN
  *     011111...   +NaN
  *     111111...   -NaN
- *     0111111...  +sNaN
- *     1111111...  -sNaN
- *     0111110...  +qNaN
- *     1111110...  -qNaN
  */
 const Dec28(Bit[] bits) {
     construct(Bit[] bits) {

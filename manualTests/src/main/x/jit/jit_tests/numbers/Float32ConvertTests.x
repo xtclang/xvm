@@ -7,15 +7,18 @@ class Float32ConvertTests {
 
         testFloat32ToFloat32(-1000.456, -1000.456);
         testFloat32ToFloat32(1000.456, 1000.456);
-        testFloat32ToFloat64(-1000.456, -1000.456);
-        testFloat32ToFloat64(1000.456, 1000.456);
+        testFloat32ToFloat64(-1000.456, -1000.45599365234375);
+        testFloat32ToFloat64(1000.456, 1000.45599365234375);
+        testFloat32ToFloat64(1.0000001, 1.00000011920928955078125);
+        testFloat32ToFloat64(16777216.0, 16777216.0);
+        testFloat32ToFloat64(-Float32.zero(), -Float64.zero());
 
         testFloat32ToDec32(-1000.456, -1000.456);
         testFloat32ToDec32(1000.456, 1000.456);
-        testFloat32ToDec64(-1000.456, -1000.456);
-        testFloat32ToDec64(1000.456, 1000.456);
-        testFloat32ToDec128(-1000.456, -1000.456);
-        testFloat32ToDec128(1000.456, 1000.456);
+        testFloat32ToDec64(-1000.456, -1000.455993652344);
+        testFloat32ToDec64(1000.456, 1000.455993652344);
+        testFloat32ToDec128(-1000.456, -1000.45599365234375);
+        testFloat32ToDec128(1000.456, 1000.45599365234375);
 
         testFloat32ToInt8(-200, 56);
         testFloat32ToInt8(-128.4, -128);
@@ -41,10 +44,10 @@ class Float32ConvertTests {
         testFloat32ToInt8Rounding(-11.1, -11, TiesToEven);
         testFloat32ToInt8Rounding(-11.5, -12, TiesToEven);
         testFloat32ToInt8Rounding(-11.9, -12, TiesToEven);
-        testFloat32ToInt8Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat32ToInt8Rounding(10.1, 10, TiesToAway);
         testFloat32ToInt8Rounding(10.5, 11, TiesToAway);
         testFloat32ToInt8Rounding(10.9, 11, TiesToAway);
-        testFloat32ToInt8Rounding(-10.1, -11, TiesToAway);
+        testFloat32ToInt8Rounding(-10.1, -10, TiesToAway);
         testFloat32ToInt8Rounding(-10.5, -11, TiesToAway);
         testFloat32ToInt8Rounding(-10.9, -11, TiesToAway);
         testFloat32ToInt8Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -92,10 +95,10 @@ class Float32ConvertTests {
         testFloat32ToInt16Rounding(-11.1, -11, TiesToEven);
         testFloat32ToInt16Rounding(-11.5, -12, TiesToEven);
         testFloat32ToInt16Rounding(-11.9, -12, TiesToEven);
-        testFloat32ToInt16Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat32ToInt16Rounding(10.1, 10, TiesToAway);
         testFloat32ToInt16Rounding(10.5, 11, TiesToAway);
         testFloat32ToInt16Rounding(10.9, 11, TiesToAway);
-        testFloat32ToInt16Rounding(-10.1, -11, TiesToAway);
+        testFloat32ToInt16Rounding(-10.1, -10, TiesToAway);
         testFloat32ToInt16Rounding(-10.5, -11, TiesToAway);
         testFloat32ToInt16Rounding(-10.9, -11, TiesToAway);
         testFloat32ToInt16Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -119,11 +122,12 @@ class Float32ConvertTests {
         testFloat32ToInt16WithBoundsCheck(32767.7, 32767, False);
         testFloat32ToInt16WithBoundsCheck(32768.1, 0, True);
 
-        testFloat32ToInt32(-2147483649.1, 2147483296);
+        testFloat32ToInt32(-2147483904.0, 2147483392);
+        testFloat32ToInt32(-2147483649.1, Int32.MinValue);
         testFloat32ToInt32(-100, -100);
         testFloat32ToInt32(0, 0);
         testFloat32ToInt32(100, 100);
-        testFloat32ToInt32(2147483648.1, -2147483296);
+        testFloat32ToInt32(2147483648.1, Int32.MinValue);
         testFloat32ToInt32Rounding(10.4, 10, TowardZero); // rounds towards zero
         testFloat32ToInt32Rounding(10.5, 10, TowardZero);
         testFloat32ToInt32Rounding(10.9, 10, TowardZero);
@@ -142,10 +146,10 @@ class Float32ConvertTests {
         testFloat32ToInt32Rounding(-11.1, -11, TiesToEven);
         testFloat32ToInt32Rounding(-11.5, -12, TiesToEven);
         testFloat32ToInt32Rounding(-11.9, -12, TiesToEven);
-        testFloat32ToInt32Rounding(10.1, 11, TiesToAway); // rounds up
+        testFloat32ToInt32Rounding(10.1, 10, TiesToAway);
         testFloat32ToInt32Rounding(10.5, 11, TiesToAway);
         testFloat32ToInt32Rounding(10.9, 11, TiesToAway);
-        testFloat32ToInt32Rounding(-10.1, -11, TiesToAway);
+        testFloat32ToInt32Rounding(-10.1, -10, TiesToAway);
         testFloat32ToInt32Rounding(-10.5, -11, TiesToAway);
         testFloat32ToInt32Rounding(-10.9, -11, TiesToAway);
         testFloat32ToInt32Rounding(10.4, 11, TowardPositive); // rounds towards +ve infinity
@@ -160,7 +164,8 @@ class Float32ConvertTests {
         testFloat32ToInt32Rounding(-10.4, -11, TowardNegative);
         testFloat32ToInt32Rounding(-10.5, -11, TowardNegative);
         testFloat32ToInt32Rounding(-10.9, -11, TowardNegative);
-        testFloat32ToInt32WithBoundsCheck(-2147483649.1, 0, True);
+        testFloat32ToInt32WithBoundsCheck(-2147483904.0, 0, True);
+        testFloat32ToInt32WithBoundsCheck(-2147483649.1, Int32.MinValue, False);
         testFloat32ToInt32WithBoundsCheck(-100, -100, False);
         testFloat32ToInt32WithBoundsCheck(0, 0, False);
         testFloat32ToInt32WithBoundsCheck(100, 100, False);
@@ -260,6 +265,7 @@ class Float32ConvertTests {
     void testFloat32ToFloat64(Float32 a, Float64 expected){
         Float64 b = a.toFloat64();
         assert b == expected;
+        assert b.negative == a.negative;
     }
 
     void testFloat32ToDec32(Float32 a, Dec32 expected){
