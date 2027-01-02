@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class GradleRuns(
     private val client: () -> LanguageClient?,
     private val progress: ConnectionProgress? = null,
-    private val gradle: Gradle = ToolingGradle,
+    private val gradle: Gradle = ToolingGradle(),
 ) : Closeable {
     /** The client's answers and the runs that are waited for. */
     private val waiting = ConcurrentHashMap.newKeySet<CompletableFuture<*>>()

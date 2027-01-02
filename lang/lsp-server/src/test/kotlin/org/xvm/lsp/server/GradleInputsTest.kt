@@ -187,23 +187,27 @@ class GradleInputsTest {
     @Tag("slow")
     fun `a real Gradle makes the input, fails with its own message, and stops when it is canceled`() {
         gradleBuild()
-        val first = build(ToolingGradle, "Ui").awaited()
+        val threads = CopyOnWriteArrayList<Thread>()
+        val gradle = ToolingGradle { run -> Thread.ofVirtual().unstarted(run).also(threads::add) }
+        val first = build(gradle, "Ui").awaited()
         assertThat(first.succeeded).describedAs(first.summary().toString()).isTrue()
         assertThat(made.resolve("page.txt")).hasContent("made")
 
         directory.resolve("page.in").writeText("broken")
-        assertThatThrownBy { build(ToolingGradle, "Ui").awaited() }
+        assertThatThrownBy { build(gradle, "Ui").awaited() }
             .rootCause()
             .hasMessageContaining("$TASK for Ui failed, so nothing was compiled")
             .hasMessageContaining("the page cannot be made: åäö")
 
         directory.resolve("page.in").writeText("wait")
         val waiting = CompletableFuture<Unit>()
-        val run = ToolingGradle.run(directory.toFile(), listOf(TASK)) { if (it == TASK) waiting.complete(Unit) }
+        val run = gradle.run(directory.toFile(), listOf(TASK)) { if (it == TASK) waiting.complete(Unit) }
         waiting.awaited()
         awaitAsserted { assertThat(directory.resolve("waits")).exists() }
         run.cancel(true)
         awaitAsserted { assertThat(directory.resolve("stopped")).exists() }
+        // Gradle still uses the directory after its task has stopped
+        awaitAsserted { assertThat(threads).noneMatch(Thread::isAlive) }
     }
 
     /** A build in the workspace with this repository's Gradle, whose task makes the page, or fails or waits, as its input says. */

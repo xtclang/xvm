@@ -17,6 +17,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ThreadFactory
 
 /** Tasks of the same name of a build tree's builds: [tasks], by their paths, with their builds' directories, and all [builds]. */
 internal data class GradleTasks(
@@ -75,8 +76,12 @@ internal class GradleFailure(
  * Gradle by its Tooling API, in the Gradle daemon that the build's wrapper asks for, which a command line's Gradle with the
  * same Java shares. It runs on the Java that the build or the user's Gradle settings choose, or else on the server's, which
  * is as new as the Ecstasy plugin needs.
+ *
+ * Each run has a thread of its own from [threads], which ends once Gradle has, also if the run was canceled.
  */
-internal object ToolingGradle : Gradle {
+internal class ToolingGradle(
+    private val threads: ThreadFactory = Thread.ofVirtual().name("gradle-run").factory(),
+) : Gradle {
     override fun run(
         root: File,
         tasks: List<String>,
@@ -135,34 +140,36 @@ internal object ToolingGradle : Gradle {
     ): CompletableFuture<T> {
         val result = CompletableFuture<T>()
         result.whenComplete { _, _ -> if (result.isCancelled) stop.cancel() }
-        Thread.ofVirtual().name("gradle-run").start {
-            // one stream, so that the end of the output is the end of both
-            val output = ByteArrayOutputStream()
-            val printed = { output.toString(Charsets.UTF_8) }
-            try {
-                val value =
-                    GradleConnector.newConnector().forProjectDirectory(root).connect().use { connection ->
-                        use(
-                            connection,
-                            {
-                                it
-                                    .withCancellationToken(stop.token())
-                                    .setStandardOutput(output)
-                                    .setStandardError(output)
-                            },
-                            printed,
-                        )
-                    }
-                result.complete(value)
-            } catch (_: BuildCancelledException) {
-                result.completeExceptionally(CancellationException())
-            } catch (e: GradleConnectionException) {
-                result.completeExceptionally(GradleFailure(failure(e, printed()), e))
-            } catch (e: Throwable) {
-                // an error too, as whoever waits for the result would wait forever
-                result.completeExceptionally(e)
+        val thread =
+            threads.newThread {
+                // one stream, so that the end of the output is the end of both
+                val output = ByteArrayOutputStream()
+                val printed = { output.toString(Charsets.UTF_8) }
+                try {
+                    val value =
+                        GradleConnector.newConnector().forProjectDirectory(root).connect().use { connection ->
+                            use(
+                                connection,
+                                {
+                                    it
+                                        .withCancellationToken(stop.token())
+                                        .setStandardOutput(output)
+                                        .setStandardError(output)
+                                },
+                                printed,
+                            )
+                        }
+                    result.complete(value)
+                } catch (_: BuildCancelledException) {
+                    result.completeExceptionally(CancellationException())
+                } catch (e: GradleConnectionException) {
+                    result.completeExceptionally(GradleFailure(failure(e, printed()), e))
+                } catch (e: Throwable) {
+                    // an error too, as whoever waits for the result would wait forever
+                    result.completeExceptionally(e)
+                }
             }
-        }
+        thread.start()
         return result
     }
 
@@ -183,6 +190,8 @@ internal object ToolingGradle : Gradle {
             .trim()
     }
 
-    /** How much of a failed Gradle's output its failure has. */
-    private const val SHOWN_LINES = 40
+    private companion object {
+        /** How much of a failed Gradle's output its failure has. */
+        const val SHOWN_LINES = 40
+    }
 }
