@@ -1572,12 +1572,15 @@ public abstract class TypeConstant
      * actual type {@code A<X<Y>, W<Z>>}, find out what is the actual type of the type parameter
      * "R".
      *
+     * @param typeActual   the actual type
+     * @param constFormal  the formal type parameter to resolve
+     *
      * @return the resolved actual type or null if there is no matching type parameter or
      *         tha actual type topology is not the same as this type and doesn't provide enough
      *         fidelity (e.g.: formal is {@code Array<R>} and actual is Object)
      */
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
-        return getUnderlyingType().resolveTypeParameter(typeActual, sFormalName);
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
+        return getUnderlyingType().resolveTypeParameter(typeActual, constFormal);
     }
 
     /**

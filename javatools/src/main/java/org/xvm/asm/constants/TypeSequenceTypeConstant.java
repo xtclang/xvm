@@ -105,7 +105,7 @@ public class TypeSequenceTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         return null;
     }
 

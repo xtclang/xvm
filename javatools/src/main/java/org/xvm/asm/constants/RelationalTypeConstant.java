@@ -418,7 +418,7 @@ public abstract class RelationalTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         typeActual = typeActual.resolveTypedefs();
 
         if (getFormat() != typeActual.getFormat()) {
@@ -434,19 +434,19 @@ public abstract class RelationalTypeConstant
 
         // check all four possibilities
         TypeConstant typeResult;
-        typeResult = constThis1.resolveTypeParameter(constThat1, sFormalName);
+        typeResult = constThis1.resolveTypeParameter(constThat1, constFormal);
         if (typeResult != null) {
             return typeResult;
         }
-        typeResult = constThis2.resolveTypeParameter(constThat2, sFormalName);
+        typeResult = constThis2.resolveTypeParameter(constThat2, constFormal);
         if (typeResult != null) {
             return typeResult;
         }
-        typeResult = constThis1.resolveTypeParameter(constThat2, sFormalName);
+        typeResult = constThis1.resolveTypeParameter(constThat2, constFormal);
         if (typeResult != null) {
             return typeResult;
         }
-        return constThis2.resolveTypeParameter(constThat1, sFormalName);
+        return constThis2.resolveTypeParameter(constThat1, constFormal);
     }
 
     @Override

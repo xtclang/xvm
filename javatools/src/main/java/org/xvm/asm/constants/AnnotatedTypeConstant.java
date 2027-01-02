@@ -19,6 +19,7 @@ import org.xvm.asm.Constant;
 import org.xvm.asm.ConstantPool;
 import org.xvm.asm.ErrorListener;
 import org.xvm.asm.GenericTypeResolver;
+import org.xvm.asm.PropertyStructure;
 
 import org.xvm.javajit.ModuleLoader;
 import org.xvm.javajit.TypeSystem;
@@ -175,8 +176,9 @@ public class AnnotatedTypeConstant
 
         Map<String, TypeConstant> mapResolve = new HashMap<>();
         for (Map.Entry<StringConstant, TypeConstant> entry : anno.getTypeParamsAsList()) {
-            String       sName = entry.getKey().getValue();
-            TypeConstant type  = typeInto.resolveTypeParameter(typeActual, sName);
+            String           sName   = entry.getKey().getValue();
+            PropertyConstant idParam = ((PropertyStructure) anno.getChild(sName)).getIdentityConstant();
+            TypeConstant     type    = typeInto.resolveTypeParameter(typeActual, idParam);
             if (type != null) {
                 mapResolve.put(sName, type);
             }

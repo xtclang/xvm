@@ -238,7 +238,7 @@ public class DifferenceTypeConstant
     }
 
     @Override
-    public TypeConstant resolveTypeParameter(TypeConstant typeActual, String sFormalName) {
+    public TypeConstant resolveTypeParameter(TypeConstant typeActual, FormalConstant constFormal) {
         typeActual = typeActual.resolveTypedefs();
 
         if (getFormat() != typeActual.getFormat()) {
@@ -248,7 +248,7 @@ public class DifferenceTypeConstant
         DifferenceTypeConstant that = (DifferenceTypeConstant) typeActual;
 
         // only use the first branch
-        return this.m_constType1.resolveTypeParameter(that.m_constType1, sFormalName);
+        return this.m_constType1.resolveTypeParameter(that.m_constType1, constFormal);
     }
 
     @Override
