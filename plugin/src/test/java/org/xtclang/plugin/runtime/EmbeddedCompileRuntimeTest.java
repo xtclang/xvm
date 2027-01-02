@@ -25,6 +25,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -197,6 +198,27 @@ class EmbeddedCompileRuntimeTest {
             } finally {
                 hook.set(null, null);
             }
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void aModuleIsOlderThanAnEditDuringItsCompile() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("first")), true, LOG));
+            final Field hook = beforeCompile(service.findRuntime(runtime, true).orElseThrow());
+            final var edited = new AtomicReference<Instant>();
+            hook.set(null, (Consumer<CountDownLatch>) _ -> edited.set(Instant.now()));
+            try {
+                assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("second")), true, LOG));
+            } finally {
+                hook.set(null, null);
+            }
+            final Instant written = Files.getLastModifiedTime(dir.resolve("second/Hello.xtc")).toInstant();
+            assertFalse(written.isAfter(edited.get()), () -> written + " after " + edited.get());
         } finally {
             service.close();
         }

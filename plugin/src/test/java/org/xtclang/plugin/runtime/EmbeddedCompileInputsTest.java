@@ -238,6 +238,18 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
+    void withoutRebuildAModuleCompilesAgainOnceALibraryIsNewer() throws IOException {
+        final String tests = "compileTestXtc";
+        final Path sources = project.resolve("src/main/x");
+        final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { static Int number() = 1; }");
+        Files.writeString(Files.createDirectories(project.resolve("src/test/x")).resolve("HelloTest.x"),
+            "module HelloTest { package hello import Hello; Int number() = hello.number(); }");
+        runner(tests).build();
+        Files.writeString(hello, "module Hello {}");
+        rejected(runner("-PxtcDefaultRebuild=false", tests), "COMPILER-");
+    }
+
+    @Test
     void withoutRebuildAModuleWhoseSourceIsGoneCannotBeImported() throws IOException {
         final Path sources = project.resolve("src/main/x");
         Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");

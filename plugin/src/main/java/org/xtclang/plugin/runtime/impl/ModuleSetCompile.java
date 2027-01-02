@@ -193,18 +193,20 @@ final class ModuleSetCompile {
 
     /**
      * Finds the modules that can be kept: as on the command line without --rebuild, those whose file is at least as new as
-     * everything in their source and resource directories, even if another compiler made it. Deletes the files that no
+     * everything in their source and resource directories, even if another compiler made it. Here it must also be as new as
+     * the other modules on the module path, which it may import. Deletes the files that no
      * module of this set has, such as one whose source is gone, and those that cannot be read, before the compile looks
      * for imports in the output directory.
      */
     private void findKept() {
         final var files = new HashSet<String>();
+        final long libraries = newestLibrary();
         for (int i = 0; i < modules.size(); i++) {
             final var module = new ModuleInfo(request.sourceFiles().get(i), false, resources, request.outputDir(),
                 request.qualifiedOutputName());
             final Path file = module.getBinaryFile().toPath();
             files.add(file.getFileName().toString());
-            if (module.isUpToDate()) {
+            if (module.isUpToDate() && module.getBinaryTimestamp() >= libraries) {
                 final Kept earlier = read(file);
                 if (earlier != null) {
                     kept.put(modules.get(i), earlier);
@@ -216,6 +218,16 @@ final class ModuleSetCompile {
                 delete(file.toPath(), "no source of this compile makes it");
             }
         }
+    }
+
+    private long newestLibrary() {
+        return request.modulePath().stream()
+            .filter(entry -> !entry.equals(request.outputDir()))
+            .flatMap(entry -> entry.isDirectory()
+                ? Stream.of(Objects.requireNonNullElse(entry.listFiles(DirRepository.ModulesOnly), new File[0]))
+                : Stream.of(entry))
+            .mapToLong(File::lastModified)
+            .max().orElse(0);
     }
 
     private @Nullable Kept read(final Path file) {
