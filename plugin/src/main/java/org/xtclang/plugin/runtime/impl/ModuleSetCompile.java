@@ -5,6 +5,7 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -29,6 +30,7 @@ import org.xvm.api.ModuleSet.SourceModule;
 import org.xvm.api.ModuleSet.Turn;
 import org.xvm.api.ModuleSet.Warnings;
 import org.xvm.api.ModuleSetBuild;
+import org.xvm.api.ModuleSetBuild.ModuleFile;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.api.ModuleSetBuild.Status;
@@ -63,6 +65,8 @@ final class ModuleSetCompile {
     private final List<SourceModule> modules;
     // the level of what the compile prints only if its task is verbose
     private final Level progress;
+    // the modules that the plan kept, whose files keep their times
+    private final Map<SourceModule, ModuleInfo> kept = new IdentityHashMap<>();
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
@@ -187,12 +191,19 @@ final class ModuleSetCompile {
         if (!module.isUpToDate()) {
             return Plan.COMPILE;
         }
+        final File file = module.getBinaryFile();
         try {
-            return Plan.reuse(Files.readAllBytes(module.getBinaryFile().toPath()));
-        } catch (final IOException e) {
-            log.add(Level.INFO, "[plugin] [EMBEDDED] Compiling " + turn.name() + ", as its file cannot be read", e);
-            return Plan.COMPILE;
+            final var earlier = new ModuleFile(Files.readAllBytes(file.toPath()));
+            if (turn.name().equals(earlier.read().getIdentityConstant().getName())) {
+                kept.put(turn.sourceModule(), module);
+                return Plan.reuse(earlier.bytes());
+            }
+            log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " holds another module");
+        } catch (final IOException | RuntimeException e) {
+            // such as one of another version of the file format, after a change of javatools
+            log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " cannot be read: " + e);
         }
+        return Plan.COMPILE;
     }
 
     private void dropCompiler() {
@@ -251,6 +262,13 @@ final class ModuleSetCompile {
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());
             build.write(outputDir, naming).forEach(file -> log.add(progress, "[plugin] [EMBEDDED] Wrote " + file));
+            // a source that was edited since a kept module was checked must be newer than it in the next build
+            for (final Outcome outcome : build.outcomes()) {
+                if (outcome.status() == Status.REUSED) {
+                    final ModuleInfo module = kept.get(outcome.sourceModule());
+                    Files.setLastModifiedTime(module.getBinaryFile().toPath(), FileTime.fromMillis(module.getBinaryTimestamp()));
+                }
+            }
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);

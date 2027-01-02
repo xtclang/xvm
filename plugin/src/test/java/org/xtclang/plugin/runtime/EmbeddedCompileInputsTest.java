@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -206,11 +207,22 @@ class EmbeddedCompileInputsTest {
         final Path sources = project.resolve("src/main/x");
         Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
         runner().build();
-        final byte[] user = Files.readAllBytes(project.resolve("build/xtc/main/lib/User.xtc"));
+        final Path user = project.resolve("build/xtc/main/lib/User.xtc");
+        final byte[] bytes = Files.readAllBytes(user);
+        final var time = Files.getLastModifiedTime(user);
         final String kept = runner("-PxtcDefaultRebuild=false").build().getOutput();
         assertTrue(kept.contains("Compiled 0 of 2 module(s)"), kept);
-        assertArrayEquals(user, Files.readAllBytes(project.resolve("build/xtc/main/lib/User.xtc")));
-        Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
+        assertArrayEquals(bytes, Files.readAllBytes(user));
+        assertEquals(time.toMillis(), Files.getLastModifiedTime(user).toMillis());
+
+        Files.writeString(user, "not a module");
+        // strict would fail it for the warning about the file
+        final String damaged = runner("-PxtcDefaultRebuild=false", "-Plenient").build().getOutput();
+        assertTrue(damaged.contains("Compiled 1 of 2 module(s)"), damaged);
+        assertArrayEquals(bytes, Files.readAllBytes(user));
+
+        final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
+        Files.setLastModifiedTime(hello, FileTime.fromMillis(Files.getLastModifiedTime(user).toMillis() + 1000));
         final String edited = runner("-PxtcDefaultRebuild=false").build().getOutput();
         assertTrue(edited.contains("Compiled 2 of 2 module(s)"), edited);
     }

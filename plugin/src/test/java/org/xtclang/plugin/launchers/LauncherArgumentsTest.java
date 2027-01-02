@@ -68,16 +68,16 @@ class LauncherArgumentsTest {
     }
 
     @Test
-    void anEmbeddedTaskThatRunsForkedCompilesEveryModule() {
+    void withoutRebuildAForkedCompileKeepsModulesWhateverTheTasksMode() {
         final var project = ProjectBuilder.builder().build();
         project.setVersion("1.0");
         project.getPluginManager().apply(XtcPlugin.class);
         final var task = project.getTasks().named("compileXtc", XtcCompileTask.class).get();
         task.getRebuild().set(false);
-        task.getExecutionMode().set(ExecutionMode.ATTACHED);
-        assertFalse(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
-        task.getExecutionMode().set(ExecutionMode.EMBEDDED);
-        assertTrue(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+        for (final ExecutionMode mode : List.of(ExecutionMode.ATTACHED, ExecutionMode.EMBEDDED)) {
+            task.getExecutionMode().set(mode);
+            assertFalse(List.of(new ForkedCommandLineBuilder().buildCompilerArgs(task)).contains("--rebuild"));
+        }
     }
 
     @Test
