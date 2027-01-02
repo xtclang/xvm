@@ -293,7 +293,6 @@ final class ModuleSetCompile {
             if (isCancelled()) {
                 return List.of("cancelled");
             }
-            Files.deleteIfExists(recordFile());
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());

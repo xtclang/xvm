@@ -161,7 +161,8 @@ compiles all of them. A forked compile decides for each module, by whether its f
 and resources. An embedded one compares content, with a record that the last embedded compile left in
 `build/xtc/<sourceSet>/.xtc-compiled`. Without that record, as after a forked compile or a restore from the
 build cache, or if the task has `outputFilenames`, it compiles them. Warnings of kept modules are not
-repeated. Use Gradle's `--info` for compiler activity.
+repeated. A source that a module embeds as a `File` keeps the time that it had at the last compile. Use
+Gradle's `--info` for compiler activity.
 
 `showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile, except that what the
 compiler prints by itself, not as a diagnostic, stays in the build's log if the compile runs in the daemon. `verbose` prints what

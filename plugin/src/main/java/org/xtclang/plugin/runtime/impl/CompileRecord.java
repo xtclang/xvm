@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HexFormat;
@@ -39,10 +40,12 @@ record CompileRecord(String inputs, String outputs) {
     static @Nullable String inputs(final EmbeddedCompileRequest request, final ModulePathSplit split) {
         try {
             final var files = new TreeSet<Path>();
+            final var sources = new ArrayList<Path>();
             for (final File source : request.sourceFiles()) {
                 // the compiler takes a module's other sources from beside the file that a link leads to
                 addTree(source.toPath().toAbsolutePath().getParent(), files);
                 addTree(source.toPath().toRealPath().getParent(), files);
+                sources.add(source.toPath().toRealPath());
             }
             if (request.resourceDir() != null && request.resourceDir().isDirectory()) {
                 addTree(request.resourceDir().toPath(), files);
@@ -50,9 +53,11 @@ record CompileRecord(String inputs, String outputs) {
             // the output directory is on the module path once it exists
             final var libraries = split.input().stream().filter(entry -> !entry.equals(request.outputDir())).toList();
             final var digest = sha256();
-            for (final Object setting : List.of(split.key(), request.sourceFiles(), libraries, request.strict(),
+            for (final Object setting : List.of(split.key(), request.sourceFiles(), sources, libraries, request.strict(),
                     request.qualifiedOutputName(), Objects.toString(request.xtcVersion()),
-                    Objects.toString(request.timestamp()))) {
+                    Objects.toString(request.timestamp()),
+                    // where the libraries' index goes, of which a strict compile may fail
+                    Objects.toString(System.getenv("XTC_CACHE_DIR")), System.getProperty("xtc.cache.directory", ""))) {
                 update(digest, setting);
             }
             for (final Path file : files) {

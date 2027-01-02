@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -240,6 +241,20 @@ class EmbeddedCompileInputsTest {
         Files.setLastModifiedTime(hello, FileTime.fromMillis(0));
         compiles();
         keeps();
+    }
+
+    @Test
+    void withoutRebuildACompileThatFallsBackKeepsNoModule() throws IOException {
+        final Path hello = project.resolve("build/xtc/main/lib/Hello.xtc");
+        runner("-Ptime=2026-01-01T00:00:00Z").build();
+        final byte[] bytes = Files.readAllBytes(hello);
+        final String[] later = {"-PxtcDefaultRebuild=false", "-Ptime=2026-01-02T00:00:00Z"};
+        final String output = runner(later[0], later[1], "-Pflag=-Djava.security.properties=none").build().getOutput();
+        assertTrue(output.contains("run ATTACHED instead"), output);
+        final byte[] stamped = Files.readAllBytes(hello);
+        assertFalse(Arrays.equals(bytes, stamped));
+        runner(later).build();
+        assertArrayEquals(stamped, Files.readAllBytes(hello));
     }
 
     /** The compiler takes the other sources of a linked module from beside the file, and a directory with its entries. */
