@@ -60,7 +60,8 @@ interface XtcClientProtocol : LanguageClient {
 
     /**
      * Whether the server may run the Gradle build in the directory that [MayRunGradleParams] names, for an embedded build's
-     * inputs, an import or a command of the client's: whether the user trusts the workspace, which only the client knows.
+     * inputs, an import or a command of the client's: whether the user trusts it, which only the client knows. The build may be
+     * one that the workspace is only a part of, which the trust in the workspace does not cover.
      * The server shows a run for an embedded build's inputs as progress, which can cancel it; the client shows the others.
      */
     @JsonRequest("xtc/mayRunGradle")

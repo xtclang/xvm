@@ -18,8 +18,8 @@ suite('Gradle builds of a window', () => {
         assert.strictEqual(await may('outer/inner', false), true);
         assert.strictEqual(await may('outer/inner/part', false), true);
         assert.deepStrictEqual(asked, []);
-        assert.strictEqual(await may('outer', false), false);
-        // two that ask at once get one answer
+        // two that ask at once get one answer, a no as well, after which the next is asked again
+        assert.deepStrictEqual(await Promise.all([may('outer', false), may('outer', true)]), [false, false]);
         assert.deepStrictEqual(await Promise.all([may('outer', true), may('outer', false)]), [true, true]);
         assert.strictEqual(await may('outer', false), true);
         assert.deepStrictEqual(asked, ['outer', 'outer']);

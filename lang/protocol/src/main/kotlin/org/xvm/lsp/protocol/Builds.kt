@@ -17,7 +17,10 @@ data class BuildParams(
     val write: Boolean? = null,
 )
 
-/** `xtc/mayRunGradle` parameters: the directory [root], a file URI, of the Gradle build that the server is about to run. */
+/**
+ * `xtc/mayRunGradle` parameters: the root directory, [root], a file URI, of the Gradle build that the server is about to run.
+ * For a project that is a part of a build, it is the directory above it with that build's settings, by its real path.
+ */
 data class MayRunGradleParams(
     val root: String = "",
 )

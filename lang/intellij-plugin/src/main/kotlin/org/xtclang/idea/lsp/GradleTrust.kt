@@ -8,9 +8,13 @@ import com.intellij.util.concurrency.AppExecutorUtil
 import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 
 /** Which Gradle builds the language server may run, and with them their build scripts. */
 internal object GradleTrust {
+    /** The questions without an answer yet, by project and directory, each with the answers of all that wait for it. */
+    private val open = ConcurrentHashMap<Pair<Project, Path>, List<CompletableFuture<Boolean>>>()
+
     /**
      * Whether the build in the directory [root], a file URI, may run; asks the user for one outside what they trust, once
      * for all that ask at the same time, and not for one whose answer is canceled before its question is shown.
@@ -28,11 +32,21 @@ internal object GradleTrust {
                 if (isIn(directory, CompilerWorkspaceModels.roots(project)) || TrustedProjects.isProjectTrusted(directory)) {
                     answer.complete(true)
                 } else {
-                    invokeLater { if (!answer.isDone) answer.complete(ask(project, directory)) }
+                    val question = project to directory
+                    val waiting = open.merge(question, listOf(answer)) { others, own -> others + own }
+                    // the first asks for all
+                    if (waiting?.size == 1) invokeLater { settle(question) }
                 }
             }.onFailure(answer::completeExceptionally)
         }
         return answer
+    }
+
+    private fun settle(question: Pair<Project, Path>) {
+        val outcome = runCatching { open[question].orEmpty().any { !it.isDone } && ask(question.first, question.second) }
+        open.remove(question).orEmpty().forEach { answer ->
+            outcome.onSuccess(answer::complete).onFailure(answer::completeExceptionally)
+        }
     }
 
     /** Whether [directory] is one of [folders] or in one. */
@@ -48,8 +62,6 @@ internal object GradleTrust {
         directory: Path,
     ): Boolean {
         if (project.isDisposed) return false
-        // an answer since this was asked
-        if (TrustedProjects.isProjectTrusted(directory)) return true
         val allowed =
             MessageDialogBuilder
                 .yesNo(

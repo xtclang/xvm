@@ -236,6 +236,9 @@ Languages & Frameworks → Ecstasy → Build and Run**. The next build or run us
 reindexes. Build in Gradle mode goes through IntelliJ's Gradle integration, so the project's Gradle build
 must be linked. VS Code has the same shortcut for **Ecstasy: Select Build Mode**.
 
+Before the language server runs a Gradle build outside the project and the locations that you trust, such as
+one that the project is only a part of, the plugin asks.
+
 ### Running and debugging tests
 
 The language server lists each source module's xunit tests from its latest analysis, and the

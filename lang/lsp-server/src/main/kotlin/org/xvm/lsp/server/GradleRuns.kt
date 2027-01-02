@@ -114,9 +114,12 @@ internal class GradleRuns(
 
         private val SETTINGS = listOf("settings.gradle.kts", "settings.gradle", "settings.gradle.dcl")
 
-        /** The root of the build that Gradle runs in [directory]: the nearest directory with settings, at it or above it. */
-        private fun buildRoot(directory: File): File =
-            generateSequence(directory) { it.parentFile }
+        /**
+         * The root of the build that Gradle runs in [directory]: the nearest directory with settings, at it or above it, but
+         * not above a `buildSrc`, which is a build of its own.
+         */
+        fun buildRoot(directory: File): File =
+            generateSequence(directory) { each -> each.parentFile.takeUnless { directory.name == "buildSrc" } }
                 .firstOrNull { each -> SETTINGS.any { each.resolve(it).isFile } } ?: directory
 
         private fun real(directory: File): File = runCatching { directory.canonicalFile }.getOrDefault(directory)

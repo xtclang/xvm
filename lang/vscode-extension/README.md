@@ -753,7 +753,8 @@ complete editor launches that share one disposable profile/workspace, and verifi
 settings and user/workspace precedence. The native Settings UI groups
 Compiler, Language Service, Formatting, and Runtime and Logs. The effective status command
 reports saved origins, ignored scope overrides and connection changes awaiting restart.
-Untrusted and virtual workspaces are not supported; remote hosts are untested.
+Untrusted and virtual workspaces are not supported; remote hosts are untested. Before the extension runs a
+Gradle build outside the window's folders, such as one that a folder is only a part of, it asks.
 
 The playbook keeps its startup theme. For explicit theme comparisons, the Node/npm launcher accepts
 `--playbook --cases=X277 --theme="Default Light Modern"` and the optional `--lexical-baseline`.
