@@ -29,7 +29,7 @@ internal data class GradleTasks(
 internal interface Gradle {
     /**
      * Runs [tasks], by their paths, of the build in the directory [root], and says the path of each task as it starts to
-     * [started]. The result is what Gradle printed; it fails with a [GradleFailure], and canceling it stops Gradle.
+     * [started]. The result is the end of what Gradle printed; it fails with a [GradleFailure], and canceling it stops Gradle.
      */
     fun run(
         root: File,
@@ -143,8 +143,8 @@ internal class ToolingGradle(
         val thread =
             threads.newThread {
                 // one stream, so that the end of the output is the end of both
-                val output = ByteArrayOutputStream()
-                val printed = { output.toString(Charsets.UTF_8) }
+                val output = OutputEnd(KEPT_BYTES)
+                val printed = output::text
                 try {
                     val value =
                         GradleConnector.newConnector().forProjectDirectory(root).connect().use { connection ->
@@ -193,5 +193,38 @@ internal class ToolingGradle(
     private companion object {
         /** How much of a failed Gradle's output its failure has. */
         const val SHOWN_LINES = 40
+
+        /** How much of Gradle's output is kept, for a failure and the log: a build may print without end. */
+        const val KEPT_BYTES = 256 * 1024
     }
+}
+
+/** Keeps the last [limit] bytes written to it, or a few more, and no others. */
+internal class OutputEnd(
+    private val limit: Int,
+) : OutputStream() {
+    private val kept = ByteArrayOutputStream()
+    private var cut = false
+
+    override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
+
+    @Synchronized
+    override fun write(
+        bytes: ByteArray,
+        offset: Int,
+        length: Int,
+    ) {
+        kept.write(bytes, offset, length)
+        // rarely, as each cut copies what is kept
+        if (kept.size() > 2 * limit) {
+            val all = kept.toByteArray()
+            kept.reset()
+            kept.write(all, all.size - limit, limit)
+            cut = true
+        }
+    }
+
+    /** What is kept, from the start of a line where earlier output is gone. */
+    @Synchronized
+    fun text(): String = kept.toString(Charsets.UTF_8).let { if (cut) it.substringAfter('\n') else it }
 }
