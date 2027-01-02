@@ -2745,7 +2745,8 @@ public class ConstantPool
 
     @Override
     protected void dump(PrintWriter out, String sIndent) {
-        dumpStructureCollection(out, sIndent, "Constants", f_listConst);
+        // describing a constant can add other constants to the pool
+        dumpStructureCollection(out, sIndent, "Constants", new ArrayList<>(f_listConst));
     }
 
     // ----- Object methods ------------------------------------------------------------------------

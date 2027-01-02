@@ -15,12 +15,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.constants.NamedCondition;
+import org.xvm.asm.op.Return_0;
 
 import org.xvm.compiler.Compiler;
 import org.xvm.compiler.CompilerException;
@@ -404,7 +404,7 @@ public class FileStructureTest {
         testFileStructure(copy);
     }
 
-    @Test @Disabled("TODO: Re-enable test")
+    @Test
     public void testEmptyModule()
             throws IOException {
         FileStructure structfile = new FileStructure("Test");
@@ -418,7 +418,7 @@ public class FileStructureTest {
         testFileStructure(structfile);
     }
 
-    @Test @Disabled("TODO: Re-enable test")
+    @Test
     public void testMinimumModule()
             throws IOException {
         FileStructure structfile = new FileStructure("test");
@@ -427,7 +427,7 @@ public class FileStructureTest {
         testFileStructure(structfile);
     }
 
-    @Test @Disabled("TODO: Re-enable test")
+    @Test
     public void testBaseClass()
             throws IOException {
         FileStructure structfile = new FileStructure(Constants.ECSTASY_MODULE);
@@ -435,7 +435,7 @@ public class FileStructureTest {
         testFileStructure(structfile);
     }
 
-    @Test @Disabled
+    @Test
     public void testListClass()
             throws IOException {
         FileStructure structfile = new FileStructure(Constants.ECSTASY_MODULE);
@@ -449,7 +449,7 @@ public class FileStructureTest {
         testFileStructure(structfile);
     }
 
-    @Test @Disabled("TODO: Re-enable test")
+    @Test
     public void testMapClass()
             throws IOException {
         FileStructure    file    = new FileStructure(Constants.ECSTASY_MODULE);
@@ -594,7 +594,7 @@ public class FileStructureTest {
         return out.toByteArray();
     }
 
-    @Test @Disabled("TODO: Re-enable test")
+    @Test
     public void testFoo()
             throws IOException {
         FileStructure structfile = new FileStructure("test");
@@ -605,6 +605,7 @@ public class FileStructureTest {
         ClassStructure   structclass   = structpackage.createClass(Constants.Access.PUBLIC, Component.Format.CLASS, "Test", null);
         MethodStructure  structmethod  = structclass.createMethod(false, Constants.Access.PUBLIC, null,
             Parameter.NO_PARAMS, "foo", Parameter.NO_PARAMS, true, true);
+        structmethod.createCode().add(new Return_0());
 
         testFileStructure(structfile);
     }

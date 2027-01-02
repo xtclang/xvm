@@ -443,6 +443,9 @@ module TestNumbers {
         Dec64  n12  = new Dec64(bits);
         assert n12 == n1;
 
+        // the digits before the decimal point are optional
+        assert .5 == 0.5 && -.5 == -0.5 && .123e3 == 123.0;
+
         Dec64 n2 = n1 + 1;
         console.print("-1=" + n2);
         console.print("+1=" + (n2 - 1));
