@@ -163,10 +163,12 @@ class ServerHealthTest {
     fun `the server log has the all-clear at WARN, as the warning, and the queue's jobs only at DEBUG and TRACE`() {
         val logger = LoggerFactory.getLogger(ServerHealth::class.java) as Logger
         val levels = mutableListOf<String>()
+        // the servers of tests that run at the same time log to it too, such as of the heap after a garbage collection
+        val own = Thread.currentThread().name
         val appender =
             object : AppenderBase<ILoggingEvent>() {
                 override fun append(event: ILoggingEvent) {
-                    levels += event.level.toString()
+                    if (event.threadName == own) levels += event.level.toString()
                 }
             }.apply { start() }
         val before = logger.level
