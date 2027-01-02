@@ -8,6 +8,7 @@ import org.xvm.lsp.protocol.MayRunGradleParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.protocol.notImplemented
 import org.xvm.lsp.protocol.unwrapped
+import org.xvm.lsp.util.snapshot
 import java.io.Closeable
 import java.io.File
 import java.net.URI
@@ -97,7 +98,7 @@ internal class GradleRuns(
 
     override fun close() {
         closed = true
-        waiting.toList().forEach { it.cancel(true) }
+        waiting.snapshot().forEach { it.cancel(true) }
     }
 
     companion object {

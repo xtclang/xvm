@@ -4,6 +4,7 @@ import com.google.gson.JsonObject
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
+import org.xtclang.idea.snapshot
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -38,7 +39,7 @@ internal class CompilerImportService(
     }
 
     /** Fails the imports that run, for [reason], as a server that is gone answers no more. */
-    fun endAll(reason: String) = requests.toList().forEach { it.completeExceptionally(IllegalStateException(reason)) }
+    fun endAll(reason: String) = requests.snapshot().forEach { it.completeExceptionally(IllegalStateException(reason)) }
 
     fun ended(message: String) = outcome.set("$message\nLast import: ${Instant.now()}")
 
