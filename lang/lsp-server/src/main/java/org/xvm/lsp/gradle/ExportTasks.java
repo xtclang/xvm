@@ -28,14 +28,16 @@ public final class ExportTasks implements BuildAction<ExportTasks.Found> {
     }
 
     /**
-     * The export tasks' paths, with the directories of their builds, and the directories of all builds of the tree.
+     * The export tasks' paths, with the directories of their builds, and the directories of all builds of the tree; and, of
+     * each build where an older plugin's export could not be looked for, the directory and why.
      */
-    public record Found(LinkedHashMap<String, String> tasks, ArrayList<String> builds) implements Serializable {}
+    public record Found(LinkedHashMap<String, String> tasks, ArrayList<String> builds, LinkedHashMap<String, String> unknown)
+            implements Serializable {}
 
     @Override
     public Found execute(BuildController controller) {
         GradleBuild root  = controller.getBuildModel();
-        var         found = new Found(new LinkedHashMap<>(), new ArrayList<>());
+        var         found = new Found(new LinkedHashMap<>(), new ArrayList<>(), new LinkedHashMap<>());
         var         all   = new ArrayList<GradleBuild>();
         all.add(root);
         all.addAll(root.getEditableBuilds().getAll());
@@ -47,18 +49,28 @@ public final class ExportTasks implements BuildAction<ExportTasks.Found> {
             build.getProjects().getAll().stream()
                     .map(project -> controller.findModel(project, ExportTask.class))
                     .filter(Objects::nonNull).findFirst()
-                    .ifPresent(export -> found.tasks().put(export.getRootPath() + task, directory));
+                    .ifPresentOrElse(export -> found.tasks().put(export.getRootPath() + task, directory),
+                            () -> findByName(controller, build, directory, found));
         });
-        if (found.tasks().isEmpty()) {
-            // an older plugin has no such model. This one configures every task of the build
-            builds.forEach((directory, build) -> {
-                GradleProject project = controller.findModel(build.getRootProject(), GradleProject.class);
-                if (project != null) {
-                    project.getTasks().stream().filter(each -> each.getName().equals(task))
-                            .forEach(each -> found.tasks().put(each.getBuildTreePath(), directory));
-                }
-            });
-        }
         return found;
+    }
+
+    /**
+     * Finds the export of a build that says nothing of it: most often one without the plugin, or one with an older plugin.
+     * Gradle configures every task of the build's root project for it.
+     */
+    private void findByName(BuildController controller, GradleBuild build, String directory, Found found) {
+        GradleProject project;
+        try {
+            project = controller.findModel(build.getRootProject(), GradleProject.class);
+        } catch (RuntimeException e) {
+            // a task that cannot be configured, which is no concern of a build without the plugin
+            found.unknown().put(directory, String.valueOf(e.getMessage()));
+            return;
+        }
+        if (project != null) {
+            project.getTasks().stream().filter(each -> each.getName().equals(task))
+                    .forEach(each -> found.tasks().put(each.getBuildTreePath(), directory));
+        }
     }
 }

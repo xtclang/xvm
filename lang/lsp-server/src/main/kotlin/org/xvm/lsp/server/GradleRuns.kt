@@ -33,16 +33,24 @@ internal class GradleRuns(
     @Volatile
     private var closed = false
 
-    /** The build in the directory [root], a URI, once the client says that the user trusts it; fails where that is not so. */
+    /**
+     * The build in the directory [root], a URI, once the client says that the user trusts it; fails where that is not so. The
+     * client is asked about the directory whose scripts Gradle runs ([buildRoot]), by its real path, which Gradle then gets.
+     */
     fun trusted(root: String): CompletableFuture<TrustedBuild> =
-        waitFor((client() as? XtcClientProtocol)?.mayRunGradle(MayRunGradleParams(root)) ?: notImplemented())
-            .composeCancellable { allowed ->
-                if (allowed) {
-                    CompletableFuture.completedFuture(TrustedBuild(directory(root)))
-                } else {
-                    CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
+        waitFor(
+            // not on the connection's thread, as the directory may be on a slow disk
+            CompletableFuture.supplyAsync { real(directory(root)).let { it to buildRoot(it) } }.composeCancellable { (real, build) ->
+                val asked = MayRunGradleParams(build.toURI().toString())
+                ((client() as? XtcClientProtocol)?.mayRunGradle(asked) ?: notImplemented()).composeCancellable { allowed ->
+                    if (allowed) {
+                        CompletableFuture.completedFuture(TrustedBuild(real))
+                    } else {
+                        CompletableFuture.failedFuture(requestFailed("Trust this project to run its Gradle build"))
+                    }
                 }
-            }
+            },
+        )
 
     /** A build, in the directory [root], that the user trusts, so that Gradle may run it; [trusted] gives it. */
     inner class TrustedBuild internal constructor(
@@ -103,6 +111,15 @@ internal class GradleRuns(
 
     companion object {
         private val logger = LoggerFactory.getLogger(GradleRuns::class.java)
+
+        private val SETTINGS = listOf("settings.gradle.kts", "settings.gradle", "settings.gradle.dcl")
+
+        /** The root of the build that Gradle runs in [directory]: the nearest directory with settings, at it or above it. */
+        private fun buildRoot(directory: File): File =
+            generateSequence(directory) { it.parentFile }
+                .firstOrNull { each -> SETTINGS.any { each.resolve(it).isFile } } ?: directory
+
+        private fun real(directory: File): File = runCatching { directory.canonicalFile }.getOrDefault(directory)
 
         /** The directory that [uri], a build's, names, which on Windows may be on another machine or in WSL. */
         fun directory(uri: String): File = Path.of(URI(uri)).toFile()

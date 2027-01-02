@@ -14,11 +14,14 @@ import org.xvm.lsp.protocol.MayRunGradleParams
 import org.xvm.lsp.protocol.RunExitedParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.XtcClientProtocol
+import org.xvm.testing.awaitAsserted
 import org.xvm.testing.awaited
 import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createDirectories
+import kotlin.io.path.deleteExisting
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 
@@ -80,7 +83,8 @@ class GradleImportTest {
 
     @Test
     fun `an import configures no task but the export where the plugin says where that is`() {
-        listOf("one", "two").forEach { name ->
+        // the other has an older plugin, which says nothing of its export
+        listOf("one").forEach { name ->
             val script = directory.resolve("$name/build.gradle.kts")
             script.writeText(
                 """
@@ -103,14 +107,29 @@ class GradleImportTest {
                 """.trimIndent() + script.readText(),
             )
         }
+        directory.resolve("build.gradle.kts").writeText("tasks.register(\"broken\") { error(\"broken was configured\") }")
         assertThat(import()).isNotNull()
-        assertThat(joined).exists()
+        assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).hasSize(2)
+    }
+
+    @Test
+    fun `the client is asked about the build that Gradle runs, which a project of it does not name`() {
+        val project = directory.resolve("one/app").createDirectories()
+        val asked = CompletableFuture<String>()
+        val client = client({ asked.complete(it) }) { CompletableFuture.completedFuture(false) }
+        GradleRuns({ client }).use { runs ->
+            assertThatThrownBy { runs.trusted(uri(project)).awaited() }.rootCause().hasMessageContaining("Trust this project")
+            assertThat(Path.of(URI(asked.awaited()))).isEqualTo(project.parent.toRealPath())
+        }
     }
 
     @Test
     fun `an import once no build has the plugin leaves a model without modules`() {
         import()
         directory.resolve("settings.gradle.kts").writeText("")
+        // as an export by hand leaves it, without the joined one
+        directory.resolve(GradleImport.MODEL).writeText(joined.readText())
+        joined.deleteExisting()
         assertThat(import()).isEqualTo(joined)
         assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).isEmpty()
     }
@@ -125,13 +144,14 @@ class GradleImportTest {
 
     @Test
     fun `a second import of a build is refused while one runs, and one may start after a canceled one`() {
-        val asked = mutableListOf<CompletableFuture<Boolean>>()
+        val asked = CopyOnWriteArrayList<CompletableFuture<Boolean>>()
         val client = client { CompletableFuture<Boolean>().also(asked::add) }
         GradleRuns({ client }).use { runs ->
             val imports = GradleImport(runs)
             val params = ImportGradleParams(uri(directory))
             val first = imports.import(params)
             assertThatThrownBy { imports.import(params).awaited() }.rootCause().hasMessageContaining("already running")
+            awaitAsserted { assertThat(asked).hasSize(1) }
             first.cancel(true)
             assertThat(asked.single()).isCancelled()
             assertThat(imports.import(params)).isNotDone()
@@ -146,9 +166,12 @@ class GradleImportTest {
         return GradleRuns({ client }).use { GradleImport(it).import(ImportGradleParams(uri(directory), prepare)).awaited() }
     }
 
-    private fun client(allowed: () -> CompletableFuture<Boolean>): LanguageClient =
+    private fun client(
+        asked: (String) -> Unit = {},
+        allowed: () -> CompletableFuture<Boolean>,
+    ): LanguageClient =
         object : XtcClientProtocol, LanguageClient by mock(LanguageClient::class.java) {
-            override fun mayRunGradle(params: MayRunGradleParams) = allowed()
+            override fun mayRunGradle(params: MayRunGradleParams) = allowed().also { asked(params.root) }
 
             override fun runOutput(params: RunOutputParams) = Unit
 

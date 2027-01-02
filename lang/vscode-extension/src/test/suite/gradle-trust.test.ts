@@ -13,13 +13,14 @@ suite('Gradle builds of a window', () => {
         const kept = new Map<string, unknown>();
         const state = { get: (key: string, or: unknown) => kept.get(key) ?? or, update: async (key: string, value: unknown) => { kept.set(key, value); } } as unknown as vscode.Memento;
         const asked: string[] = [];
-        const may = (root: string, answer: boolean) => mayRunGradle(vscode.Uri.file(path.resolve('/work', root)).toString(), state, [folder('outer/inner')],
+        const may = (root: string, answer: boolean) => mayRunGradle(vscode.Uri.file(path.resolve('/work', root)).toString(), state, undefined, [folder('outer/inner')],
             async directory => { asked.push(path.basename(directory)); return answer; });
         assert.strictEqual(await may('outer/inner', false), true);
         assert.strictEqual(await may('outer/inner/part', false), true);
         assert.deepStrictEqual(asked, []);
         assert.strictEqual(await may('outer', false), false);
-        assert.strictEqual(await may('outer', true), true);
+        // two that ask at once get one answer
+        assert.deepStrictEqual(await Promise.all([may('outer', true), may('outer', false)]), [true, true]);
         assert.strictEqual(await may('outer', false), true);
         assert.deepStrictEqual(asked, ['outer', 'outer']);
     });

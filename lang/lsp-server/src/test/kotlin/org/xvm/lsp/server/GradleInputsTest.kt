@@ -245,7 +245,7 @@ class GradleInputsTest {
                 tasks: List<String>,
                 started: (String) -> Unit,
             ): CompletableFuture<String> {
-                assertThat(root).isEqualTo(directory.toFile())
+                assertThat(root).isEqualTo(directory.toRealPath().toFile())
                 ran += tasks
                 return result()
             }

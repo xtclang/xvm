@@ -10,6 +10,7 @@ import org.gradle.tooling.ProjectConnection
 import org.gradle.tooling.events.OperationType
 import org.gradle.tooling.events.ProgressListener
 import org.gradle.tooling.events.task.TaskStartEvent
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.gradle.ExportTasks
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -77,6 +78,9 @@ internal class GradleFailure(
  * same Java shares. It runs on the Java that the build or the user's Gradle settings choose, or else on the server's, which
  * is as new as the Ecstasy plugin needs.
  *
+ * Gradle looks at the files themselves, not at what its file watching has told it of them: a run may start right after the
+ * user saved a file, before the system has said that it changed, and would use the old one.
+ *
  * Each run has a thread of its own from [threads], which ends once Gradle has, also if the run was canceled.
  */
 internal class ToolingGradle(
@@ -105,6 +109,13 @@ internal class ToolingGradle(
     ): CompletableFuture<GradleTasks> =
         connected(root) { connection, prepare, _ ->
             val found = connection.action(ExportTasks(name)).also(prepare).run()
+            found.unknown().forEach { (build, reason) ->
+                logger.warn(
+                    "the Gradle build in {} is taken for one without the Ecstasy plugin, as its tasks cannot be listed: {}",
+                    build,
+                    reason,
+                )
+            }
             GradleTasks(found.tasks().mapValues { File(it.value) }, found.builds().map(::File))
         }
 
@@ -119,8 +130,8 @@ internal class ToolingGradle(
         return connected(root, source) { connection, prepare, _ ->
             connection
                 .newBuild()
-                .also(prepare)
                 .withArguments(arguments)
+                .also(prepare)
                 .setStandardInput(console.input)
                 .setStandardOutput(console.output)
                 .setStandardError(console.errors)
@@ -152,6 +163,7 @@ internal class ToolingGradle(
                                 connection,
                                 {
                                     it
+                                        .addArguments("--no-watch-fs")
                                         .withCancellationToken(stop.token())
                                         .setStandardOutput(output)
                                         .setStandardError(output)
@@ -191,6 +203,8 @@ internal class ToolingGradle(
     }
 
     private companion object {
+        private val logger = LoggerFactory.getLogger(ToolingGradle::class.java)
+
         /** How much of a failed Gradle's output its failure has. */
         const val SHOWN_LINES = 40
 
