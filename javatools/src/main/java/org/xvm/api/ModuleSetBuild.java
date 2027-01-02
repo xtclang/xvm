@@ -10,14 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-import java.text.Normalizer;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -31,6 +28,8 @@ import org.xvm.asm.ModuleStructure;
 import org.xvm.util.Hash;
 
 import static java.util.Objects.requireNonNull;
+
+import static org.xvm.util.Files.foldFileName;
 
 /**
  * What {@link ModuleCompiler#compileModuleSet} made of a {@link ModuleSet}: the outcome of each of
@@ -290,7 +289,7 @@ public final class ModuleSetBuild {
             // two names that differ only in case, or in how Unicode composes a letter, are one
             // file where the file system ignores that, as macOS's and Windows' ignore case by
             // default and macOS's composition too, so they are refused on every file system
-            Outcome other = named.putIfAbsent(folded(name), outcome);
+            Outcome other = named.putIfAbsent(foldFileName(name), outcome);
             if (other != null && (other.file() != null || outcome.file() != null)) {
                 String otherName = other.fileName(naming);
                 throw new FileSystemException(new File(dir, name).getPath(),
@@ -356,17 +355,6 @@ public final class ModuleSetBuild {
             }
             Files.delete(directory);
         }
-    }
-
-    /**
-     * @return the name without what a file system may ignore: its case, through upper case, as
-     *         "\u00DF" is "SS" there, and from lower case, as "\u1E9E" is "\u00DF" only there; and
-     *         how its letters are composed
-     */
-    private static String folded(String name) {
-        String composed = Normalizer.normalize(name, Normalizer.Form.NFC);
-        return Normalizer.normalize(
-                composed.toLowerCase(Locale.ROOT).toUpperCase(Locale.ROOT).toLowerCase(Locale.ROOT), Normalizer.Form.NFC);
     }
 
     /**

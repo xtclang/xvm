@@ -2,11 +2,11 @@ package org.xvm.lsp.adapter.xdk
 
 import com.google.gson.GsonBuilder
 import org.xvm.lsp.model.Diagnostic
+import org.xvm.util.Files.foldFileName
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
-import java.text.Normalizer
 import java.util.HexFormat
 
 /** One source module's outcome in an embedded build. */
@@ -160,9 +160,7 @@ internal object XdkBuild {
         val owners = mutableMapOf<String, String>()
         for (module in modules) {
             val file = output.artifact(module, directory)
-            val name = Normalizer.normalize(file.name, Normalizer.Form.NFC)
-            val key = Normalizer.normalize(name.lowercase().uppercase(), Normalizer.Form.NFC)
-            val earlier = owners.putIfAbsent(key, module)
+            val earlier = owners.putIfAbsent(foldFileName(file.name), module)
             if (earlier != null) {
                 throw IOException("Modules $earlier and $module would both use the output file $file")
             }
