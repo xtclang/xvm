@@ -9,7 +9,7 @@ const ALLOWED = 'xtc.allowedGradleRoots';
 /** The question that is open or was last, after which the next is asked. */
 let last: Promise<unknown> = Promise.resolve();
 
-/** The questions without an answer yet, by directory, each with the tokens of all that wait for its answer. */
+/** The requests without an answer yet, by their root, each with the tokens of all that wait for its answer. */
 const open = new Map<string, { answer: Promise<boolean>; tokens: (vscode.CancellationToken | undefined)[] }>();
 
 /**
@@ -21,23 +21,30 @@ const open = new Map<string, { answer: Promise<boolean>; tokens: (vscode.Cancell
 export async function mayRunGradle(root: string, state: vscode.Memento, token?: vscode.CancellationToken,
     folders: readonly vscode.WorkspaceFolder[] = vscode.workspace.workspaceFolders ?? [], ask = confirm): Promise<boolean> {
     if (!vscode.workspace.isTrusted) return false;
-    const directory = await real(vscode.Uri.parse(root).fsPath);
-    const trusted = await Promise.all(folders.map(folder => real(folder.uri.fsPath)));
-    if (trusted.some(folder => within(directory, folder))) return true;
-    const allowed = () => state.get<string[]>(ALLOWED, []);
-    if (allowed().includes(directory)) return true;
-    const asked = open.get(directory);
+    const asked = open.get(root);
     if (asked) {
         asked.tokens.push(token);
         return asked.answer;
     }
     const tokens = [token];
+    const answer = decide(root, state, folders, directory => tokens.every(each => each?.isCancellationRequested) ? Promise.resolve(false) : ask(directory))
+        .finally(() => open.delete(root));
+    open.set(root, { answer, tokens });
+    return answer;
+}
+
+async function decide(root: string, state: vscode.Memento, folders: readonly vscode.WorkspaceFolder[],
+    ask: (directory: string) => Promise<boolean>): Promise<boolean> {
+    const directory = await real(vscode.Uri.parse(root).fsPath);
+    const trusted = await Promise.all(folders.map(folder => real(folder.uri.fsPath)));
+    if (trusted.some(folder => within(directory, folder))) return true;
+    const allowed = () => state.get<string[]>(ALLOWED, []);
+    if (allowed().includes(directory)) return true;
     const answer = last.then(async () => {
-        if (tokens.every(each => each?.isCancellationRequested) || !await ask(directory)) return false;
+        if (!await ask(directory)) return false;
         await state.update(ALLOWED, [...allowed(), directory]);
         return true;
-    }).finally(() => open.delete(directory));
-    open.set(directory, { answer, tokens });
+    });
     last = answer.catch(() => undefined);
     return answer;
 }

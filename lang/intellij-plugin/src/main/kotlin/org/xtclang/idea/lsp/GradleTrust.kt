@@ -62,6 +62,8 @@ internal object GradleTrust {
         directory: Path,
     ): Boolean {
         if (project.isDisposed) return false
+        // another project's window may have asked about it since
+        if (TrustedProjects.isProjectTrusted(directory)) return true
         val allowed =
             MessageDialogBuilder
                 .yesNo(
