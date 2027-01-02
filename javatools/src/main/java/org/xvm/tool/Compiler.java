@@ -485,10 +485,8 @@ public class Compiler extends Launcher<CompilerOptions> {
             ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
             TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
 
-            for (String sModule : repoBuild.getModuleNames()) {
-                ModuleStructure module = repoBuild.loadModule(sModule);
-                module.getConstantPool().setNakedRefType(typeNakedRef);
-            }
+            repoBuild.getModuleNames().forEach(sModule ->
+                    repoBuild.loadModule(sModule).getConstantPool().setNakedRefType(typeNakedRef));
         }
     }
 
