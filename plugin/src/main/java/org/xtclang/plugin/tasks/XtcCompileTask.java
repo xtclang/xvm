@@ -379,6 +379,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         return new TreeMap<>(Map.of(
             "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
             "rebuild", getRebuild().get().toString(),
+            // which keeps modules by the rule of an attached compile
+            "fallback", keep && !getRebuild().get() && EmbeddedFallback.processReason(getAllJvmArgs().get()).isPresent()
+                ? "attached" : "",
             "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
             "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
             "javaEnvironment", tracked ? CompilerProcessOptions.environmentDigest() : ""));
