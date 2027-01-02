@@ -5,6 +5,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.slf4j.LoggerFactory
 import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.mapFailureCancellable
 import org.xvm.lsp.adapter.xdk.XdkBuildModel
@@ -58,7 +59,10 @@ internal class GradleImport(
                     is ResponseErrorException, is CancellationException -> reason
 
                     // of any other failure, such as of a file, the client would hear only of an internal error
-                    else -> requestFailed("The import failed: $reason")
+                    else -> {
+                        logger.warn("The import of {} failed", root, reason)
+                        requestFailed("The import failed: $reason")
+                    }
                 }
             }.also { import -> import.whenComplete { _, _ -> running -= root } }
     }
@@ -113,6 +117,8 @@ internal class GradleImport(
     }
 
     companion object {
+        private val logger = LoggerFactory.getLogger(GradleImport::class.java)
+
         /** The plugin's model of one build, in the build's directory. */
         const val MODEL = ".gradle/xtc/lsp-model.json"
 

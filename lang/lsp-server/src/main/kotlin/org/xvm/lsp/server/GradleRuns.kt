@@ -61,7 +61,7 @@ internal class GradleRuns(
         }
 
         /** The tasks named [name] of the builds in the build tree. */
-        fun find(name: String): CompletableFuture<GradleTasks> = waitFor(gradle.find(root, name))
+        fun find(name: String): CompletableFuture<GradleTasks> = logged(listOf("(find $name)"), gradle.find(root, name))
 
         /** Runs a command line's [arguments] with [console] as its input and output, until it ends or [stop] does. */
         fun command(
