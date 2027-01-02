@@ -53,13 +53,8 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
  * logger, which the task's thread gives it to once the compile is done.
  */
 final class ModuleSetCompile {
-    // a module that the plan kept: its file as it was, and when the plan looked whether its sources are newer
-    private record Kept(Path file, byte[] bytes, FileTime written, FileTime checked) {
-        // The compile writes the file again, and a source that was edited since must be newer than it in the next build.
-        // With other bytes, such as another version stamp, it also needs another time, or Gradle takes it for unchanged.
-        private void restoreTime(final ModuleFile now) throws IOException {
-            Files.setLastModifiedTime(file, Arrays.equals(bytes, now.bytes()) ? written : checked);
-        }
+    // a module that the plan kept: its file as it was
+    private record Kept(byte[] bytes, FileTime written) {
     }
 
     private static final int DEFAULT_ERROR_LIMIT = 100;
@@ -68,6 +63,8 @@ final class ModuleSetCompile {
     // second for a few errors of a source too, which then cost the next compile a warm compiler
     private static final Set<String> INTERNAL_ERRORS = Set.of(EmbeddingSupport.ERR_INTERNAL, Compiler.FATAL_ERROR);
 
+    // before any source is read or looked at
+    private final FileTime started = FileTime.from(Instant.now());
     private final EmbeddedCompileRequest request;
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
@@ -193,7 +190,6 @@ final class ModuleSetCompile {
      * set that it imports did.
      */
     private Plan keepIfUpToDate(final Turn turn) {
-        final var checked = FileTime.from(Instant.now());
         if (turn.imports().values().stream().anyMatch(imported -> imported.status() != Status.REUSED)) {
             return Plan.COMPILE;
         }
@@ -207,7 +203,7 @@ final class ModuleSetCompile {
             final FileTime written = Files.getLastModifiedTime(file.toPath());
             final var earlier = new ModuleFile(Files.readAllBytes(file.toPath()));
             if (turn.name().equals(earlier.read().getIdentityConstant().getName())) {
-                kept.put(turn.sourceModule(), new Kept(file.toPath(), earlier.bytes(), written, checked));
+                kept.put(turn.sourceModule(), new Kept(earlier.bytes(), written));
                 return Plan.reuse(earlier.bytes());
             }
             log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " holds another module");
@@ -275,8 +271,8 @@ final class ModuleSetCompile {
             Files.createFile(request.publicationMarker().toPath());
             build.write(outputDir, naming).forEach(file -> log.add(progress, "[plugin] [EMBEDDED] Wrote " + file));
             for (final Outcome outcome : build.outcomes()) {
-                if (outcome.status() == Status.REUSED) {
-                    kept.get(outcome.sourceModule()).restoreTime(outcome.file());
+                if (outcome.file() != null) {
+                    Files.setLastModifiedTime(outputDir.toPath().resolve(outcome.fileName(naming)), time(outcome));
                 }
             }
         } catch (final IOException e) {
@@ -285,6 +281,14 @@ final class ModuleSetCompile {
             log.add(Level.INFO, "[plugin] [EMBEDDED] Writing the module files failed", e);
         }
         return List.copyOf(failures);
+    }
+
+    // The modules are written once all are compiled, and a source that was edited since the start must be newer than its
+    // module in the next build. A kept one has its earlier time, unless its bytes changed, as with another version stamp:
+    // with the same time and length, Gradle would take the file for unchanged.
+    private FileTime time(final Outcome outcome) {
+        final Kept earlier = kept.get(outcome.sourceModule());
+        return earlier != null && Arrays.equals(earlier.bytes(), outcome.file().bytes()) ? earlier.written() : started;
     }
 
     // each module that did not compile, and why
