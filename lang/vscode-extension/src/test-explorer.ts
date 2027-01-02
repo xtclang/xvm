@@ -6,6 +6,7 @@ import type { LanguageClient } from 'vscode-languageclient/node';
 import { buildMode, describeBuild, followRun, type RunEnd, type RunResponse } from './embedded-execution';
 import { gradleRoot } from './gradle-root';
 import { describeGradle, gradleArguments, runGradle } from './gradle-run';
+import { readyClient } from './server-start';
 import { failureLine, isTestEvent, LineSplitter, parseTestEvent, type TestEvent } from './test-events';
 
 /**
@@ -139,8 +140,8 @@ export function registerTestExplorer(context: vscode.ExtensionContext, client: (
                 await (debug
                     ? debugTests(selection, tests, results, testRun, token, debugged)
                     : buildMode(vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(selection.uri))) === 'gradle'
-                        ? runGradleTests(client(), selection, tests, results, token)
-                        : runTests(client(), selection, tests, results, token));
+                        ? runGradleTests(await readyClient(client), selection, tests, results, token)
+                        : runTests(await readyClient(client), selection, tests, results, token));
             });
         } finally {
             testRun.end();

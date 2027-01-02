@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { ErrorCodes, type LanguageClient, LSPErrorCodes, ResponseError } from 'vscode-languageclient/node';
 
 import { ConsoleLineEditor } from './console-input';
+import { readyClient, serverStarting } from './server-start';
 import { isTestEvent, type TestEvent } from './test-events';
 
 /**
@@ -372,14 +373,17 @@ abstract class ExecutionTerminal implements vscode.Pseudoterminal {
 
     /**
      * The server builds the editor's text, saved or not, so the extension saves nothing; VS Code saves before a
-     * task as `task.saveBeforeRun` says. The language client sends every edit before a later request.
+     * task as `task.saveBeforeRun` says. The language client sends every edit before a later request. A server that
+     * starts is waited for, as with a task that runs when its folder opens.
      */
     protected async connection(): Promise<LanguageClient | undefined> {
-        const client = this.client();
-        if (!client?.isRunning()) {
+        if (serverStarting(this.client())) this.line('Waiting for the Ecstasy language server to start...');
+        const client = await readyClient(this.client);
+        // the task may have been closed while it waited
+        if (this.finished) return undefined;
+        if (!client) {
             this.line('The Ecstasy language server is not running.');
             this.finish(1);
-            return undefined;
         }
         return client;
     }
@@ -489,6 +493,8 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
      */
     handleInput(data: string): void {
         if (!sessions.has(this.runId)) {
+            // the server may still start
+            if (data === '\x03') this.close();
             return;
         }
         const step = this.input.feed(data);

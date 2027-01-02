@@ -27,6 +27,7 @@ import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
 import { ServerProcess } from './server-process';
+import { serverStarts } from './server-start';
 import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeServerOptions, validateFolderXdk } from './runtime-settings';
 import { logLevelSetting } from './log-level';
 import { supportLogs } from './support-logs';
@@ -161,7 +162,7 @@ async function safeStop(): Promise<void> {
 
 let starting: Promise<void> | undefined;
 export function startLanguageClient(context: vscode.ExtensionContext, serverJar: string, outputChannel: vscode.LogOutputChannel): Promise<void> {
-    starting ??= startConnection(context, serverJar, outputChannel).finally(() => { starting = undefined; });
+    starting ??= serverStarts(startConnection(context, serverJar, outputChannel).finally(() => { starting = undefined; }));
     return starting;
 }
 
@@ -463,7 +464,7 @@ export function restartLanguageClient(context: vscode.ExtensionContext, serverJa
     validateFolderXdk();
     formattingSettings(); // Reject malformed settings before stopping a valid connection.
     restartRevision++;
-    restarting ??= (async () => {
+    restarting ??= serverStarts((async () => {
         let applied: number;
         do {
             applied = restartRevision;
@@ -471,7 +472,7 @@ export function restartLanguageClient(context: vscode.ExtensionContext, serverJa
             await safeStop();
             await startLanguageClient(context, serverJar, outputChannel);
         } while (applied !== restartRevision);
-    })().finally(() => { restarting = undefined; });
+    })().finally(() => { restarting = undefined; }));
     return restarting;
 }
 
