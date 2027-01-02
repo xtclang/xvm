@@ -105,6 +105,7 @@ public class EmbeddedStrategy implements ExecutionStrategy {
             task.getQualifiedOutputName().get(),
             semanticVersion,
             task.getTimestamp().getOrNull(),
+            task.getRebuild().get(),
             task.getIncompletePublication(),
             new Printing(task.getVerbose().get(), task.getShowVersion().get(),
                 task.hasStdoutRedirect() ? ForkedStrategy.configuredRedirectFile(task, true) : null,

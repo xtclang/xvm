@@ -222,7 +222,7 @@ class KeptCompileTest {
         final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"),
             "module Hello { void run() { @Inject Console console; console.print(\"Hello\"); } }");
         return new EmbeddedCompileRequest(dir.resolve(out).toFile(), dir.resolve("resources").toFile(),
-            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null,
+            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null, true,
             EmbeddedCompileRuntimeTest.marker(dir), Printing.DEFAULT);
     }
 

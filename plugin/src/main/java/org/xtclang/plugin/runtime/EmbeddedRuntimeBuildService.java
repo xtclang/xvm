@@ -139,14 +139,6 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     /**
-     * Logs once per build that EMBEDDED compiles do not take a setting, and how to compile so that it applies.
-     */
-    public void logIgnored(final String line, final LogLevel level, final Logger logger) {
-        logOnce(level, line + ". Set " + XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE +
-            "=attached or the task's executionMode to use it", logger);
-    }
-
-    /**
      * Logs a line about EMBEDDED compiles once per build.
      *
      * @param line what to say

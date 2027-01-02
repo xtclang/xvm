@@ -155,9 +155,9 @@ Changing the toolchain, XDK or JVM arguments can start a new process. If the bui
 
 #### Differences from the command line
 
-An embedded task compiles all its source modules whenever Gradle runs the task. The compiler's own
-`rebuild = false` timestamp check applies only to forked compilation. Gradle can still skip the task
-or restore a cached result. Use Gradle's `--info` for compiler activity.
+With `rebuild = false`, a module whose file is newer than everything in its source and resource
+directories is kept, as in a forked compile, even if the compiler changed. Use Gradle's `--info` for
+compiler activity.
 
 `showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile. `verbose` prints what
 became of each module and the files written, in place of the command line's stages.
@@ -321,9 +321,8 @@ Gradle tracks the source files, resources, module dependency APIs, compiler sett
 modules. It can skip a task when those inputs and outputs are unchanged. Changing only a dependency's
 method body can leave the task up to date if its API stays the same.
 
-Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true` or
-`rebuild = false`, the plugin also tracks the execution mode because diagnostics and timestamp
-checks can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
+Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true`,
+the plugin also tracks the execution mode because diagnostics can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
 environment. The Gradle build cache stores task outputs. The [compiler process](#embedded-compilation)
 retains loaded compiler state in memory. Either can be used without the other.
 
@@ -661,7 +660,7 @@ the next compile rebuilds them.
 
 Before it compiles, a task that compiles all its modules deletes those of the build before, so that none
 stays whose source is gone or whose file name changed, as with `qualifiedOutputName`. A failed compile
-therefore leaves no older modules. With `rebuild = false`, an attached task keeps them.
+therefore leaves no older modules. With `rebuild = false`, a task keeps them.
 
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned

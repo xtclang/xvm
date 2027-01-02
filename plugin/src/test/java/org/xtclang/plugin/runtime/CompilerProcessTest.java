@@ -275,6 +275,6 @@ class CompilerProcessTest {
 
     private static EmbeddedCompileRequest request(final String what, final List<File> sources) {
         final var file = new File("unused");
-        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null, file, Printing.DEFAULT);
+        return new EmbeddedCompileRequest(file, file, List.of(), sources, false, false, false, what, null, true, file, Printing.DEFAULT);
     }
 }

@@ -63,8 +63,6 @@ class ConfigurationCacheCompatibilityTest {
                 }
             }
             """);
-        // rebuild = false is for forked compiles
-        Files.writeString(testProjectDir.resolve("gradle.properties"), "xtcDefaultExecutionMode=attached\n");
         final Path sources = Files.createDirectories(testProjectDir.resolve("src/main/x"));
         Files.writeString(sources.resolve("Example.x"), "module Example {}");
         final Path libraries = Files.createDirectories(testProjectDir.resolve("build/xtc/xdk/lib"));

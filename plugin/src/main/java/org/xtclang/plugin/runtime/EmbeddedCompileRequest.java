@@ -10,6 +10,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
  *
+ * @param rebuild           whether every module compiles; otherwise one whose file is newer than its source directory is kept
  * @param publicationMarker the file that the compile makes before it writes the first module, and that the task deletes
  *                          once every module has its final name; it must not exist
  * @param printing          what the compile prints, and where to
@@ -24,6 +25,7 @@ public record EmbeddedCompileRequest(
         boolean qualifiedOutputName,
         @Nullable String xtcVersion,
         @Nullable String timestamp,
+        boolean rebuild,
         File publicationMarker,
         Printing printing) implements Serializable {
 

@@ -232,10 +232,27 @@ xtcCompile {
      */
 
     /*
-     * rebuild = false lets a forked compile keep the modules whose sources did not change, also when the compiler itself
-     * did, and is for ATTACHED compiles only. The default is true: another compiler compiles everything again. An EMBEDDED
-     * compile always compiles all of its modules. Gradle runs either only when an input of the task changed.
+     * Should all compilations be forced to rerun every time this build is performed? This is not
+     * the same thing as touching all source, and the default is "true". Rebuild means that if the
+     * compiler is called, it cannot ignore the compile request. The compiler may ignore a compile
+     * request when .x source code is unchanged, but the javatools.jar (i.e. the Compiler internals
+     * themselves) have been changed, unless the rebuild flag is set. This also means that for
+     * the default value "true", rebuild means that any change to the Launcher/javatools code will
+     * cause all xtc modules in the XDK to be rebuilt. For a lot of cases, a developer modding
+     * javatools does not need or what this, but at the moment we have no finer grained dependency
+     * mechanism to detect if any changes affect the compiler or runtime alone, or if it requires
+     * actually regenerating the XTC modules from unchanged source. For any one not working on the
+     * actual XDK, this is not a problem. For the XDK itself, the "true" default may cause longer
+     * rebuilds, but you can override the default value of the rebuild flag with the
+     * -PxtcDefaultRebuild=false" on the "gradlew" command line, or with the equivalent system
+     * variable ORG_GRADLE_PROJECT_xtcDefaultRebuild=false" exported or passed on the "gradlew"
+     * command line.
+     *
+     * Default is true (basically only meaning that if javatools.jar has changed, we need to
+     * rerun every job that depends on it, but NOT meaning that all .x source files are touched
+     * and updated, or anything like that).
      */
+    rebuild = false
 
     /*
      * ============================================================================

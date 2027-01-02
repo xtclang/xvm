@@ -33,7 +33,6 @@ import org.gradle.api.file.ConfigurableFileCollection;
 import org.gradle.api.file.Directory;
 import org.gradle.api.file.FileCollection;
 import org.gradle.api.file.FileTree;
-import org.gradle.api.logging.LogLevel;
 import org.gradle.api.provider.ListProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.provider.Provider;
@@ -359,8 +358,8 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and only a
-     * forked compile honors rebuild=false. Ordinary rebuilds can share their byte-identical outputs across modes.
+     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings. Others
+     * can share their byte-identical outputs across modes.
      *
      * @return the settings, sorted: Gradle compares a map in its iteration order, which {@link Map#of} makes another in
      *         each daemon
@@ -377,7 +376,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final boolean tracked = tracksDiagnostics();
         final String path = daemon ? "daemon" : keep ? "kept" : "attached";
         return new TreeMap<>(Map.of(
-            "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
+            "mode", getStrict().get() ? path : "any",
             "rebuild", getRebuild().get().toString(),
             "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
             "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
@@ -428,12 +427,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     private boolean shouldTrackLauncherRuntimeInputs() {
         // another compiler makes other modules
-        return compilesEveryModule();
-    }
-
-    private boolean compilesEveryModule() {
-        // EMBEDDED does whatever rebuild says
-        return getRebuild().get() || getExecutionMode().get() == ExecutionMode.EMBEDDED;
+        return getRebuild().get();
     }
 
     @Input
@@ -559,7 +553,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                     discardStaging(staging);
                 }
                 Files.deleteIfExists(marker);
-            } else if (compilesEveryModule()) {
+            } else if (getRebuild().get()) {
                 // or a module whose source is gone, or whose file name changed, as with qualifiedOutputName, would
                 // stay on the module path, and go into the build cache with the new ones
                 discardModules(output);
@@ -615,10 +609,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         if (!keep && !getJvmArgs().get().isEmpty()) {
             service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
-        }
-        if (!getRebuild().get()) {
-            service.logIgnored("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
-                " forked compiles only", LogLevel.LIFECYCLE, logger);
         }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }

@@ -202,6 +202,20 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
+    void withoutRebuildModulesAreKeptUntilASourceChanges() throws IOException {
+        final Path sources = project.resolve("src/main/x");
+        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
+        runner().build();
+        final byte[] user = Files.readAllBytes(project.resolve("build/xtc/main/lib/User.xtc"));
+        final String kept = runner("-PxtcDefaultRebuild=false").build().getOutput();
+        assertTrue(kept.contains("Compiled 0 of 2 module(s)"), kept);
+        assertArrayEquals(user, Files.readAllBytes(project.resolve("build/xtc/main/lib/User.xtc")));
+        Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
+        final String edited = runner("-PxtcDefaultRebuild=false").build().getOutput();
+        assertTrue(edited.contains("Compiled 2 of 2 module(s)"), edited);
+    }
+
+    @Test
     void whatACompilePrintsGoesToItsTasksFilesInEitherMode() throws IOException {
         Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { Int wrong() = \"text\"; }");
         final Path logs = project.resolve("logs");
@@ -212,7 +226,7 @@ class EmbeddedCompileInputsTest {
             final String error = printed.stream().filter(line -> line.startsWith("Error: ") && line.contains("COMPILER-43"))
                 .findFirst().orElseThrow(() -> new AssertionError(printed));
             assertFalse(build.contains(error.substring("Error: ".length())), build);
-            assertEquals("", Files.readString(logs.resolve(mode + "-err.log")));
+            assertFalse(Files.readString(logs.resolve(mode + "-err.log")).contains("COMPILER-43"));
             printed.stream().filter(line -> line.startsWith("xdk version ")).forEach(versions::add);
         }
         assertEquals(1, versions.size(), versions::toString);

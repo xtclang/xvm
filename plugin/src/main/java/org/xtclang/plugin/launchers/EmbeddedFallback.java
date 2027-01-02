@@ -26,9 +26,7 @@ import org.xtclang.plugin.runtime.DaemonHeap;
  * <p>Nothing of a task makes a compile in the daemon fork. Its {@code jvmArgs} configure a forked compile's JVM, which
  * that compile does not have, and none of them changes what the compiler writes: no system property that it reads does,
  * though one that names an unusable module index directory, {@code xtc.cache.directory}, makes a forked compile warn; and
- * assertions, enabled or not, do not change its output (#825). Its {@code rebuild = false} keeps, in a forked compile, a module
- * whose file is newer than its sources; EMBEDDED compiles every module of a task that runs, as Gradle runs only a task
- * whose inputs changed.
+ * assertions, enabled or not, do not change its output (#825).
  */
 public final class EmbeddedFallback {
     /**

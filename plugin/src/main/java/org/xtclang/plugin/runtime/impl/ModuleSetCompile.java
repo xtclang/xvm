@@ -31,10 +31,12 @@ import org.xvm.api.ModuleSet.Warnings;
 import org.xvm.api.ModuleSetBuild;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
+import org.xvm.api.ModuleSetBuild.Status;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
 import org.xvm.compiler.Compiler;
+import org.xvm.tool.ModuleInfo;
 import org.xvm.util.Severity;
 
 import org.xtclang.plugin.runtime.CompileLog;
@@ -57,6 +59,7 @@ final class ModuleSetCompile {
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
     private final CountDownLatch cancelled;
+    private final List<File> resources;
     private final List<SourceModule> modules;
     // the level of what the compile prints only if its task is verbose
     private final Level progress;
@@ -78,7 +81,7 @@ final class ModuleSetCompile {
         this.cancelled = cancelled;
         this.progress = request.printing().verbose() ? Level.LIFECYCLE : Level.INFO;
         final File resourceDir = request.resourceDir();
-        final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
+        this.resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         this.modules = request.sourceFiles().stream()
             .map(source -> SourceModule.of(source, resources, new ErrorList(DEFAULT_ERROR_LIMIT)))
             .toList();
@@ -106,8 +109,7 @@ final class ModuleSetCompile {
         if (request.printing().showVersion()) {
             log.add(Level.LIFECYCLE, XdkVersion.describe(split.core()));
         }
-        // every module compiles, and the task's cancel cancels the call: the group that compiles stops, and no other is
-        // planned
+        // the task's cancel cancels the call: the group that compiles stops, and no other is planned
         final var planner = new Planner() {
             private final Map<SourceModule, Long> turns = new IdentityHashMap<>();
 
@@ -118,7 +120,7 @@ final class ModuleSetCompile {
                     turn.imports().entrySet().stream()
                         .map(needed -> needed.getKey() + " (" + status(needed.getValue()) + ")")
                         .collect(Collectors.joining(", ", "[", "]")));
-                return Plan.COMPILE;
+                return request.rebuild() ? Plan.COMPILE : keepIfUpToDate(turn);
             }
 
             @Override
@@ -156,7 +158,8 @@ final class ModuleSetCompile {
                 .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
             dropCompiler();
         }
-        log.add(progress, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+        final long compiled = build.outcomes().stream().filter(outcome -> outcome.status() == Status.COMPILED).count();
+        log.add(progress, "[plugin] [EMBEDDED] Compiled " + compiled + " of " + modules.size() + " module(s) in " +
             millisSince(start) + " ms, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused");
@@ -168,6 +171,28 @@ final class ModuleSetCompile {
                 failures(build)).toList();
         }
         return written(build);
+    }
+
+    /**
+     * As on the command line without --rebuild, a module whose file is at least as new as everything in its source
+     * and resource directories is kept, even if another compiler made it. Here it also compiles again if a module of this
+     * set that it imports did.
+     */
+    private Plan keepIfUpToDate(final Turn turn) {
+        if (turn.imports().values().stream().anyMatch(imported -> imported.status() != Status.REUSED)) {
+            return Plan.COMPILE;
+        }
+        final var module = new ModuleInfo(turn.sourceModule().sources().get().getSourceFile(), false, resources,
+            request.outputDir(), request.qualifiedOutputName());
+        if (!module.isUpToDate()) {
+            return Plan.COMPILE;
+        }
+        try {
+            return Plan.reuse(Files.readAllBytes(module.getBinaryFile().toPath()));
+        } catch (final IOException e) {
+            log.add(Level.INFO, "[plugin] [EMBEDDED] Compiling " + turn.name() + ", as its file cannot be read", e);
+            return Plan.COMPILE;
+        }
     }
 
     private void dropCompiler() {
