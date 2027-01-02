@@ -11484,7 +11484,7 @@
         "slow"
       ],
       "manual": [
-        "The program is a stand-in for the Ecstasy Gradle plugin's runXtc, which gives the program that it starts no typed input"
+        "The program is a stand-in for the one that the Ecstasy Gradle plugin's runXtc starts, which VS Code's tour types to"
       ],
       "values": {
         "file": "GradleAsk.x",

@@ -2024,7 +2024,9 @@ async function building(tour: Tour): Promise<void> {
         },
         until: async () => (await tour.ui.terminalText()).includes('Press Enter'),
         check: async () => {
-            // runXtc's program has no input in Gradle's terminal, so it plays to its end, and the terminal shows its end
+            // the program reads what is typed in Gradle's terminal: Enter plays a turn, and without more input the game plays to its end
+            await command('workbench.action.terminal.focus');
+            await tour.ui.press('Enter', 'Control+KeyD');
             await tour.until('The game ends', async () => /\w+ wins!/.test(await tour.ui.terminalText()), async () => (await tour.ui.terminalText()).slice(-400));
             const shown = await tour.ui.terminalText();
             expect(/ plays | draws /.test(shown), () => shown.slice(-400));
