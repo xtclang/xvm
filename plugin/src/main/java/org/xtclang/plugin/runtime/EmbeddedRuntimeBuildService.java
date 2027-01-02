@@ -93,7 +93,8 @@ public abstract class EmbeddedRuntimeBuildService
 
     private static List<String> compile(final EmbeddedCompiler compiler, final EmbeddedCompileRequest request,
             final Logger logger) {
-        try (var output = new CompileOutput(request.printing(), compileLog(logger))) {
+        final var output = new CompileOutput(request.printing(), compileLog(logger));
+        try (output) {
             return compiler.compile(request, output);
         } catch (final CompilerProcessStartException e) {
             throw e;

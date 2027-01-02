@@ -231,7 +231,7 @@ class EmbeddedCompileInputsTest {
     void whatACompilePrintsGoesToItsTasksFilesInEitherMode() throws IOException {
         Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { Int wrong() = \"text\"; }");
         final Path logs = project.resolve("logs");
-        final var versions = new HashSet<String>();
+        final var versions = new ArrayList<String>();
         for (final String mode : List.of("attached", "embedded")) {
             final String build = runner("-PxtcDefaultExecutionMode=" + mode, "-Pprinted=" + mode).buildAndFail().getOutput();
             final List<String> printed = Files.readAllLines(logs.resolve(mode + ".log"));
@@ -241,7 +241,8 @@ class EmbeddedCompileInputsTest {
             assertFalse(Files.readString(logs.resolve(mode + "-err.log")).contains("COMPILER-43"));
             printed.stream().filter(line -> line.startsWith("xdk version ")).forEach(versions::add);
         }
-        assertEquals(1, versions.size(), versions::toString);
+        assertEquals(2, versions.size(), versions::toString);
+        assertEquals(versions.getFirst(), versions.getLast());
         assertTrue(Files.readString(logs.resolve("embedded.log")).contains("Hello: failed"));
     }
 

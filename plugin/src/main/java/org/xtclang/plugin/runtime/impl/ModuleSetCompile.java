@@ -111,7 +111,7 @@ final class ModuleSetCompile {
      */
     List<String> compile() {
         if (request.printing().showVersion()) {
-            log.add(Level.LIFECYCLE, XdkVersion.describe(split.core()));
+            log.add(Level.LIFECYCLE, XdkVersion.describe(request.modulePath()));
         }
         // the task's cancel cancels the call: the group that compiles stops, and no other is planned
         final var planner = new Planner() {

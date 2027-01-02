@@ -7,6 +7,7 @@ import org.xvm.asm.ErrorList;
 import org.xvm.tool.Compiler;
 import org.xvm.tool.Console;
 import org.xvm.tool.LauncherOptions.CompilerOptions;
+import org.xvm.util.Severity;
 
 /**
  * The line that the command line's {@code --version} prints, made by the command line's own code. It compiles nothing.
@@ -27,6 +28,12 @@ final class XdkVersion extends Compiler {
             public String out(final Object text) {
                 line.append(text);
                 return String.valueOf(text);
+            }
+
+            @Override
+            public String log(final Severity severity, final Throwable cause, final String template, final Object... params) {
+                // the compile reports what it finds on the module path itself
+                return "";
             }
         });
         version.showSystemVersion(version.ensureLibraryRepo());
