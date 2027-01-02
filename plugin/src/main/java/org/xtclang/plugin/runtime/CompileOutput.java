@@ -9,7 +9,9 @@ import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.Nullable;
@@ -18,8 +20,8 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 /**
  * What an EMBEDDED compile prints, for the files that its task names instead of the build's log. As in a forked
- * compile, diagnostics go to the file for standard output, where the command line prints them too. So the file for
- * standard error stays empty.
+ * compile, diagnostics go to the file for standard output, where the command line prints them too. The file for
+ * standard error gets only what the compiler prints there itself.
  */
 final class CompileOutput implements CompileLog, AutoCloseable {
     private record Line(Level level, String message, @Nullable Throwable thrown) {
@@ -38,9 +40,10 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         }
     }
 
-    private final @Nullable File stdout;
+    private final Printing printing;
     private final CompileLog log;
-    private final List<Line> lines = new ArrayList<>();
+    // what each file gets
+    private final Map<File, List<Line>> lines = new LinkedHashMap<>();
 
     /**
      * Makes the files, empty, so that one that cannot be written fails the task before it compiles.
@@ -49,35 +52,39 @@ final class CompileOutput implements CompileLog, AutoCloseable {
      * @param log      gets what goes to no file: the plugin's own details, and without a file for standard output, all
      */
     CompileOutput(final Printing printing, final CompileLog log) {
-        this.stdout = printing.stdout();
+        this.printing = printing;
         this.log = log;
         create(printing.stderr());
-        create(stdout);
+        create(printing.stdout());
     }
 
     @Override
     public void log(final Level level, final String message, final @Nullable Throwable thrown) {
-        if (stdout == null || level.compareTo(Level.LIFECYCLE) > 0) {
+        final File file = switch (level) {
+            case ERROR, WARN, LIFECYCLE -> printing.stdout();
+            case STDERR -> printing.stderr();
+            case INFO, DEBUG -> null;
+        };
+        if (file == null) {
             log.log(level, message, thrown);
         } else {
-            lines.add(new Line(level, message, thrown));
+            lines.computeIfAbsent(file, _ -> new ArrayList<>()).add(new Line(level, message, thrown));
         }
     }
 
     /**
-     * Writes the file, or logs the lines if it cannot be written.
+     * Writes the files, or logs the lines of one that cannot be written.
      */
     @Override
     public void close() {
-        if (lines.isEmpty()) {
-            return;
-        }
-        try {
-            Files.writeString(stdout.toPath(), lines.stream().map(Line::text).collect(Collectors.joining()));
-        } catch (final IOException e) {
-            lines.forEach(line -> log.log(line.level(), line.message(), line.thrown()));
-            log.log(Level.WARN, "[plugin] The compiler's output is here, as it cannot be written to " + stdout + ": " + e, null);
-        }
+        lines.forEach((file, printed) -> {
+            try {
+                Files.writeString(file.toPath(), printed.stream().map(Line::text).collect(Collectors.joining()));
+            } catch (final IOException e) {
+                printed.forEach(line -> log.log(line.level(), line.message(), line.thrown()));
+                log.log(Level.WARN, "[plugin] The compiler's output is here, as it cannot be written to " + file + ": " + e, null);
+            }
+        });
     }
 
     private static void create(final @Nullable File file) {

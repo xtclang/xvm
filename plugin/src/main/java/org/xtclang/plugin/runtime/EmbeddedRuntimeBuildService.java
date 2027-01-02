@@ -105,7 +105,8 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     static CompileLog compileLog(final Logger logger) {
-        return (level, message, thrown) -> logger.log(LogLevel.valueOf(level.name()), message, thrown);
+        return (level, message, thrown) ->
+            logger.log(level == CompileLog.Level.STDERR ? LogLevel.ERROR : LogLevel.valueOf(level.name()), message, thrown);
     }
 
     private RuntimeEntry getOrCreateRuntime(final XtcLauncherRuntime runtime,

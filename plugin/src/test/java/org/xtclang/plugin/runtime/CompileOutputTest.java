@@ -8,6 +8,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import org.gradle.api.GradleException;
 
@@ -29,6 +31,23 @@ class CompileOutputTest {
         // a directory has its name
         final var printing = new Printing(false, false, directory.toFile(), null);
         assertThrows(GradleException.class, () -> new CompileOutput(printing, (_, _, _) -> {}));
+    }
+
+    @Test
+    void whatTheCompilerPrintsToStandardErrorGoesToItsFileOrTheLog() throws IOException {
+        final Path out = directory.resolve("out.log");
+        final Path err = directory.resolve("err.log");
+        final var logged = new ArrayList<String>();
+        for (final Path file : Arrays.asList(err, null)) {
+            try (var output = new CompileOutput(new Printing(false, false, out.toFile(), file == null ? null : file.toFile()),
+                    (level, message, _) -> logged.add(level + " " + message))) {
+                output.log(Level.STDERR, "raw", null);
+                output.log(Level.ERROR, "wrong", null);
+            }
+            assertEquals(List.of("Error: wrong"), Files.readAllLines(out));
+        }
+        assertEquals(List.of("raw"), Files.readAllLines(err));
+        assertEquals(List.of("STDERR raw"), logged);
     }
 
     @Test

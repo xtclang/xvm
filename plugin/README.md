@@ -160,7 +160,8 @@ directories is kept, as in a forked compile, even if the compiler changed. Unlik
 embedded one also compiles a module again if it compiled one that the module imports. Use Gradle's
 `--info` for compiler activity.
 
-`showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile. `verbose` prints what
+`showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile, except that what the
+compiler prints by itself, not as a diagnostic, stays in the build's log if the compile runs in the daemon. `verbose` prints what
 became of each module and the files written, in place of the command line's stages.
 A compile inside Gradle (`embeddedKeepBetweenBuilds = false`) leaves what the compiler prints with
 `System.out` in the build's output.

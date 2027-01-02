@@ -23,6 +23,7 @@ import org.xvm.api.ModuleSet;
 import org.xvm.api.ModuleSetBuild;
 
 import org.xtclang.plugin.runtime.CompileLog;
+import org.xtclang.plugin.runtime.CompileLog.Level;
 import org.xtclang.plugin.runtime.CompileMessage.Answer;
 import org.xtclang.plugin.runtime.CompileMessage.Cancel;
 import org.xtclang.plugin.runtime.CompileMessage.Check;
@@ -64,9 +65,8 @@ public final class CompilerProcessMain {
         try {
             final var out = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out)));
             // what the compiler prints must not come between the answers
-            final var prints = CompilePrints.stream(ERR);
-            System.setOut(prints);
-            System.setErr(prints);
+            System.setOut(CompilePrints.stream(Level.LIFECYCLE, ERR));
+            System.setErr(CompilePrints.stream(Level.STDERR, ERR));
             final var directory = Path.of(args[0]);
             // Exercise the file access used by the bridge before accepting work. A Gradle-instrumented class
             // can reference daemon-only interceptors that are absent from this process.

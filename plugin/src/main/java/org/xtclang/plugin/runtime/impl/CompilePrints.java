@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumMap;
+import java.util.Map;
 
 import org.xtclang.plugin.runtime.CompileLog;
 import org.xtclang.plugin.runtime.CompileLog.Level;
@@ -13,31 +15,34 @@ import org.xtclang.plugin.runtime.CompileLog.Level;
  * of the compile whose thread, or a thread that it started, prints it. What no compile prints goes where it went before.
  */
 final class CompilePrints extends OutputStream {
-    private static final InheritableThreadLocal<Lines> COMPILE = new InheritableThreadLocal<>();
+    private static final InheritableThreadLocal<Compile> COMPILE = new InheritableThreadLocal<>();
 
+    private final Level level;
     private final PrintStream others;
 
-    private CompilePrints(final PrintStream others) {
+    private CompilePrints(final Level level, final PrintStream others) {
+        this.level = level;
         this.others = others;
     }
 
     /**
+     * @param level  the level of what a compile prints to it, which tells standard error from standard output
      * @param others gets what no compile prints
-     * @return a stream for {@code System.out} and {@code System.err}
+     * @return a stream for {@code System.out} or {@code System.err}
      */
-    static PrintStream stream(final PrintStream others) {
-        return new PrintStream(new CompilePrints(others), true, StandardCharsets.UTF_8);
+    static PrintStream stream(final Level level, final PrintStream others) {
+        return new PrintStream(new CompilePrints(level, others), true, StandardCharsets.UTF_8);
     }
 
     /**
      * Sends what this thread prints, and the threads that it starts from now on, to a compile's log.
      *
-     * @return to be closed when the compile is done; it logs a last line that did not end
+     * @return to be closed when the compile is done; it logs the last lines that did not end
      */
-    static Lines to(final CompileLog log) {
-        final var lines = new Lines(log);
-        COMPILE.set(lines);
-        return lines;
+    static Compile to(final CompileLog log) {
+        final var compile = new Compile(log);
+        COMPILE.set(compile);
+        return compile;
     }
 
     @Override
@@ -47,47 +52,50 @@ final class CompilePrints extends OutputStream {
 
     @Override
     public void write(final byte[] bytes, final int from, final int count) {
-        final Lines lines = COMPILE.get();
-        if (lines == null) {
+        final Compile compile = COMPILE.get();
+        if (compile == null) {
             others.write(bytes, from, count);
             others.flush();
         } else {
-            lines.add(bytes, from, count);
+            compile.add(level, bytes, from, count);
         }
     }
 
     /**
-     * The lines that one compile prints.
+     * What one compile prints, whose line of each stream ends apart from the other's.
      */
-    static final class Lines implements AutoCloseable {
+    static final class Compile implements AutoCloseable {
         private final CompileLog log;
-        private final ByteArrayOutputStream line = new ByteArrayOutputStream();
+        private final Map<Level, ByteArrayOutputStream> lines = new EnumMap<>(Level.class);
 
-        private Lines(final CompileLog log) {
+        private Compile(final CompileLog log) {
             this.log = log;
         }
 
-        private synchronized void add(final byte[] bytes, final int from, final int count) {
+        private synchronized void add(final Level level, final byte[] bytes, final int from, final int count) {
+            final var line = lines.computeIfAbsent(level, _ -> new ByteArrayOutputStream());
             for (int i = from; i < from + count; i++) {
                 if (bytes[i] == '\n') {
-                    end();
+                    end(level, line);
                 } else {
                     line.write(bytes[i]);
                 }
             }
         }
 
-        private void end() {
-            log.log(Level.LIFECYCLE, line.toString(StandardCharsets.UTF_8).stripTrailing(), null);
+        private void end(final Level level, final ByteArrayOutputStream line) {
+            log.log(level, line.toString(StandardCharsets.UTF_8).stripTrailing(), null);
             line.reset();
         }
 
         @Override
         public synchronized void close() {
             COMPILE.remove();
-            if (line.size() > 0) {
-                end();
-            }
+            lines.forEach((level, line) -> {
+                if (line.size() > 0) {
+                    end(level, line);
+                }
+            });
         }
     }
 }

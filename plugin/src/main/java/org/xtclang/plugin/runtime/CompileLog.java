@@ -11,10 +11,11 @@ import org.jetbrains.annotations.Nullable;
 @FunctionalInterface
 public interface CompileLog {
     /**
-     * The levels, named as Gradle's.
+     * The levels, named as Gradle's, and {@code STDERR}: what the compiler prints to standard error itself, which a build
+     * logs as an error, as it does a forked compile's.
      */
     enum Level {
-        ERROR, WARN, LIFECYCLE, INFO, DEBUG
+        ERROR, WARN, STDERR, LIFECYCLE, INFO, DEBUG
     }
 
     /**
