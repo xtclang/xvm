@@ -91,7 +91,7 @@ suite('Run tasks', () => {
         const definition: XtcTaskDefinition = { type: 'xtc', moduleName: 'App' };
         const ran = async (having: vscode.WorkspaceFolder[], picked?: vscode.WorkspaceFolder, task = definition) => {
             const folder = await savedTaskFolder(task, sub, [outer, sub, lone],
-                each => having.includes(each) ? [{ ...definition, label: 'Run it', quietMode: true }] : [{ ...definition, mode: 'gradle' }],
+                each => having.includes(each) ? [{ ...definition, label: 'Run it' }] : [{ ...definition, quietMode: true }],
                 async owners => { assert.deepStrictEqual(owners, having); return picked; });
             return folder && folder.name;
         };
