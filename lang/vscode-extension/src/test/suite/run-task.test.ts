@@ -75,6 +75,18 @@ suite('Run tasks', () => {
         assert.deepStrictEqual(await args({ quietMode: false }), ['runXtc', '--module=App']);
     });
 
+    test('a task saved without its folder runs in the folder whose tasks.json has it', () => withFolders(async ({ outer, lone }) => {
+        for (const moduleName of ['_lifecycle_clean', 'App']) {
+            const command = (folder: vscode.WorkspaceFolder) => gradleCommand(client =>
+                new XtcTaskProvider(client).resolveTask(new vscode.Task({ type: 'xtc', moduleName, mode: 'gradle' }, folder, moduleName, 'xtc')) as vscode.Task);
+            assert.strictEqual((await command(outer)).root, outer.uri.fsPath);
+            assert.strictEqual((await command(lone)).root, lone.uri.fsPath);
+        }
+        const definition = { type: 'xtc', moduleName: '_embedded_build', mode: 'embedded' };
+        const build = await requested(client => new XtcTaskProvider(client).resolveTask(new vscode.Task(definition, lone, 'Build', 'xtc')) as vscode.Task);
+        assert.strictEqual((build.params as { folder: string }).folder, lone.uri.toString());
+    }));
+
     test("a command-line run task passes its args to xtc run as they are", () => {
         assert.strictEqual(commandLine({ type: 'xtc', moduleName: 'App', args: ['Erin', 'Frank'], useGradle: false }), 'xtc run App Erin Frank');
         assert.strictEqual(commandLine({ type: 'xtc', moduleName: 'App', moduleArguments: 'one, two', useGradle: false }), 'xtc run App one two');

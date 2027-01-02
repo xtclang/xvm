@@ -389,7 +389,7 @@ class BuildTerminal extends ExecutionTerminal {
     private readonly cancellation = new vscode.CancellationTokenSource();
 
     constructor(client: () => LanguageClient | undefined, private readonly module: string | undefined,
-                private readonly rebuild: boolean, private readonly folder: vscode.WorkspaceFolder | undefined) {
+                private readonly rebuild: boolean, private readonly folder: vscode.WorkspaceFolder | undefined | null) {
         super(client, 'build', module ?? 'all Ecstasy modules');
     }
 
@@ -405,6 +405,11 @@ class BuildTerminal extends ExecutionTerminal {
     private async build(): Promise<void> {
         const client = await this.connection();
         if (!client) {
+            return;
+        }
+        if (this.folder === null) {
+            this.line('No folder was chosen.');
+            this.finish(1);
             return;
         }
         this.line(`${this.rebuild ? 'Rebuilding' : 'Building'} ${this.module ?? 'all Ecstasy modules'} with the embedded compiler...`);
@@ -569,16 +574,17 @@ class RunTerminal extends ProgramTerminal {
     }
 }
 
-/** An embedded build task for a folder (all modules) or for one module. */
+/** An embedded build task for a folder (all modules) or for one module; of a saved one, [owner] answers the folder once it runs, null for none. */
 export function createEmbeddedBuildTask(client: () => LanguageClient | undefined, scope: vscode.WorkspaceFolder | vscode.TaskScope,
-                                        rebuild: boolean, module?: string): vscode.Task {
+                                        rebuild: boolean, module?: string,
+                                        owner: () => Promise<vscode.WorkspaceFolder | undefined | null> = async () => typeof scope === 'object' ? scope : undefined): vscode.Task {
     const name = rebuild ? 'Rebuild' : 'Build';
     const task = new vscode.Task(
         { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded', ...taskFolder(scope) },
         scope,
         name,
         'xtc',
-        new vscode.CustomExecution(async () => new BuildTerminal(client, module, rebuild, typeof scope === 'object' ? scope : undefined)),
+        new vscode.CustomExecution(async () => new BuildTerminal(client, module, rebuild, await owner())),
         []
     );
     task.group = vscode.TaskGroup.Build;

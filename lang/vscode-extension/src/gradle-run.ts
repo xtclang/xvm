@@ -61,6 +61,15 @@ export function gradleExecution(client: ClientAccess, kind: ExecutionUpdate['kin
     return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, root, args, exit, runId));
 }
 
+/** As [gradleExecution], for a task whose [command] is known only once it runs. */
+export function gradleExecutionOf(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string,
+    command: () => Promise<{ root: string | undefined; args: readonly string[] }>): vscode.CustomExecution {
+    return new vscode.CustomExecution(async () => {
+        const { root, args } = await command();
+        return new GradleTerminal(client, kind, label, root, args, () => undefined);
+    });
+}
+
 /** A module that Gradle runs, its [method] with [args], or with [tests] those of it, all of them for none. */
 export interface ModuleRun {
     readonly module: string;
