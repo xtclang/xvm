@@ -19,8 +19,6 @@ import org.xvm.javajit.annotations.JitName;
 
 import org.xvm.javajit.builders.NumberBuilder;
 
-import org.xvm.type.IntWords;
-
 /**
  * Native shell for "ecstasy.numbers.IntN".
  */
@@ -40,7 +38,7 @@ public class IntN extends IntNumber {
     private final long[] $value;
 
     private IntN(long[] words) {
-        $value = IntWords.trim(words);
+        $value = org.xvm.type.IntN.trim(words);
     }
 
     /**
@@ -64,9 +62,9 @@ public class IntN extends IntNumber {
     }
 
     protected long[] $longValues(Ctx ctx) {
-        int bytes = (IntWords.bits($value) >>> 3) + 1;
+        int bytes = (org.xvm.type.IntN.bits($value) >>> 3) + 1;
         ctx.i0 = (long) bytes * 8;
-        return IntWords.packed($value, bytes);
+        return org.xvm.type.IntN.packed($value, bytes);
     }
 
     /**
@@ -192,7 +190,7 @@ public class IntN extends IntNumber {
      *     Int bitLength.get()
      */
     public long bitLength$get$p(Ctx ctx) {
-        int bitLength = IntWords.bits($value);
+        int bitLength = org.xvm.type.IntN.bits($value);
         return bitLength == 0 ? 8 : ((bitLength + 7L) / 8L) * 8L;
     }
 
@@ -201,7 +199,7 @@ public class IntN extends IntNumber {
      *     Int byteLength.get()
      */
     protected long byteLength$get$p(Ctx ctx) {
-        return (IntWords.bits($value) + 7) / 8;
+        return (org.xvm.type.IntN.bits($value) + 7) / 8;
     }
 
     /**
@@ -210,7 +208,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN neg(Ctx ctx) {
-        return new IntN(IntWords.negate($value));
+        return new IntN(org.xvm.type.IntN.negate($value));
     }
 
     /**
@@ -219,7 +217,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN add(Ctx ctx, IntN n) {
-        return new IntN(IntWords.add($value, n.$value, false));
+        return new IntN(org.xvm.type.IntN.add($value, n.$value, false));
     }
 
     /**
@@ -228,7 +226,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN sub(Ctx ctx, IntN n) {
-        return new IntN(IntWords.add($value, n.$value, true));
+        return new IntN(org.xvm.type.IntN.add($value, n.$value, true));
     }
 
     /**
@@ -237,7 +235,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN mul(Ctx ctx, IntN n) {
-        return new IntN(IntWords.multiply($value, n.$value));
+        return new IntN(org.xvm.type.IntN.multiply($value, n.$value));
     }
 
     /**
@@ -246,7 +244,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN div(Ctx ctx, IntN n) {
-        return new IntN(IntWords.divide($value, n.$value)[0]);
+        return new IntN(org.xvm.type.IntN.divide($value, n.$value)[0]);
     }
 
     /**
@@ -255,9 +253,10 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN mod(Ctx ctx, IntN n) {
-        long[] r = IntWords.divide($value, n.$value)[1];
-        if (!IntWords.zero(r) && IntWords.negative(r) != IntWords.negative(n.$value)) {
-            r = IntWords.add(r, n.$value, false);
+        long[] r = org.xvm.type.IntN.divide($value, n.$value)[1];
+        if (!org.xvm.type.IntN.zero(r)
+                && org.xvm.type.IntN.negative(r) != org.xvm.type.IntN.negative(n.$value)) {
+            r = org.xvm.type.IntN.add(r, n.$value, false);
         }
         return new IntN(r);
     }
@@ -268,7 +267,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN divrem(Ctx ctx, IntN n) {
-        long[][] results = IntWords.divide($value, n.$value);
+        long[][] results = org.xvm.type.IntN.divide($value, n.$value);
         ctx.o0 = new IntN(results[1]);
         return new IntN(results[0]);
     }
@@ -279,7 +278,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN remainder(Ctx ctx, IntN n) {
-        return new IntN(IntWords.divide($value, n.$value)[1]);
+        return new IntN(org.xvm.type.IntN.divide($value, n.$value)[1]);
     }
 
     /**
@@ -288,7 +287,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN abs(Ctx ctx) {
-        return IntWords.negative($value) ? neg(ctx) : this;
+        return org.xvm.type.IntN.negative($value) ? neg(ctx) : this;
     }
 
     /**
@@ -297,10 +296,10 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntN pow(Ctx ctx, IntN n) {
-        if (IntWords.negative(n.$value) || IntWords.bits(n.$value) > 31) {
+        if (org.xvm.type.IntN.negative(n.$value) || org.xvm.type.IntN.bits(n.$value) > 31) {
             throw new OutOfBounds(ctx).$init(ctx, "Exponent out of range");
         }
-        return new IntN(IntWords.pow($value, (int) n.$value[0]));
+        return new IntN(org.xvm.type.IntN.pow($value, (int) n.$value[0]));
     }
 
     // ----- IntNumber -----------------------------------------------------------------------------
@@ -310,7 +309,7 @@ public class IntN extends IntNumber {
      *     UIntN magnitude.get()
      */
     public Number magnitude$get(Ctx ctx) {
-        return UIntN.$box(IntWords.abs($value));
+        return UIntN.$box(org.xvm.type.IntN.abs($value));
     }
 
     /**
@@ -318,8 +317,8 @@ public class IntN extends IntNumber {
      *     IntNumber leftmostBit.get()
      */
     public IntN leftmostBit$get(Ctx ctx) {
-        int index = IntWords.bits($value) - 1;
-        return index < 0 ? this : new IntN(IntWords.shift(ONE.$value, index));
+        int index = org.xvm.type.IntN.bits($value) - 1;
+        return index < 0 ? this : new IntN(org.xvm.type.IntN.shift(ONE.$value, index));
     }
 
     /**
@@ -327,8 +326,8 @@ public class IntN extends IntNumber {
      *     IntNumber rightmostBit.get()
      */
     public IntN rightmostBit$get(Ctx ctx) {
-        int index = IntWords.lowest($value);
-        return index < 0 ? this : new IntN(IntWords.shift(ONE.$value, index));
+        int index = org.xvm.type.IntN.lowest($value);
+        return index < 0 ? this : new IntN(org.xvm.type.IntN.shift(ONE.$value, index));
     }
 
     /**
@@ -336,7 +335,8 @@ public class IntN extends IntNumber {
      *     IntNumber leadingZeroCount.get()
      */
     public int leadingZeroCount$get$p(Ctx ctx) {
-        return IntWords.negative($value) ? 0 : (int) bitLength$get$p(ctx) - IntWords.bits($value);
+        return org.xvm.type.IntN.negative($value) ? 0
+                : (int) bitLength$get$p(ctx) - org.xvm.type.IntN.bits($value);
     }
 
     /**
@@ -344,7 +344,7 @@ public class IntN extends IntNumber {
      *     IntNumber trailingZeroCount.get()
      */
     public int trailingZeroCount$get$p(Ctx ctx) {
-        int bit = IntWords.lowest($value);
+        int bit = org.xvm.type.IntN.lowest($value);
         return bit < 0 ? (int) bitLength$get$p(ctx) : bit;
     }
 
@@ -353,7 +353,7 @@ public class IntN extends IntNumber {
      *     IntNumber bitCount.get()
      */
     public int bitCount$get$p(Ctx ctx) {
-        return IntWords.count($value);
+        return org.xvm.type.IntN.count($value);
     }
 
     /**
@@ -363,7 +363,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber and(Ctx ctx, IntNumber that) {
-        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '&'));
+        return new IntN(org.xvm.type.IntN.bitwise($value, ((IntN) that).$value, '&'));
     }
 
     /**
@@ -373,7 +373,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber or(Ctx ctx, IntNumber that) {
-        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '|'));
+        return new IntN(org.xvm.type.IntN.bitwise($value, ((IntN) that).$value, '|'));
     }
 
     /**
@@ -383,7 +383,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber xor(Ctx ctx, IntNumber that) {
-        return new IntN(IntWords.bitwise($value, ((IntN) that).$value, '^'));
+        return new IntN(org.xvm.type.IntN.bitwise($value, ((IntN) that).$value, '^'));
     }
 
     /**
@@ -393,7 +393,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber not(Ctx ctx) {
-        return new IntN(IntWords.bitwise($value, new long[] {-1}, '^'));
+        return new IntN(org.xvm.type.IntN.bitwise($value, new long[] {-1}, '^'));
     }
 
     /**
@@ -402,7 +402,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftLeft$p(Ctx ctx, long n) {
-        return new IntN(IntWords.shift($value, (int) n));
+        return new IntN(org.xvm.type.IntN.shift($value, (int) n));
     }
 
     /**
@@ -411,7 +411,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftRight$p(Ctx ctx, long n) {
-        return new IntN(IntWords.shift($value, (int) -n));
+        return new IntN(org.xvm.type.IntN.shift($value, (int) -n));
     }
 
     /**
@@ -420,9 +420,10 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber shiftAllRight$p(Ctx ctx, long n) {
-        long[] words = IntWords.negative($value)
-                ? IntWords.lowBits($value, (IntWords.bits($value) / 8 + 1) * 8) : $value;
-        return new IntN(IntWords.shift(words, (int) -n));
+        long[] words = org.xvm.type.IntN.negative($value)
+                ? org.xvm.type.IntN.lowBits($value, (org.xvm.type.IntN.bits($value) / 8 + 1) * 8)
+                : $value;
+        return new IntN(org.xvm.type.IntN.shift(words, (int) -n));
     }
 
     /**
@@ -431,7 +432,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber rotateLeft$p(Ctx ctx, long n) {
-        return new IntN(IntWords.rotate($value, n));
+        return new IntN(org.xvm.type.IntN.rotate($value, n));
     }
 
     /**
@@ -440,7 +441,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public IntNumber rotateRight$p(Ctx ctx, long n) {
-        return new IntN(IntWords.rotate($value, -n));
+        return new IntN(org.xvm.type.IntN.rotate($value, -n));
     }
 
     /**
@@ -452,8 +453,8 @@ public class IntN extends IntNumber {
         if (count <= 0) {
             return ZERO;
         }
-        return count >= IntWords.bits($value) ? this
-                : new IntN(IntWords.lowBits($value, (int) count));
+        return count >= org.xvm.type.IntN.bits($value) ? this
+                : new IntN(org.xvm.type.IntN.lowBits($value, (int) count));
     }
 
     /**
@@ -465,9 +466,10 @@ public class IntN extends IntNumber {
         if (count <= 0) {
             return ZERO;
         }
-        int shift = IntWords.bits($value) - (int) count;
+        int shift = org.xvm.type.IntN.bits($value) - (int) count;
         return shift <= 0 ? this
-                : new IntN(IntWords.shift(IntWords.shift($value, -shift), shift));
+                : new IntN(org.xvm.type.IntN.shift(
+                        org.xvm.type.IntN.shift($value, -shift), shift));
     }
 
     // ----- Sequential interface ------------------------------------------------------------------
@@ -478,7 +480,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public boolean next$p(Ctx ctx) {
-        ctx.o0 = new IntN(IntWords.add($value, ONE.$value, false));
+        ctx.o0 = new IntN(org.xvm.type.IntN.add($value, ONE.$value, false));
         return true;
     }
 
@@ -489,7 +491,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntN nextValue(Ctx ctx) {
-        return new IntN(IntWords.add($value, ONE.$value, false));
+        return new IntN(org.xvm.type.IntN.add($value, ONE.$value, false));
     }
 
     /**
@@ -498,7 +500,7 @@ public class IntN extends IntNumber {
      */
     @JitName
     public boolean prev$p(Ctx ctx) {
-        ctx.o0 = new IntN(IntWords.add($value, ONE.$value, true));
+        ctx.o0 = new IntN(org.xvm.type.IntN.add($value, ONE.$value, true));
         return true;
     }
 
@@ -509,7 +511,7 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntN prevValue(Ctx ctx) {
-        return new IntN(IntWords.add($value, ONE.$value, true));
+        return new IntN(org.xvm.type.IntN.add($value, ONE.$value, true));
     }
 
     /**
@@ -528,7 +530,8 @@ public class IntN extends IntNumber {
     @JitName
     @Override
     public IntNumber skip$p(Ctx ctx, long steps) {
-        return steps == 0 ? this : new IntN(IntWords.add($value, new long[] {steps}, false));
+        return steps == 0 ? this
+                : new IntN(org.xvm.type.IntN.add($value, new long[] {steps}, false));
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -743,7 +746,7 @@ public class IntN extends IntNumber {
      *             Ordered compare(CompileType value1, CompileType value2)}
      */
     public static Ordered compare(Ctx ctx, nType type, IntN value1, IntN value2) {
-        int r = IntWords.compare(value1.$value, value2.$value);
+        int r = org.xvm.type.IntN.compare(value1.$value, value2.$value);
         return r < 0 ? Ordered.Lesser.$INSTANCE
                 : r == 0 ? Ordered.Equal.$INSTANCE
                   : Ordered.Greater.$INSTANCE;
@@ -762,7 +765,7 @@ public class IntN extends IntNumber {
 
     @Override
     public String toString(Ctx ctx) {
-        return String.of(ctx, IntWords.text($value));
+        return String.of(ctx, org.xvm.type.IntN.text($value));
     }
 
     /**
@@ -770,7 +773,7 @@ public class IntN extends IntNumber {
      *     {@code Int estimateStringLength()}
      */
     public long estimateStringLength$p(Ctx ctx) {
-        return IntWords.text($value).length();
+        return org.xvm.type.IntN.text($value).length();
     }
 
     /**
@@ -778,7 +781,7 @@ public class IntN extends IntNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : IntWords.text($value).toCharArray()) {
+        for (char c : org.xvm.type.IntN.text($value).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -786,6 +789,6 @@ public class IntN extends IntNumber {
 
     @Override
     public java.lang.String toString() {
-        return IntWords.text($value);
+        return org.xvm.type.IntN.text($value);
     }
 }

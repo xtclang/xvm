@@ -3,11 +3,14 @@ package org.xvm.type;
 import java.util.Arrays;
 
 /**
- * Operations on the immutable, low-word-first two's-complement values in IntN and UIntN.
- * A positive value whose top bit would be set has a leading zero word.
+ * Static helpers for the Ecstasy IntN and UIntN types.
+ * <p/>
+ * Values are represented as arrays of 64-bit words in two's-complement form, least significant
+ * word first. A positive value whose most significant bit would be set has an additional zero
+ * word.
  */
-public final class IntWords {
-    private IntWords() {}
+public final class IntN {
+    private IntN() {}
 
     /**
      * Append a digit to a private, mutable magnitude, extending it only when necessary.

@@ -9,8 +9,7 @@ import org.xtclang.ecstasy.text.String;
 import org.xvm.javajit.Ctx;
 
 import org.xvm.type.DecimalN;
-
-import org.xvm.type.IntWords;
+import org.xvm.type.IntN;
 import org.xvm.type.Number;
 
 /**
@@ -115,7 +114,7 @@ final class nFloating {
                 ++n.digits;
                 zeros = d == 0 ? zeros + 1 : 0;
             }
-            n.coefficient = IntWords.multiplyAdd(n.coefficient, radix, d);
+            n.coefficient = IntN.multiplyAdd(n.coefficient, radix, d);
         }
         if (!digit || point && places == 0) {
             throw Exception.$illegalArg(ctx, "Missing significand digits");
@@ -164,13 +163,13 @@ final class nFloating {
                 n.binary += minus ? -exp : exp;
             }
         }
-        if (IntWords.zero(n.coefficient)) {
+        if (IntN.zero(n.coefficient)) {
             n.binary = 0;
         } else if (n.binary < 0) {
             // cancel powers of two before converting a binary fraction to decimal
-            int cancel = Math.min(-n.binary, IntWords.lowest(n.coefficient));
+            int cancel = Math.min(-n.binary, IntN.lowest(n.coefficient));
             if (cancel > 0) {
-                n.coefficient = IntWords.shift(n.coefficient, -cancel);
+                n.coefficient = IntN.shift(n.coefficient, -cancel);
                 n.binary += cancel;
             }
         }
@@ -200,18 +199,18 @@ final class nFloating {
     private Ratio ratio() {
         long[] n = coefficient;
         long[] d = ONE;
-        if (IntWords.zero(n)) {
+        if (IntN.zero(n)) {
             return new Ratio(n, d, 0);
         }
         if (decimal > 0) {
-            n = IntWords.multiply(n, IntWords.pow(new long[] {5}, decimal));
+            n = IntN.multiply(n, IntN.pow(new long[] {5}, decimal));
         } else if (decimal < 0) {
-            d = IntWords.pow(new long[] {5}, -decimal);
+            d = IntN.pow(new long[] {5}, -decimal);
         }
 
-        int log = IntWords.bits(n) - IntWords.bits(d);
-        if (IntWords.compare(IntWords.shift(n, Math.max(0, -log)),
-                             IntWords.shift(d, Math.max(0, log))) < 0) {
+        int log = IntN.bits(n) - IntN.bits(d);
+        if (IntN.compare(IntN.shift(n, Math.max(0, -log)),
+                         IntN.shift(d, Math.max(0, log))) < 0) {
             --log;
         }
         return new Ratio(n, d, log + decimal + binary);
@@ -222,13 +221,13 @@ final class nFloating {
         long[]  n     = ratio.numerator;
         boolean exact = true;
         if (ratio.denominator != ONE) {
-            long[][] qr = IntWords.divide(n, ratio.denominator);
-            exact = IntWords.zero(qr[1]);
+            long[][] qr = IntN.divide(n, ratio.denominator);
+            exact = IntN.zero(qr[1]);
             n = qr[0];
         }
 
         // for repeating fractions, retain the supplied significant digits at binary64 or wider
-        int precision = exact ? IntWords.bits(n) - IntWords.lowest(n)
+        int precision = exact ? IntN.bits(n) - IntN.lowest(n)
                               : 1 + (int) Math.ceil(digits / Math.log10(2));
         int width = exact ? 16 : 64;
         while (true) {
@@ -243,7 +242,7 @@ final class nFloating {
             if (precision <= fb + 1 && ratio.exponent <= bias
                     && ratio.exponent >= 1L - bias - (exact ? fb + 1 - precision : 0)) {
                 long[] words = encodeBinary(eb, fb, ratio);
-                return ArrayᐸBitᐳ.$fromLongs(ctx, width, IntWords.packed(words, width / 8));
+                return ArrayᐸBitᐳ.$fromLongs(ctx, width, IntN.packed(words, width / 8));
             }
             width *= 2;
         }
@@ -273,7 +272,7 @@ final class nFloating {
             }
             return result;
         }
-        if (IntWords.zero(coefficient)) {
+        if (IntN.zero(coefficient)) {
             return result;
         }
 
@@ -281,26 +280,26 @@ final class nFloating {
         int exp  = Math.max(1 - bias, ratio.exponent);
         if (exp <= bias + (eb == 4 ? 1 : 0)) {
             int shift = fb + decimal + binary - exp;
-            long[] d = IntWords.shift(ratio.denominator, Math.max(0, -shift));
-            long[][] qr = IntWords.divide(IntWords.shift(ratio.numerator, Math.max(0, shift)), d);
+            long[] d = IntN.shift(ratio.denominator, Math.max(0, -shift));
+            long[][] qr = IntN.divide(IntN.shift(ratio.numerator, Math.max(0, shift)), d);
             long[] m = qr[0];
-            if (!IntWords.zero(qr[1])) {
-                int cmp = IntWords.compare(IntWords.shift(qr[1], 1), d);
+            if (!IntN.zero(qr[1])) {
+                int cmp = IntN.compare(IntN.shift(qr[1], 1), d);
                 if (cmp > 0 || cmp == 0 && (m[0] & 1) != 0) {
-                    m = IntWords.add(m, ONE, false);
+                    m = IntN.add(m, ONE, false);
                 }
             }
 
-            if (IntWords.bits(m) > fb + 1) {
-                m = IntWords.shift(m, -1);
+            if (IntN.bits(m) > fb + 1) {
+                m = IntN.shift(m, -1);
                 ++exp;
             }
             if (exp <= bias + (eb == 4 ? 1 : 0)) {
                 for (int i = 0; i < fb / 64; ++i) {
-                    result[i] = IntWords.word(m, i);
+                    result[i] = IntN.word(m, i);
                 }
-                result[fb / 64] |= IntWords.word(m, fb / 64) & ((1L << fb) - 1);
-                if (IntWords.bits(m) > fb) {
+                result[fb / 64] |= IntN.word(m, fb / 64) & ((1L << fb) - 1);
+                if (IntN.bits(m) > fb) {
                     putExponent(result, fb, eb, exp - 1);
                 }
                 if (eb == 4 && (result[0] & 0x7F) == 0x7F) {
@@ -362,11 +361,11 @@ final class nFloating {
     }
 
     private long[] decimalCoefficient() {
-        if (binary == 0 || IntWords.zero(coefficient)) {
+        if (binary == 0 || IntN.zero(coefficient)) {
             return coefficient.clone();
         }
-        return binary > 0 ? IntWords.shift(coefficient, binary)
-                : IntWords.multiply(coefficient, IntWords.pow(new long[] {5}, -binary));
+        return binary > 0 ? IntN.shift(coefficient, binary)
+                : IntN.multiply(coefficient, IntN.pow(new long[] {5}, -binary));
     }
 
     ArrayᐸBitᐳ decimalBits(Ctx ctx) {

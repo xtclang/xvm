@@ -166,7 +166,7 @@ public final class Float128 {
         }
 
         // the exact product can occupy 226 bits
-        long[] product = IntWords.multiply(new long[] {xl, xh}, new long[] {yl, yh});
+        long[] product = IntN.multiply(new long[] {xl, xh}, new long[] {yl, yh});
         return Number.wordsToQuad(out, product, sign != 0, scale);
     }
 
@@ -228,9 +228,9 @@ public final class Float128 {
 
         int scale = Number.quadScale(yh);
         int shift = Number.quadScale(xh) - scale;
-        long[] a = IntWords.shift(new long[] {xl, Number.quadSignificand(xh)}, shift);
+        long[] a = IntN.shift(new long[] {xl, Number.quadSignificand(xh)}, shift);
         long[] b = {yl, Number.quadSignificand(yh)};
-        long[][] qr = IntWords.divide(a, b);
+        long[][] qr = IntN.divide(a, b);
         long r = Number.wordsToQuad(out, qr[1], xh < 0, scale);
         if (remainder == null) {
             return r;
@@ -343,27 +343,27 @@ public final class Float128 {
 
         long[] m = {lo, Number.quadSignificand(hi)};
         int exp   = Number.quadScale(hi);
-        int scale = Math.floorDiv(IntWords.bits(m) - 1 + exp, degree) - 114;
-        long[] a  = IntWords.shift(m, exp - degree * scale);
+        int scale = Math.floorDiv(IntN.bits(m) - 1 + exp, degree) - 114;
+        long[] a  = IntN.shift(m, exp - degree * scale);
 
         // integer Newton iteration from above, starting at 2^115
         long[] x = {0, 1L << 51};
         while (true) {
-            long[] divisor = degree == 2 ? x : IntWords.multiply(x, x);
-            long[][] qr = IntWords.divide(a, divisor);
+            long[] divisor = degree == 2 ? x : IntN.multiply(x, x);
+            long[][] qr = IntN.divide(a, divisor);
             long[] q = qr[0];
-            int cmp = IntWords.compare(q, x);
+            int cmp = IntN.compare(q, x);
             if (cmp >= 0) {
                 // x is the floor of the root; fold any fractional part into the sticky bit
-                long low = cmp == 0 && IntWords.zero(qr[1]) ? x[0] : x[0] | 1;
+                long low = cmp == 0 && IntN.zero(qr[1]) ? x[0] : x[0] | 1;
                 return Number.toQuad(out, hi < 0, low, x[1], scale);
             }
 
             if (degree == 2) {
-                x = IntWords.shift(IntWords.add(x, q, false), -1);
+                x = IntN.shift(IntN.add(x, q, false), -1);
             } else {
-                long[] sum = IntWords.add(IntWords.shift(x, 1), q, false);
-                x = IntWords.divide(sum, new long[] {3})[0];
+                long[] sum = IntN.add(IntN.shift(x, 1), q, false);
+                x = IntN.divide(sum, new long[] {3})[0];
             }
         }
     }

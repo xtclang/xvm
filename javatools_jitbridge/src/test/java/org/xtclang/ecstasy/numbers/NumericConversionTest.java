@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 
 import org.xvm.javajit.Ctx;
 
-import org.xvm.type.IntWords;
 import org.xvm.type.Number;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -89,7 +88,7 @@ class NumericConversionTest {
         long hi = ctx.i0;
         Object expected = one(to);
         if (expected instanceof long[] words) {
-            assertArrayEquals(words, IntWords.trim((long[]) actual), name);
+            assertArrayEquals(words, org.xvm.type.IntN.trim((long[]) actual), name);
         } else {
             assertEquals(expected, actual, name);
         }

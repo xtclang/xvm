@@ -21,8 +21,6 @@ import org.xvm.javajit.annotations.JitName;
 
 import org.xvm.javajit.builders.NumberBuilder;
 
-import org.xvm.type.IntWords;
-
 /**
  * Native shell for "ecstasy.numbers.UIntN".
  */
@@ -42,7 +40,7 @@ public class UIntN extends UIntNumber {
     private final long[] $value;
 
     private UIntN(long[] words) {
-        $value = IntWords.trim(words);
+        $value = org.xvm.type.IntN.trim(words);
     }
 
     /**
@@ -68,7 +66,7 @@ public class UIntN extends UIntNumber {
     protected long[] $longValues(Ctx ctx) {
         long bits = bitLength$get$p(ctx);
         ctx.i0 = bits;
-        return IntWords.packed($value, (int) (bits >>> 3));
+        return org.xvm.type.IntN.packed($value, (int) (bits >>> 3));
     }
 
     /**
@@ -192,7 +190,7 @@ public class UIntN extends UIntNumber {
      *     Int bitLength.get()
      */
     public long bitLength$get$p(Ctx ctx) {
-        int bitLength = IntWords.bits($value);
+        int bitLength = org.xvm.type.IntN.bits($value);
         return bitLength == 0 ? 8 : ((bitLength + 7L) / 8L) * 8L;
     }
 
@@ -201,7 +199,7 @@ public class UIntN extends UIntNumber {
      *     Int byteLength.get()
      */
     protected long byteLength$get$p(Ctx ctx) {
-        return (IntWords.bits($value) + 7) / 8;
+        return (org.xvm.type.IntN.bits($value) + 7) / 8;
     }
 
     /**
@@ -210,7 +208,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN add(Ctx ctx, UIntN n) {
-        return new UIntN(IntWords.add($value, n.$value, false));
+        return new UIntN(org.xvm.type.IntN.add($value, n.$value, false));
     }
 
     /**
@@ -219,10 +217,10 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN sub(Ctx ctx, UIntN n) {
-        if (IntWords.compare($value, n.$value) < 0) {
+        if (org.xvm.type.IntN.compare($value, n.$value) < 0) {
             throw new OutOfBounds(ctx).$init(ctx, "Unsigned subtraction would be negative");
         }
-        return new UIntN(IntWords.add($value, n.$value, true));
+        return new UIntN(org.xvm.type.IntN.add($value, n.$value, true));
     }
 
     /**
@@ -231,7 +229,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN mul(Ctx ctx, UIntN n) {
-        return new UIntN(IntWords.multiply($value, n.$value));
+        return new UIntN(org.xvm.type.IntN.multiply($value, n.$value));
     }
 
     /**
@@ -240,7 +238,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN div(Ctx ctx, UIntN n) {
-        return new UIntN(IntWords.divide($value, n.$value)[0]);
+        return new UIntN(org.xvm.type.IntN.divide($value, n.$value)[0]);
     }
 
     /**
@@ -258,7 +256,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN divrem(Ctx ctx, UIntN n) {
-        long[][] results = IntWords.divide($value, n.$value);
+        long[][] results = org.xvm.type.IntN.divide($value, n.$value);
         ctx.o0 = new UIntN(results[1]);
         return new UIntN(results[0]);
     }
@@ -269,7 +267,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN remainder(Ctx ctx, UIntN n) {
-        return new UIntN(IntWords.divide($value, n.$value)[1]);
+        return new UIntN(org.xvm.type.IntN.divide($value, n.$value)[1]);
     }
 
     /**
@@ -287,10 +285,10 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public UIntN pow(Ctx ctx, UIntN n) {
-        if (IntWords.negative(n.$value) || IntWords.bits(n.$value) > 31) {
+        if (org.xvm.type.IntN.negative(n.$value) || org.xvm.type.IntN.bits(n.$value) > 31) {
             throw new OutOfBounds(ctx).$init(ctx, "Exponent out of range");
         }
-        return new UIntN(IntWords.pow($value, (int) n.$value[0]));
+        return new UIntN(org.xvm.type.IntN.pow($value, (int) n.$value[0]));
     }
 
     /**
@@ -317,8 +315,8 @@ public class UIntN extends UIntNumber {
      *     IntNumber leftmostBit.get()
      */
     public UIntN leftmostBit$get(Ctx ctx) {
-        int index = IntWords.bits($value) - 1;
-        return index < 0 ? this : new UIntN(IntWords.shift(ONE.$value, index));
+        int index = org.xvm.type.IntN.bits($value) - 1;
+        return index < 0 ? this : new UIntN(org.xvm.type.IntN.shift(ONE.$value, index));
     }
 
     /**
@@ -326,8 +324,8 @@ public class UIntN extends UIntNumber {
      *     IntNumber rightmostBit.get()
      */
     public UIntN rightmostBit$get(Ctx ctx) {
-        int index = IntWords.lowest($value);
-        return index < 0 ? this : new UIntN(IntWords.shift(ONE.$value, index));
+        int index = org.xvm.type.IntN.lowest($value);
+        return index < 0 ? this : new UIntN(org.xvm.type.IntN.shift(ONE.$value, index));
     }
 
     /**
@@ -335,7 +333,8 @@ public class UIntN extends UIntNumber {
      *     IntNumber leadingZeroCount.get()
      */
     public int leadingZeroCount$get$p(Ctx ctx) {
-        return IntWords.negative($value) ? 0 : (int) bitLength$get$p(ctx) - IntWords.bits($value);
+        return org.xvm.type.IntN.negative($value) ? 0
+                : (int) bitLength$get$p(ctx) - org.xvm.type.IntN.bits($value);
     }
 
     /**
@@ -343,7 +342,7 @@ public class UIntN extends UIntNumber {
      *     IntNumber trailingZeroCount.get()
      */
     public int trailingZeroCount$get$p(Ctx ctx) {
-        int bit = IntWords.lowest($value);
+        int bit = org.xvm.type.IntN.lowest($value);
         return bit < 0 ? (int) bitLength$get$p(ctx) : bit;
     }
 
@@ -352,7 +351,7 @@ public class UIntN extends UIntNumber {
      *     IntNumber bitCount.get()
      */
     public int bitCount$get$p(Ctx ctx) {
-        return IntWords.count($value);
+        return org.xvm.type.IntN.count($value);
     }
 
     /**
@@ -362,7 +361,7 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public IntNumber and(Ctx ctx, IntNumber that) {
-        return new UIntN(IntWords.bitwise($value, ((UIntN) that).$value, '&'));
+        return new UIntN(org.xvm.type.IntN.bitwise($value, ((UIntN) that).$value, '&'));
     }
 
     /**
@@ -372,7 +371,7 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public IntNumber or(Ctx ctx, IntNumber that) {
-        return new UIntN(IntWords.bitwise($value, ((UIntN) that).$value, '|'));
+        return new UIntN(org.xvm.type.IntN.bitwise($value, ((UIntN) that).$value, '|'));
     }
 
     /**
@@ -382,7 +381,7 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public IntNumber xor(Ctx ctx, IntNumber that) {
-        return new UIntN(IntWords.bitwise($value, ((UIntN) that).$value, '^'));
+        return new UIntN(org.xvm.type.IntN.bitwise($value, ((UIntN) that).$value, '^'));
     }
 
     /**
@@ -392,11 +391,11 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public IntNumber not(Ctx ctx) {
-        if (IntWords.zero($value)) {
+        if (org.xvm.type.IntN.zero($value)) {
             return ONE;
         }
-        long[] bits = IntWords.bitwise($value, new long[] {-1}, '^');
-        return new UIntN(IntWords.lowBits(bits, IntWords.bits($value)));
+        long[] bits = org.xvm.type.IntN.bitwise($value, new long[] {-1}, '^');
+        return new UIntN(org.xvm.type.IntN.lowBits(bits, org.xvm.type.IntN.bits($value)));
     }
 
     /**
@@ -405,7 +404,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public IntNumber shiftLeft$p(Ctx ctx, long n) {
-        return new UIntN(IntWords.shift($value, (int) n));
+        return new UIntN(org.xvm.type.IntN.shift($value, (int) n));
     }
 
     /**
@@ -414,7 +413,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public IntNumber shiftRight$p(Ctx ctx, long n) {
-        return new UIntN(IntWords.shift($value, (int) -n));
+        return new UIntN(org.xvm.type.IntN.shift($value, (int) -n));
     }
 
     /**
@@ -432,7 +431,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public IntNumber rotateLeft$p(Ctx ctx, long n) {
-        return new UIntN(IntWords.rotate($value, n));
+        return new UIntN(org.xvm.type.IntN.rotate($value, n));
     }
 
     /**
@@ -441,7 +440,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public IntNumber rotateRight$p(Ctx ctx, long n) {
-        return new UIntN(IntWords.rotate($value, -n));
+        return new UIntN(org.xvm.type.IntN.rotate($value, -n));
     }
 
     /**
@@ -453,8 +452,8 @@ public class UIntN extends UIntNumber {
         if (count <= 0) {
             return ZERO;
         }
-        return count >= IntWords.bits($value) ? this
-                : new UIntN(IntWords.lowBits($value, (int) count));
+        return count >= org.xvm.type.IntN.bits($value) ? this
+                : new UIntN(org.xvm.type.IntN.lowBits($value, (int) count));
     }
 
     /**
@@ -466,9 +465,10 @@ public class UIntN extends UIntNumber {
         if (count <= 0) {
             return ZERO;
         }
-        int shift = IntWords.bits($value) - (int) count;
+        int shift = org.xvm.type.IntN.bits($value) - (int) count;
         return shift <= 0 ? this
-                : new UIntN(IntWords.shift(IntWords.shift($value, -shift), shift));
+                : new UIntN(org.xvm.type.IntN.shift(
+                        org.xvm.type.IntN.shift($value, -shift), shift));
     }
 
     // ----- Sequential interface ------------------------------------------------------------------
@@ -479,7 +479,7 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public boolean next$p(Ctx ctx) {
-        ctx.o0 = new UIntN(IntWords.add($value, ONE.$value, false));
+        ctx.o0 = new UIntN(org.xvm.type.IntN.add($value, ONE.$value, false));
         return true;
     }
 
@@ -490,7 +490,7 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public UIntN nextValue(Ctx ctx) {
-        return new UIntN(IntWords.add($value, ONE.$value, false));
+        return new UIntN(org.xvm.type.IntN.add($value, ONE.$value, false));
     }
 
     /**
@@ -499,10 +499,10 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public boolean prev$p(Ctx ctx) {
-        if (IntWords.zero($value)) {
+        if (org.xvm.type.IntN.zero($value)) {
             return false;
         }
-        ctx.o0 = new UIntN(IntWords.add($value, ONE.$value, true));
+        ctx.o0 = new UIntN(org.xvm.type.IntN.add($value, ONE.$value, true));
         return true;
     }
 
@@ -513,11 +513,11 @@ public class UIntN extends UIntNumber {
     @JitName
     @Override
     public UIntN prevValue(Ctx ctx) {
-        if (IntWords.zero($value)) {
+        if (org.xvm.type.IntN.zero($value)) {
             OutOfBounds oob = new OutOfBounds(ctx);
             throw oob.$init(ctx, "Cannot decrement UIntN value zero");
         }
-        return new UIntN(IntWords.add($value, ONE.$value, true));
+        return new UIntN(org.xvm.type.IntN.add($value, ONE.$value, true));
     }
 
     /**
@@ -535,7 +535,8 @@ public class UIntN extends UIntNumber {
      */
     @JitName
     public IntNumber skip$p(Ctx ctx, long steps) {
-        return steps == 0 ? this : new UIntN(IntWords.add($value, new long[] {steps}, false));
+        return steps == 0 ? this
+                : new UIntN(org.xvm.type.IntN.add($value, new long[] {steps}, false));
     }
 
     // ----- conversion ----------------------------------------------------------------------------
@@ -746,7 +747,7 @@ public class UIntN extends UIntNumber {
      *             Ordered compare(CompileType value1, CompileType value2)}
      */
     public static Ordered compare(Ctx ctx, nType type, UIntN value1, UIntN value2) {
-        int r = IntWords.compare(value1.$value, value2.$value);
+        int r = org.xvm.type.IntN.compare(value1.$value, value2.$value);
         return r < 0  ? Ordered.Lesser.$INSTANCE :
                r == 0 ? Ordered.Equal.$INSTANCE :
                         Ordered.Greater.$INSTANCE;
@@ -765,7 +766,7 @@ public class UIntN extends UIntNumber {
 
     @Override
     public String toString(Ctx ctx) {
-        return String.of(ctx, IntWords.text($value));
+        return String.of(ctx, org.xvm.type.IntN.text($value));
     }
 
     /**
@@ -773,7 +774,7 @@ public class UIntN extends UIntNumber {
      *     {@code Int estimateStringLength()}
      */
     public long estimateStringLength$p(Ctx ctx) {
-        return IntWords.text($value).length();
+        return org.xvm.type.IntN.text($value).length();
     }
 
     /**
@@ -781,7 +782,7 @@ public class UIntN extends UIntNumber {
      *     {@code Appender<Char> appendTo(Appender<Char> buf)}
      */
     public AppenderᐸCharᐳ appendTo(Ctx ctx, AppenderᐸCharᐳ appender) {
-        for (char c : IntWords.text($value).toCharArray()) {
+        for (char c : org.xvm.type.IntN.text($value).toCharArray()) {
             appender = appender.add$p(ctx, c);
         }
         return appender;
@@ -789,6 +790,6 @@ public class UIntN extends UIntNumber {
 
     @Override
     public java.lang.String toString() {
-        return IntWords.text($value);
+        return org.xvm.type.IntN.text($value);
     }
 }

@@ -1397,7 +1397,7 @@ public final class Number {
     }
 
     public static long convINtoB128(long[] n, HighWord out) {
-        return wordsToQuad(out, IntWords.abs(n), IntWords.negative(n));
+        return wordsToQuad(out, IntN.abs(n), IntN.negative(n));
     }
 
     public static long[] convINtoBN(long[] n) {
@@ -2998,10 +2998,10 @@ public final class Number {
     }
 
     static long wordsToQuad(HighWord out, long[] words, boolean negative, int scale) {
-        int drop = Math.max(0, IntWords.bits(words) - 128);
-        long[] top = IntWords.shift(words, -drop);
+        int drop = Math.max(0, IntN.bits(words) - 128);
+        long[] top = IntN.shift(words, -drop);
         long lo = top[0];
-        if (drop > 0 && IntWords.lowest(words) < drop) {
+        if (drop > 0 && IntN.lowest(words) < drop) {
             lo |= 1;
         }
         return toQuad(out, negative, lo, top.length > 1 ? top[1] : 0, scale + drop);
@@ -3061,11 +3061,11 @@ public final class Number {
         if (!Float128.finite(lo, hi) || !signed && hi < 0) {
             throw new ArithmeticException("Float128 out of integer range");
         }
-        long[] words = IntWords.shift(new long[] {lo, quadSignificand(hi)}, exp - 112);
+        long[] words = IntN.shift(new long[] {lo, quadSignificand(hi)}, exp - 112);
         if (exp < 112 && roundInteger(words[0], binaryTail(lo, hi, 112 - exp), hi < 0, direction)) {
-            words = IntWords.add(words, new long[] {1}, false);
+            words = IntN.add(words, new long[] {1}, false);
         }
-        return hi < 0 ? IntWords.negate(words) : words;
+        return hi < 0 ? IntN.negate(words) : words;
     }
 
     /**
@@ -3103,7 +3103,7 @@ public final class Number {
         }
 
         long[] m = {lo, hi};
-        long[] divisor = -q < POW5.length ? new long[] {POW5[-q]} : IntWords.pow(new long[] {5}, -q);
+        long[] divisor = -q < POW5.length ? new long[] {POW5[-q]} : IntN.pow(new long[] {5}, -q);
         return ratioToQuad(out, negative, m, divisor, q);
     }
 
@@ -3111,10 +3111,10 @@ public final class Number {
      * Keep at least two extra bits, folding a nonzero division remainder into the low bit.
      */
     static long ratioToQuad(HighWord out, boolean negative, long[] m, long[] divisor, int scale) {
-        int shift = 115 + IntWords.bits(divisor) - IntWords.bits(m);
-        long[][] qr = IntWords.divide(IntWords.shift(m, Math.max(0, shift)),
-                IntWords.shift(divisor, Math.max(0, -shift)));
-        long lo = qr[0][0] | (IntWords.zero(qr[1]) ? 0 : 1);
+        int shift = 115 + IntN.bits(divisor) - IntN.bits(m);
+        long[][] qr = IntN.divide(IntN.shift(m, Math.max(0, shift)),
+                IntN.shift(divisor, Math.max(0, -shift)));
+        long lo = qr[0][0] | (IntN.zero(qr[1]) ? 0 : 1);
         return toQuad(out, negative, lo, qr[0][1], scale - shift);
     }
 
@@ -3147,8 +3147,8 @@ public final class Number {
             return fromBinary(out, bits, negative, lo, exp);
         }
         long[] m = {lo, hi};
-        long[] work = exp < 0 ? IntWords.multiply(m, IntWords.pow(new long[] {5}, -exp))
-                              : IntWords.shift(m, exp);
+        long[] work = exp < 0 ? IntN.multiply(m, IntN.pow(new long[] {5}, -exp))
+                              : IntN.shift(m, exp);
         return decimalDigits(out, bits, negative, work, Math.min(0, exp));
     }
 

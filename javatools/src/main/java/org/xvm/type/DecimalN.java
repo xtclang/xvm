@@ -431,15 +431,15 @@ public final class DecimalN extends Decimal {
 
         long[] n = {0};
         for (int i = digits.length - 1; i >= 0; --i) {
-            n = IntWords.multiplyAdd(n, 10, digits[i]);
+            n = IntN.multiplyAdd(n, 10, digits[i]);
         }
         n = Number.signed(n);
         if (q == 0) {
             return Number.wordsToQuad(out, n, negative, 0);
         }
-        long[] power = IntWords.pow(new long[] {5}, Math.abs(q));
+        long[] power = IntN.pow(new long[] {5}, Math.abs(q));
         return q > 0
-                ? Number.wordsToQuad(out, IntWords.multiply(n, power), negative, q)
+                ? Number.wordsToQuad(out, IntN.multiply(n, power), negative, q)
                 : Number.ratioToQuad(out, negative, n, power, q);
     }
 
