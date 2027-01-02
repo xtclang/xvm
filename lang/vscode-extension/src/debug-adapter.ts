@@ -1,15 +1,15 @@
-import { spawn } from 'node:child_process';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
 import { buildMode, GRADLE_NOT_USED, hasGradleBuild } from './embedded-execution';
-import { gradleProjects, gradleTask, noticeMissingTask } from './gradle-projects';
-import { gradleRoot } from './gradle-root';
+import { gradleProjects } from './gradle-projects';
+import { gradleRoot, runRoot } from './gradle-root';
+import { gradleArguments, gradleTerminal, runGradle } from './gradle-run';
 import type { SourceModule } from './source-graph-configuration';
 import { createXtcRunTask, type XtcTaskDefinition } from './task-provider';
 import { terminateTask } from './task-termination';
-import { LineSplitter, parseTestEvent, REPORT, type TestEvent } from './test-events';
+import { parseTestEvent, type TestEvent, type TestSelection } from './test-events';
 
 type ClientAccess = () => LanguageClient | undefined;
 
@@ -26,7 +26,7 @@ export function attachDebugSessions(client: LanguageClient): vscode.Disposable {
         client.onNotification('xtc/debugMessage', (params: { sessionId: string; message: vscode.DebugProtocolMessage }) =>
             adapters.get(params.sessionId)?.receive(params.message)),
         client.onRequest('xtc/debugTask', (params: DebugTaskParams, token: vscode.CancellationToken) =>
-            runDebugTask(params, token)),
+            runDebugTask(client, params, token)),
     );
 }
 
@@ -42,137 +42,55 @@ export interface DebugTaskParams {
     buildMode?: string;
     /** The module's tests the task runs instead, with `testXtc`, all of them for an empty list. */
     tests?: TestSelection[];
+    /** The ID for the Gradle run, by which the lines typed to the session reach the program. */
+    runId?: string;
 }
 
-/** A test, or a container of tests, as xunit's selector and its kind: `module`, `package`, `class` or `test`. */
-export interface TestSelection {
-    selector: string;
-    kind: string;
-}
-
-/** The Gradle wrapper on [platform], in the folder its build runs in. */
-export function gradleWrapper(platform = process.platform): string {
-    return platform === 'win32' ? 'gradlew.bat' : './gradlew';
-}
-
-/**
- * `testXtc`'s options that run [tests] of [module], all of its tests for none, with xunit's `json` report, in the
- * module's Gradle project from [projects], the imported model's, by its path in the build tree.
- */
-export function gradleTestArgs(module: string, tests: readonly TestSelection[], projects = gradleProjects()): string[] {
-    const options: Record<string, string> = { package: 'test-package', class: 'test-class', test: 'test-method' };
-    return [
-        '-q',
-        gradleTask(module, 'testXtc', projects),
-        `--module=${module}`,
-        ...tests.flatMap(test => options[test.kind] ? [`--${options[test.kind]}=${test.selector}`] : []),
-        `--test-report=${REPORT}`,
-    ];
-}
-
-/**
- * Runs [command] with [args] in [directory], as a test run of Gradle does, and gives its output to [output] in lines,
- * with whether each came from its standard error; answers with its exit code once it has ended. [token] ends it.
- */
-export function runTestProcess(command: string, args: readonly string[], directory: string,
-                               output: (line: string, error: boolean) => void, token: vscode.CancellationToken): Promise<number | undefined> {
-    return new Promise(resolve => {
-        // the wrapper is the folder's own, and Windows runs its batch file through the shell
-        const child = spawn(command.startsWith('./') ? path.join(directory, command) : command, [...args],
-            { cwd: directory, shell: process.platform === 'win32' });
-        const streams = [{ stream: child.stdout, error: false }, { stream: child.stderr, error: true }];
-        streams.forEach(({ stream, error }) => {
-            const lines = new LineSplitter();
-            stream.setEncoding('utf8');
-            const take = (line: string) => {
-                if (error) noticeMissingTask(line);
-                output(line, error);
-            };
-            stream.on('data', (text: string) => lines.feed(text).forEach(take));
-            stream.on('end', () => lines.flush().forEach(take));
-        });
-        const stop = token.onCancellationRequested(() => child.kill());
-        child.on('error', failure => {
-            output(`${command} could not run: ${failure.message}`, true);
-        });
-        child.on('close', code => {
-            stop.dispose();
-            resolve(code ?? undefined);
-        });
-    });
-}
-
-/**
- * The Gradle wrapper and its arguments for a Gradle-mode launch's task: the module's run, in a JVM of its own, with
- * the debug properties that make the launcher run the program under the debugger, in the module's Gradle project.
- */
-export function gradleDebugCommand(params: DebugTaskParams, platform = process.platform,
-                                   projects = gradleProjects()): { command: string; args: string[] } {
-    return {
-        command: gradleWrapper(platform),
-        args: [
-            '-q',
-            gradleTask(params.module, 'runXtc', projects),
-            '--mode=attached',
-            `--module=${params.module}`,
-            ...(params.method ? [`--method=${params.method}`] : []),
-            ...(params.args.length > 0 ? [`--args=${params.args.join(',')}`] : []),
-            `-PxtcDebug=${params.debug}`,
-        ],
-    };
+/** Gradle's arguments for a Gradle-mode launch's task: its Run's or its tests', in a JVM of its own, with the debug property. */
+export function gradleDebugArguments(params: DebugTaskParams, projects = gradleProjects()): string[] {
+    return ['-q', ...gradleArguments(params, projects), '--mode=attached', `-PxtcDebug=${params.debug}`];
 }
 
 /**
  * Runs a Gradle-mode launch's task in the terminal, as Run does in Gradle mode, and answers with its exit code once
  * it has ended; the server's cancel, when the session stops, ends the task, and the program with it.
  */
-async function runDebugTask(params: DebugTaskParams, token: vscode.CancellationToken): Promise<{ exitCode?: number }> {
+async function runDebugTask(client: LanguageClient, params: DebugTaskParams, token: vscode.CancellationToken): Promise<{ exitCode?: number }> {
     if (params.buildMode !== undefined && params.buildMode !== 'gradle') {
         throw new Error(`VS Code runs a debugged program only with Gradle, not in build mode ${params.buildMode}`);
     }
     const adapter = adapters.get(params.sessionId);
     if (params.tests && adapter?.folder) {
-        return { exitCode: await runDebugTestTask(params, params.tests, adapter, adapter.folder, token) };
+        return { exitCode: await runDebugTestTask(client, params, adapter, adapter.folder, token) };
     }
     const folder = adapter?.folder;
-    const { command, args } = gradleDebugCommand(params);
     const definition: XtcTaskDefinition = { type: 'xtc', moduleName: params.module, methodName: params.method, mode: 'gradle' };
+    let end: (exitCode?: number) => void = () => undefined;
+    const ended = new Promise<number | undefined>(resolve => { end = resolve; });
     const task = new vscode.Task(definition, folder ?? vscode.TaskScope.Workspace, `Debug ${params.module}`, 'xtc',
-        new vscode.ShellExecution(command, args, folder ? { cwd: gradleRoot(folder) } : undefined), []);
+        new vscode.CustomExecution(async () =>
+            gradleTerminal(() => client, 'run', params.module, runRoot(folder), gradleDebugArguments(params), end, params.runId)), []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared };
     const execution = await vscode.tasks.executeTask(task);
-    return new Promise(resolve => {
-        const subscriptions: vscode.Disposable[] = [];
-        const end = (exitCode?: number) => {
-            subscriptions.forEach(each => each.dispose());
-            resolve({ exitCode });
-        };
-        subscriptions.push(
-            vscode.tasks.onDidEndTaskProcess(event => {
-                if (event.execution === execution) {
-                    end(event.exitCode);
-                }
-            }),
-            // a task whose process never started ends without an exit code
-            vscode.tasks.onDidEndTask(event => {
-                if (event.execution === execution) {
-                    end(undefined);
-                }
-            }),
-            token.onCancellationRequested(() => terminateTask(execution)),
-        );
-    });
+    const subscriptions = [
+        // a task whose terminal never opened ends without an exit code
+        vscode.tasks.onDidEndTask(event => {
+            if (event.execution === execution) end();
+        }),
+        token.onCancellationRequested(() => terminateTask(execution)),
+    ];
+    const exitCode = await ended;
+    subscriptions.forEach(each => each.dispose());
+    return { exitCode };
 }
 
 /**
- * Runs a Gradle-mode test launch's task, `testXtc` with the debug property, in a process of the extension's own, whose
+ * Runs a Gradle-mode test launch's task, `testXtc` with the debug property, without a terminal: its
  * output goes to the debug session as its output, apart from xunit's events, which go to it as the DAP event
  * `xtcTest`, as the language server sends an embedded launch's.
  */
-function runDebugTestTask(params: DebugTaskParams, tests: readonly TestSelection[], adapter: LanguageServerDebugAdapter,
-                          folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number | undefined> {
-    const args = [...gradleTestArgs(params.module, tests), '--mode=attached', `-PxtcDebug=${params.debug}`];
-    return runTestProcess(gradleWrapper(), args, gradleRoot(folder), (line, error) => {
+async function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, adapter: LanguageServerDebugAdapter, folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number> {
+    const { exitCode } = await runGradle(client, { root: gradleRoot(folder), args: gradleDebugArguments(params) }, (line, error) => {
         const event = error ? undefined : parseTestEvent(line);
         if (event) {
             adapter.tested(event);
@@ -180,6 +98,7 @@ function runDebugTestTask(params: DebugTaskParams, tests: readonly TestSelection
             adapter.output(`${line}\n`, error ? 'stderr' : 'stdout');
         }
     }, token);
+    return exitCode;
 }
 
 /** A stopped or restarted language server takes its debug sessions, and the programs they launched, with it. */

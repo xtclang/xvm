@@ -4416,7 +4416,7 @@
     "X129": {
       "title": "evaluated Gradle model refresh and explicit override ownership",
       "manual": [
-        "Running the real Gradle wrapper from the compiler paths UI; exporter tasks have TestKit coverage"
+        "Importing from the compiler paths UI with the Ecstasy plugin's real export; X260–X262 run Gradle there with a stand-in export, and the exporter tasks have TestKit coverage"
       ],
       "values": {
         "file": "GradleAssets.x",
@@ -8301,7 +8301,7 @@
             "outcome": "success",
             "cancel": true,
             "duplicate": true,
-            "expected": "cancelled",
+            "expected": "canceled",
             "accepted": false
           },
           {
@@ -8853,7 +8853,7 @@
     "X288": {
       "title": "Build and Run follow the build mode beside a Gradle build: embedded by default, Gradle once chosen, embedded again after switching back",
       "manual": [
-        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); VS Code's case calls a stub Gradle wrapper, not a real Gradle build (X303 runs one)."
+        "Choosing the mode in the VS Code quick pick or status bar, or in IntelliJ's Build and run using choices, is checked manually (18a.14); VS Code's case runs a small Gradle build whose build and runXtc do nothing, not one with the Ecstasy plugin (X303 runs one)."
       ],
       "values": {
         "file": "BuildModes.x",
@@ -8871,12 +8871,8 @@
           "build/xtc/main/lib/BuildModes.xtc",
           "build/xtc/test/lib/BuildModesTest.xtc"
         ],
-        "gradleFile": "settings.gradle.kts",
-        "gradleSource": "rootProject.name = \"playbook\"\n",
-        "wrapper": "gradlew",
-        "wrapperSource": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$(dirname \"$0\")/gradle-invocations.txt\"\necho \"stub Gradle: $*\"\n",
-        "windowsWrapper": "gradlew.bat",
-        "windowsWrapperSource": "@echo off\r\necho %*>> \"%~dp0gradle-invocations.txt\"\r\necho stub Gradle: %*\r\n",
+        "gradleFile": "settings.gradle",
+        "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Takes the options that the Ecstasy plugin's tasks take, and does nothing with them. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n}\n\ngradle.rootProject {\n    ['build', 'runXtc'].each { name -> tasks.register(name, StandIn) { doLast { println \"stand-in $name\" } } }\n}\n",
         "invocations": "gradle-invocations.txt",
         "notice": "Of the build's settings, only xtcRun's method, arguments and JVM options and xtcTest's JVM options apply, once its Gradle model is imported",
         "output": "built and run embedded",
@@ -10345,7 +10341,7 @@
       }
     },
     "X337": {
-      "title": "a Debug in Gradle mode runs the module's Gradle task under the debugger: the program it starts connects to the session, stops at a breakpoint, and Continue runs it to its exit, which ends the session and the task",
+      "title": "a Debug in Gradle mode runs the module's Gradle task under the debugger: the program it starts connects to the session, stops at a breakpoint, Continue runs it on, it reads the line typed to the session, and its exit ends the session and the task, and Stop at the breakpoint ends both too",
       "tags": [
         "slow"
       ],
@@ -10385,12 +10381,12 @@
           "org/xtclang/xdk"
         ],
         "statusGradle": "$(tools) Gradle build",
-        "source": "module GradleDebugged {\n    void run() {\n        @Inject Console console;\n        console.print(\"before\");\n        Int n = twice(21);\n        console.print($\"after {n}\");\n    }\n\n    Int twice(Int n) {\n        Int result = n * 2;\n        return result;\n    }\n}\n",
-        "breakpointLine": 10,
+        "source": "module GradleDebugged {\n    void run() {\n        @Inject Console console;\n        console.print(\"before\");\n        Int n = twice(21);\n        console.print(\"Name?\");\n        String name = console.readLine();\n        console.print($\"after {n}, {name}\");\n    }\n\n    Int twice(Int n) {\n        Int result = n * 2;\n        return result;\n    }\n}\n",
+        "breakpointLine": 12,
         "frames": [
           [
             "GradleDebugged.twice",
-            10
+            12
           ],
           [
             "GradleDebugged.run",
@@ -10398,7 +10394,9 @@
           ]
         ],
         "before": "before",
-        "after": "after 42",
+        "prompt": "Name?",
+        "input": "Grace Hopper",
+        "after": "after 42, Grace Hopper",
         "exitCode": 0
       },
       "intellij": {
@@ -10768,7 +10766,7 @@
       "manual": [
         "The tests run embedded, with xunit in a process the language server starts, as X339's do",
         "VS Code's Run All runs each module's tests in turn; IntelliJ's Run 'All Ecstasy Tests' does too, into one test console, where each test goes to its own module's source, the module that its xunit event's ID names, and that console's Rerun Failed Tests runs each module that has failed tests, with only those",
-        "IntelliJ, Gradle mode: a wrapper that records what it is asked to run and prints xunit's events of the modules' tests stands in for Gradle. Without an imported model Run 'All Ecstasy Tests' runs the bare testXtc and has no Rerun Failed Tests; with the model that an import writes, .gradle/xtc/lsp-model.json, each project's testXtc, and Rerun Failed Tests the failed test's module's project's testXtc with that module and test only"
+        "IntelliJ, Gradle mode: a small Gradle build that records what it is asked to run and prints xunit's events of the modules' tests stands in for the project's own. Without an imported model Run 'All Ecstasy Tests' runs the bare testXtc and has no Rerun Failed Tests; with the model that an import writes, .gradle/xtc/lsp-model.json, each project's testXtc, and Rerun Failed Tests the failed test's module's project's testXtc with that module and test only"
       ],
       "values": {
         "modules": [
@@ -10791,12 +10789,8 @@
         "failed": "SecondSuite/three",
         "failure": "three and three are not seven",
         "runAll": "All Ecstasy Tests",
-        "gradleFile": "settings.gradle.kts",
-        "gradleSource": "rootProject.name = \"playbook\"\n",
-        "wrapper": "gradlew",
-        "wrapperSource": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$(dirname \"$0\")/gradle-invocations.txt\"\ncase \"$*\" in *testXtc*) cat \"$(dirname \"$0\")/xunit-events.txt\" ;; esac\n",
-        "windowsWrapper": "gradlew.bat",
-        "windowsWrapperSource": "@echo off\r\necho %*>> \"%~dp0gradle-invocations.txt\"\r\necho %* | findstr testXtc > nul && type \"%~dp0xunit-events.txt\"\r\n",
+        "gradleFile": "settings.gradle",
+        "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n['first', 'second'].each {\n    include it\n    project(\":$it\").projectDir = new File(rootDir, \".gradle/$it\")\n    project(\":$it\").projectDir.mkdirs()\n}\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Takes the options that the Ecstasy plugin's tasks take, and does nothing with them. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n    @Option(option = 'test-method', description = 'The test') void test(String name) {}\n    @Option(option = 'test-report', description = 'The report') void report(String name) {}\n}\n\ndef events = new File(rootDir, 'xunit-events.txt')\ndef printed = false\ngradle.allprojects {\n    tasks.register('testXtc', StandIn) {\n        doLast {\n            if (!printed) print events.text\n            printed = true\n        }\n    }\n}\n",
         "invocations": "gradle-invocations.txt",
         "events": "xunit-events.txt",
         "model": "xtc/lsp-model.json",
@@ -11049,12 +11043,8 @@
           "build.gradle.kts",
           "settings.gradle.kts"
         ],
-        "gradleFile": "settings.gradle.kts",
-        "gradleSource": "rootProject.name = \"playbook\"\n",
-        "wrapper": "gradlew",
-        "wrapperSource": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$(dirname \"$0\")/gradle-invocations.txt\"\necho \"stub Gradle: $*\"\n",
-        "windowsWrapper": "gradlew.bat",
-        "windowsWrapperSource": "@echo off\r\necho %*>> \"%~dp0gradle-invocations.txt\"\r\necho stub Gradle: %*\r\n",
+        "gradleFile": "settings.gradle",
+        "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Takes the options that the Ecstasy plugin's tasks take, and does nothing with them. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n}\n\ngradle.rootProject {\n    ['build', 'runXtc'].each { name -> tasks.register(name, StandIn) { doLast { println \"stand-in $name\" } } }\n}\n",
         "invocations": "gradle-invocations.txt",
         "output": "run embedded",
         "gradleBuild": "build",
@@ -11404,6 +11394,116 @@
           "build"
         ],
         "embeddedOutput": "build/xtc/embedded"
+      },
+      "intellij": {
+        "coverage": "full",
+        "limitations": []
+      }
+    },
+    "X367": {
+      "title": "Build, Run and Debug with the embedded compiler in a project whose Gradle build makes a resource: Gradle makes it, and copies the other resources, before each compile, so an edit of what it is made from, of a resource or of the module is in the next one, and a failed Gradle task fails the build",
+      "tags": [
+        "slow"
+      ],
+      "manual": [
+        "Needs ./gradlew xdk:installDist and publishLocal of this tree first, for the Gradle plugin's model of the inputs; the project is made as X303 makes it"
+      ],
+      "values": {
+        "project": "GradleInputs",
+        "module": "GradleInputs",
+        "moduleFile": "src/main/x/GradleInputs.x",
+        "rootEntries": [
+          ".gitignore",
+          ".gradle",
+          "build.gradle.kts",
+          "gradle",
+          "gradle.properties",
+          "gradlew",
+          "gradlew.bat",
+          "settings.gradle.kts",
+          "src",
+          "build/reports",
+          "build/tmp",
+          "build/xtc/main",
+          "build/xtc/test",
+          "build/xtc/xdk",
+          "build/xunit",
+          "build/gui",
+          "build/resources"
+        ],
+        "sharedDirectories": [
+          "build/xtc",
+          "build"
+        ],
+        "catalog": "gradle/libs.versions.toml",
+        "versionPattern": "^xtc = \"([^\"]+)\"$",
+        "mavenLocal": [
+          "org/xtclang/xtc-plugin",
+          "org/xtclang/xdk"
+        ],
+        "statusGradle": "$(tools) Gradle build",
+        "source": "module GradleInputs {\n    void run() {\n        @Inject Console console;\n        String made = $/made.txt;\n        String kept = $/kept.txt;\n        console.print($\"first source, {made}, {kept}\");\n    }\n}\n",
+        "build": "\nval makePage by tasks.registering {\n    val page = layout.projectDirectory.file(\"src/gui/page.txt\")\n    val output = layout.buildDirectory.dir(\"gui\")\n    inputs.file(page)\n    outputs.dir(output)\n    doLast {\n        val text = page.asFile.readText()\n        check(text != \"broken\") { \"the page cannot be made\" }\n        output.get().file(\"made.txt\").asFile.writeText(\"made from $text\")\n    }\n}\n\nsourceSets.main {\n    resources.srcDir(makePage)\n}\n",
+        "page": "src/gui/page.txt",
+        "resource": "src/main/resources/kept.txt",
+        "first": [
+          "first page",
+          "first resource"
+        ],
+        "firstOutput": "first source, made from first page, first resource",
+        "ran": [
+          "Gradle ran ",
+          "for GradleInputs"
+        ],
+        "editedPage": "second page",
+        "editedPageOutput": "first source, made from second page, first resource",
+        "editedResource": "second resource",
+        "editedResourceOutput": "first source, made from second page, second resource",
+        "editedSource": "module GradleInputs {\n    void run() {\n        @Inject Console console;\n        String made = $/made.txt;\n        String kept = $/kept.txt;\n        console.print($\"second source, {made}, {kept}\");\n    }\n}\n",
+        "editedSourceOutput": "second source, made from second page, second resource",
+        "brokenPage": "broken",
+        "failure": [
+          "so nothing was compiled",
+          "the page cannot be made"
+        ],
+        "breakpointLine": 6,
+        "frames": [
+          [
+            "GradleInputs.run",
+            6
+          ]
+        ],
+        "exitCode": 0
+      },
+      "intellij": {
+        "coverage": "full",
+        "limitations": []
+      }
+    },
+    "X368": {
+      "title": "in Gradle mode, a run's program reads the line typed into its terminal or Run console, Stop ends it with Gradle's run, and Gradle's daemon outlives the language server that started it",
+      "tags": [
+        "slow"
+      ],
+      "manual": [
+        "The program is a stand-in for the one that the Ecstasy Gradle plugin's runXtc starts, which VS Code's tour types to"
+      ],
+      "values": {
+        "file": "GradleAsk.x",
+        "module": "GradleAsk",
+        "source": "module GradleAsk {\n    void run() {}\n}\n",
+        "gradleFile": "settings.gradle",
+        "gradleSource": "import org.gradle.api.tasks.options.Option\n\nrootProject.name = 'playbook'\n\ndef request = gradle.startParameter\nnew File(rootDir, 'gradle-invocations.txt') << (request.logLevel == LogLevel.QUIET ? '-q ' : '') + request.taskRequests*.args.flatten().join(' ') + '\\n'\n\n/** Says which daemon runs it, and answers a typed line; after the line `wait` it goes on until it is stopped. */\nabstract class StandIn extends DefaultTask {\n    @Option(option = 'module', description = 'The module') void module(String name) {}\n\n    @TaskAction void answer() {\n        println \"daemon ${ProcessHandle.current().pid()}.\"\n        println 'Name?'\n        def line = System.in.newReader('UTF-8').readLine()\n        println \"Hello, $line!\"\n        if (line == 'wait') Thread.sleep(3600000)\n    }\n}\n\ngradle.rootProject { tasks.register('runXtc', StandIn) }\n",
+        "properties": "org.gradle.jvmargs=-Xmx300m\norg.gradle.daemon.idletimeout=3600000\n",
+        "invocations": "gradle-invocations.txt",
+        "gradleRun": "runXtc --module=GradleAsk",
+        "statusGradle": "$(tools) Gradle build",
+        "daemon": "daemon (\\d+)\\.",
+        "prompt": "Name?",
+        "input": "Grace Hopper ✓",
+        "greeting": "Hello, Grace Hopper ✓!",
+        "wait": "wait",
+        "waiting": "Hello, wait!"
       },
       "intellij": {
         "coverage": "full",

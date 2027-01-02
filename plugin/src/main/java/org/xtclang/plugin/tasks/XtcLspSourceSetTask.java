@@ -72,6 +72,26 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
     @Input
     public abstract Property<String> getResourceTask();
 
+    /**
+     * The path, in the build tree, of the task that makes everything the source set's modules are compiled from,
+     * without compiling them.
+     */
+    @Input
+    public abstract Property<String> getInputTask();
+
+    /**
+     * The directory of the build that the build tree's paths start from, as a file URI.
+     */
+    @Input
+    public abstract Property<String> getInputRoot();
+
+    /**
+     * The paths, in the build tree, of the build's own tasks that make some of it, such as one that bundles a web interface;
+     * the copy of the source set's own resources, which the input task runs too, is not one.
+     */
+    @Input
+    public abstract ListProperty<String> getInputMakers();
+
     @Input
     public abstract ListProperty<String> getSourceRoots();
 
@@ -219,6 +239,9 @@ public abstract class XtcLspSourceSetTask extends DefaultTask {
         model.put("resourceSourceRoots", getResourceSourceRoots().get());
         model.put("resourceRoots", getResourceRoots().get());
         model.put("resourceTask", getResourceTask().get());
+        model.put("inputTask", getInputTask().get());
+        model.put("inputRoot", getInputRoot().get());
+        model.put("inputMakers", getInputMakers().get());
         model.put("projectDependencies", getProjectDependencies().get());
         model.put("modulePath", uris(getModulePath().getFiles().stream().toList()));
         // The project's run settings, which apply to the modules of each of its source sets alike.

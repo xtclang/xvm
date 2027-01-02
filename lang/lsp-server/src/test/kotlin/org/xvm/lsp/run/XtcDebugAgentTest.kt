@@ -27,6 +27,7 @@ import org.xvm.lsp.adapter.xdk.XdkRunSettings
 import org.xvm.lsp.adapter.xdk.XdkSourceModule
 import org.xvm.lsp.protocol.DebugTaskParams
 import org.xvm.lsp.protocol.DebugTaskResult
+import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.XtcClientProtocol
 import org.xvm.lsp.server.DebugSessions
 import org.xvm.lsp.server.EmbeddedRuns
@@ -317,9 +318,10 @@ class XtcDebugAgentTest {
     }
 
     @Test
-    fun `stopping a Gradle launch ends the task, and the program with it`() {
+    fun `a line typed to a Gradle launch goes to its Gradle command, and stopping it ends the task, and the program with it`() {
         TaskClient(LOOPED).use { client ->
-            val runs = EmbeddedRuns(mock(Adapter::class.java), { client }, attachLimit = ATTACH_LIMIT)
+            val typed = LinkedBlockingQueue<RunInputParams>()
+            val runs = EmbeddedRuns(mock(Adapter::class.java), { client }, attachLimit = ATTACH_LIMIT, gradleInput = typed::add)
             DebugSessions(runs, { client }).use { sessions ->
                 val id = sessions.start().sessionId
                 val source = directory.resolve("Looped.x").toFile().canonicalPath
@@ -329,7 +331,10 @@ class XtcDebugAgentTest {
                 sessions.request(id, 4, "configurationDone")
                 client.messages.until(id) { it.event == "stopped" }
 
-                sessions.request(id, 5, "disconnect")
+                sessions.request(id, 5, "evaluate", """{"expression": "Grace", "context": "repl"}""")
+                assertThat(typed.awaited("the typed line")).isEqualTo(RunInputParams(client.tasks.single().runId, "Grace\n"))
+
+                sessions.request(id, 6, "disconnect")
                 val end = client.messages.until(id) { it.event == "terminated" }
                 assertThat(end.filter { it.event == "output" }.joinToString("") { it["body"].asJsonObject["output"].asString })
                     .contains(EmbeddedRuns.stoppedWith(DebugTask.GRADLE))

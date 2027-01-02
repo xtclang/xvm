@@ -1,8 +1,9 @@
 import * as assert from 'node:assert';
 import * as vscode from 'vscode';
-import { gradleDebugCommand, gradleTestArgs, XtcDebugConfigurationProvider } from '../../debug-adapter';
+import { gradleDebugArguments, XtcDebugConfigurationProvider } from '../../debug-adapter';
 import { gradleTask, gradleTasks } from '../../gradle-projects';
-import { gradleRunCommand } from '../../task-provider';
+import { gradleArguments } from '../../gradle-run';
+import { gradleRunArguments } from '../../task-provider';
 
 suite('Gradle-mode debugging', () => {
     test('the debug task runs the module in a JVM of its own, with the debug properties', () => {
@@ -13,34 +14,28 @@ suite('Gradle-mode debugging', () => {
             args: ['one', 'two'],
             debug: 'connect:127.0.0.1:5005,suspend,token=t',
         };
-        assert.deepStrictEqual(gradleDebugCommand(params, 'darwin', {}), {
-            command: './gradlew',
-            args: ['-q', 'runXtc', '--mode=attached', '--module=App', '--method=check', '--args=one,two',
-                '-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t'],
-        });
-        const plain = gradleDebugCommand({ sessionId: 's', module: 'App', args: [], debug: 'connect:127.0.0.1:1' }, 'win32', {});
-        assert.deepStrictEqual(plain, {
-            command: 'gradlew.bat',
-            args: ['-q', 'runXtc', '--mode=attached', '--module=App', '-PxtcDebug=connect:127.0.0.1:1'],
-        });
+        assert.deepStrictEqual(gradleDebugArguments(params, {}), ['-q', 'runXtc', '--module=App', '--method=check',
+            '--args=one,two', '--mode=attached', '-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t']);
+        assert.deepStrictEqual(gradleDebugArguments({ sessionId: 's', module: 'App', args: [], debug: 'connect:127.0.0.1:1' }, {}),
+            ['-q', 'runXtc', '--module=App', '--mode=attached', '-PxtcDebug=connect:127.0.0.1:1']);
     });
 
     test('testXtc runs the chosen tests of the module, all of them for none, with xunit\'s json report', () => {
-        assert.deepStrictEqual(gradleTestArgs('MathyTest', [
+        assert.deepStrictEqual(gradleArguments({ module: 'MathyTest', tests: [
             { selector: 'tests', kind: 'package' },
             { selector: 'Inner', kind: 'class' },
             { selector: 'Inner.works', kind: 'test' },
-        ], {}), ['-q', 'testXtc', '--module=MathyTest', '--test-package=tests', '--test-class=Inner', '--test-method=Inner.works',
+        ] }, {}), ['testXtc', '--module=MathyTest', '--test-package=tests', '--test-class=Inner', '--test-method=Inner.works',
             '--test-report=json']);
-        assert.deepStrictEqual(gradleTestArgs('MathyTest', [], {}), ['-q', 'testXtc', '--module=MathyTest', '--test-report=json']);
+        assert.deepStrictEqual(gradleArguments({ module: 'MathyTest', tests: [] }, {}), ['testXtc', '--module=MathyTest', '--test-report=json']);
     });
 
     test('a module\'s task is its Gradle project\'s, as the imported model names it, which reaches a composite\'s included build', () => {
         const projects = { 'json.xtclang.org': ':xdk:lib-json', App: ':' };
         const params = { sessionId: 's', module: 'json.xtclang.org', args: [], debug: 'connect:127.0.0.1:1' };
-        assert.deepStrictEqual(gradleDebugCommand(params, 'darwin', projects).args.slice(0, 2), ['-q', ':xdk:lib-json:runXtc']);
-        assert.deepStrictEqual(gradleTestArgs('json.xtclang.org', [], projects).slice(0, 2), ['-q', ':xdk:lib-json:testXtc']);
-        assert.deepStrictEqual(gradleRunCommand({ type: 'xtc', moduleName: 'json.xtclang.org' }, projects).args.slice(0, 2),
+        assert.deepStrictEqual(gradleDebugArguments(params, projects).slice(0, 2), ['-q', ':xdk:lib-json:runXtc']);
+        assert.deepStrictEqual(gradleArguments({ module: 'json.xtclang.org', tests: [] }, projects).slice(0, 1), [':xdk:lib-json:testXtc']);
+        assert.deepStrictEqual(gradleRunArguments({ type: 'xtc', moduleName: 'json.xtclang.org' }, projects).slice(0, 2),
             ['-q', ':xdk:lib-json:runXtc']);
         // a root project's task, and the bare name for a module that no model names
         assert.strictEqual(gradleTask('App', 'runXtc', projects), ':runXtc');

@@ -17,4 +17,3 @@ language-configuration.json
 syntaxes/xtc.tmLanguage.json
 server/
 icons/
-resources/compiler-model.init.gradle

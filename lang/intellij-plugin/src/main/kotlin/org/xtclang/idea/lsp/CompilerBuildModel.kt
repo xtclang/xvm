@@ -4,21 +4,22 @@ import com.google.gson.Gson
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.Task
+import com.intellij.openapi.progress.util.ProgressIndicatorUtils
 import com.intellij.openapi.project.Project
 import org.eclipse.lsp4j.DidChangeConfigurationParams
+import org.xtclang.idea.run.EmbeddedExecution
+import org.xvm.lsp.protocol.ImportGradleParams
+import org.xvm.lsp.protocol.unwrapped
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.CompletableFuture
 
 /** Portable evaluated Gradle contract. Uses only Community platform APIs. */
 object CompilerBuildModel {
@@ -30,7 +31,6 @@ object CompilerBuildModel {
             "Unsupported Gradle compiler model; refresh build configuration"
         }
         val entries = model["sourceSets"].asJsonArray.map { it.asJsonObject }
-        model["importId"]?.let { require(it.isJsonPrimitive && it.asJsonPrimitive.isString) { "Invalid Gradle import identity" } }
         model["buildRoots"]?.let { roots ->
             require(roots.isJsonArray && roots.asJsonArray.all { URI(it.asString).scheme == "file" }) { "Invalid Gradle build roots" }
         }
@@ -87,14 +87,7 @@ object CompilerBuildModel {
         return model
     }
 
-    fun read(project: Project): JsonObject? {
-        val imports = project.service<CompilerImportService>().model
-        return runCatching { imports.current() }
-            .getOrElse {
-                logger<CompilerBuildModel>().warn("Cannot read Gradle compiler inputs; retaining previous import", it)
-                imports.retained()
-            }?.let(::parse)
-    }
+    fun read(project: Project): JsonObject? = project.service<CompilerImportService>().model()
 
     fun settings(
         project: Project,
@@ -121,7 +114,7 @@ object CompilerBuildModel {
             } else {
                 "Gradle model when imported; workspace conventions otherwise"
             }
-        val imports = project.service<CompilerImportService>().model
+        val imports = project.service<CompilerImportService>()
         val options = LibraryConfiguration.read(CompilerSettings.content(project))
         val libraries =
             buildList {
@@ -174,6 +167,11 @@ object CompilerBuildModel {
             }
     }
 
+    /**
+     * Has the language server import the project's Gradle builds, which write the model that [publish] then gives it, and
+     * says to [finished] what failed, or null. A build without the Ecstasy plugin has nothing to import. A failed or
+     * canceled import leaves the last model.
+     */
     fun refresh(
         project: Project,
         prepare: Boolean,
@@ -183,104 +181,65 @@ object CompilerBuildModel {
             finished("Trust this project before running its Gradle build. Previous compiler inputs retained.")
             return
         }
-        val service = project.service<CompilerImportService>()
-        ProgressManager
-            .getInstance()
-            .run(
-                object : Task.Backgroundable(
-                    project,
-                    if (prepare) "Prepare Ecstasy compiler inputs" else "Refresh Ecstasy compiler paths",
-                    true,
-                ) {
-                    private val result =
-                        AtomicReference(
-                            CompilerImport.Result(
-                                CompilerImport.Outcome.CANCELLED,
-                                "Import cancelled; previous compiler configuration retained.",
-                            ),
-                        )
-
-                    override fun run(indicator: ProgressIndicator) {
-                        val completed =
-                            try {
-                                service.run(indicator) {
-                                    importModel(project, service.model, indicator, prepare)
-                                }
-                            } catch (cancelled: ProcessCanceledException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                CompilerImport.Result(CompilerImport.Outcome.FAILED, failure.message ?: "Compiler import failed")
-                            }
-                        result.set(completed)
-                    }
-
-                    override fun onSuccess() = complete()
-
-                    override fun onCancel() = complete()
-
-                    private fun complete() {
-                        if (project.isDisposed) return
-                        val completed = result.get()
-                        if (completed.outcome == CompilerImport.Outcome.SUCCEEDED) publish(project)
-                        finished(completed.message.takeUnless { completed.outcome == CompilerImport.Outcome.SUCCEEDED })
-                    }
-                },
-            )
-    }
-
-    private fun importModel(
-        project: Project,
-        model: CompilerImport,
-        indicator: ProgressIndicator,
-        prepare: Boolean,
-    ): CompilerImport.Result {
-        // A malformed existing report must not prevent an explicit refresh from repairing it.
-        val _ = runCatching { model.current() }
-        val operation = model.begin(prepare)
-        val result =
-            try {
-                val roots = CompilerWorkspaceModels.roots(project)
-                val wrapperName = if (System.getProperty("os.name").startsWith("Windows")) "gradlew.bat" else "gradlew"
-                val builds = roots.filter { Files.isRegularFile(it.resolve(wrapperName)) }
-                require(builds.isNotEmpty()) { "No Gradle wrapper here; configure manual paths instead" }
-                indicator.text = if (prepare) "Preparing generated sources and resources" else "Reading evaluated Gradle inputs"
-                val outputs =
-                    builds.asSequence().map { root ->
-                        indicator.checkCanceled()
+        object : Task.Backgroundable(
+            project,
+            if (prepare) "Prepare Ecstasy compiler inputs" else "Refresh Ecstasy compiler paths",
+            true,
+        ) {
+            override fun run(indicator: ProgressIndicator) {
+                val builds = CompilerWorkspaceModels.gradleBuilds(CompilerWorkspaceModels.roots(project))
+                check(builds.isNotEmpty()) { "No Gradle build here; configure manual paths instead" }
+                val server = await(EmbeddedExecution.server(project))
+                val imported =
+                    builds.mapNotNull { root ->
                         indicator.text2 = root.toString()
-                        val command =
-                            GeneralCommandLine(
-                                root.resolve(wrapperName).toString(),
-                                "--init-script",
-                                CompilerWorkspaceModels.importScript().toString(),
-                                if (prepare) "prepareEcstasyWorkspaceModel" else "exportEcstasyWorkspaceModel",
-                                "--console=plain",
-                            ).withWorkDirectory(root.toFile()).withEnvironment("XTC_COMPILER_IMPORT_ID", operation.id)
-                        CapturingProcessHandler(command).runProcessWithProgressIndicator(indicator)
+                        val request = server.importGradle(ImportGradleParams(root.toUri().toString(), prepare))
+                        project.service<CompilerImportService>().started(request)
+                        try {
+                            await(request)
+                        } catch (canceled: ProcessCanceledException) {
+                            request.cancel(true)
+                            throw canceled
+                        }
                     }
-                val output = outputs.firstOrNull { it.isCancelled || it.isTimeout || it.exitCode != 0 }
-                when {
-                    output?.isCancelled == true || indicator.isCanceled -> model.finish(operation, CompilerImport.Outcome.CANCELLED)
-
-                    output != null -> {
-                        model.finish(
-                            operation,
-                            CompilerImport.Outcome.FAILED,
-                            "Gradle import failed; previous compiler configuration retained.\n" +
-                                (output.stdout + output.stderr).takeLast(8000),
-                        )
-                    }
-
-                    else -> model.finish(operation, CompilerImport.Outcome.SUCCEEDED, cancelled = { indicator.isCanceled })
-                }
-            } catch (cancelled: ProcessCanceledException) {
-                model.finish(operation, CompilerImport.Outcome.CANCELLED)
-                throw cancelled
-            } catch (failure: Exception) {
-                model.finish(operation, CompilerImport.Outcome.FAILED, "${failure.message}; previous compiler configuration retained.")
+                check(imported.isNotEmpty()) { "No Gradle build here uses the Ecstasy plugin" }
             }
-        if (result.outcome == CompilerImport.Outcome.CANCELLED) throw ProcessCanceledException()
-        return result
+
+            /** What [future] answers; fails as it does, without the platform's exception around its failure. */
+            private fun <T> await(future: CompletableFuture<T>): T =
+                try {
+                    ProgressIndicatorUtils.awaitWithCheckCanceled(future)
+                } catch (canceled: ProcessCanceledException) {
+                    throw canceled
+                } catch (failure: RuntimeException) {
+                    throw (failure.cause ?: failure).unwrapped()
+                }
+
+            override fun onSuccess() {
+                publish(project)
+                ended("Ecstasy compiler inputs imported.", null)
+            }
+
+            override fun onCancel() {
+                val message = "Import canceled; previous compiler configuration retained."
+                ended(message, message)
+            }
+
+            override fun onThrowable(error: Throwable) {
+                logger<CompilerImportService>().warn("The Gradle import failed", error)
+                val message = "Import failed; previous compiler configuration retained.\n${error.message ?: error}"
+                ended(message, message)
+            }
+
+            private fun ended(
+                message: String,
+                failure: String?,
+            ) {
+                if (project.isDisposed) return
+                project.service<CompilerImportService>().ended(message)
+                finished(failure)
+            }
+        }.queue()
     }
 
     fun publish(project: Project) {

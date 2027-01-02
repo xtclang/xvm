@@ -75,6 +75,7 @@ import org.xvm.lsp.adapter.AdapterCapability
 import org.xvm.lsp.adapter.CodeAction
 import org.xvm.lsp.adapter.EditorConfig
 import org.xvm.lsp.adapter.FormattingConfig
+import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.Found
 import org.xvm.lsp.adapter.xdk.SymbolQuery
 import org.xvm.lsp.adapter.xdk.XdkAdapter
@@ -104,9 +105,11 @@ import org.xvm.lsp.protocol.DiscoverConsumersParams
 import org.xvm.lsp.protocol.GradleProjectsParams
 import org.xvm.lsp.protocol.HeapReportParams
 import org.xvm.lsp.protocol.HeapReportResponse
+import org.xvm.lsp.protocol.ImportGradleParams
 import org.xvm.lsp.protocol.ModuleTests
 import org.xvm.lsp.protocol.RenameProposal
 import org.xvm.lsp.protocol.ReplacedLibrariesParams
+import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunInputParams
 import org.xvm.lsp.protocol.RunLens
 import org.xvm.lsp.protocol.RunParams
@@ -205,6 +208,9 @@ class XtcLanguageServer internal constructor(
 
     /** What the Gradle project of each source module that the applied build model names runs it with. */
     private val runSettings = AtomicReference<Map<String, XdkRunSettings>>(emptyMap())
+
+    /** The task that makes each source module's inputs, by module name, from the applied build model. */
+    private val inputTasks = AtomicReference<Map<String, XdkBuildModel.InputTask>>(emptyMap())
     private val client: LanguageClient?
         get() = connectedClient.get()
 
@@ -215,8 +221,20 @@ class XtcLanguageServer internal constructor(
     /** The client's requests the server has received and not yet answered, by their IDs, with their methods. */
     internal val openRequests = ConcurrentHashMap<Any, String>()
     internal val partialResults = PartialResults(client = { client })
+    private val progress = ConnectionProgress(client = { client })
+    private val gradleRuns = GradleRuns({ client }, progress)
+    private val gradleImport = GradleImport(gradleRuns)
+    private val gradleCommands = GradleCommands(gradleRuns) { client }
     private val embeddedRuns =
-        EmbeddedRuns(adapter, { client }, RunWorkerProcess(limits = workerLimits), runSettings = { runSettings.get() }) {
+        EmbeddedRuns(
+            adapter,
+            { client },
+            RunWorkerProcess(limits = workerLimits),
+            runSettings = { runSettings.get() },
+            gradleInput = gradleCommands::input,
+            expectGradle = gradleCommands::expect,
+            makeInputs = GradleInputs(gradleRuns, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() }::make,
+        ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }
         }
     private val debugSessions = DebugSessions(embeddedRuns, { client })
@@ -275,7 +293,6 @@ class XtcLanguageServer internal constructor(
 
     private val editCapabilities = AtomicReference(EditCapabilities())
     private val resourceFileWatchers = ResourceFileWatchers()
-    private val progress = ConnectionProgress(client = { client })
     private val supportsProgress = AtomicBoolean()
     private val clientReady = CompletableFuture<Void>()
     private val indexing = CompletableFuture<Unit>()
@@ -628,10 +645,12 @@ class XtcLanguageServer internal constructor(
 
     /**
      * Keeps what the applied build model [inputs] says of its modules, nothing without a model: what their Gradle projects
-     * run them with, which embedded runs take, and the projects, which the client hears of when they change.
+     * run them with, which embedded runs take, the tasks that make their inputs, and the projects, which the client hears
+     * of when they change.
      */
     private fun gradleModel(inputs: XdkBuildModel.Inputs?) {
         runSettings.set(inputs?.runs.orEmpty())
+        inputTasks.set(inputs?.inputTasks.orEmpty())
         gradleProjects(inputs?.projects.orEmpty())
     }
 
@@ -808,6 +827,7 @@ class XtcLanguageServer internal constructor(
 
         readOnlyDocuments.configure(params.capabilities?.workspace?.textDocumentContent != null)
         val capabilities = buildServerCapabilities()
+        logSemanticTokens(capabilities)
 
         val workspace = params.capabilities?.workspace
         refresh.configure(
@@ -1234,6 +1254,24 @@ class XtcLanguageServer internal constructor(
         }
     }
 
+    /** Logs whether the client has semantic tokens, and which setting says so. */
+    private fun logSemanticTokens(capabilities: ServerCapabilities) {
+        val setting =
+            System.getProperty(ServerProperties.SEMANTIC_TOKENS)?.let { "system property ${ServerProperties.SEMANTIC_TOKENS}=$it" }
+                ?: System.getenv(SEMANTIC_TOKENS_ENV)?.let { "environment $SEMANTIC_TOKENS_ENV=$it" }
+                ?: "build property lsp.semanticTokens=${buildInfo.getProperty("lsp.semanticTokens", "true")}"
+        if (capabilities.semanticTokensProvider != null) {
+            logger.info(
+                "semantic tokens ENABLED via {} ({} types, {} modifiers)",
+                setting,
+                SemanticTokenLegend.tokenTypes.size,
+                SemanticTokenLegend.tokenModifiers.size,
+            )
+        } else {
+            logger.warn("semantic tokens DISABLED via {}", setting)
+        }
+    }
+
     /**
      * Build the server capabilities that we advertise to the client.
      *
@@ -1342,19 +1380,9 @@ class XtcLanguageServer internal constructor(
 
             // Semantic tokens: enabled by default. Disable with -Plsp.semanticTokens=false if
             // needed.
-            val semanticTokensSetting =
-                System.getProperty(ServerProperties.SEMANTIC_TOKENS)?.let { "system property ${ServerProperties.SEMANTIC_TOKENS}=$it" }
-                    ?: System.getenv(SEMANTIC_TOKENS_ENV)?.let { "environment $SEMANTIC_TOKENS_ENV=$it" }
-                    ?: "build property lsp.semanticTokens=${buildInfo.getProperty("lsp.semanticTokens", "true")}"
             if (
                 semanticTokensEnabled && AdapterCapability.SEMANTIC_TOKENS in adapter.capabilities
             ) {
-                logger.info(
-                    "semantic tokens ENABLED via {} ({} types, {} modifiers)",
-                    semanticTokensSetting,
-                    SemanticTokenLegend.tokenTypes.size,
-                    SemanticTokenLegend.tokenModifiers.size,
-                )
                 semanticTokensProvider =
                     SemanticTokensWithRegistrationOptions().apply {
                         legend =
@@ -1370,8 +1398,6 @@ class XtcLanguageServer internal constructor(
                             }
                         if (tokenCapabilities.get().range) range = Either.forLeft(true)
                     }
-            } else {
-                logger.warn("semantic tokens DISABLED via {}", semanticTokensSetting)
             }
 
             // --- Workspace features ---
@@ -1511,6 +1537,7 @@ class XtcLanguageServer internal constructor(
         discoveryRefresh.close()
         health.close()
         debugSessions.close()
+        gradleRuns.close()
         embeddedRuns.close()
         heapReports.close()
         formattingState.close()
@@ -1665,6 +1692,9 @@ class XtcLanguageServer internal constructor(
         }
     }
 
+    override fun importGradle(params: ImportGradleParams): CompletableFuture<String?> =
+        gradleImport.import(params).mapCancellable { it?.toUri()?.toString() }
+
     /** Embedded build: compiles into memory through the compiler queue, and writes the modules when asked to. */
     override fun build(params: BuildParams): CompletableFuture<BuildResponse> = embeddedRuns.build(params)
 
@@ -1694,7 +1724,10 @@ class XtcLanguageServer internal constructor(
                 .map { it.toProtocol() }
         }
 
-    override fun stopRun(params: StopRunParams): CompletableFuture<Boolean> = CompletableFuture.completedFuture(embeddedRuns.stop(params))
+    override fun stopRun(params: StopRunParams): CompletableFuture<Boolean> =
+        CompletableFuture.completedFuture(gradleCommands.stop(params) || embeddedRuns.stop(params))
+
+    override fun runGradle(params: RunGradleParams): CompletableFuture<Void> = gradleCommands.start(params)
 
     /** The editor's text of the document at [uri] changed: the breakpoints of a debugged program built from it move with its lines. */
     internal fun sourceChanged(uri: String): CompletableFuture<Void> = embeddedRuns.sourceChanged(uri)
@@ -1707,7 +1740,7 @@ class XtcLanguageServer internal constructor(
 
     /** Console input for a run, or its end. False when no such run is building or running. */
     override fun runInput(params: RunInputParams): CompletableFuture<Boolean> =
-        CompletableFuture.completedFuture(embeddedRuns.input(params))
+        CompletableFuture.completedFuture(gradleCommands.input(params) || embeddedRuns.input(params))
 
     /**
      * Starts a Debug Adapter Protocol session carried by this connection: its messages travel as `xtc/debugMessage`

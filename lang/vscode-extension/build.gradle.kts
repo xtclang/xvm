@@ -122,14 +122,6 @@ val npmInstall =
         mustRunAfter(copyLanguageConfig, copyTextMateGrammar, copyLicense)
     }
 
-// Compile TypeScript
-val copyCompilerModelImport =
-    tasks.register<Copy>("copyCompilerModelImport") {
-        description = "Copies the Gradle init script that writes a build's compiler model into the extension's resources."
-        from(rootProject.layout.projectDirectory.file("gradle/compiler-model.init.gradle"))
-        into(layout.projectDirectory.dir("resources"))
-    }
-
 /** The services a task action uses, injected, as the configuration cache needs them. */
 interface InjectedFileSystem {
     @get:Inject
@@ -139,7 +131,7 @@ interface InjectedFileSystem {
 val npmCompile =
     tasks.register<NpmTask>("npmCompile") {
         description = "Compile TypeScript"
-        dependsOn(npmInstall, copyCompilerModelImport)
+        dependsOn(npmInstall)
         args.set(listOf("run", "compile"))
 
         inputs.dir(layout.projectDirectory.dir("src"))
@@ -241,7 +233,6 @@ val stagePackage =
             include("package.json", ".vscodeignore", "README.md", "snippets/**", "walkthrough/**")
         }
         from(copyLicense, copyLanguageConfig)
-        from(copyCompilerModelImport) { into("resources") }
         from(copyTextMateGrammar) { into("syntaxes") }
         from(copyLspServer) { into("server") }
         from(copyServerLaunch) { into("server") }

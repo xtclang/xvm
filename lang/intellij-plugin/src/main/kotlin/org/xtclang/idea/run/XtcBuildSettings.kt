@@ -237,7 +237,8 @@ class XtcBuildSettings : SerializablePersistentStateComponent<XtcBuildSettings.O
             if (hasGradleBuild(root)) {
                 "This project has a Gradle build, but embedded mode builds and runs with the language server's compiler " +
                     "and XDK, not the build's. Of the build's settings, only xtcRun's method, arguments and JVM options and " +
-                    "xtcTest's JVM options apply, once its Gradle model is imported. Choose Gradle in $SETTINGS_PAGE to use Gradle."
+                    "xtcTest's JVM options apply, once its Gradle model is imported. Gradle then also makes the files that " +
+                    "a module is compiled from and no one edits. Choose Gradle in $SETTINGS_PAGE to use Gradle."
             } else {
                 null
             }

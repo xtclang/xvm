@@ -492,6 +492,41 @@ class XdkBuildModelTest {
     }
 
     @Test
+    fun `a module needs its input task while the build makes something for it, or it has resources or copies of some`() {
+        val root = directory.toUri().toString()
+        val resources = directory.resolve("resources").toFile()
+        val copies = directory.resolve("copies").toFile()
+        val sources = listOf("Ui", "App", "Old").associateWith { source("$it.x", "module $it {}") }
+
+        fun JsonObject.task(vararg makers: String) =
+            with(
+                mapOf(
+                    "inputRoot" to root,
+                    "inputTask" to ":app:prepareXtcInputs",
+                    "inputMakers" to makers.toList(),
+                    "resourceSourceRoots" to listOf(resources.toURI().toString()),
+                    "resourceRoots" to listOf(copies.toURI().toString()),
+                ),
+            )
+        val inputs =
+            model(
+                entry("ui", "main", listOf(sources.getValue("Ui"))).task(":ui:buildGui"),
+                entry("app", "main", listOf(sources.getValue("App"))).task(),
+                entry("old", "main", listOf(sources.getValue("Old"))),
+            ).resolve()
+
+        fun needed() = inputs.inputTasks.filterValues { it.needed() }.keys
+        assertThat(inputs.inputTasks.keys).containsExactlyInAnyOrder("Ui", "App")
+        assertThat(needed()).containsExactly("Ui")
+        val resource = resources.resolve("data/text.txt").apply { parentFile.mkdirs() }.apply { writeText("text") }
+        assertThat(needed()).containsExactlyInAnyOrder("Ui", "App")
+        // a resource that is gone leaves its copy for Gradle to delete
+        resource.copyTo(copies.resolve("data/text.txt"))
+        resource.delete()
+        assertThat(needed()).containsExactlyInAnyOrder("Ui", "App")
+    }
+
+    @Test
     fun `malformed overlapping and cyclic imports preserve the installed graph`() {
         CompilerTestSupport.configure()
         val root = source("Good.x", "module Good {}")

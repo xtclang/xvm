@@ -106,11 +106,13 @@ builds and runs, like IntelliJ's own setting for Gradle projects. It is stored w
 |--------|-------------------------|------------------------------------------------------|
 | Embedded compiler (default) | The language server's compiler builds every source module in dependency order into `build/xtc/embedded/`; results and linked diagnostics appear in the **Build** tool window | The server builds the module, then runs it in its execution worker JVM |
 | Automatic | Gradle when the project root has a Gradle build, embedded otherwise | Same choice |
-| Gradle | Left to Gradle or the IDE's builder | `./gradlew runXtc` |
+| Gradle | Left to Gradle or the IDE's builder | Gradle's `runXtc`, which the language server has Gradle run |
 
 The embedded compiler is the default also in a project with a Gradle build. It builds with the
 language server's compiler and bundled XDK, so of the Gradle build's own settings only `xtcRun`'s
 method, arguments and JVM options and `xtcTest`'s JVM options apply, once the Gradle model is imported;
+Gradle then also makes, before each build, the files that a module is compiled from and no one edits, such as a
+bundled web interface or its copy of the resources, and the build fails if Gradle does;
 embedded builds and runs in such a project say so in the Build tool window
 and Run console, with a link to the settings page, and a run's console says which of Gradle's
 settings it took. Choose **Gradle**
@@ -234,6 +236,9 @@ Languages & Frameworks → Ecstasy → Build and Run**. The next build or run us
 reindexes. Build in Gradle mode goes through IntelliJ's Gradle integration, so the project's Gradle build
 must be linked. VS Code has the same shortcut for **Ecstasy: Select Build Mode**.
 
+Before the language server runs a Gradle build outside the project and the locations that you trust, such as
+one that the project is only a part of, the plugin asks.
+
 ### Running and debugging tests
 
 The language server lists each source module's xunit tests from its latest analysis, and the
@@ -245,7 +250,7 @@ a saved configuration can name tests too. They run as the configuration's **Run 
 | Mode | Run and Debug |
 |------|---------------|
 | Embedded compiler | The language server builds the module and runs the tests with xunit in a process of its own, as `xtc test` does; Debug runs them under the debugger, in a debug session |
-| Gradle | `./gradlew testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property |
+| Gradle | `testXtc --module=<module>` with `--test-package`, `--test-class` or `--test-method` for the chosen tests and `--test-report=json`; Debug adds the debugger's `xtcDebug` property |
 | xtc command line | `xtc test --deduce` with `-p`, `-c` or `-t` for the chosen tests and `-I xvm.xunit.report=json`; Debug adds `--debug` |
 
 xunit reports each test as an event of its `json` report, which IntelliJ's test console reads into

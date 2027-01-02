@@ -32,7 +32,7 @@ export interface UnderWay { server?: boolean; lenses?: boolean; recent?: boolean
 /** The DAP requests that wait for a program, which a Gradle task may start, and not for the adapter's own work. */
 const PROGRAM_REQUESTS = new Set(['launch', 'attach']);
 
-/** A process's task, as Gradle's, which prints into a terminal of its own. */
+/** A process's task, as `xtc run`'s, which prints into a terminal of its own. */
 function processTask(execution: vscode.TaskExecution): boolean {
     return execution.task.execution instanceof vscode.ShellExecution || execution.task.execution instanceof vscode.ProcessExecution;
 }
@@ -66,9 +66,10 @@ export interface ProcessUse {
     reaped: ReadonlyMap<number, number>;
 }
 
-/** Whether [execution] runs Gradle, as a build's tasks and a Gradle-mode run do: by its command. */
+/** Whether [execution] may run Gradle: a command of Gradle's, or the extension's own task, whose work the language server does. */
 function gradleTask(execution: vscode.TaskExecution): boolean {
     const run = execution.task.execution;
+    if (run instanceof vscode.CustomExecution) return execution.task.definition.type === 'xtc';
     const command = run instanceof vscode.ShellExecution ? [run.commandLine, run.command, ...run.args ?? []]
         : run instanceof vscode.ProcessExecution ? [run.process, ...run.args] : [];
     return command.some(part => /gradle/i.test(typeof part === 'string' ? part : part?.value ?? ''));
@@ -150,7 +151,7 @@ export class Happenings implements vscode.Disposable {
      * by their IDs, with what they had used, and when, at the look that last sampled it ([follow]).
      */
     private readonly processes = new Map<number, { what: string; daemon?: boolean; sample?: { use: ProcessUse; at: number } }>();
-    /** The Gradle tasks whose processes run, while which the Gradle daemons are followed. */
+    /** The Gradle tasks that run, while which the Gradle daemons are followed. */
     private readonly gradleTasks = new Set<vscode.TaskExecution>();
     /** The language client as the last look saw it, by its number and state: a restart makes another. */
     private client = '';
@@ -181,22 +182,21 @@ export class Happenings implements vscode.Disposable {
         // a task's process, as Gradle's, may compute a while without a line: it is followed until it has ended, and while
         // a Gradle task runs, so are the Gradle daemons, as its build runs in one that outlives the client that started it
         const heard = [...watchWorkbench(noted, workbench),
-            tasks.onDidStartTask(event => noted(`the task ${event.execution.task.name} started`)),
-            tasks.onDidEndTask(event => noted(`the task ${event.execution.task.name} ended`)),
-            tasks.onDidStartTaskProcess(event => {
-                noted(`the task ${event.execution.task.name}'s process started`);
-                this.follow(event.processId, `the task ${event.execution.task.name}'s process`);
-                if (gradleTask(event.execution)) {
-                    this.gradleTasks.add(event.execution);
-                    void this.followDaemons();
-                }
+            tasks.onDidStartTask(event => {
+                noted(`the task ${event.execution.task.name} started`);
+                if (gradleTask(event.execution)) this.gradleTasks.add(event.execution);
             }),
-            tasks.onDidEndTaskProcess(event => {
-                noted(`the task ${event.execution.task.name}'s process ended`);
+            tasks.onDidEndTask(event => {
+                noted(`the task ${event.execution.task.name} ended`);
                 this.gradleTasks.delete(event.execution);
                 if (this.gradleTasks.size > 0) return;
                 for (const [pid, followed] of this.processes) if (followed.daemon) this.processes.delete(pid);
             }),
+            tasks.onDidStartTaskProcess(event => {
+                noted(`the task ${event.execution.task.name}'s process started`);
+                this.follow(event.processId, `the task ${event.execution.task.name}'s process`);
+            }),
+            tasks.onDidEndTaskProcess(event => noted(`the task ${event.execution.task.name}'s process ended`)),
         ];
         if (workbench) {
             this.subscriptions = heard;
@@ -292,8 +292,9 @@ export class Happenings implements vscode.Disposable {
         this.processes.set(pid, { what });
     }
 
-    /** Follows the Gradle daemons, while a Gradle task runs, until it has ended ([follow]). */
+    /** Follows the Gradle daemons, one that has started since too, while a Gradle task runs, until it has ended ([follow]). */
     private async followDaemons(): Promise<void> {
+        if (this.gradleTasks.size === 0) return;
         const daemons = await this.daemons().catch(() => [] as number[]);
         if (this.gradleTasks.size === 0) return;
         for (const pid of daemons) if (!this.processes.has(pid)) this.processes.set(pid, { what: `the Gradle daemon ${pid}`, daemon: true });
@@ -322,6 +323,7 @@ export class Happenings implements vscode.Disposable {
         } else {
             this.grown = -1;
         }
+        await this.followDaemons();
         for (const [pid, followed] of this.processes) {
             const before = followed.sample;
             if (before && this.now() - before.at < SAMPLE_MS) continue;

@@ -17,7 +17,7 @@ import org.eclipse.lsp4j.jsonrpc.json.MessageJsonHandler
 import org.eclipse.lsp4j.jsonrpc.services.ServiceEndpoints
 import org.eclipse.lsp4j.services.LanguageServer
 import org.xtclang.idea.dap.DebugSessions
-import org.xtclang.idea.run.EmbeddedRunSessions
+import org.xtclang.idea.run.ServerRunSessions
 import java.io.InputStream
 import java.net.URI
 import java.util.concurrent.atomic.AtomicReference
@@ -41,14 +41,15 @@ class XtcClientFeatures : LSPClientFeatures() {
     }
 
     /**
-     * The project's embedded runs and debug sessions run in the language server, so it stays up while one does, also
+     * The project's runs, debug sessions and Gradle imports run in the language server, so it stays up while one does, also
      * with no Ecstasy file open: LSP4IJ stops a server a few seconds after its last open file closes, which ended them.
      */
     override fun keepServerAlive(): Boolean =
         !project.isDisposed &&
             (
-                project.getServiceIfCreated(EmbeddedRunSessions::class.java)?.active == true ||
-                    project.getServiceIfCreated(DebugSessions::class.java)?.active == true
+                project.getServiceIfCreated(ServerRunSessions::class.java)?.active == true ||
+                    project.getServiceIfCreated(DebugSessions::class.java)?.active == true ||
+                    project.getServiceIfCreated(CompilerImportService::class.java)?.active == true
             )
 
     override fun dispose() {

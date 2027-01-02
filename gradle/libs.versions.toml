@@ -71,6 +71,8 @@ lang-pmd = "7.31.0"
 lang-logback = "1.6.10"
 lang-lsp4j = "1.0.0"
 lang-slf4j = "2.0.20"
+# Gradle's own client, by which the language server runs a build's Gradle tasks; it talks to older and newer Gradles
+lang-gradle-tooling-api = "9.9.4"
 
 # =============================================================================
 # Lang tooling - VS Code extension
@@ -249,6 +251,7 @@ lang-lsp4j = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j", version.ref = "la
 lang-lsp4j-debug = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j.debug", version.ref = "lang-lsp4j" }
 lang-lsp4j-jsonrpc = { module = "org.eclipse.lsp4j:org.eclipse.lsp4j.jsonrpc", version.ref = "lang-lsp4j" }
 lang-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "lang-slf4j" }
+lang-gradle-tooling-api = { module = "org.gradle:gradle-tooling-api", version.ref = "lang-gradle-tooling-api" }
 
 # =============================================================================
 # Lang tooling - IntelliJ plugin

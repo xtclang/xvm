@@ -2,6 +2,7 @@ package org.xtclang.idea.run
 
 import com.intellij.execution.filters.Filter
 import com.intellij.execution.filters.LazyFileHyperlinkInfo
+import com.intellij.execution.process.ProcessHandler
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.options.ShowSettingsUtil
@@ -12,6 +13,7 @@ import org.xtclang.idea.lsp.CompilerSettings
 import org.xtclang.idea.snapshot
 import org.xvm.lsp.protocol.BuildResponse
 import org.xvm.lsp.protocol.RunExitedParams
+import org.xvm.lsp.protocol.RunGradleParams
 import org.xvm.lsp.protocol.RunOutputParams
 import org.xvm.lsp.protocol.RunParams
 import org.xvm.lsp.protocol.TestEvent
@@ -19,6 +21,7 @@ import org.xvm.lsp.protocol.TestEventParams
 import org.xvm.lsp.protocol.XtcServerProtocol
 import java.net.URI
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 
@@ -72,12 +75,29 @@ internal object EmbeddedExecution {
     ): EmbeddedRunProcessHandler {
         val editsSent = editsSent(project)
         return EmbeddedRunProcessHandler(
-            EmbeddedRunSessions.getInstance(project),
+            ServerRunSessions.getInstance(project),
             { server(project).thenCombine(editsSent) { server, _ -> server } },
             request,
             label,
             XtcBuildSettings.gradleNotUsed(project.basePath?.let { Path.of(it) }),
         )
+    }
+
+    /**
+     * A run of Gradle with [arguments], its tasks and options, in [project]'s directory, as a process, by the language
+     * server, as the run [runId], if given. When Gradle finds no such task, a notice tells the user to import the Gradle build.
+     */
+    fun gradleHandler(
+        project: Project,
+        arguments: List<String>,
+        runId: String? = null,
+    ): ProcessHandler {
+        val root = checkNotNull(project.basePath) { "${project.name} has no directory whose Gradle build could run" }
+        return GradleRunProcessHandler(
+            ServerRunSessions.getInstance(project),
+            { server(project) },
+            RunGradleParams(Path.of(root).toUri().toString(), arguments, runId ?: UUID.randomUUID().toString()),
+        ).also { missingTask(it, project) }
     }
 
     /** The file a diagnostic URI names, or null for a URI that is not a local file. */
@@ -130,11 +150,15 @@ internal object BuildSettingsLink : Filter {
  * chose, so a session is registered before its run is requested.
  */
 @Service(Service.Level.PROJECT)
-class EmbeddedRunSessions {
+class ServerRunSessions {
     private val sessions = ConcurrentHashMap<String, Session>()
 
     interface Session {
-        fun output(text: String)
+        /** What the run printed, to its standard error for an [error], which only Gradle's output tells apart. */
+        fun output(
+            text: String,
+            error: Boolean = false,
+        )
 
         /** An event of the tests the run runs, which the server sends apart from the output. */
         fun tested(event: TestEvent) {}
@@ -156,11 +180,11 @@ class EmbeddedRunSessions {
         sessions.remove(runId)
     }
 
-    /** Whether a run runs in the language server's execution worker. */
+    /** Whether the language server runs a program or Gradle, which would end with it. */
     val active: Boolean get() = sessions.isNotEmpty()
 
     fun output(params: RunOutputParams) {
-        sessions[params.runId]?.output(params.text)
+        sessions[params.runId]?.output(params.text, params.error == true)
     }
 
     fun tested(params: TestEventParams) {
@@ -177,6 +201,6 @@ class EmbeddedRunSessions {
     }
 
     companion object {
-        fun getInstance(project: Project): EmbeddedRunSessions = project.getService(EmbeddedRunSessions::class.java)
+        fun getInstance(project: Project): ServerRunSessions = project.getService(ServerRunSessions::class.java)
     }
 }

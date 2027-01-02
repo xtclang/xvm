@@ -103,7 +103,8 @@ internal fun ParityScenarios.compilerImportCases() {
                 write(fixture.string("file"), fixture.string("source"))
                 write(fixture.string("resource"), fixture.string("contents"))
                 Files.createDirectories(report.parent)
-                Files.writeString(report, model.toString())
+                // the model of an import before this one, which a canceled or failed one leaves
+                Files.writeString(aggregate, model.toString())
                 with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerSettingsPage::class).useBuildModel(singleProject()) } }
                 val document = open(fixture.string("file"))
                 clean(document)

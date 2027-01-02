@@ -17,14 +17,14 @@ class XtcProtocolEndpointsTest {
         val client = messages(XtcLanguageClient::class.java)
 
         assertThat(client).containsExactlyInAnyOrderElementsOf(messages(XtcClientProtocol::class.java))
-        assertThat(client).contains("xtc/runOutput", "xtc/runExited", "xtc/testEvent", "xtc/debugMessage", "xtc/debugTask").hasSize(7)
+        assertThat(client).contains("xtc/runOutput", "xtc/runExited", "xtc/testEvent", "xtc/debugTask", "xtc/mayRunGradle").hasSize(8)
     }
 
     @Test
     fun `the server's proxy has each xtc message of the protocol once`() {
         assertThat(
             messages(XtcServerProtocol::class.java),
-        ).contains("xtc/build", "xtc/run", "xtc/tests", "xtc/endOfLine", "xtc/heapReport").hasSize(18)
+        ).contains("xtc/build", "xtc/run", "xtc/tests", "xtc/endOfLine", "xtc/heapReport").hasSize(20)
     }
 
     /** The `xtc/` messages of [type], as an endpoint finds them, which fails on one that two of its methods have. */

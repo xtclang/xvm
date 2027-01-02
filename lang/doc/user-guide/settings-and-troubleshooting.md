@@ -174,8 +174,8 @@ When something doesn't work as you expect, look at the language server first.
 
 - VS Code has no `xtc` command-line build mode; use embedded or Gradle.
 - IntelliJ's **Run 'All Ecstasy Tests'** has no Debug yet.
-- In embedded mode, a Gradle build applies only through its run settings; see
-  [Gradle settings in embedded runs](building-and-running.md#gradle-settings-in-embedded-runs).
+- In embedded mode, a Gradle build applies only through its run settings and the files
+  that it makes for the compiler; see [Gradle settings in embedded runs](building-and-running.md#gradle-settings-in-embedded-runs).
 
 ### Debugging
 

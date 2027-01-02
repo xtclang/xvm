@@ -38,6 +38,16 @@ data class StopRunParams(
 )
 
 /**
+ * `xtc/runGradle` parameters: the [arguments] of a Gradle command line, its tasks and options, for the build in the directory
+ * [root], a file URI, as the run [runId], which the client chooses.
+ */
+data class RunGradleParams(
+    val root: String = "",
+    val arguments: List<String> = emptyList(),
+    val runId: String = "",
+)
+
+/**
  * `xtc/runInput` parameters: [text] for the program's console, sent as typed, with line ends; [end] ends
  * the input, after which a program waiting for a line gets an empty one.
  */
@@ -47,9 +57,11 @@ data class RunInputParams(
     val end: Boolean? = null,
 )
 
+/** `xtc/runOutput` parameters: [text] that the run printed, to its standard error where [error] says so. */
 data class RunOutputParams(
     val runId: String = "",
     val text: String = "",
+    val error: Boolean? = null,
 )
 
 /** `xtc/testEvent` parameters: an [event] of the tests that the run [runId] runs, as xunit reported it. */

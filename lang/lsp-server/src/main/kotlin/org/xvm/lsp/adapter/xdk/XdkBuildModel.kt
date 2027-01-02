@@ -25,7 +25,27 @@ internal class XdkBuildModel private constructor(
         val runs: Runs? = null,
         /** The XDK that the project compiles and runs with; null from an older plugin, or for a project without one. */
         val xdk: Xdk? = null,
+        /** The task that makes what the modules are compiled from and no one edits; null from an older plugin. */
+        val inputTask: InputTask? = null,
     )
+
+    /**
+     * The Gradle task that makes a source set's inputs, by its [path] in the build tree, which Gradle runs in the
+     * directory [root], a file URI: it runs the tasks of the build's own that make some ([makes] says whether there are
+     * any), and copies the resources, from and to [resources], in which a build may change them, as a filter does.
+     */
+    data class InputTask(
+        val root: String,
+        val path: String,
+        val makes: Boolean,
+        val resources: List<File>,
+    ) {
+        /**
+         * Whether it has anything to do for a build now: the build makes something, or there is a resource to copy, or a
+         * copy of one, which goes when its resource does.
+         */
+        fun needed(): Boolean = makes || resources.any { root -> root.walk().any(File::isFile) }
+    }
 
     /**
      * The XDK that a source set's project compiles and runs with, as the model says it: its [version]; the directory of
@@ -165,6 +185,8 @@ internal class XdkBuildModel private constructor(
          * with Gradle ([XdkProject.gradleOnly]).
          */
         val xdks: Map<String, Xdk> = emptyMap(),
+        /** The task that makes each source module's inputs, by module name, for the modules that have one. */
+        val inputTasks: Map<String, InputTask> = emptyMap(),
     )
 
     /** The model's inputs, under the library replacement ([XdkLibraryReplacement]) that [replaceLibraries] turns off. */
@@ -257,7 +279,17 @@ internal class XdkBuildModel private constructor(
         val projects = modules.mapNotNull { module -> owned[module.name]?.let { module.name to it } }.toMap()
         val settings = owners.entries.associate { (module, owner) -> module.name to owner.runs?.let { settings(module.name, owner, it) } }
         val runs = modules.mapNotNull { module -> settings[module.name]?.let { module.name to it } }.toMap()
-        return Inputs(modules, binaries, projects, composite = true, runs = runs, xdks = otherXdks(owners, modules))
+        val tasks = owners.entries.associate { (module, owner) -> module.name to owner.inputTask }
+        val inputTasks = modules.mapNotNull { module -> tasks[module.name]?.let { module.name to it } }.toMap()
+        return Inputs(
+            modules,
+            binaries,
+            projects,
+            composite = true,
+            runs = runs,
+            xdks = otherXdks(owners, modules),
+            inputTasks = inputTasks,
+        )
     }
 
     /**
@@ -360,6 +392,15 @@ internal class XdkBuildModel private constructor(
                             entry["buildTreePath"]?.let { string("buildTreePath") },
                             runs(entry, project, notes),
                             xdk(entry["xdk"], project, notes),
+                            // an older plugin's model has none of these
+                            entry["inputMakers"]?.let {
+                                InputTask(
+                                    string("inputRoot"),
+                                    string("inputTask"),
+                                    strings("inputMakers").isNotEmpty(),
+                                    files("resourceSourceRoots") + files("resourceRoots"),
+                                )
+                            },
                         )
                     }
                 }

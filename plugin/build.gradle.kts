@@ -207,7 +207,6 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.named<ProcessResources>("processTestResources") {
-    from(layout.projectDirectory.file("../lang/gradle/compiler-model.init.gradle"))
     from(testJavatools) {
         into("embedded-runtime/javatools")
     }

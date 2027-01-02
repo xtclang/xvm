@@ -39,7 +39,7 @@ async function runBuild(client: () => LanguageClient | undefined, rebuild: boole
         await vscode.tasks.executeTask(createEmbeddedBuildTask(client, folder, rebuild));
         return;
     }
-    await vscode.tasks.executeTask(gradleBuildTask(folder, rebuild));
+    await vscode.tasks.executeTask(gradleBuildTask(client, folder, rebuild));
 }
 
 export function registerCommands(context: vscode.ExtensionContext, outputChannel: vscode.OutputChannel,

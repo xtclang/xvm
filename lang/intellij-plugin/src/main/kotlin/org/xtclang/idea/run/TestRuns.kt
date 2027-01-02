@@ -9,10 +9,8 @@ import com.intellij.execution.PsiLocation
 import com.intellij.execution.RunManager
 import com.intellij.execution.configurations.CommandLineState
 import com.intellij.execution.configurations.ConfigurationTypeUtil
-import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.configurations.RunProfileState
 import com.intellij.execution.executors.DefaultDebugExecutor
-import com.intellij.execution.process.OSProcessHandler
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessOutputTypes
 import com.intellij.execution.process.ProcessTerminatedListener
@@ -81,16 +79,15 @@ internal class EmbeddedTestState(
 }
 
 /**
- * Runs the tests of [configuration]'s module with [command], Gradle's `testXtc` or `xtc test`, with xunit's `json`
- * report, in IntelliJ's test console, which reads the events from the command's output.
+ * Runs the tests of [configuration]'s module with the process that [start] starts, Gradle's `testXtc` or `xtc test`, with
+ * xunit's `json` report, in IntelliJ's test console, which reads the events from the process's output.
  */
 internal class TestCommandLineState(
     private val configuration: XtcRunConfiguration,
     environment: ExecutionEnvironment,
-    private val command: GeneralCommandLine,
+    private val start: () -> ProcessHandler,
 ) : CommandLineState(environment) {
-    override fun startProcess(): ProcessHandler =
-        OSProcessHandler(command).also(ProcessTerminatedListener::attach).also { missingTask(it, environment.project) }
+    override fun startProcess(): ProcessHandler = start().also(ProcessTerminatedListener::attach)
 
     override fun execute(
         executor: Executor,

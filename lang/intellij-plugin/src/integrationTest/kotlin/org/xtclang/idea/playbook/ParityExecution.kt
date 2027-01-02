@@ -23,6 +23,7 @@ import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermission
 import java.util.Properties
 import java.util.concurrent.TimeUnit
@@ -273,7 +274,7 @@ internal fun ParityScenarios.buildModeCases() {
             data.strings("artifacts").forEach { check(!Files.exists(root.resolve(it))) { "Embedded mode must not call Gradle: $it" } }
 
             // Gradle, chosen as Select Ecstasy Build Mode chooses it: Build Project runs the imported Gradle build, and
-            // Run calls the Gradle wrapper
+            // Run runs Gradle's runXtc
             chooseBuildMode(project, file, GRADLE_CHOICE, "GRADLE")
             gradleBuildAndRun(execution, project, root, data)
 
@@ -374,7 +375,7 @@ private fun ParityWorkspace.createdBeside(
 /**
  * Build Project and Run of [data]'s module in [project], at [root], in Gradle mode: Build Project runs the imported Gradle
  * build's classes and testClasses, which compile the module and its tests, and not the embedded compiler; Run calls the
- * Gradle wrapper's runXtc, which runs the module with [arguments].
+ * build's runXtc, which runs the module with [arguments].
  */
 private fun ParityWorkspace.gradleBuildAndRun(
     execution: EmbeddedExecutionProbe,
@@ -482,7 +483,7 @@ internal fun ParityScenarios.runEntryCases() {
             val module = data.string("module")
             val file = root.resolve(data.string("moduleFile"))
             // Build Project runs the Gradle build's classes and testClasses, and the Ecstasy Application configuration
-            // calls ./gradlew runXtc
+            // runs Gradle's runXtc
             gradleBuildAndRun(execution, project, root, data, data.string("args"))
 
             // a type error in the saved module fails the build, which says where, and the run reports it instead of running
@@ -1283,6 +1284,10 @@ internal fun ParityScenarios.attachCases() {
     }
 }
 
+/** The processes that run [module], which the Ecstasy Gradle plugin starts with the module's name as an argument. */
+private fun programs(module: String): List<ProcessHandle> =
+    ProcessHandle.allProcesses().filter { module in it.info().arguments().orElse(emptyArray()) }.toList()
+
 /**
  * X337: Debug of an Ecstasy Application configuration in Gradle mode, in a project made as X303 makes it, runs the
  * module's Gradle task under the debugger, whose program connects to the debug session.
@@ -1321,8 +1326,23 @@ internal fun ParityScenarios.gradleDebugCases() {
                 val kept = JsonParser.parseString(debugger.state(project, module)).asJsonObject
                 check(kept["suspended"]?.asBoolean == true) { "The session did not outlive the module's editor: $kept" }
 
-                resumeToExit(data.int("exitCode"))
+                // a line typed in the Debug console goes to the program through Gradle
+                debugger.resume(project, module)
+                awaitConsole("the program asks for a line", data.string("prompt"))
+                with(driver) { utility(TourProbe::class) }.typeInConsole(data.string("input") + "\n", true)
+                val ended = debugger.awaitState(project, module, "the program reads the line and exits", HANG_LIMIT) { it.has("exitCode") }
+                check(ended.int("exitCode") == data.int("exitCode")) { "Debug session: $ended" }
                 awaitConsole("the rest of the program's output reaches the Debug console", data.string("after"))
+            }
+
+            open(file, data.string("moduleFile"))
+            debugRun(project, module) {
+                debugger.debug(project, module, file.toUri().toString(), data.int("breakpointLine"))
+                awaitStop("the program of the second session stops at the breakpoint")
+                val programs = programs(module)
+                check(programs.isNotEmpty()) { "No process runs $module" }
+                debugger.stopSession(project, module)
+                awaitUi("Stop ends the program that Gradle runs", HANG_LIMIT) { programs.none(ProcessHandle::isAlive) }
             }
         }
     }
@@ -1486,6 +1506,142 @@ internal fun ParityScenarios.otherXdkCases() {
 }
 
 /**
+ * X367, registered after X366 in catalog order: in a project whose Gradle build makes a resource, Build Project, Run and
+ * Debug with the embedded compiler have Gradle make it, and copy the other resources, first.
+ */
+internal fun ParityScenarios.gradleInputCases() {
+    case("X367") { data ->
+        fun inputProject(
+            execution: EmbeddedExecutionProbe,
+            folder: Path,
+        ): Project {
+            val root = createdProject(execution, folder, data)
+            Files.writeString(root.resolve("build.gradle.kts"), data.string("build"), StandardOpenOption.APPEND)
+            val (page, resource) = data.strings("first")
+            listOf("page" to page, "resource" to resource, "moduleFile" to data.string("source")).forEach { (file, text) ->
+                val path = root.resolve(data.string(file))
+                Files.createDirectories(path.parent)
+                Files.writeString(path, text)
+            }
+            return with(driver) { openBeside(root) }
+        }
+        besideGradleProject(data, ::inputProject) { execution, project, root ->
+            val module = data.string("module")
+            val file = root.resolve(data.string("moduleFile"))
+
+            fun write(
+                path: String,
+                text: String,
+            ) = root.resolve(data.string(path)).let {
+                Files.writeString(it, data.string(text))
+                changed(it)
+            }
+
+            fun run(
+                output: String,
+                message: String,
+            ) {
+                val text = execution.runToExit(project, module, file.toUri().toString(), "", message, 0)
+                check((data.strings("ran") + data.string(output)).all { it in text }) { text }
+            }
+            mode(execution, project, "EMBEDDED")
+            connect(project, file, data.string("moduleFile"))
+            with(driver) { withContext(OnDispatcher.EDT) { utility(CompilerSettingsPage::class).useBuildModel(project) } }
+            importModel(project, data.string("project"))
+
+            val built = execution.build(project)
+            checkBuilt(built)
+            check(data.strings("ran").all { it in built.string("text") }) { built.string("text") }
+            run("firstOutput", "the first run finishes")
+            write("page", "editedPage")
+            run("editedPageOutput", "the run after an edit of what Gradle makes the resource from finishes")
+            write("resource", "editedResource")
+            run("editedResourceOutput", "the run after an edit of a resource finishes")
+            write("moduleFile", "editedSource")
+            run("editedSourceOutput", "the run after an edit of the module finishes")
+
+            debugRun(project, module) {
+                val line = data.int("breakpointLine")
+                debugger.debug(project, module, file.toUri().toString(), line)
+                val stopped = awaitStop()
+                checkStoppedAt(stopped, line, data.string("moduleFile"))
+                checkFrames(stopped.frames(), data.getAsJsonArray("frames"))
+                resumeToExit(data.int("exitCode"), data.string("editedSourceOutput"))
+            }
+
+            write("page", "brokenPage")
+            val failed = execution.build(project)
+            check(failed["errors"].asBoolean) { "The build whose Gradle task fails: $failed" }
+            check(data.strings("failure").all { it in failed.string("text") }) { failed.string("text") }
+        }
+    }
+}
+
+/**
+ * X368, registered after X367 in catalog order: a run in Gradle mode, which the language server has Gradle do, takes typed
+ * input and a stop, and Gradle's daemon outlives the server. The build's own JVM options give it a daemon that no other case
+ * started.
+ */
+internal fun ParityScenarios.gradleInteractionCases() {
+    case("X368") { data ->
+        val module = data.string("module")
+        val settings = projectRoot.resolve(data.string("gradleFile"))
+        val properties = projectRoot.resolve("gradle.properties")
+        val invocations = projectRoot.resolve(data.string("invocations"))
+        val files = listOf(settings, properties, invocations)
+        files.forEach { check(!Files.exists(it)) { "X368 needs a project root without $it" } }
+        openModule(data)
+        embedded { execution, project ->
+            val console = with(driver) { utility(TourProbe::class) }
+
+            /** Runs the module, types [line] once the program asks for it, and waits until [until] holds, as [message] says. */
+            fun answer(
+                line: String,
+                message: String,
+                until: () -> Boolean,
+            ): String {
+                execution.run(project, module, uri(data.string("file")), "")
+                awaitUi("$message: the program asks", HANG_LIMIT) { data.string("prompt") in execution.output(module) }
+                awaitUi("the Run window shows the run of $module") { execution.show(project, module) }
+                console.typeInConsole(line + "\n", false)
+                awaitUi(message, HANG_LIMIT, condition = until)
+                return execution.output(module)
+            }
+
+            fun ended() = execution.exitCode(module) != Int.MIN_VALUE
+
+            fun daemon(output: String) = checkNotNull(Regex(data.string("daemon")).find(output)) { output }.groupValues[1]
+
+            try {
+                Files.writeString(settings, data.string("gradleSource"))
+                Files.writeString(properties, data.string("properties"))
+                mode(execution, project, "GRADLE")
+                val first = answer(data.string("input"), "the run reads the typed line and ends", ::ended)
+                check(execution.exitCode(module) == 0 && data.string("greeting") in first) { first }
+
+                answer(data.string("wait"), "the run goes on after its line") { data.string("waiting") in execution.output(module) }
+                execution.stop(module)
+                awaitUi("Stop ends the run", HANG_LIMIT, condition = ::ended)
+                // the run's own end, not that the server knew no such run
+                check(execution.exitCode(module) != 0 && "Stopped." !in execution.output(module)) { execution.output(module) }
+
+                val previous = protocol.server().getCurrentProcessId()
+                protocol.server().restart()
+                protocol.awaitRestart("the language server restarts", previous)
+                awaitUi("the restarted server has started", HANG_LIMIT) { protocol.serverStatus() == "started" }
+                val again = answer(data.string("input"), "the run after the restart ends", ::ended)
+                check(execution.exitCode(module) == 0) { again }
+                check(daemon(again) == daemon(first)) { "Gradle's daemon outlives the language server that started it: $first$again" }
+                val calls = Files.readAllLines(invocations).filter(String::isNotBlank)
+                check(calls.size == 3 && calls.all { data.string("gradleRun") in it }) { "$calls" }
+            } finally {
+                files.forEach(Files::deleteIfExists)
+            }
+        }
+    }
+}
+
+/**
  * Runs each of [steps], a cleanup's, on its own, so that one that fails leaves the next to run, and answers what failed,
  * each as its step names it, as one [PlaybookCleanupFailure], or null when nothing did.
  */
@@ -1610,7 +1766,7 @@ private fun ParityWorkspace.awaitOpened(
 
 /**
  * The project on the other XDK, [project], in Gradle mode: Build Project runs its Gradle tasks through IntelliJ's
- * Gradle integration, which compile the module again, and not the embedded compiler; and Run goes through the wrapper's
+ * Gradle integration, which compile the module again, and not the embedded compiler; and Run goes through Gradle's
  * runXtc, which runs the module with the other XDK, which it extracted.
  */
 private fun ParityWorkspace.runOtherXdk(
@@ -2101,7 +2257,7 @@ internal fun ParityWorkspace.removeRootEntries(data: JsonObject) {
 
 /**
  * Makes a project with the plugin's project creator, as New Project does, at the project root, where Gradle mode runs
- * ./gradlew, with the project in Gradle mode, runs [body] with it, and removes it again, once its runs have ended, with
+ * Gradle, with the project in Gradle mode, runs [body] with it, and removes it again, once its runs have ended, with
  * the mode as it was. Its build takes the Ecstasy Gradle plugin and XDK last published to mavenLocal.
  */
 internal fun ParityWorkspace.gradleProject(
@@ -2109,7 +2265,7 @@ internal fun ParityWorkspace.gradleProject(
     data: JsonObject,
     body: (Project, EmbeddedExecutionProbe) -> Unit,
 ) {
-    // Gradle mode runs ./gradlew in the project root, so the project goes there; nothing of it may be there yet,
+    // Gradle mode runs Gradle in the project root, so the project goes there; nothing of it may be there yet,
     // apart from the build directory, which embedded builds share
     val rootEntries = data.strings("rootEntries").map(projectRoot::resolve)
     rootEntries.forEach { check(!Files.exists(it)) { "$id needs a project root without ${projectRoot.relativize(it)}" } }
@@ -2225,15 +2381,6 @@ private fun ParityWorkspace.wizardProject(
 
 /** The button of IntelliJ's question where to open a new project that opens it in a window of its own. */
 private const val NEW_WINDOW = "New Window"
-
-/** Writes the case's Gradle build at the project root, with wrappers, for Unix and Windows, that record what they are asked to do. */
-internal fun ParityWorkspace.writeGradleWrapper(data: JsonObject) {
-    Files.writeString(projectRoot.resolve(data.string("gradleFile")), data.string("gradleSource"))
-    val wrapper = projectRoot.resolve(data.string("wrapper"))
-    Files.writeString(wrapper, data.string("wrapperSource"))
-    wrapper.toFile().setExecutable(true)
-    Files.writeString(projectRoot.resolve(data.string("windowsWrapper")), data.string("windowsWrapperSource"))
-}
 
 /** Waits until the module's debug session satisfies [accept], and returns that state. */
 private fun DebugSessionProbe.awaitState(

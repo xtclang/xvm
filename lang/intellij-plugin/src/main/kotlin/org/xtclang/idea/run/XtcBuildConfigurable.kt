@@ -31,8 +31,9 @@ class XtcBuildConfigurable(
             row {
                 comment(
                     "The embedded compiler, the default, builds with the language server's compiler and runs in its " +
-                        "execution worker, without Gradle, also when the project has a Gradle build. Run configurations " +
-                        "set to the project default follow this choice.",
+                        "execution worker, also when the project has a Gradle build, which then only makes the files that a " +
+                        "module is compiled from and no one edits. Run configurations set to the project default follow " +
+                        "this choice.",
                 )
             }
         }

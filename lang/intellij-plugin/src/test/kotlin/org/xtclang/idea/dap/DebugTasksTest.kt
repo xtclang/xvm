@@ -23,22 +23,18 @@ class DebugTasksTest {
                 args = listOf("one", "two"),
                 debug = "connect:127.0.0.1:5005,suspend,token=t",
             )
-        val command = DebugTasks.commandLine(params)
-        assertThat(command.exePath).isEqualTo(XtcRunConfiguration.gradleWrapper())
-        assertThat(command.parametersList.list).containsExactly(
+        assertThat(DebugTasks.gradleArguments(params)).containsExactly(
             "-q",
             "runXtc",
-            "--mode=attached",
             "--module=App",
             "--method=check",
             "--args=one,two",
+            "--mode=attached",
             "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
         )
 
-        val plain = DebugTasks.commandLine(params.copy(method = null, args = emptyList()))
-        assertThat(plain.parametersList.list)
-            .containsExactly("-q", "runXtc", "--mode=attached", "--module=App", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
-        assertThat(DebugTasks.commandLine(params.copy(buildMode = "gradle")).parametersList.list).contains("runXtc")
+        assertThat(DebugTasks.gradleArguments(params.copy(method = null, args = emptyList())))
+            .containsExactly("-q", "runXtc", "--module=App", "--mode=attached", "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t")
     }
 
     @Test
@@ -52,19 +48,19 @@ class DebugTasksTest {
                 debug = "connect:127.0.0.1:5005,suspend,token=t",
             )
         val projects = mapOf("json.xtclang.org" to ":xdk:lib-json", "App" to ":")
-        assertThat(DebugTasks.commandLine(params, projects).parametersList.list)
+        assertThat(DebugTasks.gradleArguments(params, projects))
             .containsExactly(
                 "-q",
                 ":xdk:lib-json:runXtc",
-                "--mode=attached",
                 "--module=json.xtclang.org",
+                "--mode=attached",
                 "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
             )
-        assertThat(DebugTasks.commandLine(params.copy(tests = emptyList()), projects).parametersList.list)
-            .startsWith("-q", ":xdk:lib-json:testXtc", "--mode=attached", "--module=json.xtclang.org")
+        assertThat(DebugTasks.gradleArguments(params.copy(tests = emptyList()), projects))
+            .startsWith("-q", ":xdk:lib-json:testXtc", "--module=json.xtclang.org")
         // a root project's task, and the bare name for a module that no model names
-        assertThat(DebugTasks.commandLine(params.copy(module = "App"), projects).parametersList.list).contains(":runXtc")
-        assertThat(DebugTasks.commandLine(params.copy(module = "Other"), projects).parametersList.list).contains("runXtc")
+        assertThat(DebugTasks.gradleArguments(params.copy(module = "App"), projects)).contains(":runXtc")
+        assertThat(DebugTasks.gradleArguments(params.copy(module = "Other"), projects)).contains("runXtc")
         // every test module: each project's testXtc, or the bare name without a model
         assertThat(XtcBuildSettings.gradleTasks(projects, "testXtc")).containsExactly(":testXtc", ":xdk:lib-json:testXtc")
         assertThat(XtcBuildSettings.gradleTasks(emptyMap(), "testXtc")).containsExactly("testXtc")
@@ -115,14 +111,14 @@ class DebugTasksTest {
                 debug = "connect:127.0.0.1:5005,suspend,token=t",
                 tests = tests,
             )
-        assertThat(DebugTasks.commandLine(params).parametersList.list).containsExactly(
+        assertThat(DebugTasks.gradleArguments(params)).containsExactly(
             "-q",
             "testXtc",
-            "--mode=attached",
             "--module=MathyTest",
             "--test-class=Inner",
             "--test-method=Inner.works",
             "--test-report=json",
+            "--mode=attached",
             "-PxtcDebug=connect:127.0.0.1:5005,suspend,token=t",
         )
         val commandLine = DebugTasks.commandLine(params.copy(buildMode = DebugTasks.COMMAND_LINE))

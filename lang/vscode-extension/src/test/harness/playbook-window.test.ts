@@ -226,32 +226,31 @@ if (!tourWindow) suite("What the playbook's waits count as under way, in the win
     });
 
     test('while a Gradle task runs, the Gradle daemons, which its build runs in, are followed too, and no longer once it has ended', async () => {
-        const start = new vscode.EventEmitter<vscode.TaskProcessStartEvent>();
-        const end = new vscode.EventEmitter<vscode.TaskProcessEndEvent>();
-        const execution = (command: string) => ({
-            task: new vscode.Task({ type: 'harness' }, vscode.TaskScope.Workspace, 'Build', 'harness', new vscode.ShellExecution(command)),
+        const start = new vscode.EventEmitter<vscode.TaskStartEvent>();
+        const end = new vscode.EventEmitter<vscode.TaskEndEvent>();
+        const execution = (type: string) => ({
+            task: new vscode.Task({ type }, vscode.TaskScope.Workspace, 'Build', 'harness',
+                new vscode.CustomExecution(async () => { throw new Error('The harness runs no task'); })),
         }) as unknown as vscode.TaskExecution;
         let clock = 0;
         let found = 0;
-        // the daemon busy for 80% of each second, the task's own process idle
+        // the daemon busy for 80% of each second
         const happenings = record({
-            now: () => clock, workbench: quietWorkbench({ tasks: { onDidStartTaskProcess: start.event, onDidEndTaskProcess: end.event } }),
+            now: () => clock, workbench: quietWorkbench({ tasks: { onDidStartTask: start.event, onDidEndTask: end.event } }),
             daemons: async () => { found++; return [9_001]; },
             use: async pid => use({ [`${pid}:${pid}`]: [pid === 9_001 ? 0.8 * clock : 0, 0] }),
         });
-        const settled = () => new Promise(resolve => setImmediate(resolve));
         try {
-            start.fire({ execution: execution('echo the harness'), processId: 4_242 });
-            await settled();
+            start.fire({ execution: execution('harness') });
+            await happenings.look();
             assert.strictEqual(found, 0, 'A task that runs no Gradle follows no daemon');
-            const gradle = execution('./gradlew build');
-            start.fire({ execution: gradle, processId: 4_243 });
-            await settled();
+            const gradle = execution('xtc');
+            start.fire({ execution: gradle });
             await happenings.look();
             clock = 1_000;
             await happenings.look();
             assert.strictEqual(happenings.latest().what, 'the Gradle daemon 9001 computes');
-            end.fire({ execution: gradle, exitCode: 0 });
+            end.fire({ execution: gradle });
             happenings.happened('a mark');
             clock = 2_000;
             await happenings.look();

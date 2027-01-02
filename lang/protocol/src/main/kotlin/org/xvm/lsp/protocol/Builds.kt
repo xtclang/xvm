@@ -17,6 +17,23 @@ data class BuildParams(
     val write: Boolean? = null,
 )
 
+/**
+ * `xtc/mayRunGradle` parameters: the root directory, [root], a file URI, of the Gradle build that the server is about to run.
+ * For a project that is a part of a build, it is the directory above it with that build's settings, by its real path.
+ */
+data class MayRunGradleParams(
+    val root: String = "",
+)
+
+/**
+ * `xtc/importGradle` parameters: the directory [root], a file URI, of the Gradle build to import, with the builds that it
+ * includes. With [prepare], Gradle also makes what their modules are compiled from, such as generated resources.
+ */
+data class ImportGradleParams(
+    val root: String = "",
+    val prepare: Boolean = false,
+)
+
 /** One module's outcome in an embedded build. */
 data class BuiltModule(
     val name: String = "",
@@ -39,14 +56,18 @@ data class BuildResponse(
     val modules: List<BuiltModule> = emptyList(),
     val diagnostics: List<DocumentDiagnostics> = emptyList(),
     val outputDirectory: String? = null,
+    /** What the build did before it compiled, for people to read: the Gradle tasks that made its modules' inputs. */
+    val notes: List<String> = emptyList(),
 ) {
     /**
-     * The build as a console shows it: a line for each module's outcome, `  ✓ module -> artifact`, `  - module (not
-     * built: a dependency failed)` or `  ✗ module`; then each diagnostic as `file:line:column: severity: message [code]`,
+     * The build as a console shows it: its [notes]; a line for each module's outcome, `  ✓ module -> artifact`,
+     * `  - module (not built: a dependency failed)` or `  ✗ module`; then each diagnostic as
+     * `file:line:column: severity: message [code]`,
      * one-based, with the file's path where its document's URI names a local file; and `Build cancelled.` when it was.
      */
     fun summary(): List<String> =
         buildList {
+            notes.forEach { add("  $it") }
             modules.forEach { module ->
                 add(
                     when {

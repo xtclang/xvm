@@ -2024,7 +2024,9 @@ async function building(tour: Tour): Promise<void> {
         },
         until: async () => (await tour.ui.terminalText()).includes('Press Enter'),
         check: async () => {
-            // runXtc's program has no input in Gradle's terminal, so it plays to its end, and the terminal shows its end
+            // the program reads what is typed in Gradle's terminal: Enter plays a turn, and without more input the game plays to its end
+            await command('workbench.action.terminal.focus');
+            await tour.ui.press('Enter', 'Control+KeyD');
             await tour.until('The game ends', async () => /\w+ wins!/.test(await tour.ui.terminalText()), async () => (await tour.ui.terminalText()).slice(-400));
             const shown = await tour.ui.terminalText();
             expect(/ plays | draws /.test(shown), () => shown.slice(-400));
@@ -2096,19 +2098,12 @@ async function building(tour: Tour): Promise<void> {
         await command('workbench.action.closeActiveEditor');
     });
     await tour.verify('Prepare generated resources', 'xtc.prepareCompilerInputs', async () => {
-        // each import names itself in the workspace model, which its task writes again however up to date the build's
-        // own tasks are, as the compiler model of a build whose inputs did not change is not
-        const workspace = tour.file('.gradle/xtc/lsp-workspace.json');
-        const importId = async () => (JSON.parse(await fs.readFile(workspace, 'utf8').catch(() => '{}')) as { importId?: string }).importId;
-        const before = await importId();
-        const ended = tour.taskExits.length;
-        // the command returns once its import's task process has ended, which the tour has heard of by then: it
-        // listens from its start, before the command does
+        // the command returns once the import has ended, and a successful one has written the workspace's model
+        const model = tour.file('.gradle/xtc/lsp-workspace.json');
+        await fs.rm(model, { force: true });
         await command('xtc.prepareCompilerInputs');
-        const ran = tour.taskExits.slice(ended).find(each => each.name === 'Prepare compiler inputs');
-        await ensure(ran?.exitCode === 0, async () => `The import: ${JSON.stringify(ran)}; notifications: ${await tour.ui.text('notification')}; ${output('Ecstasy Compiler Paths').slice(-400)}`);
-        const after = await importId();
-        expect(after !== undefined && after !== before, () => `The workspace model's import: ${before}, then ${after}`);
+        await ensure(await fs.stat(model).then(() => true, () => false), async () =>
+            `No model; notifications: ${await tour.ui.text('notification')}; ${output('Ecstasy Compiler Paths').slice(-400)}`);
     });
     await buildMode(tour, 'embedded');
     await tour.stopAll();
@@ -2154,11 +2149,8 @@ async function playWithArguments(tour: Tour, mode: 'embedded' | 'gradle'): Promi
         const running = () => vscode.tasks.taskExecutions.some(execution => execution.task.name === label);
         await tour.until('The task runs or asks which', async () => running() || await tour.ui.showing('quickInput'));
         if (!running()) await tour.ui.pick(label);
-        const played = async () => mode === 'embedded'
-            ? tour.execution('run', 'cardGame')?.text ?? ''
-            : tour.ui.terminalText();
-        await tour.until('The game plays with the named players', async () => (await played()).includes('Erin hand size'),
-            async () => (await played()).slice(-400));
+        const played = () => tour.execution('run', 'cardGame')?.text ?? '';
+        await tour.until('The game plays with the named players', () => played().includes('Erin hand size'), () => played().slice(-400));
     } finally {
         await tour.stopAll();
         await fs.rm(tour.file('.vscode/tasks.json'), { force: true });
@@ -2895,14 +2887,9 @@ async function debugging(tour: Tour): Promise<void> {
         check: async () => {
             // stopped at the breakpoint, in a program that Gradle's runXtc runs with the debugger's option
             expect(tour.pausedAt('CardCollection.x', dealing), () => JSON.stringify(tour.stopped()));
-            const tasks = vscode.tasks.taskExecutions.map(each => ({
-                name: each.task.name,
-                args: ((each.task.execution as vscode.ShellExecution | undefined)?.args ?? []).map(arg => typeof arg === 'string' ? arg : arg.value),
-            }));
             // the task of the module's Gradle project, as :runXtc at a build's root (gradle-projects.ts)
-            expect(tasks.some(each => each.args.some(arg => arg === 'runXtc' || arg.endsWith(':runXtc'))
-                && each.args.some(arg => arg.includes('xtcDebug'))),
-                () => `The tasks: ${JSON.stringify(tasks)}`);
+            const run = tour.execution('run', 'cardGame')?.text ?? '';
+            expect(/^gradle .*\brunXtc\b.*xtcDebug/m.test(run), () => `The run: ${run.slice(0, 400)}`);
         },
         after: async () => {
             await tour.stopAll();

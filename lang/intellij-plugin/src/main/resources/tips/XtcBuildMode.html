@@ -9,7 +9,8 @@
     <b>Embedded compiler</b>, the default: Build, Rebuild and Run use the language server's compiler and its bundled
     XDK, with nothing to sync, also in a project without a Gradle build. It needs the compiler language adapter. In a
     project with a Gradle build, of the build's own settings only xtcRun's method, arguments and JVM options and
-    xtcTest's JVM options apply, once its Gradle model is imported; its XDK version never does.
+    xtcTest's JVM options apply, once its Gradle model is imported, and Gradle then makes the files that a module
+    is compiled from and no one edits; its XDK version never applies.
 </p>
 <p>
     <b>Gradle</b>: Build, Rebuild and Run run the project's Gradle build, with all of its settings, as on the command

@@ -2,9 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import type { LanguageClient } from 'vscode-languageclient/node';
+import { ErrorCodes, type LanguageClient, LSPErrorCodes, ResponseError } from 'vscode-languageclient/node';
 
 import { ConsoleLineEditor } from './console-input';
+import { readyClient, serverStarting } from './server-start';
 import { isTestEvent, type TestEvent } from './test-events';
 
 /**
@@ -150,7 +151,8 @@ export function buildMode(folder: vscode.WorkspaceFolder | undefined): BuildMode
 export const GRADLE_NOT_USED =
     'This folder has a Gradle build, but embedded mode builds and runs with the language server\'s compiler and XDK, ' +
     'not the build\'s. Of the build\'s settings, only xtcRun\'s method, arguments and JVM options and xtcTest\'s JVM ' +
-    'options apply, once its Gradle model is imported. ' +
+    'options apply, once its Gradle model is imported. Gradle then also makes the files that a module is compiled from ' +
+    'and no one edits. ' +
     'Choose Gradle with "Ecstasy: Select Build Mode" or the build mode in the status bar to use Gradle.';
 
 interface LspDiagnostic {
@@ -166,6 +168,8 @@ interface BuildResponse {
     modules: { name: string; uri: string; succeeded: boolean; skipped: boolean; artifact?: string }[];
     diagnostics: { uri: string; diagnostics: LspDiagnostic[] }[];
     outputDirectory?: string;
+    /** What the build did before it compiled: the Gradle tasks that made its modules' inputs. */
+    notes?: string[];
 }
 
 export interface RunResponse {
@@ -175,7 +179,8 @@ export interface RunResponse {
 
 /** Where a run's events go; the server reports by the run ID the client chose. */
 export interface RunSession {
-    output(text: string): void;
+    /** What the run printed, to its standard error for an [error], which only Gradle's output tells apart. */
+    output(text: string, error?: boolean): void;
     /** An event of the tests a run with `tests` runs, which the server sends apart from the output. */
     tested?(event: TestEvent): void;
     exited(exitCode: number | undefined, error: string | undefined): void;
@@ -184,12 +189,47 @@ export interface RunSession {
 const sessions = new Map<string, RunSession>();
 
 /**
- * Sends the output, the test events and the exit that the server reports for [runId] to [session] until disposed, as a
- * run that is not a task's has them, such as a test run's.
+ * What to tell of a request of the server's that failed with [error]. A server that stops cancels the requests that it has,
+ * so a canceled one that the user has not [canceled] says that it stopped.
  */
-export function trackRun(runId: string, session: RunSession): vscode.Disposable {
-    sessions.set(runId, session);
-    return new vscode.Disposable(() => sessions.delete(runId));
+export function requestFailure(error: unknown, canceled = true): string {
+    if (error instanceof ResponseError
+        && (error.code === ErrorCodes.PendingResponseRejected || (error.code === LSPErrorCodes.RequestCancelled && !canceled))) {
+        return 'The Ecstasy language server stopped.';
+    }
+    return error instanceof Error ? error.message : String(error);
+}
+
+/** How a run ended: the exit code, 1 where it has none, and why; not [started] when the server ran nothing. */
+export interface RunEnd {
+    readonly started: boolean;
+    readonly exitCode: number;
+    readonly error?: string;
+}
+
+/**
+ * Follows a run that has no terminal, such as a test run's, until it ends: [request] asks the server for the run of the ID
+ * that it is given, and answers with why nothing runs, if so. Its output and test events go to [session]; [token] stops it.
+ */
+export async function followRun(client: LanguageClient, session: Omit<RunSession, 'exited'>, token: vscode.CancellationToken,
+    request: (runId: string) => Promise<string | undefined>): Promise<RunEnd> {
+    const runId = randomUUID();
+    let end: (end: RunEnd) => void = () => undefined;
+    const ended = new Promise<RunEnd>(resolve => { end = resolve; });
+    sessions.set(runId, { ...session, exited: (exitCode, error) => end({ started: true, exitCode: exitCode ?? 1, error }) });
+    const stop = token.onCancellationRequested(() => {
+        client.sendRequest<boolean>('xtc/stopRun', { runId }).catch((error: unknown) =>
+            end({ started: true, exitCode: 1, error: `The run could not be stopped: ${requestFailure(error)}` }));
+    });
+    request(runId).catch(requestFailure).then(error => {
+        if (error !== undefined) end({ started: false, exitCode: 1, error });
+    });
+    try {
+        return await ended;
+    } finally {
+        sessions.delete(runId);
+        stop.dispose();
+    }
 }
 
 /**
@@ -205,7 +245,7 @@ export interface ExecutionUpdate {
 
 const updates = new vscode.EventEmitter<ExecutionUpdate>();
 
-/** Fires when an embedded build or run writes output and when it finishes. */
+/** Fires when a build or run of the language server's, embedded or Gradle's, writes output and when it finishes. */
 export const onDidUpdateExecution = updates.event;
 
 /**
@@ -213,8 +253,8 @@ export const onDidUpdateExecution = updates.event;
  * once per client rather than per run.
  */
 export function attachEmbeddedExecution(client: LanguageClient): vscode.Disposable {
-    const output = client.onNotification('xtc/runOutput', (params: { runId: string; text: string }) =>
-        sessions.get(params.runId)?.output(params.text));
+    const output = client.onNotification('xtc/runOutput', (params: { runId: string; text: string; error?: boolean }) =>
+        sessions.get(params.runId)?.output(params.text, params.error));
     const tested = client.onNotification('xtc/testEvent', (params: { runId: string; event: unknown }) => {
         if (isTestEvent(params.event)) {
             sessions.get(params.runId)?.tested?.(params.event);
@@ -267,7 +307,7 @@ function severityLabel(severity: number | undefined): string {
 
 /** Prints module outcomes and diagnostics as `file:line:column` lines, which the terminal links to sources. */
 export function describeBuild(build: BuildResponse): string {
-    const lines: string[] = [];
+    const lines = (build.notes ?? []).map(note => `  ${note}`);
     for (const module of build.modules) {
         if (module.succeeded) {
             lines.push(`  ✓ ${module.name}${module.artifact ? ` -> ${module.artifact}` : ''}`);
@@ -333,14 +373,17 @@ abstract class ExecutionTerminal implements vscode.Pseudoterminal {
 
     /**
      * The server builds the editor's text, saved or not, so the extension saves nothing; VS Code saves before a
-     * task as `task.saveBeforeRun` says. The language client sends every edit before a later request.
+     * task as `task.saveBeforeRun` says. The language client sends every edit before a later request. A server that
+     * starts is waited for, as with a task that runs when its folder opens.
      */
     protected async connection(): Promise<LanguageClient | undefined> {
-        const client = this.client();
-        if (!client?.isRunning()) {
+        if (serverStarting(this.client())) this.line('Waiting for the Ecstasy language server to start...');
+        const client = await readyClient(this.client);
+        // the task may have been closed while it waited
+        if (this.finished) return undefined;
+        if (!client) {
             this.line('The Ecstasy language server is not running.');
             this.finish(1);
-            return undefined;
         }
         return client;
     }
@@ -381,7 +424,7 @@ class BuildTerminal extends ExecutionTerminal {
             this.line(build.succeeded ? 'Build succeeded.' : 'Build failed.');
             this.finish(build.succeeded ? 0 : 1);
         } catch (error) {
-            this.line(`Build failed: ${error instanceof Error ? error.message : String(error)}`);
+            this.line(`Build failed: ${requestFailure(error)}`);
             this.finish(1);
         }
     }
@@ -400,20 +443,24 @@ export interface RunTarget {
     folder?: vscode.WorkspaceFolder;
 }
 
-/** How long a stopped run may take to report its exit before the task ends anyway. */
-const STOP_TIMEOUT_MS = 10_000;
-
-class RunTerminal extends ExecutionTerminal implements RunSession {
-    private readonly runId = randomUUID();
+/** The terminal of a program that the language server runs, which has its output, takes what is typed, and stops it. */
+export abstract class ProgramTerminal extends ExecutionTerminal implements RunSession {
     private readonly input = new ConsoleLineEditor();
-    private running = false;
     private inputEnded = false;
     /** Whether the task was stopped, whose program's end then says so, not how the program exited. */
     private stopping = false;
+    /** How long a stopped run may take to report its exit before the task ends anyway; undefined for as long as it takes. */
+    protected readonly stopLimitMs: number | undefined = 10_000;
 
-    constructor(client: () => LanguageClient | undefined, private readonly target: RunTarget) {
-        super(client, 'run', target.label);
+    constructor(client: () => LanguageClient | undefined, kind: ExecutionUpdate['kind'], label: string, private readonly runId: string = randomUUID()) {
+        super(client, kind, label);
     }
+
+    /** Says what runs, before it starts. */
+    protected abstract introduce(): void;
+
+    /** Asks the server to start the program as the run [runId]; answers with why it did not start. */
+    protected abstract start(client: LanguageClient, runId: string): Promise<string | undefined>;
 
     open(): void {
         void this.run();
@@ -424,8 +471,7 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
      * run started right afterwards does not find the worker still busy with this one.
      */
     override close(): void {
-        if (!this.running) {
-            sessions.delete(this.runId);
+        if (!sessions.has(this.runId)) {
             super.close();
             return;
         }
@@ -436,7 +482,9 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
                 if (!active) this.exited(undefined, 'Stopped.');
             }, () => this.exited(undefined, 'Stopped.'));
         if (!client) this.exited(undefined, 'Stopped.');
-        setTimeout(() => this.exited(undefined, 'The program did not report its exit after Stop.'), STOP_TIMEOUT_MS);
+        if (this.stopLimitMs !== undefined) {
+            setTimeout(() => this.exited(undefined, 'The program did not report its exit after Stop.'), this.stopLimitMs);
+        }
     }
 
     /**
@@ -444,7 +492,9 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
      * them until it starts). Ctrl+D on an empty line ends the input; Ctrl+C stops the program.
      */
     handleInput(data: string): void {
-        if (!this.running || this.inputEnded) {
+        if (!sessions.has(this.runId)) {
+            // the server may still start
+            if (data === '\x03') this.close();
             return;
         }
         const step = this.input.feed(data);
@@ -453,6 +503,8 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
             this.close();
             return;
         }
+        // after the end of the input, only Ctrl+C counts
+        if (this.inputEnded) return;
         this.echo(step.echo);
         const text = step.lines.join('');
         this.inputEnded = step.end;
@@ -467,15 +519,18 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
     }
 
     exited(exitCode: number | undefined, error: string | undefined): void {
-        if (!sessions.has(this.runId) && !this.running) return;
-        this.running = false;
-        sessions.delete(this.runId);
+        if (!sessions.delete(this.runId)) return;
         if (error) {
             this.line(`\n${error}`);
         }
-        // a stopped program did not finish: the worker reports its exit code as 143
-        this.line(this.stopping ? '\nProcess stopped' : `\nProcess finished with exit code ${exitCode ?? 1}`);
+        this.ended(exitCode ?? 1, this.stopping);
         this.finish(exitCode ?? 1);
+    }
+
+    /** Says how the program ended. */
+    protected ended(exitCode: number, stopped: boolean): void {
+        // a stopped program did not finish: the worker reports its exit code as 143
+        this.line(stopped ? '\nProcess stopped' : `\nProcess finished with exit code ${exitCode}`);
     }
 
     private async run(): Promise<void> {
@@ -483,48 +538,76 @@ class RunTerminal extends ExecutionTerminal implements RunSession {
         if (!client) {
             return;
         }
-        this.line(`Building and running ${this.target.label} with the embedded compiler...`);
-        if (hasGradleBuild(this.target.folder)) {
-            this.line(GRADLE_NOT_USED);
-        }
+        this.introduce();
         // register before sending, because output can arrive before the response
         sessions.set(this.runId, this);
-        this.running = true;
-        try {
-            const response = await client.sendRequest<RunResponse>('xtc/run', {
-                module: this.target.module,
-                moduleName: this.target.moduleName,
-                method: this.target.method,
-                args: this.target.args ?? [],
-                workingDirectory: this.target.workingDirectory,
-                runId: this.runId,
-            });
-            if (!response.runId) {
-                this.running = false;
-                sessions.delete(this.runId);
-                this.line(describeBuild(response.build));
-                this.line('Build failed; nothing was run.');
-                this.finish(1);
-            }
-        } catch (error) {
-            this.running = false;
-            sessions.delete(this.runId);
-            this.line(`Run failed: ${error instanceof Error ? error.message : String(error)}`);
+        const failure = await this.start(client, this.runId)
+            .catch((error: unknown) => `Run failed: ${requestFailure(error)}`);
+        if (failure !== undefined && sessions.delete(this.runId)) {
+            this.line(failure);
             this.finish(1);
         }
     }
 }
 
-/** An embedded build task for a folder (all modules) or for one module. */
+class RunTerminal extends ProgramTerminal {
+    constructor(client: () => LanguageClient | undefined, private readonly target: RunTarget) {
+        super(client, 'run', target.label);
+    }
+
+    protected introduce(): void {
+        this.line(`Building and running ${this.target.label} with the embedded compiler...`);
+        if (hasGradleBuild(this.target.folder)) {
+            this.line(GRADLE_NOT_USED);
+        }
+    }
+
+    protected async start(client: LanguageClient, runId: string): Promise<string | undefined> {
+        const response = await client.sendRequest<RunResponse>('xtc/run', {
+            module: this.target.module,
+            moduleName: this.target.moduleName,
+            method: this.target.method,
+            args: this.target.args ?? [],
+            workingDirectory: this.target.workingDirectory,
+            runId,
+        });
+        return response.runId ? undefined : `${describeBuild(response.build)}\nBuild failed; nothing was run.`;
+    }
+}
+
+/** Answers the folder that a task runs in once it runs: undefined for a task of no folder, null when the user chose none. */
+export type TaskOwner = () => Promise<vscode.WorkspaceFolder | undefined | null>;
+
+class NoFolderTerminal extends ExecutionTerminal {
+    open(): void {
+        this.line('No folder was chosen.');
+        this.finish(1);
+    }
+}
+
+/**
+ * What a task runs in the [terminal] that is made for the folder that [owner] answers once it runs, and for the task's
+ * definition as VS Code gives it then, with its variables, such as `${file}`, resolved.
+ */
+export function folderExecution(client: () => LanguageClient | undefined, kind: ExecutionUpdate['kind'], label: string, owner: TaskOwner,
+    terminal: (folder: vscode.WorkspaceFolder | undefined, resolved: vscode.TaskDefinition) => vscode.Pseudoterminal): vscode.CustomExecution {
+    return new vscode.CustomExecution(async resolved => {
+        const folder = await owner();
+        return folder === null ? new NoFolderTerminal(client, kind, label) : terminal(folder, resolved);
+    });
+}
+
+/** An embedded build task for a folder (all modules) or for one module; of a saved one, [owner] answers the folder once it runs, null for none. */
 export function createEmbeddedBuildTask(client: () => LanguageClient | undefined, scope: vscode.WorkspaceFolder | vscode.TaskScope,
-                                        rebuild: boolean, module?: string): vscode.Task {
+                                        rebuild: boolean, module?: string,
+                                        owner: TaskOwner = async () => typeof scope === 'object' ? scope : undefined): vscode.Task {
     const name = rebuild ? 'Rebuild' : 'Build';
     const task = new vscode.Task(
-        { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded' },
+        { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded', ...taskFolder(scope) },
         scope,
         name,
         'xtc',
-        new vscode.CustomExecution(async () => new BuildTerminal(client, module, rebuild, typeof scope === 'object' ? scope : undefined)),
+        folderExecution(client, 'build', name, owner, folder => new BuildTerminal(client, module, rebuild, folder)),
         []
     );
     task.group = vscode.TaskGroup.Build;
@@ -532,17 +615,17 @@ export function createEmbeddedBuildTask(client: () => LanguageClient | undefined
     return task;
 }
 
-/** An embedded run task; stopping the task stops the program. */
-export function createEmbeddedRunTask(client: () => LanguageClient | undefined, definition: vscode.TaskDefinition,
-                                      target: RunTarget): vscode.Task {
-    const task = new vscode.Task(
-        definition,
-        vscode.TaskScope.Workspace,
-        `Run ${target.label}`,
-        'xtc',
-        new vscode.CustomExecution(async () => new RunTerminal(client, target)),
-        []
-    );
-    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
-    return task;
+/**
+ * What tells the definition of a task of the folder [scope] from those of the window's other folders. VS Code runs, of the
+ * tasks with one definition, whichever it heard of last. None in a window of one folder, so that a task saved there stays
+ * the same.
+ */
+export function taskFolder(scope: vscode.WorkspaceFolder | vscode.TaskScope | undefined,
+    folders: readonly vscode.WorkspaceFolder[] = vscode.workspace.workspaceFolders ?? []): { folder?: string } {
+    return typeof scope === 'object' && folders.length > 1 ? { folder: scope.uri.toString() } : {};
+}
+
+/** The terminal of a task that runs [target] with the embedded compiler. */
+export function embeddedRunTerminal(client: () => LanguageClient | undefined, target: RunTarget): vscode.Pseudoterminal {
+    return new RunTerminal(client, target);
 }

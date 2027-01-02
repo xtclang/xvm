@@ -26,8 +26,10 @@ import org.xvm.debug.StopState
 import org.xvm.debug.ThreadState
 import org.xvm.debug.VariableState
 import org.xvm.lsp.adapter.Adapter
+import org.xvm.lsp.adapter.composeCancellable
 import org.xvm.lsp.adapter.mapCancellable
 import org.xvm.lsp.adapter.xdk.XdkAdapter
+import org.xvm.lsp.adapter.xdk.XdkBuildModel
 import org.xvm.lsp.adapter.xdk.XdkBuildOutput
 import org.xvm.lsp.adapter.xdk.XdkBuildResult
 import org.xvm.lsp.adapter.xdk.XdkRunSettings
@@ -94,6 +96,12 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
+    /** Gives a Gradle command of the client's what the user types; false when no such command runs. */
+    private val gradleInput: (RunInputParams) -> Boolean = { false },
+    /** Says the run ID of a Gradle command that the client is to start, before it is asked to; the answer ends that. */
+    private val expectGradle: (String) -> () -> Unit = { {} },
+    /** Makes what the modules it is given are compiled from and no one edits, and answers what it did, for people to read. */
+    private val makeInputs: (List<String>) -> CompletableFuture<List<String>> = { CompletableFuture.completedFuture(emptyList()) },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
     private val folders: () -> List<File> = { emptyList() },
 ) : Closeable {
@@ -140,6 +148,8 @@ internal class EmbeddedRuns(
      */
     private class TaskRun(
         val kind: DebugTask,
+        /** The ID of the task's Gradle command, which takes the program's input; null for tests, which read none. */
+        val inputRunId: String?,
         val task: CompletableFuture<DebugTaskResult>,
         val server: ServerSocket,
         /** The Gradle setting that asks for the JIT, which cannot be debugged, as a message names it; null for none, or for `xtc`. */
@@ -170,9 +180,22 @@ internal class EmbeddedRuns(
     /** A client's cancellation of the request, as when VS Code's build terminal closes, stops the build. */
     fun build(params: BuildParams): CompletableFuture<BuildResponse> =
         compiler()
-            ?.buildAsync(params.module, params.rebuild == true, folder = params.folder, write = params.write == true)
+            ?.let { build(it, params.module, folder = params.folder, rebuild = params.rebuild == true, write = params.write == true) }
             ?.mapCancellable(::response)
             ?: unsupported()
+
+    /** The compiler's build of [target] and the like ([XdkAdapter.buildAsync]), once Gradle has made what it compiles from. */
+    private fun build(
+        compiler: XdkAdapter,
+        target: String?,
+        fallback: String? = null,
+        folder: String? = null,
+        rebuild: Boolean = false,
+        write: Boolean = false,
+    ): CompletableFuture<XdkBuildResult> =
+        makeInputs(compiler.builtModules(target, fallback, folder)).composeCancellable { notes ->
+            compiler.buildAsync(target, rebuild, fallback, folder, write).mapCancellable { it.copy(notes = notes) }
+        }
 
     fun run(params: RunParams): CompletableFuture<RunResponse> {
         val runId = params.runId ?: UUID.randomUUID().toString()
@@ -212,7 +235,7 @@ internal class EmbeddedRuns(
         val compiler = compiler() ?: return unsupported()
         val runId = params.runId ?: UUID.randomUUID().toString()
         synchronized(inputLock) { waiting[runId] = WaitingInput() }
-        val building = compiler.buildAsync(module, false, params.moduleName)
+        val building = build(compiler, module, params.moduleName)
         // a run stopped before its build was asked for cancels it at once, out of the lock, as the build's end goes to
         // the run
         val stopped =
@@ -329,6 +352,9 @@ internal class EmbeddedRuns(
         val server = ServerSocket(0, 1, InetAddress.getByName(LOOPBACK))
         val debug = "connect:$LOOPBACK:${server.localPort},suspend,token=$token"
         val module = taskModule(target)
+        val gradleRunId = UUID.randomUUID().toString()
+        // what is typed before the client's task has started Gradle; tests read no input
+        val started = if (kind == DebugTask.GRADLE && target.tests == null) expectGradle(gradleRunId) else ({})
         val task =
             client.debugTask(
                 DebugTaskParams(
@@ -339,11 +365,13 @@ internal class EmbeddedRuns(
                     debug,
                     kind.buildMode,
                     target.tests,
+                    gradleRunId,
                 ),
             )
         val jitSetBy = runSettings()[module]?.takeIf { kind == DebugTask.GRADLE }?.jitSetBy(tests = target.tests != null)
-        val run = TaskRun(kind, task, server, jitSetBy)
+        val run = TaskRun(kind, gradleRunId.takeIf { target.tests == null }, task, server, jitSetBy)
         taskRuns[runId] = run
+        task.whenComplete { _, _ -> started() }
         // a task that ends before its program connects ends the wait
         task.whenComplete { _, _ -> val _ = runCatching { server.close() } }
         val listener =
@@ -475,6 +503,7 @@ internal class EmbeddedRuns(
         val method = params.method ?: gradle?.method ?: "run"
         val args = params.args?.takeIf { it.isNotEmpty() } ?: gradle?.args.orEmpty()
         val options = JvmOptions.of((if (injections == null) gradle?.jvmArgs else gradle?.testJvmArgs).orEmpty())
+        result.notes.forEach { events.output("$it.\n") }
         gradle?.let { settings ->
             val taken =
                 if (injections == null) {
@@ -565,9 +594,13 @@ internal class EmbeddedRuns(
         if (stop) worker.stop(id)
     }
 
-    /** Forwards console input to the run, or holds it while the run is still building. */
+    /**
+     * Forwards console input to the run, for a task's to its Gradle command, or holds it while the run is still building; false
+     * when nothing takes it.
+     */
     fun input(params: RunInputParams): Boolean {
         val runId = params.runId ?: return false
+        taskRuns[runId]?.let { run -> return run.inputRunId?.let { gradleInput(params.copy(runId = it)) } == true }
         synchronized(inputLock) {
             val id = workerIds[runId]
             if (id != null) {
@@ -965,6 +998,7 @@ internal class EmbeddedRuns(
             modules = result.modules.map { it.toProtocol() },
             diagnostics = result.diagnostics.toProtocol(),
             outputDirectory = result.modulePath.firstOrNull(),
+            notes = result.notes,
         )
 
     companion object {

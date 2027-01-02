@@ -1,7 +1,6 @@
 package org.xtclang.idea.lsp
 
 import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.externalSystem.model.task.ExternalSystemTaskId
 import com.intellij.openapi.externalSystem.model.task.ExternalSystemTaskNotificationListener
@@ -29,7 +28,6 @@ class GradleBuildUnlinks : ProjectActivity {
             GradleSettingsListener.TOPIC,
             object : GradleSettingsListener {
                 override fun onProjectsUnlinked(linkedProjectPaths: Set<String>) {
-                    project.service<CompilerImportService>().rootsRemoved()
                     ApplicationManager.getApplication().executeOnPooledThread {
                         if (!project.isDisposed) CompilerBuildModel.publish(project)
                     }

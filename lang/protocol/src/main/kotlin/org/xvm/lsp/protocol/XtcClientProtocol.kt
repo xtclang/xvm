@@ -1,5 +1,8 @@
 package org.xvm.lsp.protocol
 
+import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
+import org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
 import org.eclipse.lsp4j.jsonrpc.services.JsonRequest
 import org.eclipse.lsp4j.services.LanguageClient
@@ -15,7 +18,7 @@ import java.util.concurrent.CompletableFuture
  * message's name on two methods does not start.
  */
 interface XtcClientProtocol : LanguageClient {
-    /** Output of an embedded run, for the console of its run ID. */
+    /** Output of a run, embedded or Gradle's, for the console of its run ID. */
     @JsonNotification("xtc/runOutput")
     fun runOutput(params: RunOutputParams)
 
@@ -54,4 +57,19 @@ interface XtcClientProtocol : LanguageClient {
     @JsonRequest("xtc/debugTask")
     fun debugTask(params: DebugTaskParams): CompletableFuture<DebugTaskResult> =
         CompletableFuture.failedFuture(UnsupportedOperationException("This client does not run debug tasks (${params.buildMode})"))
+
+    /**
+     * Whether the server may run the Gradle build in the directory that [MayRunGradleParams] names, for an embedded build's
+     * inputs, an import or a command of the client's: whether the user trusts it, which only the client knows. The build may be
+     * one that the workspace is only a part of, which the trust in the workspace does not cover.
+     * The server shows a run for an embedded build's inputs as progress, which can cancel it; the client shows the others.
+     */
+    @JsonRequest("xtc/mayRunGradle")
+    fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = notImplemented()
 }
+
+/** The answer to a request that the client does not implement, which is the same from a client that leaves it out. */
+fun <T> notImplemented(): CompletableFuture<T> =
+    CompletableFuture.failedFuture(
+        ResponseErrorException(ResponseError(ResponseErrorCode.MethodNotFound, "The client does not implement this request", null)),
+    )

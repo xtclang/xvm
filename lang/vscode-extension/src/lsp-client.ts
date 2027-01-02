@@ -1,15 +1,14 @@
+import type { ChildProcess } from 'node:child_process';
 import * as vscode from 'vscode';
 import {
     CloseAction,
     ConfigurationParams,
     ErrorAction,
-    Executable,
     LanguageClient,
     LanguageClientOptions,
     MessageTransports,
     ServerOptions,
     State,
-    TransportKind,
     vsdiag
 } from 'vscode-languageclient/node';
 
@@ -23,9 +22,12 @@ import { attachDebugSessions, endAllDebugSessions } from './debug-adapter';
 import { attachEmbeddedExecution, endAllRuns, forgetReplacedLibraries } from './embedded-execution';
 import { endOfLineEdit } from './end-of-line';
 import { attachGradleProjects, forgetGradleProjects } from './gradle-projects';
+import { mayRunGradle } from './gradle-trust';
 import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
+import { ServerProcess } from './server-process';
+import { serverStarts } from './server-start';
 import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeServerOptions, validateFolderXdk } from './runtime-settings';
 import { logLevelSetting } from './log-level';
 import { supportLogs } from './support-logs';
@@ -136,6 +138,12 @@ export async function updateCompilerConfiguration(): Promise<void> {
     }
 }
 
+/** Ends the runs and debug sessions of a server that stops, with that as their reason. */
+function endRuns(): void {
+    endAllRuns('The Ecstasy language server stopped, ending the run.');
+    endAllDebugSessions('The Ecstasy language server stopped, ending the debug session.');
+}
+
 /** Stop the client safely, swallowing any state-related throws. */
 async function safeStop(): Promise<void> {
     const c = client;
@@ -143,6 +151,8 @@ async function safeStop(): Promise<void> {
     if (!c) {
         return;
     }
+    // the state listener no longer hears of this connection
+    endRuns();
     try {
         await c.stop();
     } catch {
@@ -152,7 +162,7 @@ async function safeStop(): Promise<void> {
 
 let starting: Promise<void> | undefined;
 export function startLanguageClient(context: vscode.ExtensionContext, serverJar: string, outputChannel: vscode.LogOutputChannel): Promise<void> {
-    starting ??= startConnection(context, serverJar, outputChannel).finally(() => { starting = undefined; });
+    starting ??= serverStarts(startConnection(context, serverJar, outputChannel).finally(() => { starting = undefined; }));
     return starting;
 }
 
@@ -179,18 +189,14 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     outputChannel.appendLine(`Args: ${jvmArgs.join(' ')}`);
     outputChannel.appendLine(`JAR: ${serverJar}`);
 
-    const createExecutable = (debugPort?: number): Executable => ({
-        command: javaExecutable,
-        args: debugPort
-            ? [`-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,quiet=y,address=${debugPort}`, ...jvmArgs]
-            : jvmArgs,
-        transport: TransportKind.stdio,
-        options: { cwd: context.extensionPath }
-    });
-
-    const serverOptions: ServerOptions = {
-        run: createExecutable(),
-        debug: createExecutable(5005)
+    // a debugger can attach to the server of an extension that is debugged itself
+    const debugArgs = process.execArgv.some(arg => /^--(debug|inspect)(-brk)?(=|$)/.test(arg))
+        ? ['-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,quiet=y,address=5005'] : [];
+    const serverProcess = new ServerProcess(javaExecutable, [...debugArgs, ...jvmArgs], context.extensionPath);
+    const serverOptions: ServerOptions = () => {
+        // that of this start, as its last output may come once the next has begun
+        const id = launch;
+        return serverProcess.start(chunk => logs.append(id, chunk.toString()));
     };
 
     const clientOptions: LanguageClientOptions = {
@@ -354,6 +360,23 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
             }
         }
 
+        /** The process that the extension started, which the client does not know as its own. */
+        override get serverProcess(): ChildProcess | undefined {
+            return serverProcess.current;
+        }
+
+        override async stop(timeout?: number): Promise<void> {
+            // the client may have started the next one by the time that this fails
+            const stopping = serverProcess.current;
+            try {
+                await super.stop(timeout);
+            } catch (error) {
+                // such as of one that still starts, which was not asked to end
+                serverProcess.end(0, stopping);
+                throw error;
+            }
+        }
+
         override error(message: string, data?: unknown, showNotification?: boolean | 'force'): void {
             // Keep full transport detail in Output. Startup/disconnect notifications have an owner.
             super.error(message, data, this.isRunning() ? showNotification : false);
@@ -363,8 +386,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
             const id = logs.begin(`Java: ${javaExecutable}\nArguments: ${jvmArgs.join(' ')}\n`);
             launch = id;
             const transports = await super.createMessageTransports(encoding);
-            this.serverProcess?.stderr?.on('data', (chunk: Buffer) => logs.append(id, chunk.toString()));
-            this.serverProcess?.once('exit', (code, signal) => logs.finish(id, `\nProcess exited: code=${code}, signal=${signal ?? 'none'}\n`));
+            serverProcess.current?.once('exit', (code, signal) => logs.finish(id, `\nProcess exited: code=${code}, signal=${signal ?? 'none'}\n`));
             return transports;
         }
     }(
@@ -380,10 +402,14 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     attachEmbeddedExecution(connection);
     attachGradleProjects(connection);
     attachDebugSessions(connection);
+    // Gradle runs the workspace's build scripts
+    connection.onRequest('xtc/mayRunGradle', ({ root }: { root: string }, token: vscode.CancellationToken) => mayRunGradle(root, context.workspaceState, token));
 
     activeConnectionKey = requestedKey;
     const startingClient = client;
     client.onDidChangeState(({ newState }) => {
+        // also of a connection that is no longer the current one
+        if (newState !== State.Starting && newState !== State.Running) serverProcess.end();
         if (client !== connection) return;
         const stateMap = {
             [State.Starting]: 'starting' as const,
@@ -406,10 +432,9 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         }
         
         if (newState === State.Stopped) {
-            endAllRuns('The Ecstasy language server stopped, ending the run.');
+            endRuns();
             forgetReplacedLibraries();
             forgetGradleProjects();
-            endAllDebugSessions('The Ecstasy language server stopped, ending the debug session.');
         }
 
         const status = stateMap[newState as keyof typeof stateMap];
@@ -421,6 +446,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     updateStatusBar('starting');
 
     await startingClient.start().catch(err => {
+        serverProcess.end();
         if (client !== connection) throw err;
         const message = err?.message ?? String(err);
         console.warn('Ecstasy Language Server failed to start:', message);
@@ -441,7 +467,7 @@ export function restartLanguageClient(context: vscode.ExtensionContext, serverJa
     validateFolderXdk();
     formattingSettings(); // Reject malformed settings before stopping a valid connection.
     restartRevision++;
-    restarting ??= (async () => {
+    restarting ??= serverStarts((async () => {
         let applied: number;
         do {
             applied = restartRevision;
@@ -449,7 +475,7 @@ export function restartLanguageClient(context: vscode.ExtensionContext, serverJa
             await safeStop();
             await startLanguageClient(context, serverJar, outputChannel);
         } while (applied !== restartRevision);
-    })().finally(() => { restarting = undefined; });
+    })().finally(() => { restarting = undefined; }));
     return restarting;
 }
 

@@ -113,7 +113,8 @@ class XtcWorkspaceService(
         )
     }
 
-    private fun refreshFiles(events: List<FileEvent>) {
+    /** Acts on what [events] say of files: those of the client, and those of files that the server had Gradle make. */
+    internal fun refreshFiles(events: List<FileEvent>) {
         val changes = fileChanges.changed(events) { (adapter as? XdkAdapter)?.readOtherwise(it) == true }
         val acted = changes.mapTo(hashSetOf()) { it.uri }
         val unchanged = events.filterNot { it.uri in acted }

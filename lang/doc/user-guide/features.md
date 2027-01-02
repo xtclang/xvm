@@ -65,7 +65,7 @@ shortcuts.
 
 | Feature | IntelliJ | VS Code | Notes |
 |---------|----------|---------|-------|
-| [Embedded build mode](building-and-running.md#build-modes) | Yes, the default | Yes, the default | The language server's compiler; no Gradle |
+| [Embedded build mode](building-and-running.md#build-modes) | Yes, the default | Yes, the default | The language server's compiler; Gradle only makes files that modules are compiled from |
 | [Gradle build mode](building-and-running.md#build-modes) | Yes | Yes | The project's own Gradle build |
 | [`xtc` command-line mode](building-and-running.md#build-modes) | Yes | No | |
 | [Choose the mode](building-and-running.md#build-modes) | Yes | Yes, also from the status bar | |

@@ -1113,8 +1113,11 @@ class XtcDebugServer(
         if (args.context != EvaluateArgumentsContext.REPL) {
             return failed(NO_EVALUATION)
         }
-        if (!launched.get() || ended.isDone || !runs.input(runId, "${args.expression}\n")) {
+        if (!launched.get() || ended.isDone) {
             return failed("The program is not running, so it cannot read that line.")
+        }
+        if (!runs.input(runId, "${args.expression}\n")) {
+            return failed("The program takes no input from here, so it cannot read that line.")
         }
         return CompletableFuture.completedFuture(
             EvaluateResponse().apply {
