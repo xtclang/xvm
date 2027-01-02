@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -209,48 +210,41 @@ class EmbeddedCompileInputsTest {
     }
 
     @Test
-    void withoutRebuildModulesAreKeptUntilASourceChanges() throws IOException {
+    void withoutRebuildModulesAreKeptWhileAllTheyWereMadeFromIsTheSame() throws IOException {
         final Path sources = project.resolve("src/main/x");
         Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
         runner().build();
         final Path user = project.resolve("build/xtc/main/lib/User.xtc");
         final byte[] bytes = Files.readAllBytes(user);
-        final var time = Files.getLastModifiedTime(user);
-        final String kept = runner("-PxtcDefaultRebuild=false").build().getOutput();
-        assertTrue(kept.contains("Compiled 0 of 2 module(s)"), kept);
+        // not by time: one that is touched is the same
+        Files.setLastModifiedTime(sources.resolve("User.x"), FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        compiles(0);
         assertArrayEquals(bytes, Files.readAllBytes(user));
-        assertEquals(time.toMillis(), Files.getLastModifiedTime(user).toMillis());
 
-        // a version of the same length leaves the files as long as they were
-        runner("copyModules", "-PxtcDefaultRebuild=false", "-Pstamp=1.0.1").build();
-        final String stamped = runner("copyModules", "-PxtcDefaultRebuild=false", "-Pstamp=1.0.2").build().getOutput();
-        assertTrue(stamped.contains("Compiled 0 of 2 module(s)"), stamped);
-        assertArrayEquals(Files.readAllBytes(user), Files.readAllBytes(project.resolve("build/copied/User.xtc")));
-
-        Files.writeString(user, "not a module");
-        final String damaged = runner("-PxtcDefaultRebuild=false", "-Pstamp=1.0.2").build().getOutput();
-        assertTrue(damaged.contains("Compiled 1 of 2 module(s)"), damaged);
-        assertArrayEquals(Files.readAllBytes(project.resolve("build/copied/User.xtc")), Files.readAllBytes(user));
-
-        // a stamp that no kept module gets, or loses
-        for (final String compiled : List.of("-Ptime=2026-01-01T00:00:00Z", "-Ptime=2026-01-02T00:00:00Z",
-                "-Plenient")) {
-            final String restamped = runner("-PxtcDefaultRebuild=false", compiled).build().getOutput();
-            assertTrue(restamped.contains("Compiled 2 of 2 module(s)"), restamped);
+        for (final String setting : List.of("-Pstamp=1.0.1", "-Ptime=2026-01-01T00:00:00Z", "-Ptime=now", "-Plenient")) {
+            compiles(2, setting);
         }
+        // a setting that is refused costs no module
+        rejected(runner("-PxtcDefaultRebuild=false", "-Ptime=yesterday"), "yesterday");
+        assertEquals(Set.of("Hello.xtc", "User.xtc"), modules(user.getParent()));
+        compiles(2);
         assertArrayEquals(bytes, Files.readAllBytes(user));
 
+        // a damaged file is no module to import, also with a newer source
+        Files.writeString(user, "not a module");
+        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; Int added() = 1; }");
+        compiles(1);
+
+        // an older file with other content
         final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
-        Files.setLastModifiedTime(hello, FileTime.fromMillis(Files.getLastModifiedTime(user).toMillis() + 1000));
-        final String edited = runner("-PxtcDefaultRebuild=false").build().getOutput();
-        assertTrue(edited.contains("Compiled 2 of 2 module(s)"), edited);
+        Files.setLastModifiedTime(hello, FileTime.fromMillis(0));
+        compiles(2);
     }
 
     @Test
-    void withoutRebuildAModuleCompilesAgainOnceALibraryIsNewer() throws IOException {
+    void withoutRebuildAModuleCompilesAgainWithAnotherLibrary() throws IOException {
         final String tests = "compileTestXtc";
-        final Path sources = project.resolve("src/main/x");
-        final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { static Int number() = 1; }");
+        final Path hello = Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { static Int number() = 1; }");
         Files.writeString(Files.createDirectories(project.resolve("src/test/x")).resolve("HelloTest.x"),
             "module HelloTest { package hello import Hello; Int number() = hello.number(); }");
         runner(tests).build();
@@ -258,14 +252,28 @@ class EmbeddedCompileInputsTest {
         rejected(runner("-PxtcDefaultRebuild=false", tests), "COMPILER-");
     }
 
-    @Test
-    void withoutRebuildAModuleWhoseSourceIsGoneCannotBeImported() throws IOException {
-        final Path sources = project.resolve("src/main/x");
-        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
+    /** The importer is in a source directory of its own, where nothing changes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "module Other {}"})
+    void withoutRebuildAModuleThatIsGoneCannotBeImported(final String source) throws IOException {
+        Files.writeString(project.resolve("build.gradle"), "sourceSets.main.xtc.srcDir 'more'\n", StandardOpenOption.APPEND);
+        final Path hello = project.resolve("src/main/x/Hello.x");
+        Files.writeString(Files.createDirectories(project.resolve("more")).resolve("User.x"),
+            "module User { package hello import Hello; }");
         runner().build();
-        Files.delete(sources.resolve("Hello.x"));
+        if (source.isEmpty()) {
+            Files.delete(hello);
+        } else {
+            Files.writeString(hello, source);
+        }
         rejected(runner("-PxtcDefaultRebuild=false"), "COMPILER-24");
-        assertEquals(Set.of(), modules(project.resolve("build/xtc/main/lib")));
+        assertFalse(modules(project.resolve("build/xtc/main/lib")).contains("User.xtc"));
+    }
+
+    private void compiles(final int count, final String... arguments) {
+        final var all = Stream.concat(Stream.of("-PxtcDefaultRebuild=false"), Stream.of(arguments)).toArray(String[]::new);
+        final String output = runner(all).build().getOutput();
+        assertTrue(output.contains("Compiled " + count + " of 2 module(s)"), output);
     }
 
     @Test

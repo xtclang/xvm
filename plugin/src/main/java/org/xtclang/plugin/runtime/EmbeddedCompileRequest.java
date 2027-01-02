@@ -10,8 +10,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
  *
- * @param rebuild           whether every module compiles; otherwise one whose file is as new as its sources and resources
- *                          is kept, unless a module of this compile that it imports was compiled
+ * @param rebuild           whether every module compiles; otherwise one is kept if all that it was made from, but for the
+ *                          compiler, is as it was
  * @param publicationMarker the file that the compile makes before it writes the first module, and that the task deletes
  *                          once every module has its final name; it must not exist
  * @param printing          what the compile prints, and where to
