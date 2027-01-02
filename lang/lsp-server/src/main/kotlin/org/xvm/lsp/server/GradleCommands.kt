@@ -37,12 +37,25 @@ internal class GradleCommands(
 
     private val commands = ConcurrentHashMap<String, Command>()
 
+    /** The commands that the client was asked to start and has not yet, which hold what is typed until it does. */
+    private val expected = ConcurrentHashMap<String, Command>()
+
+    /** Takes input for the command [runId] from now on, until it starts and ends, or [client] has ended the task that starts it. */
+    fun expect(
+        runId: String,
+        client: CompletableFuture<*>,
+    ) {
+        expected[runId] = Command()
+        client.whenComplete { _, _ -> expected -= runId }
+    }
+
     /** Starts the command once the client says that the user trusts its build; else it exits, saying so. */
     fun start(params: RunGradleParams): CompletableFuture<Void> {
-        val command = Command()
+        val command = expected[params.runId] ?: Command()
         if (commands.putIfAbsent(params.runId, command) != null) {
             return CompletableFuture.failedFuture(requestFailed("The run ${params.runId} is already running"))
         }
+        expected -= params.runId
         val output = ClientOutput(params.runId, error = false)
         val errors = ClientOutput(params.runId, error = true)
         val trusted = gradle.trusted(params.root)
@@ -87,9 +100,10 @@ internal class GradleCommands(
         return true
     }
 
-    /** Gives the command what the client types; false when it is none of the running ones. */
+    /** Gives the command what the client types; false when it is none of the running or [expected] ones. */
     fun input(params: RunInputParams): Boolean {
-        val input = params.runId?.let(commands::get)?.input ?: return false
+        // in this order, as a command that starts is among the running ones before it is no longer expected
+        val input = params.runId?.let { expected[it] ?: commands[it] }?.input ?: return false
         params.text?.let(input::type)
         if (params.end == true) input.end()
         return true

@@ -76,6 +76,20 @@ class GradleCommandsTest {
     }
 
     @Test
+    fun `what is typed before an expected command starts reaches it`() {
+        val task = CompletableFuture<Unit>()
+        commands.expect(RUN, task)
+        assertThat(commands.input(RunInputParams(RUN, "Åke\n"))).isTrue()
+        start("-q", "ask", "-Pword=name")
+        assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 0))
+        assertThat(client.output()).endsWith("hello Åke\n")
+
+        commands.expect("never", task)
+        task.complete(Unit)
+        assertThat(commands.input(RunInputParams("never", "late"))).isFalse()
+    }
+
+    @Test
     fun `a command that fails says why and exits with 1`() {
         start("nothing")
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, 1))
