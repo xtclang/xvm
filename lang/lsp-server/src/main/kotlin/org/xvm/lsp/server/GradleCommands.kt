@@ -45,8 +45,10 @@ internal class GradleCommands(
         }
         val output = ClientOutput(params.runId, error = false)
         val errors = ClientOutput(params.runId, error = true)
-        gradle
-            .trusted(params.root)
+        val trusted = gradle.trusted(params.root)
+        // the client may take long to answer, as it may ask the user
+        command.stop.whenComplete { _, _ -> trusted.cancel(true) }
+        trusted
             .composeCancellable { build ->
                 // a stop that came first has nothing to stop
                 if (command.stop.isDone) throw CancellationException()

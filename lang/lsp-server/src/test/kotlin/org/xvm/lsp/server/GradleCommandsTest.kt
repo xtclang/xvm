@@ -126,8 +126,8 @@ class GradleCommandsTest {
         client.trust = answer
         start("ask")
         assertThat(commands.stop(StopRunParams(RUN))).isTrue()
-        answer.complete(true)
         assertThat(client.exited.awaited()).isEqualTo(RunExitedParams(RUN, RunWorker.STOPPED))
+        assertThat(answer).isCancelled()
         assertThat(client.output() + client.errors()).isEmpty()
     }
 
