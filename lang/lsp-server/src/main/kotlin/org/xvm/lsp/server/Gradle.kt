@@ -79,7 +79,8 @@ internal class GradleFailure(
  * is as new as the Ecstasy plugin needs.
  *
  * Gradle looks at the files themselves, not at what its file watching has told it of them: a run may start right after the
- * user saved a file, before the system has said that it changed, and would use the old one.
+ * user saved a file, before the system has said that it changed, and would use the old one. Only a continuous build watches
+ * them, as it has to.
  *
  * Each run has a thread of its own from [threads], which ends once Gradle has, also if the run was canceled.
  */
@@ -96,6 +97,7 @@ internal class ToolingGradle(
                 .newBuild()
                 .forTasks(*tasks.toTypedArray())
                 .also(prepare)
+                .addArguments(NO_WATCH)
                 .addProgressListener(
                     ProgressListener { event -> (event as? TaskStartEvent)?.let { started(it.descriptor.taskPath) } },
                     OperationType.TASK,
@@ -108,7 +110,12 @@ internal class ToolingGradle(
         name: String,
     ): CompletableFuture<GradleTasks> =
         connected(root) { connection, prepare, _ ->
-            val found = connection.action(ExportTasks(name)).also(prepare).run()
+            val found =
+                connection
+                    .action(ExportTasks(name))
+                    .also(prepare)
+                    .addArguments(NO_WATCH)
+                    .run()
             found.unknown().forEach { (build, reason) ->
                 logger.warn(
                     "the Gradle build in {} is taken for one without the Ecstasy plugin, as its tasks cannot be listed: {}",
@@ -132,6 +139,7 @@ internal class ToolingGradle(
                 .newBuild()
                 .withArguments(arguments)
                 .also(prepare)
+                .also { if (arguments.none(CONTINUOUS::contains)) it.addArguments(NO_WATCH) }
                 .setStandardInput(console.input)
                 .setStandardOutput(console.output)
                 .setStandardError(console.errors)
@@ -163,7 +171,6 @@ internal class ToolingGradle(
                                 connection,
                                 {
                                     it
-                                        .addArguments("--no-watch-fs")
                                         .withCancellationToken(stop.token())
                                         .setStandardOutput(output)
                                         .setStandardError(output)
@@ -204,6 +211,11 @@ internal class ToolingGradle(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(ToolingGradle::class.java)
+
+        const val NO_WATCH = "--no-watch-fs"
+
+        /** The options that make a command's build a continuous one. */
+        val CONTINUOUS = setOf("--continuous", "-t")
 
         /** How much of a failed Gradle's output its failure has. */
         const val SHOWN_LINES = 40
