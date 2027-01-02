@@ -121,6 +121,9 @@ class GradleImportTest {
             assertThatThrownBy { runs.trusted(uri(project)).awaited() }.rootCause().hasMessageContaining("Trust this project")
             assertThat(Path.of(URI(asked.awaited()))).isEqualTo(project.parent.toRealPath())
         }
+        // where Gradle looks for no settings above
+        val buildSrc = directory.resolve("buildSrc").createDirectories().toRealPath()
+        assertThat(GradleRuns.buildRoot(buildSrc.toFile())).isEqualTo(buildSrc.toFile())
     }
 
     @Test
@@ -132,6 +135,16 @@ class GradleImportTest {
         joined.deleteExisting()
         assertThat(import()).isEqualTo(joined)
         assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).isEmpty()
+    }
+
+    @Test
+    fun `an import deletes the model of an included build that no longer has the plugin`() {
+        import()
+        directory.resolve("two/build.gradle.kts").writeText("")
+        import()
+        assertThat(directory.resolve("two").resolve(GradleImport.MODEL)).doesNotExist()
+        assertThat(directory.resolve("one").resolve(GradleImport.MODEL)).exists()
+        assertThat(JsonParser.parseString(joined.readText()).asJsonObject["sourceSets"].asJsonArray).hasSize(1)
     }
 
     @Test
