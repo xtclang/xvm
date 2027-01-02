@@ -389,7 +389,7 @@ class BuildTerminal extends ExecutionTerminal {
     private readonly cancellation = new vscode.CancellationTokenSource();
 
     constructor(client: () => LanguageClient | undefined, private readonly module: string | undefined,
-                private readonly rebuild: boolean, private readonly folder: vscode.WorkspaceFolder | undefined | null) {
+                private readonly rebuild: boolean, private readonly folder: vscode.WorkspaceFolder | undefined) {
         super(client, 'build', module ?? 'all Ecstasy modules');
     }
 
@@ -405,11 +405,6 @@ class BuildTerminal extends ExecutionTerminal {
     private async build(): Promise<void> {
         const client = await this.connection();
         if (!client) {
-            return;
-        }
-        if (this.folder === null) {
-            this.line('No folder was chosen.');
-            this.finish(1);
             return;
         }
         this.line(`${this.rebuild ? 'Rebuilding' : 'Building'} ${this.module ?? 'all Ecstasy modules'} with the embedded compiler...`);
@@ -574,17 +569,36 @@ class RunTerminal extends ProgramTerminal {
     }
 }
 
+/** Answers the folder that a task runs in once it runs: undefined for a task of no folder, null when the user chose none. */
+export type TaskOwner = () => Promise<vscode.WorkspaceFolder | undefined | null>;
+
+class NoFolderTerminal extends ExecutionTerminal {
+    open(): void {
+        this.line('No folder was chosen.');
+        this.finish(1);
+    }
+}
+
+/** What a task runs in the [terminal] that is made for the folder that [owner] answers once it runs. */
+export function folderExecution(client: () => LanguageClient | undefined, kind: ExecutionUpdate['kind'], label: string, owner: TaskOwner,
+    terminal: (folder: vscode.WorkspaceFolder | undefined) => vscode.Pseudoterminal): vscode.CustomExecution {
+    return new vscode.CustomExecution(async () => {
+        const folder = await owner();
+        return folder === null ? new NoFolderTerminal(client, kind, label) : terminal(folder);
+    });
+}
+
 /** An embedded build task for a folder (all modules) or for one module; of a saved one, [owner] answers the folder once it runs, null for none. */
 export function createEmbeddedBuildTask(client: () => LanguageClient | undefined, scope: vscode.WorkspaceFolder | vscode.TaskScope,
                                         rebuild: boolean, module?: string,
-                                        owner: () => Promise<vscode.WorkspaceFolder | undefined | null> = async () => typeof scope === 'object' ? scope : undefined): vscode.Task {
+                                        owner: TaskOwner = async () => typeof scope === 'object' ? scope : undefined): vscode.Task {
     const name = rebuild ? 'Rebuild' : 'Build';
     const task = new vscode.Task(
         { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded', ...taskFolder(scope) },
         scope,
         name,
         'xtc',
-        new vscode.CustomExecution(async () => new BuildTerminal(client, module, rebuild, await owner())),
+        folderExecution(client, 'build', name, owner, folder => new BuildTerminal(client, module, rebuild, folder)),
         []
     );
     task.group = vscode.TaskGroup.Build;
@@ -602,17 +616,7 @@ export function taskFolder(scope: vscode.WorkspaceFolder | vscode.TaskScope | un
     return typeof scope === 'object' && folders.length > 1 ? { folder: scope.uri.toString() } : {};
 }
 
-/** An embedded run task; stopping the task stops the program. */
-export function createEmbeddedRunTask(client: () => LanguageClient | undefined, definition: vscode.TaskDefinition,
-                                      target: RunTarget): vscode.Task {
-    const task = new vscode.Task(
-        definition,
-        vscode.TaskScope.Workspace,
-        `Run ${target.label}`,
-        'xtc',
-        new vscode.CustomExecution(async () => new RunTerminal(client, target)),
-        []
-    );
-    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
-    return task;
+/** The terminal of a task that runs [target] with the embedded compiler. */
+export function embeddedRunTerminal(client: () => LanguageClient | undefined, target: RunTarget): vscode.Pseudoterminal {
+    return new RunTerminal(client, target);
 }

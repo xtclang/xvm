@@ -8,7 +8,7 @@ import type { BuildModel, BuildSourceSet } from '../../build-model';
 import { gradleTasks } from '../../gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot } from '../../gradle-root';
 import type { GradleCommand } from '../../gradle-run';
-import { createXtcRunTask, gradleBuildTask, moduleRunFolder, runModuleTask, XtcTaskProvider, type XtcTaskDefinition } from '../../task-provider';
+import { createXtcRunTask, gradleBuildTask, moduleRunFolder, runModuleTask, savedTaskFolder, XtcTaskProvider, type XtcTaskDefinition } from '../../task-provider';
 import { requested } from '../taskRequest';
 
 /** The command line that a command-line run's shell task runs, its command and its arguments, as the terminal shows it. */
@@ -85,6 +85,22 @@ suite('Run tasks', () => {
         const definition = { type: 'xtc', moduleName: '_embedded_build', mode: 'embedded' };
         const build = await requested(client => new XtcTaskProvider(client).resolveTask(new vscode.Task(definition, lone, 'Build', 'xtc')) as vscode.Task);
         assert.strictEqual((build.params as { folder: string }).folder, lone.uri.toString());
+    }));
+
+    test('a saved task that several folders have runs in the one that is picked', () => withFolders(async ({ outer, sub, lone }) => {
+        const definition: XtcTaskDefinition = { type: 'xtc', moduleName: 'App' };
+        const ran = async (having: vscode.WorkspaceFolder[], picked?: vscode.WorkspaceFolder, task = definition) => {
+            const folder = await savedTaskFolder(task, sub, [outer, sub, lone],
+                each => having.includes(each) ? [{ ...definition, label: 'Run it', quietMode: true }] : [{ ...definition, mode: 'gradle' }],
+                async owners => { assert.deepStrictEqual(owners, having); return picked; });
+            return folder && folder.name;
+        };
+        assert.strictEqual(await ran([outer, lone], lone), 'lone');
+        assert.strictEqual(await ran([outer, lone]), null);
+        // the only one, also once the folder that VS Code first had the task of has it no more
+        assert.strictEqual(await ran([lone]), 'lone');
+        assert.strictEqual(await ran([]), 'sub');
+        assert.strictEqual(await ran([outer, lone], undefined, { ...definition, folder: outer.uri.toString() }), 'outer');
     }));
 
     test("a command-line run task passes its args to xtc run as they are", () => {

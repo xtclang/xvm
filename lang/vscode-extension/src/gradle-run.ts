@@ -55,19 +55,10 @@ class GradleTerminal extends ProgramTerminal {
     }
 }
 
-/** What a task runs to run Gradle with [args] in [root], none in a window without folders, as the run [runId], if given; [exit] has its exit code. */
-export function gradleExecution(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, root: string | undefined, args: readonly string[],
-    exit: (exitCode: number) => void = () => undefined, runId?: string): vscode.CustomExecution {
-    return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, root, args, exit, runId));
-}
-
-/** As [gradleExecution], for a task whose [command] is known only once it runs. */
-export function gradleExecutionOf(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string,
-    command: () => Promise<{ root: string | undefined; args: readonly string[] }>): vscode.CustomExecution {
-    return new vscode.CustomExecution(async () => {
-        const { root, args } = await command();
-        return new GradleTerminal(client, kind, label, root, args, () => undefined);
-    });
+/** The terminal of a task that runs Gradle with [args] in [root], none in a window without folders, as the run [runId], if given; [exit] has its exit code. */
+export function gradleTerminal(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, root: string | undefined, args: readonly string[],
+    exit: (exitCode: number) => void = () => undefined, runId?: string): vscode.Pseudoterminal {
+    return new GradleTerminal(client, kind, label, root, args, exit, runId);
 }
 
 /** A module that Gradle runs, its [method] with [args], or with [tests] those of it, all of them for none. */

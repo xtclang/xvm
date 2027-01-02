@@ -3,10 +3,10 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, taskFolder, type BuildMode } from './embedded-execution';
+import { buildMode, createEmbeddedBuildTask, embeddedRunTerminal, folderExecution, taskFolder, type BuildMode, type TaskOwner } from './embedded-execution';
 import { gradleProjects, gradleTasks } from './gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot, runRoot, within, type GradleBuild } from './gradle-root';
-import { gradleArguments, gradleExecution, gradleExecutionOf } from './gradle-run';
+import { gradleArguments, gradleTerminal } from './gradle-run';
 
 export interface XtcTaskDefinition extends vscode.TaskDefinition {
     moduleName: string;
@@ -52,8 +52,8 @@ export class XtcTaskProvider implements vscode.TaskProvider {
         }
         if (build) {
             tasks.push(
-                lifecycleTask(this.client, 'test', folder, build),
-                lifecycleTask(this.client, 'clean', folder, build)
+                lifecycleTask(this.client, 'test', folder, () => build),
+                lifecycleTask(this.client, 'clean', folder, () => build)
             );
         }
         return tasks;
@@ -64,52 +64,58 @@ export class XtcTaskProvider implements vscode.TaskProvider {
         // a task of tasks.json belongs to its folder, whose build mode it takes, or to the one that it names
         const scope = folderNamed(definition) ?? (typeof task.scope === 'object' ? task.scope : undefined);
         if (!definition.moduleName) return undefined;
-        if (scope) {
-            const key = definitionKey(definition);
-            this.owners.set(key, (this.owners.get(key) ?? new Map<string, vscode.WorkspaceFolder>()).set(scope.uri.toString(), scope));
-        }
-        const owner = () => this.owner(definition);
+        const owner = () => savedTaskFolder(definition, scope);
         if (!definition.moduleName.startsWith('_')) return createXtcRunTask(definition, this.client, scope, owner);
         // a Build, Test or Clean that was saved while the window had one folder: VS Code finds no such task any more
         const [, kind, name] = /^_(embedded|lifecycle)_(\w+)$/.exec(definition.moduleName) ?? [];
         if (!scope) return undefined;
         if (kind === 'embedded' && (name === 'build' || name === 'rebuild')) {
-            const saved = createEmbeddedBuildTask(this.client, scope, name === 'rebuild', undefined, async () => await owner() ?? null);
+            const saved = createEmbeddedBuildTask(this.client, scope, name === 'rebuild', undefined, owner);
             saved.definition = definition;
             return saved;
         }
         return kind === 'lifecycle' && name in LIFECYCLE
-            ? lifecycleTask(this.client, name as Lifecycle, scope, gradleBuild(scope), definition, owner)
+            ? lifecycleTask(this.client, name as Lifecycle, scope, () => gradleBuild(scope), definition, owner)
             : undefined;
     }
-
-    /** The folders whose saved tasks have a definition, by it, as [resolveTask] heard of them. */
-    private readonly owners = new Map<string, Map<string, vscode.WorkspaceFolder>>();
-
-    /**
-     * The folder that the saved task with [definition] that now runs is of. VS Code runs one task for all with the same
-     * definition and does not say which, so where several folders have one the user is asked, unless it names its folder.
-     * Undefined when they pick none.
-     */
-    private async owner(definition: XtcTaskDefinition): Promise<vscode.WorkspaceFolder | undefined> {
-        const known = [...this.owners.get(definitionKey(definition))?.values() ?? []];
-        if (known.length < 2) return known[0];
-        const folders = known.filter(folder => vscode.workspace.getWorkspaceFolder(folder.uri) !== undefined);
-        if (folders.length === 1) return folders[0];
-        const picked = await vscode.window.showQuickPick(folders.map(folder => ({ label: folder.name, folder })),
-            { placeHolder: 'Several folders have this task. To run it without this question, give it a "folder" in tasks.json' });
-        return picked?.folder;
-    }
 }
 
-/** What VS Code tells the tasks of this extension apart by. */
-function definitionKey(definition: XtcTaskDefinition): string {
-    return JSON.stringify(Object.entries(definition).sort(([one], [other]) => one < other ? -1 : 1));
+/**
+ * The folder that the saved task with [definition] that now runs is of. VS Code runs one task for all with the same
+ * definition and does not say which, so where the tasks.json of several [folders] has it ([saved]) the user is asked, by
+ * [pick], unless it names its folder; [scope], the folder that it was made for, where none has it. Null when they pick none.
+ */
+export async function savedTaskFolder(definition: XtcTaskDefinition, scope: vscode.WorkspaceFolder | undefined,
+    folders: readonly vscode.WorkspaceFolder[] = vscode.workspace.workspaceFolders ?? [], saved = savedTasks, pick = pickTaskFolder):
+    Promise<vscode.WorkspaceFolder | undefined | null> {
+    const named = folderNamed(definition, folders);
+    if (named || folders.length < 2) return named ?? scope;
+    const key = definitionKey(definition);
+    const owners = folders.filter(folder => saved(folder).some(task => definitionKey(task) === key));
+    return owners.length < 2 ? owners[0] ?? scope : await pick(owners) ?? null;
 }
 
-/** The folder of the window that [definition] names. */
-function folderNamed(definition: XtcTaskDefinition): vscode.WorkspaceFolder | undefined {
-    return vscode.workspace.workspaceFolders?.find(folder => folder.uri.toString() === definition.folder);
+/** The tasks of this extension in [folder]'s tasks.json. */
+function savedTasks(folder: vscode.WorkspaceFolder): XtcTaskDefinition[] {
+    const tasks = vscode.workspace.getConfiguration('tasks', folder).inspect<XtcTaskDefinition[]>('tasks')?.workspaceFolderValue;
+    return Array.isArray(tasks) ? tasks.filter(task => task?.type === XtcTaskProvider.type) : [];
+}
+
+async function pickTaskFolder(folders: readonly vscode.WorkspaceFolder[]): Promise<vscode.WorkspaceFolder | undefined> {
+    const picked = await vscode.window.showQuickPick(folders.map(folder => ({ label: folder.name, folder })),
+        { placeHolder: 'Several folders have this task. To run it without this question, give it a "folder" in tasks.json' });
+    return picked?.folder;
+}
+
+/** What tells a definition from others, without what else tasks.json says of its task, such as its label. */
+function definitionKey({ moduleName, methodName, moduleArguments, args, moduleUri, mode, useGradle, quietMode = true, folder }: XtcTaskDefinition): string {
+    return JSON.stringify({ moduleName, methodName, moduleArguments, args, moduleUri, mode, useGradle, quietMode, folder });
+}
+
+/** The folder of the window's [folders] that [definition] names. */
+function folderNamed(definition: XtcTaskDefinition,
+    folders: readonly vscode.WorkspaceFolder[] = vscode.workspace.workspaceFolders ?? []): vscode.WorkspaceFolder | undefined {
+    return folders.find(folder => folder.uri.toString() === definition.folder);
 }
 
 /** The tasks of a folder's Gradle build: their names, their groups, and what Gradle runs for them. */
@@ -128,25 +134,25 @@ type Lifecycle = keyof typeof LIFECYCLE;
  */
 export function gradleBuildTask(client: ClientAccess, folder: vscode.WorkspaceFolder, rebuild: boolean,
     build: GradleBuild = gradleBuild(folder)): vscode.Task {
-    return lifecycleTask(client, rebuild ? 'rebuild' : 'build', folder, build);
+    return lifecycleTask(client, rebuild ? 'rebuild' : 'build', folder, () => build);
 }
 
 /**
  * The task [kind] of [folder]'s Gradle build, [build], where that says its tasks run; for a saved one, with its own
  * [definition], of the folder that [owner] answers once it runs.
  */
-function lifecycleTask(client: ClientAccess, kind: Lifecycle, folder: vscode.WorkspaceFolder, build: GradleBuild,
+function lifecycleTask(client: ClientAccess, kind: Lifecycle, folder: vscode.WorkspaceFolder, build: () => GradleBuild,
     definition: XtcTaskDefinition = { type: XtcTaskProvider.type, moduleName: `_lifecycle_${kind}`, mode: 'gradle', ...taskFolder(folder) },
-    owner?: () => Promise<vscode.WorkspaceFolder | undefined>): vscode.Task {
+    owner: TaskOwner = async () => folder): vscode.Task {
     const { name, group, tasks } = LIFECYCLE[kind];
     const task = new vscode.Task(
         definition,
         folder,
         name,
         'xtc',
-        owner === undefined ? gradleExecution(client, 'build', name, build.root, tasks(build)) : gradleExecutionOf(client, 'build', name, async () => {
-            const own = await owner();
-            return own ? { root: gradleRoot(own), args: tasks(gradleBuild(own)) } : { root: undefined, args: [] };
+        folderExecution(client, 'build', name, owner, own => {
+            const ran = own && own !== folder ? gradleBuild(own) : build();
+            return gradleTerminal(client, 'build', name, ran.root, tasks(ran));
         }),
         group === vscode.TaskGroup.Clean ? [] : ['$xtc']
     );
@@ -217,47 +223,44 @@ export function runModuleTask(client: ClientAccess, source: string | undefined, 
 
 /**
  * The task that runs [definition]'s module, in the build mode of its folder, or of [scope], the folder its task is of. For
- * a saved one that names no source, [owner] answers the folder whose Gradle build runs it once it runs.
+ * a saved one that names no source in the window, [owner] answers its folder once it runs.
  */
 export function createXtcRunTask(definition: XtcTaskDefinition, client: ClientAccess, scope?: vscode.WorkspaceFolder,
-    owner?: () => Promise<vscode.WorkspaceFolder | undefined>): vscode.Task {
+    owner: TaskOwner = async () => scope): vscode.Task {
+    const { moduleName, moduleUri } = definition;
     const mode = runMode(definition, scope);
-    if (mode === 'embedded') {
-        return createEmbeddedRunTask(client, definition, {
-            module: definition.moduleUri ?? definition.moduleName,
-            // a saved task keeps its root URI after the file is renamed or moved; the name still finds the module
-            moduleName: definition.moduleName,
-            label: definition.moduleName,
-            method: definition.methodName,
-            args: moduleArguments(definition),
-            folder: runFolder(definition.moduleUri, scope),
-        });
-    }
-
-    // where the module's folder's Gradle build is: a task of the window's runs where VS Code's terminal starts, which in
-    // a window of several folders need not be that folder
-    const folder = runFolder(definition.moduleUri, scope);
-    const execution = () => {
-        if (mode === 'gradle' && scope && owner && !definition.moduleUri) {
-            return gradleExecutionOf(client, 'run', definition.moduleName, async () => {
-                const own = await owner();
-                return { root: own && gradleRoot(own), args: gradleRunArguments(definition) };
+    // the mode too is that of the folder that it runs in, which another folder's task with this definition need not share
+    const terminal = (own: vscode.WorkspaceFolder | undefined) => {
+        const folder = runFolder(moduleUri, own);
+        return runMode(definition, own) === 'gradle'
+            ? gradleTerminal(client, 'run', moduleName, runRoot(folder), gradleRunArguments(definition))
+            : embeddedRunTerminal(client, {
+                module: moduleUri ?? moduleName,
+                // a saved task keeps its root URI after the file is renamed or moved; the name still finds the module
+                moduleName,
+                label: moduleName,
+                method: definition.methodName,
+                args: moduleArguments(definition),
+                folder,
             });
+    };
+    const execution = () => {
+        if (mode !== 'cli') {
+            const inWindow = moduleUri && vscode.workspace.getWorkspaceFolder(vscode.Uri.parse(moduleUri));
+            return folderExecution(client, 'run', moduleName, inWindow ? async () => scope : owner, terminal);
         }
-        if (mode === 'gradle') return gradleExecution(client, 'run', definition.moduleName, runRoot(folder), gradleRunArguments(definition));
         const { command, args } = directRunCommand(definition);
+        // where the module's folder's Gradle build is: a task of the window's runs where VS Code's terminal starts, which in
+        // a window of several folders need not be that folder
+        const folder = runFolder(moduleUri, scope);
         return new vscode.ShellExecution(command, args, folder ? { cwd: gradleRoot(folder) } : undefined);
     };
 
-    const task = new vscode.Task(
-        definition,
-        vscode.TaskScope.Workspace,
-        `Run ${definition.moduleName}`,
-        'xtc',
-        execution(),
-        []
-    );
-    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared };
+    const task = new vscode.Task(definition, vscode.TaskScope.Workspace, `Run ${moduleName}`, 'xtc', execution(), []);
+    const embedded = mode === 'embedded';
+    task.presentationOptions = {
+        reveal: vscode.TaskRevealKind.Always, panel: embedded ? vscode.TaskPanelKind.Dedicated : vscode.TaskPanelKind.Shared, clear: embedded,
+    };
     return task;
 }
 
