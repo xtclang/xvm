@@ -21,6 +21,7 @@ import { attachDebugSessions, endAllDebugSessions } from './debug-adapter';
 import { attachEmbeddedExecution, endAllRuns, forgetReplacedLibraries } from './embedded-execution';
 import { endOfLineEdit } from './end-of-line';
 import { attachGradleProjects, forgetGradleProjects } from './gradle-projects';
+import { mayRunGradle } from './gradle-trust';
 import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
@@ -380,7 +381,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     attachGradleProjects(connection);
     attachDebugSessions(connection);
     // Gradle runs the workspace's build scripts
-    connection.onRequest('xtc/mayRunGradle', () => vscode.workspace.isTrusted);
+    connection.onRequest('xtc/mayRunGradle', ({ root }: { root: string }) => mayRunGradle(root, context.workspaceState));
 
     activeConnectionKey = requestedKey;
     const startingClient = client;
