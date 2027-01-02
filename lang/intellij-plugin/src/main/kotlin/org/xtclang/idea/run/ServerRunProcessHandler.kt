@@ -21,16 +21,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * A run of the language server's as a process: its output and its exit arrive as notifications for the run ID chosen
- * here. Stop asks the server to stop the run, which still reports the exit; a stop before the request is sent is asked of
- * the server as soon as it is, and one before the server is there starts nothing. Lines typed into the console go to the
- * program, also before it starts; Send EOF ends its input.
+ * A run of the language server's as a process: its output and its exit arrive as notifications for its run ID. Stop asks
+ * the server to stop the run, which still reports the exit; a stop before the request is sent is asked of the server as
+ * soon as it is, and one before the server is there starts nothing. Lines typed into the console go to the program, also
+ * before it starts; Send EOF ends its input.
  */
 internal abstract class ServerRunProcessHandler(
     private val sessions: ServerRunSessions,
     private val server: () -> CompletableFuture<XtcServerProtocol>,
     /** The console writes typed input in its configured encoding. */
     private val consoleCharset: () -> Charset,
+    private val runId: String = UUID.randomUUID().toString(),
 ) : ProcessHandler(),
     ServerRunSessions.Session {
     /** Says what runs, before it starts. */
@@ -42,7 +43,6 @@ internal abstract class ServerRunProcessHandler(
         runId: String,
     ): CompletableFuture<String?>
 
-    private val runId = UUID.randomUUID().toString()
     private val connection = AtomicReference<XtcServerProtocol?>()
     private val stopping = AtomicBoolean()
     private val finished = AtomicBoolean()
@@ -188,7 +188,7 @@ internal class GradleRunProcessHandler(
     server: () -> CompletableFuture<XtcServerProtocol>,
     private val request: RunGradleParams,
     consoleCharset: () -> Charset = { EncodingManager.getInstance().defaultConsoleEncoding },
-) : ServerRunProcessHandler(sessions, server, consoleCharset) {
+) : ServerRunProcessHandler(sessions, server, consoleCharset, request.runId.ifEmpty { UUID.randomUUID().toString() }) {
     override fun introduce() = system("gradle ${request.arguments.joinToString(" ")}")
 
     override fun request(

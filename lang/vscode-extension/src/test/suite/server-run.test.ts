@@ -38,7 +38,7 @@ suite('Runs without a terminal', () => {
         });
         const attached = attachEmbeddedExecution(client);
         try {
-            assert.strictEqual(await runGradle(client, command, line => lines.push(line), token.token), 143);
+            assert.strictEqual((await runGradle(client, command, line => lines.push(line), token.token)).exitCode, 143);
             assert.deepStrictEqual(asked, ['xtc/runGradle', 'xtc/stopRun']);
             assert.deepStrictEqual(lines, ['running', 'unfinished']);
         } finally {
@@ -53,7 +53,8 @@ suite('Runs without a terminal', () => {
             if (method === 'xtc/stopRun') throw new Error('no connection');
             token.cancel();
         });
-        assert.strictEqual(await runGradle(client, command, (line, error) => { if (error) errors.push(line); }, token.token), 1);
+        const end = await runGradle(client, command, (line, error) => { if (error) errors.push(line); }, token.token);
+        assert.strictEqual(end.exitCode, 1);
         assert.deepStrictEqual(errors, ['The run could not be stopped: no connection']);
     });
 });

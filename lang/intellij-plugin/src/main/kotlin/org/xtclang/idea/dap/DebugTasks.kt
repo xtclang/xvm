@@ -94,7 +94,7 @@ internal object DebugTasks {
             logger.info("Running under the debugger: ${command.commandLineString}")
             OSProcessHandler(command)
         } else {
-            EmbeddedExecution.gradleHandler(project, gradleArguments(params, projects))
+            EmbeddedExecution.gradleHandler(project, gradleArguments(params, projects), params.runId)
         }
 
     /** A command-line launch's command line: `xtc run` or `xtc test` as a command-line Run has it, with `--debug`. */

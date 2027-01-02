@@ -96,6 +96,8 @@ internal class EmbeddedRuns(
     private val attachLimit: Duration = AttachedProgram.CONNECT_LIMIT,
     /** What each source module's Gradle project runs it with, by module name, from the build model that the server applied. */
     private val runSettings: () -> Map<String, XdkRunSettings> = { emptyMap() },
+    /** Gives a Gradle command of the client's what the user types; false when no such command runs. */
+    private val gradleInput: (RunInputParams) -> Boolean = { false },
     /** Makes what the modules it is given are compiled from and no one edits, and answers what it did, for people to read. */
     private val makeInputs: (List<String>) -> CompletableFuture<List<String>> = { CompletableFuture.completedFuture(emptyList()) },
     /** The workspace's folders, where the debugger finds the sources of a module that no source graph names. */
@@ -144,6 +146,8 @@ internal class EmbeddedRuns(
      */
     private class TaskRun(
         val kind: DebugTask,
+        /** The ID of the task's Gradle command, which takes the program's input. */
+        val gradleRunId: String,
         val task: CompletableFuture<DebugTaskResult>,
         val server: ServerSocket,
         /** The Gradle setting that asks for the JIT, which cannot be debugged, as a message names it; null for none, or for `xtc`. */
@@ -346,6 +350,7 @@ internal class EmbeddedRuns(
         val server = ServerSocket(0, 1, InetAddress.getByName(LOOPBACK))
         val debug = "connect:$LOOPBACK:${server.localPort},suspend,token=$token"
         val module = taskModule(target)
+        val gradleRunId = UUID.randomUUID().toString()
         val task =
             client.debugTask(
                 DebugTaskParams(
@@ -356,10 +361,11 @@ internal class EmbeddedRuns(
                     debug,
                     kind.buildMode,
                     target.tests,
+                    gradleRunId,
                 ),
             )
         val jitSetBy = runSettings()[module]?.takeIf { kind == DebugTask.GRADLE }?.jitSetBy(tests = target.tests != null)
-        val run = TaskRun(kind, task, server, jitSetBy)
+        val run = TaskRun(kind, gradleRunId, task, server, jitSetBy)
         taskRuns[runId] = run
         // a task that ends before its program connects ends the wait
         task.whenComplete { _, _ -> val _ = runCatching { server.close() } }
@@ -583,9 +589,13 @@ internal class EmbeddedRuns(
         if (stop) worker.stop(id)
     }
 
-    /** Forwards console input to the run, or holds it while the run is still building. */
+    /**
+     * Forwards console input to the run, for a task's to its Gradle command, or holds it while the run is still building; false
+     * when nothing takes it.
+     */
     fun input(params: RunInputParams): Boolean {
         val runId = params.runId ?: return false
+        taskRuns[runId]?.let { return gradleInput(params.copy(runId = it.gradleRunId)) }
         synchronized(inputLock) {
             val id = workerIds[runId]
             if (id != null) {

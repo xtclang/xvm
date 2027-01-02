@@ -84,17 +84,18 @@ internal object EmbeddedExecution {
 
     /**
      * A run of Gradle with [arguments], its tasks and options, in [project]'s directory, as a process, by the language
-     * server. When Gradle finds no such task, a notice tells the user to import the Gradle build.
+     * server, as the run [runId], if given. When Gradle finds no such task, a notice tells the user to import the Gradle build.
      */
     fun gradleHandler(
         project: Project,
         arguments: List<String>,
+        runId: String? = null,
     ): ProcessHandler {
         val root = checkNotNull(project.basePath) { "${project.name} has no directory whose Gradle build could run" }
         return GradleRunProcessHandler(
             ServerRunSessions.getInstance(project),
             { server(project) },
-            RunGradleParams(Path.of(root).toUri().toString(), arguments),
+            RunGradleParams(Path.of(root).toUri().toString(), arguments, runId.orEmpty()),
         ).also { missingTask(it, project) }
     }
 

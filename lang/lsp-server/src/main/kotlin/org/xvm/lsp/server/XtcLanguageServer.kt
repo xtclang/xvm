@@ -231,6 +231,7 @@ class XtcLanguageServer internal constructor(
             { client },
             RunWorkerProcess(limits = workerLimits),
             runSettings = { runSettings.get() },
+            gradleInput = gradleCommands::input,
             makeInputs = GradleInputs(gradleRuns, changed = { workspaceService.refreshFiles(it) }) { inputTasks.get() }::make,
         ) {
             compilerSettings.get().folders.mapNotNull { XdkSources.file(it) }

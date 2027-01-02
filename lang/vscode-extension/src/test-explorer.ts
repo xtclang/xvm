@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { buildMode, describeBuild, followRun, type RunResponse } from './embedded-execution';
+import { buildMode, describeBuild, followRun, type RunEnd, type RunResponse } from './embedded-execution';
 import { gradleRoot } from './gradle-root';
 import { describeGradle, gradleArguments, runGradle } from './gradle-run';
 import { failureLine, isTestEvent, LineSplitter, parseTestEvent, type TestEvent } from './test-events';
@@ -236,9 +236,9 @@ function byModule(items: readonly vscode.TestItem[], selections: WeakMap<vscode.
     }, new Map<string, vscode.TestItem[]>());
 }
 
-/** How a module's tests ended, by the run's exit code or because [token] stopped it. */
-function finished(exitCode: number, token: vscode.CancellationToken): string {
-    return token.isCancellationRequested ? 'The run was stopped.' : `Tests finished with exit code ${exitCode}`;
+/** How a module's tests ended, by the run's exit code or because [token] stopped it, which a run that gives a reason was not. */
+function finished({ exitCode, error }: RunEnd, token: vscode.CancellationToken): string {
+    return token.isCancellationRequested && !error ? 'The run was stopped.' : `Tests finished with exit code ${exitCode}`;
 }
 
 /** Runs the module's [tests] with `xtc/run`, until the server reports the run's exit or the build fails. */
@@ -258,7 +258,7 @@ async function runTests(connection: LanguageClient | undefined, selection: Selec
         return;
     }
     if (end.error) results.note(end.error);
-    results.note(finished(end.exitCode, token));
+    results.note(finished(end, token));
 }
 
 /** Runs the module's [tests] with its folder's Gradle build, `testXtc`, whose output has their events, until it ends. */
@@ -271,8 +271,8 @@ async function runGradleTests(connection: LanguageClient | undefined, selection:
     }
     const command = { root: gradleRoot(folder), args: ['-q', ...gradleArguments({ module: selection.module, tests })] };
     results.note(describeGradle(command.args));
-    const exitCode = await runGradle(connection, command, line => results.output(`${line}\n`), token);
-    results.note(finished(exitCode, token));
+    const end = await runGradle(connection, command, line => results.output(`${line}\n`), token);
+    results.note(finished(end, token));
 }
 
 /** Debugs the module's [tests] in an `xtc` debug session of the test run, until the session ends. */

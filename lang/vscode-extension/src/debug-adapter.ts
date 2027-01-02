@@ -42,6 +42,8 @@ export interface DebugTaskParams {
     buildMode?: string;
     /** The module's tests the task runs instead, with `testXtc`, all of them for an empty list. */
     tests?: TestSelection[];
+    /** The ID for the Gradle run, by which the lines typed to the session reach the program. */
+    runId?: string;
 }
 
 /** Gradle's arguments for a Gradle-mode launch's task: its Run's or its tests', in a JVM of its own, with the debug property. */
@@ -66,7 +68,7 @@ async function runDebugTask(client: LanguageClient, params: DebugTaskParams, tok
     let end: (exitCode?: number) => void = () => undefined;
     const ended = new Promise<number | undefined>(resolve => { end = resolve; });
     const task = new vscode.Task(definition, folder ?? vscode.TaskScope.Workspace, `Debug ${params.module}`, 'xtc',
-        gradleExecution(() => client, 'run', params.module, runRoot(folder), gradleDebugArguments(params), end), []);
+        gradleExecution(() => client, 'run', params.module, runRoot(folder), gradleDebugArguments(params), end, params.runId), []);
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared };
     const execution = await vscode.tasks.executeTask(task);
     const subscriptions = [
@@ -86,8 +88,8 @@ async function runDebugTask(client: LanguageClient, params: DebugTaskParams, tok
  * output goes to the debug session as its output, apart from xunit's events, which go to it as the DAP event
  * `xtcTest`, as the language server sends an embedded launch's.
  */
-function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, adapter: LanguageServerDebugAdapter, folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number> {
-    return runGradle(client, { root: gradleRoot(folder), args: gradleDebugArguments(params) }, (line, error) => {
+async function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, adapter: LanguageServerDebugAdapter, folder: vscode.WorkspaceFolder, token: vscode.CancellationToken): Promise<number> {
+    const { exitCode } = await runGradle(client, { root: gradleRoot(folder), args: gradleDebugArguments(params) }, (line, error) => {
         const event = error ? undefined : parseTestEvent(line);
         if (event) {
             adapter.tested(event);
@@ -95,6 +97,7 @@ function runDebugTestTask(client: LanguageClient, params: DebugTaskParams, adapt
             adapter.output(`${line}\n`, error ? 'stderr' : 'stdout');
         }
     }, token);
+    return exitCode;
 }
 
 /** A stopped or restarted language server takes its debug sessions, and the programs they launched, with it. */

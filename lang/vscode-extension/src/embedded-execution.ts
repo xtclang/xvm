@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
-import { ErrorCodes, type LanguageClient, ResponseError } from 'vscode-languageclient/node';
+import { ErrorCodes, type LanguageClient, LSPErrorCodes, ResponseError } from 'vscode-languageclient/node';
 
 import { ConsoleLineEditor } from './console-input';
 import { isTestEvent, type TestEvent } from './test-events';
@@ -187,9 +187,15 @@ export interface RunSession {
 
 const sessions = new Map<string, RunSession>();
 
-/** What to tell of a request of the server's that failed with [error]. */
-export function requestFailure(error: unknown): string {
-    if (error instanceof ResponseError && error.code === ErrorCodes.PendingResponseRejected) return 'The Ecstasy language server stopped.';
+/**
+ * What to tell of a request of the server's that failed with [error]. A server that stops cancels the requests that it has,
+ * so a canceled one that the user has not [canceled] says that it stopped.
+ */
+export function requestFailure(error: unknown, canceled = true): string {
+    if (error instanceof ResponseError
+        && (error.code === ErrorCodes.PendingResponseRejected || (error.code === LSPErrorCodes.RequestCancelled && !canceled))) {
+        return 'The Ecstasy language server stopped.';
+    }
     return error instanceof Error ? error.message : String(error);
 }
 
@@ -435,13 +441,16 @@ export interface RunTarget {
 
 /** The terminal of a program that the language server runs, which has its output, takes what is typed, and stops it. */
 export abstract class ProgramTerminal extends ExecutionTerminal implements RunSession {
-    private readonly runId = randomUUID();
     private readonly input = new ConsoleLineEditor();
     private inputEnded = false;
     /** Whether the task was stopped, whose program's end then says so, not how the program exited. */
     private stopping = false;
     /** How long a stopped run may take to report its exit before the task ends anyway; undefined for as long as it takes. */
     protected readonly stopLimitMs: number | undefined = 10_000;
+
+    constructor(client: () => LanguageClient | undefined, kind: ExecutionUpdate['kind'], label: string, private readonly runId: string = randomUUID()) {
+        super(client, kind, label);
+    }
 
     /** Says what runs, before it starts. */
     protected abstract introduce(): void;

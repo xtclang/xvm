@@ -55,7 +55,7 @@ export async function refreshCompilerBuild(prepare = false, selected?: vscode.Wo
             const canceled = token.onCancellationRequested(() => cancellation.cancel());
             try {
                 const model = await client.sendRequest<string | null>('xtc/importGradle', { root: key, prepare }, cancellation.token)
-                    .catch((error: unknown) => Promise.reject(new Error(requestFailure(error))));
+                    .catch((error: unknown) => Promise.reject(new Error(requestFailure(error, cancellation.token.isCancellationRequested))));
                 if (model === null) throw new Error(`No build of ${owner.name} uses the Ecstasy plugin`);
             } finally { canceled.dispose(); }
         });

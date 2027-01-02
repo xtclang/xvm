@@ -70,6 +70,7 @@ type DebugTaskParams buildMode: String
 type DebugTaskParams debug: String
 type DebugTaskParams method: String
 type DebugTaskParams module: String
+type DebugTaskParams runId: String
 type DebugTaskParams sessionId: String
 type DebugTaskParams tests: List<TestSelector>
 type DebugTaskResult exitCode: Integer

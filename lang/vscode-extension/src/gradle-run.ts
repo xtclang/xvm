@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { type ExecutionUpdate, followRun, ProgramTerminal } from './embedded-execution';
+import { type ExecutionUpdate, followRun, ProgramTerminal, type RunEnd } from './embedded-execution';
 import { gradleProjects, gradleTask, noticeMissingTask } from './gradle-projects';
 import { LineSplitter, REPORT, type TestSelection } from './test-events';
 
@@ -30,8 +30,8 @@ class GradleTerminal extends ProgramTerminal {
     protected override readonly stopLimitMs = undefined;
 
     constructor(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, private readonly root: string | undefined,
-                private readonly args: readonly string[], private readonly exit: (exitCode: number) => void) {
-        super(client, kind, label);
+                private readonly args: readonly string[], private readonly exit: (exitCode: number) => void, runId?: string) {
+        super(client, kind, label, runId);
     }
 
     protected introduce(): void {
@@ -55,10 +55,10 @@ class GradleTerminal extends ProgramTerminal {
     }
 }
 
-/** What a task runs to run Gradle with [args] in [root], none in a window without folders; [exit] has its exit code. */
+/** What a task runs to run Gradle with [args] in [root], none in a window without folders, as the run [runId], if given; [exit] has its exit code. */
 export function gradleExecution(client: ClientAccess, kind: ExecutionUpdate['kind'], label: string, root: string | undefined, args: readonly string[],
-    exit: (exitCode: number) => void = () => undefined): vscode.CustomExecution {
-    return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, root, args, exit));
+    exit: (exitCode: number) => void = () => undefined, runId?: string): vscode.CustomExecution {
+    return new vscode.CustomExecution(async () => new GradleTerminal(client, kind, label, root, args, exit, runId));
 }
 
 /** A module that Gradle runs, its [method] with [args], or with [tests] those of it, all of them for none. */
@@ -86,13 +86,14 @@ export function gradleArguments({ module, method, args = [], tests }: ModuleRun,
 
 /**
  * Runs [command] without a terminal, as a test run does, and gives its output to [output] in lines, with whether each came
- * from its standard error; answers with its exit code once Gradle has ended. [token] stops it.
+ * from its standard error; answers with how it ended once Gradle has, whose reason [output] has had. [token] stops it.
  */
 export async function runGradle(client: LanguageClient | undefined, command: GradleCommand, output: (line: string, error: boolean) => void,
-    token: vscode.CancellationToken): Promise<number> {
+    token: vscode.CancellationToken): Promise<RunEnd> {
     if (!client?.isRunning()) {
-        output('The Ecstasy language server is not running.', true);
-        return 1;
+        const error = 'The Ecstasy language server is not running.';
+        output(error, true);
+        return { started: false, exitCode: 1, error };
     }
     const streams = { output: new LineSplitter(), error: new LineSplitter() };
     const take = (lines: string[], error: boolean) => lines.forEach(line => {
@@ -107,5 +108,5 @@ export async function runGradle(client: LanguageClient | undefined, command: Gra
     take(streams.output.flush(), false);
     take(streams.error.flush(), true);
     if (end.error) output(end.error, true);
-    return end.exitCode;
+    return end;
 }
