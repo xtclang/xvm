@@ -28,7 +28,9 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
     private static final int EXIT_CODE_ERROR = 1;
     private static final int STD_BUFFER_SIZE = 8192;
     private static final long DESTROY_WAIT_SECONDS = 5;
-    protected record StreamPlan(boolean copyStdout, boolean copyStderr) {}
+
+    /** Which of the process's streams the strategy copies itself, as Gradle's own are not the daemon's file descriptors. */
+    protected record StreamPlan(boolean copyStdin, boolean copyStdout, boolean copyStderr) {}
 
     protected final ExecutionMode mode;
     protected final Logger logger;
@@ -62,6 +64,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             // NOTE: The javaexec task does this automatically, but it is hard to configure it as detachable,
             //   and the ProcessBuilder solution is not Java centric, and is more extensible.
             final var streamThreads = copyProcessStreams(process, streamPlan);
+            process.getOutputStream().close(); // no input
             final int exitCode = waitForProcess(process);
             for (final var thread : streamThreads) {
                 thread.join();
@@ -89,7 +92,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             final Process process = pb.start();
             // Copy streams if needed (when inheritIO doesn't work due to Gradle redirects)
             final List<Thread> streamThreads = copyProcessStreams(process, streamPlan);
-            final int exitCode = waitForProcess(process);
+            final int exitCode = streamPlan.copyStdin() ? waitWithInput(process) : waitForProcess(process);
             for (final Thread thread : streamThreads) {
                 thread.join();
             }
@@ -115,6 +118,7 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             final Process process = pb.start();
             // Copy streams if needed (when inheritIO doesn't work due to Gradle redirects)
             final List<Thread> streamThreads = copyProcessStreams(process, streamPlan);
+            process.getOutputStream().close(); // no input
             final int exitCode = waitForProcess(process);
             for (final Thread thread : streamThreads) {
                 thread.join();
@@ -229,6 +233,36 @@ public abstract class ForkedStrategy implements ExecutionStrategy {
             threads.add(thread);
         }
         return threads;
+    }
+
+    /**
+     * Waits for the process as {@link #waitForProcess} does, and gives it the build's input meanwhile. The copying stops
+     * with the process, so that what Gradle has not passed on yet is left for the next program. What is piped into Gradle
+     * may all reach the first one, and programs that run at the same time share the input in no certain way.
+     */
+    private int waitWithInput(final Process process) throws InterruptedException {
+        final var thread = new Thread(() -> {
+            // closed at the end of the input, which the program then sees too
+            try (var input = process.getOutputStream()) {
+                final byte[] buffer = new byte[STD_BUFFER_SIZE];
+                int bytesRead;
+                while ((bytesRead = System.in.read(buffer)) != -1) {
+                    input.write(buffer, 0, bytesRead);
+                    input.flush();
+                }
+            } catch (final IOException | RuntimeException e) {
+                // the program has ended, or the interrupt below, which Gradle's input throws as an unchecked exception
+                logger.debug("[plugin] Stopped copying stdin: {}", e.getMessage());
+            }
+        }, "stdin");
+        // a read of an input that cannot be interrupted must not keep the JVM alive
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            return waitForProcess(process);
+        } finally {
+            thread.interrupt();
+        }
     }
 
     /**

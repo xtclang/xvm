@@ -3,6 +3,8 @@ package org.xtclang.plugin.launchers;
 import org.gradle.api.logging.Logger;
 
 import org.xtclang.plugin.tasks.XtcLauncherTask;
+import org.xtclang.plugin.tasks.XtcRunTask;
+import org.xtclang.plugin.tasks.XtcTestTask;
 
 /**
  * Attached (forked) execution strategy.
@@ -19,7 +21,8 @@ public class AttachedStrategy<T extends XtcLauncherTask<?>> extends ForkedStrate
     protected StreamPlan configureIO(final ProcessBuilder pb, final XtcLauncherTask<?> task) {
         // NOTE: Don't use inheritIO() - it doesn't work when Gradle redirects file descriptors
         // Leave streams as PIPE (default) and manually copy them
-        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+        // Only a program that is run reads what the user types; a compile and a test run have no input
+        final boolean copyStdin = task instanceof XtcRunTask && !(task instanceof XtcTestTask);
 
         boolean copyStdout = true;
         if (task.hasStdoutRedirect()) {
@@ -39,7 +42,7 @@ public class AttachedStrategy<T extends XtcLauncherTask<?>> extends ForkedStrate
             copyStderr = false;
         }
 
-        return new StreamPlan(copyStdout, copyStderr);
+        return new StreamPlan(copyStdin, copyStdout, copyStderr);
     }
 
     @Override
