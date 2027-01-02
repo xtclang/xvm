@@ -174,8 +174,7 @@ class XtcLanguageClient(
      * Gradle may run, and with it the build scripts, in a project that the user trusts. A build outside the project, as one
      * that includes the project's build, is not covered by that: for one that the user does not trust either, they are asked.
      */
-    override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> =
-        GradleTrust.mayRun(project, params.root)
+    override fun mayRunGradle(params: MayRunGradleParams): CompletableFuture<Boolean> = GradleTrust.mayRun(project, params.root)
 
     /** Once the server has started, record where it logs, which only it can name, for an export after it stops. */
     override fun handleServerStatusChanged(serverStatus: ServerStatus) {
