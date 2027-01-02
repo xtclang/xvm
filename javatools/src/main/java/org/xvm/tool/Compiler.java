@@ -467,23 +467,26 @@ public class Compiler extends Launcher<CompilerOptions> {
 
     /**
      * The compiler depends on the NakedRef type from the prototype module being available to each
-     * ConstantPool in the modules being compiled. This method injects that turtle.
+     * ConstantPool in the modules being compiled. This method injects that turtle: the one being
+     * compiled, if it is among the modules, and otherwise the library's.
      *
      * @param repoLib  the library repository being used for compilation
      */
     protected void injectNativeTurtle(ModuleRepository repoLib) {
         ModuleRepository repoBuild    = extractBuildRepo(repoLib);
         ModuleStructure  moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
-        if (moduleTurtle != null) {
-            try (var _ = ConstantPool.withPool(moduleTurtle.getConstantPool())) {
-                ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
-                TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
+        if (moduleTurtle == null) {
+            // no module imports the turtle, so linking the modules did not bring it in
+            linkSystemLibrary(repoLib, Constants.TURTLE_MODULE);
+            moduleTurtle = repoBuild.loadModule(Constants.TURTLE_MODULE);
+        }
 
-                for (String sModule : repoBuild.getModuleNames()) {
-                    ModuleStructure module = repoBuild.loadModule(sModule);
-                    module.getConstantPool().setNakedRefType(typeNakedRef);
-                }
-            }
+        try (var _ = ConstantPool.withPool(moduleTurtle.getConstantPool())) {
+            ClassStructure clzNakedRef  = (ClassStructure) moduleTurtle.getChild("NakedRef");
+            TypeConstant   typeNakedRef = clzNakedRef.getFormalType();
+
+            repoBuild.getModuleNames().forEach(sModule ->
+                    repoBuild.loadModule(sModule).getConstantPool().setNakedRefType(typeNakedRef));
         }
     }
 

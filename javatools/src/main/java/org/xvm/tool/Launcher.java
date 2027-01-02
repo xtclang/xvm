@@ -794,23 +794,32 @@ public abstract class Launcher<T extends LauncherOptions>
      *                  {@link #configureLibraryRepo}
      */
     protected void prelinkSystemLibraries(ModuleRepository reposLib) {
-        for (String moduleName : List.of(ECSTASY_MODULE, TURTLE_MODULE)) {
-            ModuleStructure module = reposLib.loadModule(moduleName);
-            if (module == null) {
-                log(FATAL, "Unable to load module: {}", moduleName);
-                // log(FATAL) throws LauncherException immediately - never gets here
-                return;
-            }
+        List.of(ECSTASY_MODULE, TURTLE_MODULE)
+                .forEach(moduleName -> linkSystemLibrary(reposLib, moduleName));
+    }
 
-            var struct = Objects.requireNonNull(module).getFileStructure();
-            if (struct != null) {
-                ModuleConstant idMissing = struct.linkModules(reposLib, false);
-                if (idMissing != null) {
-                    log(FATAL, "Unable to link module {} due to missing module: {}",
-                            moduleName, idMissing.getName());
-                    // log(FATAL) throws LauncherException immediately - never gets here
-                    return;
-                }
+    /**
+     * Force load and link one module that is required by the compiler. It is a fatal error if the
+     * module, or one that it needs, is missing.
+     *
+     * @param reposLib    the repository to use, as for {@link #prelinkSystemLibraries}
+     * @param moduleName  the name of the module
+     */
+    protected void linkSystemLibrary(ModuleRepository reposLib, String moduleName) {
+        ModuleStructure module = reposLib.loadModule(moduleName);
+        if (module == null) {
+            log(FATAL, "Unable to load module: {}", moduleName);
+            // log(FATAL) throws LauncherException immediately - never gets here
+            return;
+        }
+
+        var struct = Objects.requireNonNull(module).getFileStructure();
+        if (struct != null) {
+            ModuleConstant idMissing = struct.linkModules(reposLib, false);
+            if (idMissing != null) {
+                log(FATAL, "Unable to link module {} due to missing module: {}",
+                        moduleName, idMissing.getName());
+                // log(FATAL) throws LauncherException immediately - never gets here
             }
         }
     }
