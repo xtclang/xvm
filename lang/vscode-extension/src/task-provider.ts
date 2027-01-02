@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 
-import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, type BuildMode } from './embedded-execution';
+import { buildMode, createEmbeddedBuildTask, createEmbeddedRunTask, taskFolder, type BuildMode } from './embedded-execution';
 import { gradleProjects, gradleTasks } from './gradle-projects';
 import { buildTasks, gradleBuild, gradleRoot, runRoot, within, type GradleBuild } from './gradle-root';
 import { gradleArguments, gradleExecution } from './gradle-run';
@@ -20,6 +20,8 @@ export interface XtcTaskDefinition extends vscode.TaskDefinition {
     /** Legacy switch: true runs with Gradle, false with the `xtc` command line. Absent follows [mode]. */
     useGradle?: boolean;
     quietMode?: boolean;
+    /** The task's folder, a URI, in a window of several ([taskFolder]). */
+    folder?: string;
 }
 
 type ClientAccess = () => LanguageClient | undefined;
@@ -80,9 +82,8 @@ export function gradleBuildTask(client: ClientAccess, folder: vscode.WorkspaceFo
 /** The task [name] of [folder]'s Gradle build, [build], in [group]: Gradle's [tasks], where [build] says its tasks run. */
 function lifecycleTask(client: ClientAccess, name: string, tasks: readonly string[], folder: vscode.WorkspaceFolder, build: GradleBuild,
     group: vscode.TaskGroup): vscode.Task {
-    const lifecycle = group === vscode.TaskGroup.Test ? 'test' : group === vscode.TaskGroup.Clean ? 'clean' : 'build';
     const task = new vscode.Task(
-        { type: XtcTaskProvider.type, moduleName: `_lifecycle_${lifecycle}`, mode: 'gradle' } as XtcTaskDefinition,
+        { type: XtcTaskProvider.type, moduleName: `_lifecycle_${name.toLowerCase()}`, mode: 'gradle', ...taskFolder(folder) } as XtcTaskDefinition,
         folder,
         name,
         'xtc',
@@ -149,6 +150,7 @@ export function runModuleTask(client: ClientAccess, source: string | undefined, 
         moduleUri: mode === 'embedded' ? source : undefined,
         mode,
         quietMode: true,
+        ...(mode === 'gradle' ? taskFolder(folder) : {}),
     };
     return createXtcRunTask(definition, client, folder);
 }

@@ -574,7 +574,7 @@ export function createEmbeddedBuildTask(client: () => LanguageClient | undefined
                                         rebuild: boolean, module?: string): vscode.Task {
     const name = rebuild ? 'Rebuild' : 'Build';
     const task = new vscode.Task(
-        { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded' },
+        { type: 'xtc', moduleName: `_embedded_${name.toLowerCase()}`, mode: 'embedded', ...taskFolder(scope) },
         scope,
         name,
         'xtc',
@@ -584,6 +584,16 @@ export function createEmbeddedBuildTask(client: () => LanguageClient | undefined
     task.group = vscode.TaskGroup.Build;
     task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Shared, clear: true };
     return task;
+}
+
+/**
+ * What tells the definition of a task of the folder [scope] from those of the window's other folders. VS Code runs, of the
+ * tasks with one definition, whichever it heard of last. None in a window of one folder, so that a task saved there stays
+ * the same.
+ */
+export function taskFolder(scope: vscode.WorkspaceFolder | vscode.TaskScope | undefined,
+    folders: readonly vscode.WorkspaceFolder[] = vscode.workspace.workspaceFolders ?? []): { folder?: string } {
+    return typeof scope === 'object' && folders.length > 1 ? { folder: scope.uri.toString() } : {};
 }
 
 /** An embedded run task; stopping the task stops the program. */

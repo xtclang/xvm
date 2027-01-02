@@ -367,6 +367,10 @@
                         "type": "boolean",
                         "description": "Legacy switch: true runs with Gradle, false with the xtc command line; absent follows 'mode'"
                     },
+                    "folder": {
+                        "type": "string",
+                        "description": "The workspace folder of a build, test or clean task, as a URI, in a window of several"
+                    },
                     "quietMode": {
                         "type": "boolean",
                         "default": true,
