@@ -579,12 +579,15 @@ class NoFolderTerminal extends ExecutionTerminal {
     }
 }
 
-/** What a task runs in the [terminal] that is made for the folder that [owner] answers once it runs. */
+/**
+ * What a task runs in the [terminal] that is made for the folder that [owner] answers once it runs, and for the task's
+ * definition as VS Code gives it then, with its variables, such as `${file}`, resolved.
+ */
 export function folderExecution(client: () => LanguageClient | undefined, kind: ExecutionUpdate['kind'], label: string, owner: TaskOwner,
-    terminal: (folder: vscode.WorkspaceFolder | undefined) => vscode.Pseudoterminal): vscode.CustomExecution {
-    return new vscode.CustomExecution(async () => {
+    terminal: (folder: vscode.WorkspaceFolder | undefined, resolved: vscode.TaskDefinition) => vscode.Pseudoterminal): vscode.CustomExecution {
+    return new vscode.CustomExecution(async resolved => {
         const folder = await owner();
-        return folder === null ? new NoFolderTerminal(client, kind, label) : terminal(folder);
+        return folder === null ? new NoFolderTerminal(client, kind, label) : terminal(folder, resolved);
     });
 }
 

@@ -75,6 +75,16 @@ suite('Run tasks', () => {
         assert.deepStrictEqual(await args({ quietMode: false }), ['runXtc', '--module=App']);
     });
 
+    test('a run task passes the variables of its args as VS Code resolves them', async () => {
+        for (const mode of ['gradle', 'embedded'] as const) {
+            const { params } = await requested(
+                client => createXtcRunTask({ type: 'xtc', moduleName: 'App', mode, args: ['${file}'] }, client),
+                definition => ({ ...definition, args: ['/work/App.x'] }));
+            const { arguments: gradle, args } = params as { arguments?: string[]; args?: string[] };
+            assert.deepStrictEqual(gradle ?? args, mode === 'gradle' ? ['-q', 'runXtc', '--module=App', '--args=/work/App.x'] : ['/work/App.x']);
+        }
+    });
+
     test('a task saved without its folder runs in the folder whose tasks.json has it', () => withFolders(async ({ outer, lone }) => {
         for (const moduleName of ['_lifecycle_clean', 'App']) {
             const command = (folder: vscode.WorkspaceFolder) => gradleCommand(client =>

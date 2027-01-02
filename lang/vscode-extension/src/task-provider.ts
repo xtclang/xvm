@@ -230,17 +230,18 @@ export function createXtcRunTask(definition: XtcTaskDefinition, client: ClientAc
     const { moduleName, moduleUri } = definition;
     const mode = runMode(definition, scope);
     // the mode too is that of the folder that it runs in, which another folder's task with this definition need not share
-    const terminal = (own: vscode.WorkspaceFolder | undefined) => {
-        const folder = runFolder(moduleUri, own);
-        return runMode(definition, own) === 'gradle'
-            ? gradleTerminal(client, 'run', moduleName, runRoot(folder), gradleRunArguments(definition))
+    const terminal = (own: vscode.WorkspaceFolder | undefined, resolved: vscode.TaskDefinition) => {
+        const run = resolved as XtcTaskDefinition;
+        const folder = runFolder(run.moduleUri, own);
+        return runMode(run, own) === 'gradle'
+            ? gradleTerminal(client, 'run', run.moduleName, runRoot(folder), gradleRunArguments(run))
             : embeddedRunTerminal(client, {
-                module: moduleUri ?? moduleName,
+                module: run.moduleUri ?? run.moduleName,
                 // a saved task keeps its root URI after the file is renamed or moved; the name still finds the module
-                moduleName,
-                label: moduleName,
-                method: definition.methodName,
-                args: moduleArguments(definition),
+                moduleName: run.moduleName,
+                label: run.moduleName,
+                method: run.methodName,
+                args: moduleArguments(run),
                 folder,
             });
     };
