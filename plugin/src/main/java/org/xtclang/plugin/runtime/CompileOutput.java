@@ -54,8 +54,9 @@ final class CompileOutput implements CompileLog, AutoCloseable {
      */
     CompileOutput(final Printing printing, final CompileLog log) {
         this.log = log;
-        this.stderr = create(printing.stderr());
+        final File errors = create(printing.stderr());
         this.stdout = create(printing.stdout());
+        this.stderr = isSame(errors, stdout) ? stdout : errors;
     }
 
     @Override
@@ -87,7 +88,15 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         });
     }
 
-    // the file itself, by which two names of one file are the same
+    // one file may have two names
+    private static boolean isSame(final @Nullable File file, final @Nullable File other) {
+        try {
+            return file != null && other != null && Files.isSameFile(file.toPath(), other.toPath());
+        } catch (final IOException e) {
+            throw failure(e, "Cannot write the compiler's output to {}: {}", file, e);
+        }
+    }
+
     private static @Nullable File create(final @Nullable File file) {
         if (file == null) {
             return null;
@@ -96,7 +105,7 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         try {
             Files.createDirectories(path.getParent());
             Files.writeString(path, "");
-            return path.toRealPath().toFile();
+            return path.toFile();
         } catch (final IOException e) {
             throw failure(e, "Cannot write the compiler's output to {}: {}", path, e);
         }
