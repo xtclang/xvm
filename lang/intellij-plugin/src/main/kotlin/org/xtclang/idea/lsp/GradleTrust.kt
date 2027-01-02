@@ -1,6 +1,7 @@
 package org.xtclang.idea.lsp
 
 import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.invokeLater
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.MessageDialogBuilder
@@ -35,7 +36,10 @@ internal object GradleTrust {
                     val question = project to directory
                     val waiting = open.merge(question, listOf(answer)) { others, own -> others + own }
                     // the first asks for all
-                    if (waiting?.size == 1) invokeLater { settle(question) }
+                    if (waiting?.size == 1) {
+                        // over a dialog that is open, such as the settings whose button imports the build
+                        invokeLater(ModalityState.any()) { invokeLater(ModalityState.current()) { settle(question) } }
+                    }
                 }
             }.onFailure(answer::completeExceptionally)
         }
