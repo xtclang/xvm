@@ -31,8 +31,8 @@ import kotlin.time.TimeSource
 /**
  * Compiles the adapter's requests on the compiler's worker, one at a time: an editor's module with its dependency closure
  * ([compile]) and an embedded build's modules as one module set ([build]). It keeps what each project module last
- * compiled to, with the exact inputs that produced it, and may answer a module whose inputs are the same from that: a
- * dependency of an editor's module, or any module of a build that is not a rebuild.
+ * compiled to, with the inputs that it compiled from, and may answer a module that no change since affects ([closureStep])
+ * from that: a dependency of an editor's module, or any module of a build that is not a rebuild.
  *
  * What is wanted is the adapter's to say ([Control]); the engine knows neither the open documents nor the queue.
  */
@@ -138,8 +138,8 @@ internal class XdkCompileEngine(
 
     /**
      * Compiles [order], a dependency-ordered closure, from one capture of its sources. A module whose
-     * sources and dependency revisions exactly match an earlier compile is answered from that compile
-     * when [reusable] allows it. [keep] takes what the caller keeps of each module's outcome, in order, so
+     * sources match an earlier compile, and which no change in its dependencies since affects, is answered from that
+     * compile when [reusable] allows it. [keep] takes what the caller keeps of each module's outcome, in order, so
      * dependency trees are released as the fold moves on.
      *
      * @return the last module's analysis, and what [keep] took of each module
@@ -199,8 +199,9 @@ internal class XdkCompileEngine(
      * compile, but in one call of the embedding's module-set compile: each module compiles against what the modules
      * before it compiled to, in memory, and the embedding orders them by their imports. The server still decides each
      * module's turn as [compileInClosure] does: a module that lacks a declared dependency is skipped, one whose
-     * sources and dependency revisions match an earlier compile is answered from it when [reusable] allows, and every
-     * outcome is recorded for later reuse. A module whose sources cannot be read is not in the set; it reports why.
+     * sources match an earlier compile, and which no change in its dependencies since affects, is answered from it when
+     * [reusable] allows, and every outcome is recorded for later reuse. A module whose sources cannot be read is not in
+     * the set; it reports why.
      *
      * @return what [keep] took of each module, in [order]
      */
@@ -213,7 +214,7 @@ internal class XdkCompileEngine(
         val captured = captureClosure(request, order)
         // a source-owned module must never fall back to an older host-supplied binary
         val artifacts = request.dependencies.modules.filterKeys { it !in request.project.modules }
-        // a closure that earlier compiles of the same inputs answer whole needs no call, which would load every module's
+        // a closure that earlier compiles answer whole needs no call, which would load every module's
         // sources before it plans any
         upToDate(request, order, captured, artifacts, reusable)?.let { answered ->
             return answered.map { (step, analysis) ->
@@ -415,7 +416,7 @@ internal class XdkCompileEngine(
     )
 
     /**
-     * The steps of a closure that earlier compiles of the same inputs answer whole, each with its analysis, when
+     * The steps of a closure that earlier compiles answer whole, each with its analysis, when
      * [reusable] allows: every module's sources were read, it lacks no declared dependency, and its earlier compile
      * left an artifact, which the modules after it compile against; null if any module is to be compiled or skipped.
      */
@@ -445,7 +446,7 @@ internal class XdkCompileEngine(
 
     /**
      * Compiles [module] of a closure, from its [captured] sources, against the closure's [artifacts], or answers from
-     * an earlier compile of the same inputs when [reusable] allows it, and records the outcome for later reuse.
+     * an earlier compile that still holds when [reusable] allows it, and records the outcome for later reuse.
      *
      * @return the module's analysis, and whether it was the earlier compile's
      */
@@ -464,7 +465,8 @@ internal class XdkCompileEngine(
 
     /**
      * Where [module]'s turn in a closure starts: its sources' URI, the closure's [artifacts] it compiles against, the
-     * declared dependencies it lacks, and the earlier compile of the same inputs that may answer it.
+     * declared dependencies it lacks, and the earlier compile that may answer it: one of the same sources, against the
+     * same dependencies or ones whose API is the same ([keeps]).
      */
     private class ClosureStep(
         val module: XdkSourceModule,
@@ -501,10 +503,34 @@ internal class XdkCompileEngine(
         // a module that shared its name with another one failed for the other's source, which its key does not have
         val cached =
             builds[module.name]?.takeIf {
-                key != null && it.key == key && reusable(module) &&
-                    it.diagnostics.none { diagnostic -> diagnostic.code == EmbeddingSupport.ERR_DUPLICATE_MODULE }
+                key != null && it.key.sources == key.sources && reusable(module) &&
+                    it.diagnostics.none { diagnostic -> diagnostic.code == EmbeddingSupport.ERR_DUPLICATE_MODULE } &&
+                    (it.key == key || keeps(module, it, inputs, closure))
             }
         return ClosureStep(module, uri, captured, inputs, missing, key, cached)
+    }
+
+    /**
+     * Whether [module] would compile to the same against [inputs] as in its [earlier] compile, whose sources are the
+     * same: that compile succeeded, and the API of every module that changed since, all of its [closure], is as it was
+     * ([XdkDependency.api]), as Gradle decides it. A module that another set of dependencies, or a changed binary one,
+     * is given to compiles again.
+     */
+    private fun keeps(
+        module: XdkSourceModule,
+        earlier: CachedBuild,
+        inputs: XdkDependencies,
+        closure: Set<String>,
+    ): Boolean {
+        val before = earlier.dependencies
+        if (earlier.artifact == null || before.keys != inputs.modules.keys) return false
+        val changed = inputs.modules.filter { (name, artifact) -> before.getValue(name).revision != artifact.revision }
+        val affecting =
+            changed.filter { (name, artifact) ->
+                name !in closure || artifact.api.let { it == null || it != before.getValue(name).api }
+            }
+        logger.debug("compile: {} after {} changed: the API changed of {}", module.name, changed.keys, affecting.keys)
+        return affecting.isEmpty()
     }
 
     /** The analysis of a [step] that compiles nothing: unreadable sources, a lacking dependency, or a matching earlier compile; else null. */
@@ -562,6 +588,10 @@ internal class XdkCompileEngine(
             builds[step.module.name] =
                 CachedBuild(
                     step.key ?: BuildKey(XdkSources.Inputs.NONE, step.inputs.modules.mapValues { (_, artifact) -> artifact.revision }),
+                    // a module that did not compile is compared by its key alone
+                    step.inputs.modules
+                        .takeIf { analysis.artifact != null }
+                        .orEmpty(),
                     analysis.artifact,
                     analysis.diagnostics,
                     analysis.documentUris,
@@ -569,15 +599,19 @@ internal class XdkCompileEngine(
         }
     }
 
-    /** Exact source inputs and dependency revisions that determine whether a compiled module can be reused. */
+    /** The exact source inputs and dependency revisions of a compile, whose outcome answers one of the same without more. */
     private data class BuildKey(
         val sources: XdkSources.Inputs,
         val dependencies: Map<String, String>,
     )
 
-    /** Reusable build output and diagnostics indexed by the exact inputs that produced them. */
+    /**
+     * Reusable build output and diagnostics indexed by the exact inputs that give them, with the [dependencies] of those
+     * inputs, whose APIs a later compile's are compared with; none for a module that did not compile.
+     */
     private data class CachedBuild(
         val key: BuildKey,
+        val dependencies: Map<String, XdkDependency>,
         val artifact: XdkDependency?,
         val diagnostics: List<Diagnostic>,
         val documentUris: Set<String>,

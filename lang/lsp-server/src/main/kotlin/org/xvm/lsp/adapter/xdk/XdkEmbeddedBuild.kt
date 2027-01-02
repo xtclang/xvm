@@ -34,7 +34,7 @@ internal class XdkEmbeddedBuild(
 ) {
     /**
      * Compiles [order] from [overlays] through the same closure compile as editor analysis, so a module
-     * whose sources and dependency revisions are unchanged since it was last compiled is not compiled
+     * whose sources and dependencies' APIs are unchanged since it was last compiled is not compiled
      * again, unless [rebuild]. Runs on the compiler worker.
      */
     fun run(cancelled: () -> Boolean): XdkBuildResult {

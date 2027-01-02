@@ -30,8 +30,8 @@ internal class XdkModuleApi private constructor(
     /**
      * The whole API and where each declaration is: what a module that depends on the artifact compiles against, the
      * artifact without its methods' code and source text, its build time and its source directory, with whether each
-     * method has code ([org.xvm.asm.FileStructure.writeApiTo]), and the place of each declaration and of each method's
-     * parameters. A module that depends on the artifact compiles against another with the same as it did against this
+     * method is abstract, native, has code or calls its super ([org.xvm.asm.FileStructure.writeApiTo]), and the place of
+     * each declaration and of each method's parameters. A module that depends on the artifact compiles against another with the same as it did against this
      * one, and its facts name the artifact's declarations at the same places.
      */
     val all: String,

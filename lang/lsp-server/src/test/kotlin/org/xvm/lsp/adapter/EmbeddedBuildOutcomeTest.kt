@@ -113,12 +113,97 @@ class EmbeddedBuildOutcomeTest {
             assertThat(second.modules.map { it.revision }).isEqualTo(second.modules.map { revisions.getValue(it.name) })
             assertThat(calls.get()).isEqualTo(1)
 
-            // a changed module is compiled by the embedding again
+            // a changed module is compiled by the embedding again, and its user, which the changed body does not affect, is not
             File(URI(library)).writeText(LIBRARY.replace("= 1", "= 2"))
             adapter.didChangeWatchedFile(library, 2)
             val third = adapter.buildAsync("User", rebuild = false).awaited()
-            assertThat(third.modules.map { it.succeeded to it.reused }).containsExactly(true to false, true to false)
+            assertThat(third.modules.map { it.succeeded to it.reused }).containsExactly(true to false, true to true)
             assertThat(calls.get()).isEqualTo(2)
+        }
+    }
+
+    @Test
+    fun `a kept module stays compared with what it was compiled against over several edits`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", LIBRARY)
+        val user = directory.source("User", user("User"))
+        XdkAdapter().use { adapter ->
+            adapter.replaceSourceModules(
+                listOf(XdkSourceModule("Library", library), XdkSourceModule("User", user, setOf("Library"))),
+            )
+
+            fun built(text: String): XdkBuildResult {
+                File(URI(library)).writeText(text)
+                adapter.didChangeWatchedFile(library, 2)
+                return adapter.buildAsync("User", rebuild = false).awaited()
+            }
+            val first = adapter.buildAsync("User", rebuild = false).awaited()
+            assertThat(first.module("User").succeeded).describedAs(first.diagnostics.toString()).isTrue()
+
+            // bodies change twice, and User is kept both times
+            listOf("= 2", "= 3").forEach { value ->
+                assertThat(built(LIBRARY.replace("= 1", value)).module("User").reused).describedAs(value).isTrue()
+            }
+            // what User calls changes under a module that was kept, and then back
+            val broken = built(LIBRARY.replace("Int value()", "String value()").replace("= 1", "= \"one\""))
+            assertThat(broken.module("User").reused).isFalse()
+            assertThat(broken.module("User").succeeded).isFalse()
+            val reverted = built(LIBRARY)
+            assertThat(reverted.module("User").reused).isFalse()
+            assertThat(reverted.module("User").revision).isEqualTo(first.module("User").revision)
+        }
+    }
+
+    @Test
+    fun `a module compiles again after a change of a dependency's API that its own text does not show it uses`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", AUTO.replace("@Auto ", ""))
+        val middle = directory.source("Middle", "module Middle {\n    package lib import Library;\n}\n")
+        val user =
+            directory.source(
+                "User",
+                "module User {\n    package middle import Middle;\n    package lib import Library;\n\n" +
+                    "    Int take(Object o) = 1;\n    Int take(Int n) = 2;\n    Int run() = take(lib.P);\n}\n",
+            )
+        XdkAdapter().use { adapter ->
+            adapter.replaceSourceModules(
+                listOf(
+                    XdkSourceModule("Library", library),
+                    XdkSourceModule("Middle", middle, setOf("Library")),
+                    XdkSourceModule("User", user, setOf("Library", "Middle")),
+                ),
+            )
+            val first = adapter.buildAsync("User", rebuild = false).awaited()
+            assertThat(first.module("User").succeeded).describedAs(first.diagnostics.toString()).isTrue()
+            // the package now converts to an Int, which calls the other method
+            File(URI(library)).writeText(AUTO)
+            adapter.didChangeWatchedFile(library, 2)
+            val changed = adapter.buildAsync("User", rebuild = false).awaited()
+            assertThat(changed.module("User").reused).isFalse()
+            assertThat(changed.module("User").revision).isNotEqualTo(first.module("User").revision)
+        }
+    }
+
+    @Test
+    fun `a module whose configuration declares another dependency compiles again`() {
+        CompilerTestSupport.configure()
+        val library = directory.source("Library", LIBRARY)
+        val other = directory.source("Other", "module Other {}")
+        val user = directory.source("User", user("User"))
+        XdkAdapter().use { adapter ->
+            fun built(dependencies: Set<String>): XdkBuiltModule {
+                adapter.replaceSourceModules(
+                    listOf(
+                        XdkSourceModule("Library", library),
+                        XdkSourceModule("Other", other),
+                        XdkSourceModule("User", user, dependencies),
+                    ),
+                )
+                return adapter.buildAsync("User", rebuild = false).awaited().module("User")
+            }
+            assertThat(built(setOf("Library")).succeeded).isTrue()
+            assertThat(built(setOf("Library", "Other"))).matches { it.succeeded && !it.reused }
+            assertThat(built(setOf("Library", "Other")).reused).isTrue()
         }
     }
 
@@ -235,6 +320,9 @@ class EmbeddedBuildOutcomeTest {
         const val NOT_VISIBLE = "EMB-15"
 
         const val LIBRARY = "module Library { static Int value() = 1; }\n"
+
+        /** A package with a conversion to an Int. */
+        const val AUTO = "module Library {\n    package P {\n        @Auto Int zork() = 1;\n    }\n}\n"
 
         const val APP = "module App {\n    package user import User;\n\n    Int run() = user.twice();\n}\n"
 

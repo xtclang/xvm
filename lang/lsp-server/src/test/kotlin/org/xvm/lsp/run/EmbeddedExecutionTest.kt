@@ -2493,8 +2493,13 @@ class EmbeddedExecutionTest {
 
             assertThat(reused()).containsExactly(entry("Library", false), entry("App", false))
             assertThat(reused()).containsExactly(entry("Library", true), entry("App", true))
-            // the editor's analysis of the changed library already compiled it; its consumer compiles again
+            // the editor's analysis of the changed library already compiled it; its consumer, which the changed body does not
+            // affect, keeps its compile, and runs with the library's new one
             adapter.compile(library, "module Library { static Int value() = 8; }")
+            assertThat(reused()).containsExactly(entry("Library", true), entry("App", true))
+            assertThat(run("App", modules = adapter.buildAsync("App", rebuild = false).awaited().artifacts).code).isEqualTo(8)
+            // a changed signature compiles the consumer again
+            adapter.compile(library, "module Library { static Int value(Int n = 9) = n; }")
             assertThat(reused()).containsExactly(entry("Library", true), entry("App", false))
             assertThat(reused(rebuild = true)).containsExactly(entry("Library", false), entry("App", false))
         }

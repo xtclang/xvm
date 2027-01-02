@@ -139,6 +139,20 @@ class XdkDependency
                 .let { HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it)) }
 
         /**
+         * The digest of what a module that depends on this one compiles against ([FileStructure.writeApiTo]), without where
+         * its declarations are, which only such a module's facts name; null when the artifact cannot be read alone.
+         */
+        internal val api: String? by lazy {
+            readable("API") {
+                ExecutionTrace.api("FileStructure.writeApiTo", module) {
+                    val file = FileStructure(ByteArrayInputStream(artifact))
+                    val bytes = ByteArrayOutputStream().also { ConstantPool.withPool(file.constantPool).use { _ -> file.writeApiTo(it) } }
+                    HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()))
+                }
+            }
+        }
+
+        /**
          * What a module that depends on this one compiles against, as a whole ([XdkModuleApi.all]) and declaration by
          * declaration, with where each is ([XdkModuleApi]), or null when the artifact cannot be read alone, though no
          * artifact is known that cannot: a module that depends on such an artifact is then compiled again whenever it
