@@ -35,7 +35,7 @@ internal class GradleImport(
 
     /**
      * Imports the build in the directory of [params]; the result is the file of the joined model, or null where no build has
-     * the Ecstasy plugin. It fails while another import of the build runs, and writes nothing on a failure.
+     * the Ecstasy plugin, nor had it at the last import, whose model else gives way to one without modules. It fails while another import of the build runs, and writes nothing on a failure.
      */
     fun import(params: ImportGradleParams): CompletableFuture<Path?> {
         val root = GradleRuns.directory(params.root)
@@ -45,7 +45,8 @@ internal class GradleImport(
             .composeCancellable { build ->
                 build.find(if (params.prepare) PREPARE else EXPORT).composeCancellable { found ->
                     if (found.tasks.isEmpty()) {
-                        CompletableFuture.completedFuture<Path?>(null)
+                        val last = Files.exists(root.toPath().resolve(WORKSPACE_MODEL))
+                        CompletableFuture.completedFuture(if (last) write(root.toPath(), found) else null)
                     } else {
                         build.run(found.tasks.keys.toList()).composeCancellable {
                             CompletableFuture.completedFuture(write(root.toPath(), found))
