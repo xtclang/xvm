@@ -4,6 +4,7 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -11,10 +12,12 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
@@ -36,6 +39,7 @@ import org.xvm.api.ModuleSetBuild.ModuleFile;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
 import org.xvm.api.ModuleSetBuild.Status;
+import org.xvm.asm.DirRepository;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
@@ -53,8 +57,8 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
  * logger, which the task's thread gives it to once the compile is done.
  */
 final class ModuleSetCompile {
-    // a module that the plan kept: its file as it was
-    private record Kept(byte[] bytes, FileTime written) {
+    // a module whose file is as new as its sources: its file as it was
+    private record Kept(String name, byte[] bytes, FileTime written) {
     }
 
     private static final int DEFAULT_ERROR_LIMIT = 100;
@@ -152,6 +156,9 @@ final class ModuleSetCompile {
         final int reads = lease.inputs().fileReads();
         final int reuses = lease.inputs().reuses();
         final ModuleSetBuild build;
+        if (!request.rebuild()) {
+            findKept();
+        }
         try {
             build = lease.compiler().compileModuleSet(
                 new ModuleSet(modules, lease.inputRepository(split.input(), errs,
@@ -185,33 +192,61 @@ final class ModuleSetCompile {
     }
 
     /**
-     * As on the command line without --rebuild, a module whose file is at least as new as everything in its source
-     * and resource directories is kept, even if another compiler made it. Here it also compiles again if a module of this
-     * set that it imports did.
+     * Finds the modules that can be kept: as on the command line without --rebuild, those whose file is at least as new as
+     * everything in their source and resource directories, even if another compiler made it. Deletes the files that no
+     * module of this set has, such as one whose source is gone, and those that cannot be read, before the compile looks
+     * for imports in the output directory.
      */
-    private Plan keepIfUpToDate(final Turn turn) {
-        if (turn.imports().values().stream().anyMatch(imported -> imported.status() != Status.REUSED)) {
-            return Plan.COMPILE;
-        }
-        final var module = new ModuleInfo(turn.sourceModule().sources().get().getSourceFile(), false, resources,
-            request.outputDir(), request.qualifiedOutputName());
-        if (!module.isUpToDate()) {
-            return Plan.COMPILE;
-        }
-        final File file = module.getBinaryFile();
-        try {
-            final FileTime written = Files.getLastModifiedTime(file.toPath());
-            final var earlier = new ModuleFile(Files.readAllBytes(file.toPath()));
-            if (turn.name().equals(earlier.read().getIdentityConstant().getName())) {
-                kept.put(turn.sourceModule(), new Kept(earlier.bytes(), written));
-                return Plan.reuse(earlier.bytes());
+    private void findKept() {
+        final var files = new HashSet<String>();
+        for (int i = 0; i < modules.size(); i++) {
+            final var module = new ModuleInfo(request.sourceFiles().get(i), false, resources, request.outputDir(),
+                request.qualifiedOutputName());
+            final Path file = module.getBinaryFile().toPath();
+            files.add(file.getFileName().toString());
+            if (module.isUpToDate()) {
+                final Kept earlier = read(file);
+                if (earlier != null) {
+                    kept.put(modules.get(i), earlier);
+                }
             }
-            log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " holds another module");
+        }
+        for (final File file : Objects.requireNonNullElse(request.outputDir().listFiles(DirRepository.ModulesOnly), new File[0])) {
+            if (!files.contains(file.getName())) {
+                delete(file.toPath(), "no source of this compile makes it");
+            }
+        }
+    }
+
+    private @Nullable Kept read(final Path file) {
+        try {
+            final var earlier = new ModuleFile(Files.readAllBytes(file));
+            return new Kept(earlier.read().getIdentityConstant().getName(), earlier.bytes(), Files.getLastModifiedTime(file));
         } catch (final IOException | RuntimeException e) {
             // such as one of another version of the file format, after a change of javatools
-            log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " cannot be read: " + e);
+            delete(file, "it cannot be read: " + e);
+            return null;
         }
-        return Plan.COMPILE;
+    }
+
+    private void delete(final Path file, final String reason) {
+        try {
+            Files.delete(file);
+            log.add(Level.LIFECYCLE, "[plugin] Deleted " + file + ", as " + reason);
+        } catch (final IOException e) {
+            throw new UncheckedIOException("Cannot delete " + file + ", though " + reason, e);
+        }
+    }
+
+    /**
+     * Keeps a module that {@link #findKept} found, unless a module of this set that it imports compiles again.
+     */
+    private Plan keepIfUpToDate(final Turn turn) {
+        final Kept earlier = kept.get(turn.sourceModule());
+        return earlier != null && earlier.name().equals(turn.name())
+                && turn.imports().values().stream().allMatch(imported -> imported.status() == Status.REUSED)
+            ? Plan.reuse(earlier.bytes())
+            : Plan.COMPILE;
     }
 
     private void dropCompiler() {

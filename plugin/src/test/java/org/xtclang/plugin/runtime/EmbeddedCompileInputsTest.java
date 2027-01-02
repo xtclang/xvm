@@ -227,15 +227,24 @@ class EmbeddedCompileInputsTest {
         assertArrayEquals(Files.readAllBytes(user), Files.readAllBytes(project.resolve("build/copied/User.xtc")));
 
         Files.writeString(user, "not a module");
-        // strict would fail it for the warning about the file
-        final String damaged = runner("-PxtcDefaultRebuild=false", "-Plenient").build().getOutput();
+        final String damaged = runner("-PxtcDefaultRebuild=false", "-Pstamp=1.0.2").build().getOutput();
         assertTrue(damaged.contains("Compiled 1 of 2 module(s)"), damaged);
-        assertArrayEquals(bytes, Files.readAllBytes(user));
+        assertArrayEquals(Files.readAllBytes(project.resolve("build/copied/User.xtc")), Files.readAllBytes(user));
 
         final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
         Files.setLastModifiedTime(hello, FileTime.fromMillis(Files.getLastModifiedTime(user).toMillis() + 1000));
         final String edited = runner("-PxtcDefaultRebuild=false").build().getOutput();
         assertTrue(edited.contains("Compiled 2 of 2 module(s)"), edited);
+    }
+
+    @Test
+    void withoutRebuildAModuleWhoseSourceIsGoneCannotBeImported() throws IOException {
+        final Path sources = project.resolve("src/main/x");
+        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
+        runner().build();
+        Files.delete(sources.resolve("Hello.x"));
+        rejected(runner("-PxtcDefaultRebuild=false"), "COMPILER-24");
+        assertEquals(Set.of(), modules(project.resolve("build/xtc/main/lib")));
     }
 
     @Test
