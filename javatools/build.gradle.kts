@@ -289,6 +289,15 @@ tasks.test {
     // A developer's XTC_CACHE_DIR can add warnings to exact diagnostic assertions.
     // DirRepositoryCacheTest exercises the settings in JVMs with their own environment.
     systemProperty("xtc.cache.directory", "off")
+    // CompileEcstasyAloneTest compiles ecstasy from its sources. An edit to them reruns these tests anyway, as the
+    // compiled ecstasy is among their resources.
+    val ecstasySources = File(compositeRoot, "lib_ecstasy/src/main")
+    inputs.dir(ecstasySources)
+        .withPropertyName("ecstasySources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider {
+        listOf("-Dxtc.test.ecstasy.sources=$ecstasySources")
+    })
 }
 
 tasks.check {
