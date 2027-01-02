@@ -488,7 +488,7 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
      * them until it starts). Ctrl+D on an empty line ends the input; Ctrl+C stops the program.
      */
     handleInput(data: string): void {
-        if (!sessions.has(this.runId) || this.inputEnded) {
+        if (!sessions.has(this.runId)) {
             return;
         }
         const step = this.input.feed(data);
@@ -497,6 +497,8 @@ export abstract class ProgramTerminal extends ExecutionTerminal implements RunSe
             this.close();
             return;
         }
+        // after the end of the input, only Ctrl+C counts
+        if (this.inputEnded) return;
         this.echo(step.echo);
         const text = step.lines.join('');
         this.inputEnded = step.end;
