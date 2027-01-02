@@ -162,6 +162,8 @@ embedded one also compiles a module again if it compiled one that the module imp
 
 `showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile. `verbose` prints what
 became of each module and the files written, in place of the command line's stages.
+A compile inside Gradle (`embeddedKeepBetweenBuilds = false`) leaves what the compiler prints with
+`System.out` in the build's output.
 
 Run and test tasks always use their own JVMs.
 

@@ -66,6 +66,7 @@ class EmbeddedCompileInputsTest {
                 qualifiedOutputName = project.hasProperty('qualified')
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
+                if (project.hasProperty('stamp')) { xtcVersion = project.property('stamp') }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
                 if (project.hasProperty('printed')) {
                     verbose = true
@@ -73,6 +74,10 @@ class EmbeddedCompileInputsTest {
                     stdoutPath = "logs/${project.property('printed')}.log"
                     stderrPath = "logs/${project.property('printed')}-err.log"
                 }
+            }
+            tasks.register('copyModules', Copy) {
+                from tasks.named('compileXtc')
+                into 'build/copied'
             }
             tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
             """);
@@ -214,6 +219,12 @@ class EmbeddedCompileInputsTest {
         assertTrue(kept.contains("Compiled 0 of 2 module(s)"), kept);
         assertArrayEquals(bytes, Files.readAllBytes(user));
         assertEquals(time.toMillis(), Files.getLastModifiedTime(user).toMillis());
+
+        // a version of the same length leaves the files as long as they were
+        runner("copyModules", "-PxtcDefaultRebuild=false", "-Pstamp=1.0.1").build();
+        final String stamped = runner("copyModules", "-PxtcDefaultRebuild=false", "-Pstamp=1.0.2").build().getOutput();
+        assertTrue(stamped.contains("Compiled 0 of 2 module(s)"), stamped);
+        assertArrayEquals(Files.readAllBytes(user), Files.readAllBytes(project.resolve("build/copied/User.xtc")));
 
         Files.writeString(user, "not a module");
         // strict would fail it for the warning about the file

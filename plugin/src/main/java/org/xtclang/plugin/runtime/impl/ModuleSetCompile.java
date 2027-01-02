@@ -5,10 +5,12 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +53,15 @@ import org.xtclang.plugin.runtime.EmbeddedCompileRequest;
  * logger, which the task's thread gives it to once the compile is done.
  */
 final class ModuleSetCompile {
+    // a module that the plan kept: its file as it was, and when the plan looked whether its sources are newer
+    private record Kept(Path file, byte[] bytes, FileTime written, FileTime checked) {
+        // The compile writes the file again, and a source that was edited since must be newer than it in the next build.
+        // With other bytes, such as another version stamp, it also needs another time, or Gradle takes it for unchanged.
+        private void restoreTime(final ModuleFile now) throws IOException {
+            Files.setLastModifiedTime(file, Arrays.equals(bytes, now.bytes()) ? written : checked);
+        }
+    }
+
     private static final int DEFAULT_ERROR_LIMIT = 100;
 
     // what the compiler reports for an exception that it caught: the module-set call, and code generation; it reports the
@@ -65,8 +76,7 @@ final class ModuleSetCompile {
     private final List<SourceModule> modules;
     // the level of what the compile prints only if its task is verbose
     private final Level progress;
-    // the modules that the plan kept, whose files keep their times
-    private final Map<SourceModule, ModuleInfo> kept = new IdentityHashMap<>();
+    private final Map<SourceModule, Kept> kept = new IdentityHashMap<>();
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
@@ -183,6 +193,7 @@ final class ModuleSetCompile {
      * set that it imports did.
      */
     private Plan keepIfUpToDate(final Turn turn) {
+        final var checked = FileTime.from(Instant.now());
         if (turn.imports().values().stream().anyMatch(imported -> imported.status() != Status.REUSED)) {
             return Plan.COMPILE;
         }
@@ -193,9 +204,10 @@ final class ModuleSetCompile {
         }
         final File file = module.getBinaryFile();
         try {
+            final FileTime written = Files.getLastModifiedTime(file.toPath());
             final var earlier = new ModuleFile(Files.readAllBytes(file.toPath()));
             if (turn.name().equals(earlier.read().getIdentityConstant().getName())) {
-                kept.put(turn.sourceModule(), module);
+                kept.put(turn.sourceModule(), new Kept(file.toPath(), earlier.bytes(), written, checked));
                 return Plan.reuse(earlier.bytes());
             }
             log.add(Level.LIFECYCLE, "[plugin] Compiling " + turn.name() + ", as " + file + " holds another module");
@@ -262,11 +274,9 @@ final class ModuleSetCompile {
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());
             build.write(outputDir, naming).forEach(file -> log.add(progress, "[plugin] [EMBEDDED] Wrote " + file));
-            // a source that was edited since a kept module was checked must be newer than it in the next build
             for (final Outcome outcome : build.outcomes()) {
                 if (outcome.status() == Status.REUSED) {
-                    final ModuleInfo module = kept.get(outcome.sourceModule());
-                    Files.setLastModifiedTime(module.getBinaryFile().toPath(), FileTime.fromMillis(module.getBinaryTimestamp()));
+                    kept.get(outcome.sourceModule()).restoreTime(outcome.file());
                 }
             }
         } catch (final IOException e) {
