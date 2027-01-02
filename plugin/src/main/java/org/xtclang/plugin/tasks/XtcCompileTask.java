@@ -358,8 +358,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings. Others
-     * can share their byte-identical outputs across modes.
+     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and with
+     * rebuild=false each mode keeps modules by its own rule. Ordinary rebuilds can share their byte-identical outputs
+     * across modes.
      *
      * @return the settings, sorted: Gradle compares a map in its iteration order, which {@link Map#of} makes another in
      *         each daemon
@@ -376,7 +377,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         final boolean tracked = tracksDiagnostics();
         final String path = daemon ? "daemon" : keep ? "kept" : "attached";
         return new TreeMap<>(Map.of(
-            "mode", getStrict().get() ? path : "any",
+            "mode", getStrict().get() || !getRebuild().get() ? path : "rebuild",
             "rebuild", getRebuild().get().toString(),
             "cacheEnvironment", tracked ? Objects.toString(System.getenv("XTC_CACHE_DIR"), "") : "",
             "cacheProperty", tracked && daemon ? System.getProperty("xtc.cache.directory", "") : "",
