@@ -136,6 +136,12 @@ export async function updateCompilerConfiguration(): Promise<void> {
     }
 }
 
+/** Ends the runs and debug sessions of a server that stops, with that as their reason. */
+function endRuns(): void {
+    endAllRuns('The Ecstasy language server stopped, ending the run.');
+    endAllDebugSessions('The Ecstasy language server stopped, ending the debug session.');
+}
+
 /** Stop the client safely, swallowing any state-related throws. */
 async function safeStop(): Promise<void> {
     const c = client;
@@ -143,6 +149,8 @@ async function safeStop(): Promise<void> {
     if (!c) {
         return;
     }
+    // the state listener no longer hears of this connection
+    endRuns();
     try {
         await c.stop();
     } catch {
@@ -408,10 +416,9 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         }
         
         if (newState === State.Stopped) {
-            endAllRuns('The Ecstasy language server stopped, ending the run.');
+            endRuns();
             forgetReplacedLibraries();
             forgetGradleProjects();
-            endAllDebugSessions('The Ecstasy language server stopped, ending the debug session.');
         }
 
         const status = stateMap[newState as keyof typeof stateMap];
