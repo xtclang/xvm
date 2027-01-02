@@ -12,7 +12,7 @@ import org.xvm.asm.constants.TypeConstant;
 import org.xvm.runtime.Container;
 import org.xvm.runtime.Frame;
 import org.xvm.runtime.ObjectHandle;
-import org.xvm.runtime.ObjectHandle.DeferredCallHandle;
+import org.xvm.runtime.Utils;
 
 import org.xvm.runtime.template.maps.xListMap;
 
@@ -94,28 +94,8 @@ public class xEnumeration
 
             for (int i = 0; i < cNames; i++) {
                 ahName[i] = xString.makeHandle(listNames.get(i));
-
-                EnumHandle hValue = listValues.get(i);
-                if (hValue.isStruct()) {
-                    switch (hValue.getTemplate().completeConstruction(frame, hValue)) {
-                    case Op.R_NEXT:
-                        ahVal[i] = frame.popStack();
-                        break;
-
-                    case Op.R_CALL:
-                        ahVal[i] = new DeferredCallHandle(frame.m_frameNext);
-                        fDefer   = true;
-                        break;
-
-                    case Op.R_EXCEPTION:
-                        return Op.R_EXCEPTION;
-
-                    default:
-                        throw new IllegalStateException();
-                    }
-                } else {
-                    ahVal[i] = hValue;
-                }
+                ahVal[i]  = Utils.ensureInitializedEnum(frame, listValues.get(i));
+                fDefer   |= Op.isDeferred(ahVal[i]);
             }
 
             ConstantPool pool    = frame.poolContext();

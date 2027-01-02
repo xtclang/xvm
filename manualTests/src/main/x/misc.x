@@ -46,6 +46,7 @@ module TestMisc {
         countdown();
 
         testEnums();
+        testConcurrentEnumInitialization();
         testCircularInitialization();
         testImplicitlyAbstract();
         testPotentiallyAmbiguous();
@@ -1134,6 +1135,25 @@ module TestMisc {
         assert e.values.size == 3;
         assert e.values.contains(Green);
         assert e.byName["Blue"] == Blue;
+    }
+
+    void testConcurrentEnumInitialization() {
+        enum Status(Int code) {OK(200), NotFound(404)}
+
+        service Reader {
+            Int read() = Status.values[0].code;
+        }
+
+        Reader[]      readers = new Reader[8](_ -> new Reader());
+        Future<Int>[] results = new Future[];
+        for (Reader reader : readers) {
+            @Future Int result = reader.read();
+            results.add(&result);
+        }
+
+        for (Future<Int> result : results) {
+            assert result.get() == 200;
+        }
     }
 
     void testCircularInitialization() {

@@ -92,11 +92,10 @@ public class xEnum
 
             assert getStructure().getFormat() == Format.ENUMVALUE;
 
-            xEnum templateEnum = (xEnum) getSuper();
+            xEnum      templateEnum = (xEnum) getSuper();
+            EnumHandle hEnum        = templateEnum.getEnumByConstant(constValue.getClassConstant());
 
-            EnumHandle hEnum = templateEnum.getEnumByConstant(constValue.getClassConstant());
-            constValue.setHandle(hEnum);
-
+            // the main service assigns the handle in Utils.initConstants()
             return hEnum.isStruct()
                     ? completeConstruction(frame, hEnum)
                     : frame.pushStack(hEnum);
