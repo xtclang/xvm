@@ -3,13 +3,11 @@ import {
     CloseAction,
     ConfigurationParams,
     ErrorAction,
-    Executable,
     LanguageClient,
     LanguageClientOptions,
     MessageTransports,
     ServerOptions,
     State,
-    TransportKind,
     vsdiag
 } from 'vscode-languageclient/node';
 
@@ -26,6 +24,7 @@ import { attachGradleProjects, forgetGradleProjects } from './gradle-projects';
 import { buildJvmArgs, findJavaExecutable } from './java';
 import { compilerSourceModules, moveWithConfiguration, renameWithConfiguration } from './rename-proposal';
 import { updateStatusBar } from './status-bar';
+import { ServerProcess } from './server-process';
 import { runtimeJvmOptions, runtimeLogArguments, runtimeMemoryOptions, runtimeServerOptions, validateFolderXdk } from './runtime-settings';
 import { logLevelSetting } from './log-level';
 import { supportLogs } from './support-logs';
@@ -187,19 +186,11 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     outputChannel.appendLine(`Args: ${jvmArgs.join(' ')}`);
     outputChannel.appendLine(`JAR: ${serverJar}`);
 
-    const createExecutable = (debugPort?: number): Executable => ({
-        command: javaExecutable,
-        args: debugPort
-            ? [`-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,quiet=y,address=${debugPort}`, ...jvmArgs]
-            : jvmArgs,
-        transport: TransportKind.stdio,
-        options: { cwd: context.extensionPath }
-    });
-
-    const serverOptions: ServerOptions = {
-        run: createExecutable(),
-        debug: createExecutable(5005)
-    };
+    // a debugger can attach to the server of an extension that is debugged itself
+    const debugArgs = process.execArgv.some(arg => /^--(debug|inspect)(-brk)?(=|$)/.test(arg))
+        ? ['-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,quiet=y,address=5005'] : [];
+    const serverProcess = new ServerProcess(javaExecutable, [...debugArgs, ...jvmArgs], context.extensionPath);
+    const serverOptions: ServerOptions = () => serverProcess.start();
 
     const clientOptions: LanguageClientOptions = {
         documentSelector: [{ scheme: 'file', language: 'xtc' }, { scheme: 'ecstasy-library', language: 'xtc' }],
@@ -394,6 +385,8 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     activeConnectionKey = requestedKey;
     const startingClient = client;
     client.onDidChangeState(({ newState }) => {
+        // also of a connection that is no longer the current one
+        if (newState === State.Stopped) serverProcess.end();
         if (client !== connection) return;
         const stateMap = {
             [State.Starting]: 'starting' as const,
@@ -430,6 +423,7 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     updateStatusBar('starting');
 
     await startingClient.start().catch(err => {
+        serverProcess.end();
         if (client !== connection) throw err;
         const message = err?.message ?? String(err);
         console.warn('Ecstasy Language Server failed to start:', message);
