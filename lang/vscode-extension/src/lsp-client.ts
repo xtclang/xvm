@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process';
 import * as vscode from 'vscode';
 import {
     CloseAction,
@@ -354,6 +355,21 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
             }
         }
 
+        /** The process that the extension started, which the client does not know as its own. */
+        override get serverProcess(): ChildProcess | undefined {
+            return serverProcess.current;
+        }
+
+        override async stop(timeout?: number): Promise<void> {
+            try {
+                await super.stop(timeout);
+            } catch (error) {
+                // such as of one that still starts, which was not asked to end
+                serverProcess.end(0);
+                throw error;
+            }
+        }
+
         override error(message: string, data?: unknown, showNotification?: boolean | 'force'): void {
             // Keep full transport detail in Output. Startup/disconnect notifications have an owner.
             super.error(message, data, this.isRunning() ? showNotification : false);
@@ -362,9 +378,9 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         protected override async createMessageTransports(encoding: string): Promise<MessageTransports> {
             const id = logs.begin(`Java: ${javaExecutable}\nArguments: ${jvmArgs.join(' ')}\n`);
             launch = id;
+            serverProcess.onError = chunk => logs.append(id, chunk.toString());
             const transports = await super.createMessageTransports(encoding);
-            this.serverProcess?.stderr?.on('data', (chunk: Buffer) => logs.append(id, chunk.toString()));
-            this.serverProcess?.once('exit', (code, signal) => logs.finish(id, `\nProcess exited: code=${code}, signal=${signal ?? 'none'}\n`));
+            serverProcess.current?.once('exit', (code, signal) => logs.finish(id, `\nProcess exited: code=${code}, signal=${signal ?? 'none'}\n`));
             return transports;
         }
     }(
@@ -381,13 +397,13 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
     attachGradleProjects(connection);
     attachDebugSessions(connection);
     // Gradle runs the workspace's build scripts
-    connection.onRequest('xtc/mayRunGradle', ({ root }: { root: string }) => mayRunGradle(root, context.workspaceState));
+    connection.onRequest('xtc/mayRunGradle', ({ root }: { root: string }, token: vscode.CancellationToken) => mayRunGradle(root, context.workspaceState, token));
 
     activeConnectionKey = requestedKey;
     const startingClient = client;
     client.onDidChangeState(({ newState }) => {
         // also of a connection that is no longer the current one
-        if (newState === State.Stopped) serverProcess.end();
+        if (newState !== State.Starting && newState !== State.Running) serverProcess.end();
         if (client !== connection) return;
         const stateMap = {
             [State.Starting]: 'starting' as const,
