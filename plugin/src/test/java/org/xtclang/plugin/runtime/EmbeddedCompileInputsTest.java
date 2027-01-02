@@ -100,8 +100,9 @@ class EmbeddedCompileInputsTest {
     }
 
     private GradleRunner runner(final String... more) {
-        final var args = new ArrayList<>(List.of("compileXtc", "--configuration-cache",
-            "--configuration-cache-problems=fail", "--build-cache", "--info", "-PxtcDefaultExecutionMode=embedded"));
+        // without the file watcher, whose report of a source that a test has just changed may come after the build has looked
+        final var args = new ArrayList<>(List.of("compileXtc", "--configuration-cache", "--configuration-cache-problems=fail",
+            "--no-watch-fs", "--build-cache", "--info", "-PxtcDefaultExecutionMode=embedded"));
         args.addAll(List.of(more));
         return GradleRunner.create().withProjectDir(project.toFile()).withPluginClasspath().withArguments(args);
     }
