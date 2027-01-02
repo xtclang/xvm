@@ -361,11 +361,13 @@ async function startConnection(context: vscode.ExtensionContext, serverJar: stri
         }
 
         override async stop(timeout?: number): Promise<void> {
+            // the client may have started the next one by the time that this fails
+            const stopping = serverProcess.current;
             try {
                 await super.stop(timeout);
             } catch (error) {
                 // such as of one that still starts, which was not asked to end
-                serverProcess.end(0);
+                serverProcess.end(0, stopping);
                 throw error;
             }
         }

@@ -11,7 +11,7 @@ const END_LIMIT_MS = 10_000;
 export class ServerProcess {
     private running: ChildProcess | undefined;
 
-    /** Gets what each process prints to its standard error, from its start. */
+    /** Gets what the process that starts next prints to its standard error, from its start. */
     onError: (chunk: Buffer) => void = () => undefined;
 
     constructor(private readonly command: string, private readonly args: readonly string[], private readonly cwd: string,
@@ -27,16 +27,17 @@ export class ServerProcess {
         this.end();
         const started = spawn(this.command, this.args, { cwd: this.cwd, env: { ...process.env, ...this.environment } });
         this.running = started;
-        started.stderr.on('data', (chunk: Buffer) => this.onError(chunk));
+        // that of this start, as the last of it may come once the next has begun
+        const onError = this.onError;
+        started.stderr.on('data', onError);
         return new Promise((resolve, reject) => {
             started.once('spawn', () => resolve({ process: started, detached: true }));
             started.once('error', reject);
         });
     }
 
-    /** Kills the process, and no other, unless it ends by itself within [limitMs]. */
-    end(limitMs = this.endLimitMs): void {
-        const ending = this.running;
+    /** Kills the process [ending], the current one, and no other, unless it ends by itself within [limitMs]. */
+    end(limitMs = this.endLimitMs, ending = this.running): void {
         if (!ending || ending.exitCode !== null || ending.signalCode !== null) return;
         const limit = setTimeout(() => ending.kill('SIGKILL'), limitMs);
         ending.once('exit', () => clearTimeout(limit));
