@@ -25,7 +25,8 @@ public interface XtcLauncherTaskExtension extends Named {
 
     /**
      * Execution mode for the launcher task.
-     * Default is ATTACHED (forked JVM with inherited I/O).
+     * Default is EMBEDDED (a compiler process that is kept) for compiles, and ATTACHED (forked JVM with inherited I/O)
+     * for runs and tests.
      *
      * @return the execution mode property
      */
@@ -73,8 +74,8 @@ public interface XtcLauncherTaskExtension extends Named {
      * stdoutPath(layout.buildDirectory.file("logs/output.log"))
      * </pre>
      *
-     * If not set, stdout will be inherited from the parent process (normal fork)
-     * or redirected to a default timestamped log file (detached mode).
+     * If not set, stdout will be inherited from the parent process (normal fork), go to the build's log (an embedded
+     * compile) or be redirected to a default timestamped log file (detached mode).
      *
      * @return the stdout file path pattern property
      */
@@ -117,7 +118,8 @@ public interface XtcLauncherTaskExtension extends Named {
      * </pre>
      *
      * If not set, stderr will be inherited from the parent process (normal fork)
-     * or redirected to a default timestamped log file (detached mode).
+     * or redirected to a default timestamped log file (detached mode). A compiler prints its diagnostics to stdout, so
+     * an embedded compile leaves this file empty.
      *
      * @return the stderr file path pattern property
      */

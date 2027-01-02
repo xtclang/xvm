@@ -4,7 +4,10 @@ import static org.xvm.tool.LauncherOptions.CompilerOptions.TIMESTAMP_NOW;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -29,8 +32,10 @@ import org.xvm.api.ModuleSet.SourceModule;
 import org.xvm.api.ModuleSet.Turn;
 import org.xvm.api.ModuleSet.Warnings;
 import org.xvm.api.ModuleSetBuild;
+import org.xvm.api.ModuleSetBuild.ModuleFile;
 import org.xvm.api.ModuleSetBuild.Naming;
 import org.xvm.api.ModuleSetBuild.Outcome;
+import org.xvm.api.ModuleSetBuild.Status;
 import org.xvm.asm.ErrorList;
 import org.xvm.asm.ErrorListener.ErrorInfo;
 import org.xvm.asm.Version;
@@ -53,11 +58,17 @@ final class ModuleSetCompile {
     // second for a few errors of a source too, which then cost the next compile a warm compiler
     private static final Set<String> INTERNAL_ERRORS = Set.of(EmbeddingSupport.ERR_INTERNAL, Compiler.FATAL_ERROR);
 
+    // before any source is read or looked at
+    private final FileTime started = FileTime.from(Instant.now());
     private final EmbeddedCompileRequest request;
     private final ModulePathSplit split;
     private final EmbeddedCompilers.Lease lease;
     private final CountDownLatch cancelled;
     private final List<SourceModule> modules;
+    // the level of what the compile prints only if its task is verbose
+    private final Level progress;
+    // the digest of what it compiles from; null if that cannot be read
+    private @Nullable String inputs;
     private final DeferredLog log = new DeferredLog();
     // what the compile's input repositories report
     private final ErrorList errs = new ErrorList(ErrorList.UNLIMITED);
@@ -74,6 +85,7 @@ final class ModuleSetCompile {
         this.split = split;
         this.lease = lease;
         this.cancelled = cancelled;
+        this.progress = request.printing().verbose() ? Level.LIFECYCLE : Level.INFO;
         final File resourceDir = request.resourceDir();
         final List<File> resources = resourceDir != null && resourceDir.isDirectory() ? List.of(resourceDir) : List.of();
         this.modules = request.sourceFiles().stream()
@@ -100,8 +112,10 @@ final class ModuleSetCompile {
      * @return for each module that did not compile, its name and why; empty if all compiled and were written
      */
     List<String> compile() {
-        // every module compiles, and the task's cancel cancels the call: the group that compiles stops, and no other is
-        // planned
+        if (request.printing().showVersion()) {
+            log.add(Level.LIFECYCLE, XdkVersion.describe(request.modulePath()));
+        }
+        // the task's cancel cancels the call: the group that compiles stops, and no other is planned
         final var planner = new Planner() {
             private final Map<SourceModule, Long> turns = new IdentityHashMap<>();
 
@@ -119,7 +133,7 @@ final class ModuleSetCompile {
             public void finished(final Done done) {
                 // no turn: one that did not load, or that needs a module that failed
                 final Long turn = turns.remove(done.outcome().sourceModule());
-                log.add(Level.INFO, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
+                log.add(progress, "[plugin] [EMBEDDED] " + moduleName(done.outcome()) + ": " +
                     status(done.outcome()) +
                     (turn == null ? ", without a turn" : ", " + millisSince(turn) + " ms after its turn"));
             }
@@ -134,9 +148,20 @@ final class ModuleSetCompile {
         final int reuses = lease.inputs().reuses();
         final ModuleSetBuild build;
         try {
+            // before anything is deleted, as they may be refused
+            final Options options = options();
+            inputs = CompileRecord.inputs(request, split);
+            if (!request.rebuild()) {
+                if (isUnchanged()) {
+                    log.add(progress, "[plugin] [EMBEDDED] Kept " + modules.size() + " module(s), as nothing that they are" +
+                        " made from changed");
+                    return List.of();
+                }
+                discardModules();
+            }
             build = lease.compiler().compileModuleSet(
                 new ModuleSet(modules, lease.inputRepository(split.input(), errs,
-                    line -> log.add(Level.DEBUG, "[plugin] [EMBEDDED] " + line)), options()),
+                    line -> log.add(Level.DEBUG, "[plugin] [EMBEDDED] " + line)), options),
                 planner);
         } catch (final RuntimeException | Error e) {
             dropCompiler();
@@ -150,7 +175,8 @@ final class ModuleSetCompile {
                 .anyMatch(error -> INTERNAL_ERRORS.contains(error.getCode()))) {
             dropCompiler();
         }
-        log.add(Level.INFO, "[plugin] [EMBEDDED] Compiled " + modules.size() + " module(s) in " +
+        final long compiled = build.outcomes().stream().filter(outcome -> outcome.status() == Status.COMPILED).count();
+        log.add(progress, "[plugin] [EMBEDDED] Compiled " + compiled + " of " + modules.size() + " module(s) in " +
             millisSince(start) + " ms, against " + split.core().size() + " core and " + split.input().size() +
             " input entries; input module files " + (lease.inputs().fileReads() - reads) + " read, " +
             (lease.inputs().reuses() - reuses) + " reused");
@@ -162,6 +188,57 @@ final class ModuleSetCompile {
                 failures(build)).toList();
         }
         return written(build);
+    }
+
+    /**
+     * Whether the output directory holds what the last compile wrote there ({@link CompileRecord}), from the same as now,
+     * and this compiler can read it, which it may not after a change of the file format.
+     */
+    private boolean isUnchanged() {
+        final CompileRecord last = CompileRecord.read(recordFile());
+        if (last == null || !last.inputs().equals(inputs)) {
+            return false;
+        }
+        try {
+            if (!last.outputs().equals(CompileRecord.outputs(request.outputDir()))) {
+                return false;
+            }
+            for (final File file : CompileRecord.moduleFiles(request.outputDir())) {
+                new ModuleFile(Files.readAllBytes(file.toPath())).read();
+            }
+            return true;
+        } catch (final IOException | RuntimeException e) {
+            log.add(Level.INFO, "[plugin] [EMBEDDED] Cannot keep the modules in " + request.outputDir() + ": " + e);
+            return false;
+        }
+    }
+
+    // as the task does before it compiles with rebuild = true
+    private void discardModules() {
+        for (final File file : CompileRecord.moduleFiles(request.outputDir())) {
+            try {
+                Files.delete(file.toPath());
+            } catch (final IOException e) {
+                throw new UncheckedIOException("Cannot delete " + file, e);
+            }
+        }
+    }
+
+    // without a record the next compile keeps nothing, which is no reason for this one to fail
+    private void record() {
+        try {
+            // none if one of them changed during the compile, which may have read either
+            if (inputs != null && inputs.equals(CompileRecord.inputs(request, split))) {
+                new CompileRecord(inputs, CompileRecord.outputs(request.outputDir())).write(recordFile());
+            }
+        } catch (final IOException e) {
+            log.add(Level.INFO, "[plugin] [EMBEDDED] The next compile cannot keep the modules in " + request.outputDir() +
+                ": " + e);
+        }
+    }
+
+    private Path recordFile() {
+        return request.publicationMarker().toPath().resolveSibling(".xtc-compiled");
     }
 
     private void dropCompiler() {
@@ -219,7 +296,14 @@ final class ModuleSetCompile {
             // Only the Gradle task knows when all output renames have completed. A crash before it
             // removes this marker makes the next compile discard the incomplete set.
             Files.createFile(request.publicationMarker().toPath());
-            build.write(outputDir, naming).forEach(file -> log.add(Level.INFO, "[plugin] [EMBEDDED] Wrote " + file));
+            for (final File file : build.write(outputDir, naming)) {
+                log.add(progress, "[plugin] [EMBEDDED] Wrote " + file);
+                // a source that was edited since must be newer than its module for a later forked compile
+                Files.setLastModifiedTime(file.toPath(), started);
+            }
+            if (failures.isEmpty()) {
+                record();
+            }
         } catch (final IOException e) {
             // the exception itself: the message of many an IOException is the file's name alone
             failures.add("The module files cannot be written to " + outputDir + ": " + e);
@@ -235,8 +319,9 @@ final class ModuleSetCompile {
             .map(outcome -> describe(outcome, errors(outcome)));
     }
 
-    // logs each diagnostic at the level of its severity, an internal error's with the stack trace of the exception that
-    // it holds, as nothing else of the compile tells where the compiler failed
+    // logs each diagnostic at the level of its severity, as the line that a forked compile prints, which editors look for
+    // in a build's output to show its errors; an internal error's with the stack trace of the exception that it holds,
+    // as nothing else of the compile tells where the compiler failed
     private void logDiagnostics() {
         modules.forEach(module -> logErrors(errors(module)));
     }
@@ -246,8 +331,8 @@ final class ModuleSetCompile {
             case ERROR, FATAL -> Level.ERROR;
             case WARNING -> Level.WARN;
             case INFO -> Level.LIFECYCLE;
-            default -> Level.INFO;
-        }, error.toString(), thrown(error)));
+            default -> progress;
+        }, error.getSeverity().desc() + ": " + error, thrown(error)));
     }
 
     private static @Nullable Throwable thrown(final ErrorInfo error) {

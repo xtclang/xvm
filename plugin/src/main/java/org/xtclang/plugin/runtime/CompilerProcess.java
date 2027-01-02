@@ -80,7 +80,7 @@ final class CompilerProcess implements EmbeddedCompiler, KeptCompilers.Kept {
 
     // the exit value of a process that a SIGKILL ended
     private static final int KILLED = 137;
-    private static final String KILLED_HINT = " (the system killed it, often for want of memory)";
+    private static final String KILLED_HINT = " (the system killed it, often for want of memory: a smaller heap can help)";
 
     // how much of what the process printed the failure of its compiles quotes, if it ends
     private static final int LAST_LINES = 20;

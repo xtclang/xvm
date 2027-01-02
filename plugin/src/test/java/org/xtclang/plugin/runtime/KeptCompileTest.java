@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 import org.xvm.testing.Await;
 
@@ -113,7 +114,7 @@ class KeptCompileTest {
         assertEquals(List.of(), heap(List.of("-XX:MaxRAMPercentage=50"), "2g"));
         assertEquals(1, heap(List.of("-Xms64m"), null).size());
         assertEquals(1, heap(List.of("-XX:InitialHeapSize=64M"), null).size());
-        assertThrows(IllegalArgumentException.class, () -> heap(List.of("-Xms5g"), null));
+        assertEquals(List.of("-Xmx900g"), heap(List.of("-Xms900g"), null));
         assertThrows(IllegalArgumentException.class, () -> heap(List.of("-Xms64m"), "32m"));
         assertEquals(List.of("-Xmx8g"), heap(List.of("-Xms5g"), "8g"));
         assertEquals(1, heap(List.of("-Xss4m"), null).size());
@@ -221,8 +222,8 @@ class KeptCompileTest {
         final Path source = Files.writeString(Files.createDirectories(dir.resolve("src")).resolve("Hello.x"),
             "module Hello { void run() { @Inject Console console; console.print(\"Hello\"); } }");
         return new EmbeddedCompileRequest(dir.resolve(out).toFile(), dir.resolve("resources").toFile(),
-            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null,
-            EmbeddedCompileRuntimeTest.marker(dir));
+            List.of(EmbeddedCompileRuntimeTest.modules()), List.of(source.toFile()), false, false, false, "1.0", null, true,
+            EmbeddedCompileRuntimeTest.marker(dir), Printing.DEFAULT);
     }
 
     private static CompilerProcessOptions process(final String maxHeap) {

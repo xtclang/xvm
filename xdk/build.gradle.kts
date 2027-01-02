@@ -81,7 +81,7 @@ repositories {
 
 // The XTC plugin's defaults for the XDK's modules, from the composite root's gradle.properties too: the plugin reads its
 // Gradle properties as any build's plugin does, and an included build does not get those of the root's file.
-val xtcExecutionMode = xdkProperties.string("xtcDefaultExecutionMode", "attached").map(ExecutionMode::parseDefault)
+val xtcExecutionMode = xdkProperties.string("xtcDefaultExecutionMode", "embedded").map(ExecutionMode::parseDefault)
 // as the plugin does: EMBEDDED as the default is for compiles, and a run or a test set to it fails
 val xtcRuntimeExecutionMode = xtcExecutionMode.map { if (it == ExecutionMode.EMBEDDED) ExecutionMode.ATTACHED else it }
 val xtcEmbeddedKeepBetweenBuilds =

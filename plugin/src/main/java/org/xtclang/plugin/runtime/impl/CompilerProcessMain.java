@@ -9,6 +9,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
@@ -22,6 +23,7 @@ import org.xvm.api.ModuleSet;
 import org.xvm.api.ModuleSetBuild;
 
 import org.xtclang.plugin.runtime.CompileLog;
+import org.xtclang.plugin.runtime.CompileLog.Level;
 import org.xtclang.plugin.runtime.CompileMessage.Answer;
 import org.xtclang.plugin.runtime.CompileMessage.Cancel;
 import org.xtclang.plugin.runtime.CompileMessage.Check;
@@ -42,7 +44,8 @@ import org.xtclang.plugin.runtime.PrivateCopies;
  */
 public final class CompilerProcessMain {
     // for what is no compile's: the daemon logs what this prints
-    private static final CompileLog LOG = (_, message, _) -> System.err.println(message);
+    private static final PrintStream ERR = System.err;
+    private static final CompileLog LOG = (_, message, _) -> ERR.println(message);
 
     private final IsolatedEmbeddedCompiler compiler;
     private final Map<Long, Thread> compiles = new ConcurrentHashMap<>();
@@ -62,7 +65,8 @@ public final class CompilerProcessMain {
         try {
             final var out = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(FileDescriptor.out)));
             // what the compiler prints must not come between the answers
-            System.setOut(System.err);
+            System.setOut(CompilePrints.stream(Level.LIFECYCLE, ERR));
+            System.setErr(CompilePrints.stream(Level.STDERR, ERR));
             final var directory = Path.of(args[0]);
             // Exercise the file access used by the bridge before accepting work. A Gradle-instrumented class
             // can reference daemon-only interceptors that are absent from this process.
@@ -82,7 +86,7 @@ public final class CompilerProcessMain {
                 PrivateCopies.delete(directory, LOG);
             }
         } catch (final Throwable e) {
-            e.printStackTrace();
+            e.printStackTrace(ERR);
         }
         // whatever still compiles, nobody waits for
         Runtime.getRuntime().halt(exit);
@@ -95,7 +99,7 @@ public final class CompilerProcessMain {
                     final var thread = new Thread(() -> compile(compile), "xtc-compile-" + compile.id());
                     thread.setUncaughtExceptionHandler((_, e) -> {
                         // which the daemon quotes
-                        e.printStackTrace();
+                        e.printStackTrace(ERR);
                         Runtime.getRuntime().halt(1);
                     });
                     compiles.put(compile.id(), thread);
@@ -138,7 +142,7 @@ public final class CompilerProcessMain {
             thrown == null ? message : message + System.lineSeparator() + trace(thrown)));
         List<String> failures = List.of();
         Thrown thrown = null;
-        try {
+        try (var _ = CompilePrints.to(log)) {
             failures = List.copyOf(compiler.compile(compile.request(), log));
         } catch (final RuntimeException | Error e) {
             thrown = new Thrown(e.toString(), trace(e));
@@ -155,7 +159,7 @@ public final class CompilerProcessMain {
             out.flush();
         } catch (final IOException | RuntimeException | Error e) {
             // a compile without its answer would wait forever; the end of the process ends each
-            e.printStackTrace();
+            e.printStackTrace(ERR);
             Runtime.getRuntime().halt(1);
         }
     }

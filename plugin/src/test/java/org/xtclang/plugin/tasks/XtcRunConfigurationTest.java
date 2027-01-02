@@ -19,6 +19,8 @@ import org.gradle.testfixtures.ProjectBuilder;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcPlugin;
 import org.xtclang.plugin.XtcProjectDelegate;
@@ -74,9 +76,11 @@ class XtcRunConfigurationTest {
         }
     }
 
-    @Test
-    void embeddedAsTheBuildsDefaultAppliesToCompilesOnly(@TempDir final Path dir) throws IOException {
-        Files.writeString(dir.resolve("gradle.properties"), "xtcDefaultExecutionMode=embedded\n");
+    @ParameterizedTest
+    @ValueSource(strings = {"", "xtcDefaultExecutionMode=embedded\n"})
+    void embeddedAsTheBuildsDefaultAppliesToCompilesOnly(final String properties, @TempDir final Path dir)
+            throws IOException {
+        Files.writeString(dir.resolve("gradle.properties"), properties);
         final var project = ProjectBuilder.builder().withProjectDir(dir.toFile()).build();
         project.getPluginManager().apply(XtcPlugin.class);
         final var tasks = project.getTasks();

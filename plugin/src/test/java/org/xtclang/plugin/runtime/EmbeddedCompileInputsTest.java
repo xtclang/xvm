@@ -9,12 +9,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.jar.Attributes;
+import java.util.jar.JarOutputStream;
+import java.util.jar.Manifest;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -62,11 +68,35 @@ class EmbeddedCompileInputsTest {
                 qualifiedOutputName = project.hasProperty('qualified')
                 if (project.hasProperty('limit')) { embeddedMaxKeptProcesses = project.property('limit').toInteger() }
                 if (!project.hasProperty('individualFiles')) { modulePath.from(files('core')) }
+                if (project.hasProperty('stamp')) { xtcVersion = project.property('stamp') }
+                if (project.hasProperty('time')) { timestamp = project.property('time') }
                 if (project.hasProperty('flag')) { jvmArgs(project.property('flag')) }
+                if (project.hasProperty('printed')) {
+                    verbose = true
+                    showVersion = true
+                    stdoutPath = "logs/${project.property('printed')}.log"
+                    stderrPath = "logs/${project.property('printed')}-err.log"
+                }
+            }
+            tasks.register('copyModules', Copy) {
+                from tasks.named('compileXtc')
+                into 'build/copied'
             }
             tasks.named('compileXtc') { doFirst { println "Gradle daemon ${ProcessHandle.current().pid()}" } }
             """);
         Files.writeString(Files.createDirectories(project.resolve("src/main/x")).resolve("Hello.x"), "module Hello {}");
+    }
+
+    @Test
+    void anXdkWithoutTheModuleSetCallFailsTheCompile() throws IOException {
+        final var manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().put(Attributes.Name.IMPLEMENTATION_VERSION, "0.5.0");
+        new JarOutputStream(Files.newOutputStream(project.resolve("javatools.jar")), manifest).close();
+        // also where a JVM option would have the compile fork
+        for (final String flag : List.of("-Dany=1", "-verbose:gc")) {
+            rejected(runner("-Pflag=" + flag), "The XDK is older than the Gradle plugin");
+        }
     }
 
     private GradleRunner runner(final String... more) {
@@ -178,6 +208,134 @@ class EmbeddedCompileInputsTest {
         runner(executionMode, "-Pqualified").build();
         assertEquals(Set.of("hello.test.org.xtc"), modules(lib));
         assertTrue(Files.exists(unrelated));
+    }
+
+    @Test
+    void withoutRebuildModulesAreKeptWhileNothingTheyAreMadeFromChanges() throws IOException {
+        final Path sources = project.resolve("src/main/x");
+        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; }");
+        runner().build();
+        final Path user = project.resolve("build/xtc/main/lib/User.xtc");
+        final byte[] bytes = Files.readAllBytes(user);
+        // not by time: one that is touched is the same
+        Files.setLastModifiedTime(sources.resolve("User.x"), FileTime.fromMillis(System.currentTimeMillis() + 5000));
+        keeps();
+        assertArrayEquals(bytes, Files.readAllBytes(user));
+
+        for (final String setting : List.of("-Pstamp=1.0.1", "-Ptime=2026-01-01T00:00:00Z", "-Ptime=now", "-Plenient")) {
+            compiles(setting);
+        }
+        // a setting that is refused costs no module
+        rejected(runner("-PxtcDefaultRebuild=false", "-Ptime=yesterday"), "yesterday");
+        assertEquals(Set.of("Hello.xtc", "User.xtc"), modules(user.getParent()));
+        compiles();
+        assertArrayEquals(bytes, Files.readAllBytes(user));
+
+        // a damaged file is no module to import, also with a newer source
+        Files.writeString(user, "not a module");
+        Files.writeString(sources.resolve("User.x"), "module User { package hello import Hello; Int added() = 1; }");
+        compiles();
+
+        // an older file with other content
+        final Path hello = Files.writeString(sources.resolve("Hello.x"), "module Hello { Int added() = 1; }");
+        Files.setLastModifiedTime(hello, FileTime.fromMillis(0));
+        compiles();
+        keeps();
+    }
+
+    @Test
+    void withoutRebuildACompileThatFallsBackKeepsNoModule() throws IOException {
+        final Path hello = project.resolve("build/xtc/main/lib/Hello.xtc");
+        runner("-Ptime=2026-01-01T00:00:00Z").build();
+        final byte[] bytes = Files.readAllBytes(hello);
+        final String[] later = {"-PxtcDefaultRebuild=false", "-Ptime=2026-01-02T00:00:00Z"};
+        final String output = runner(later[0], later[1], "-Pflag=-Djava.security.properties=none").build().getOutput();
+        assertTrue(output.contains("run ATTACHED instead"), output);
+        final byte[] stamped = Files.readAllBytes(hello);
+        assertFalse(Arrays.equals(bytes, stamped));
+        runner(later).build();
+        assertArrayEquals(stamped, Files.readAllBytes(hello));
+    }
+
+    /** The compiler takes the other sources of a linked module from beside the file, and a directory with its entries. */
+    @Test
+    void withoutRebuildALinkedModulesSourcesAndAnEmbeddedDirectorysEntriesCount() throws IOException {
+        final Path shared = Files.createDirectories(project.resolve("shared/Linked"));
+        Files.writeString(shared.resolveSibling("Linked.x"), "module Linked { Directory assets = ./assets/; }");
+        Files.writeString(shared.resolve("Part.x"), "class Part { Int number() = 1; }");
+        final Path assets = Files.createDirectories(shared.resolveSibling("assets"));
+        Files.writeString(assets.resolve("one.txt"), "one");
+        Files.createSymbolicLink(project.resolve("src/main/x/Linked.x"), shared.resolveSibling("Linked.x"));
+        runner().build();
+        keeps();
+
+        Files.writeString(shared.resolve("Part.x"), "class Part { Int number() = 2; }");
+        compiles("--rerun");
+        Files.createDirectory(assets.resolve("empty"));
+        compiles("--rerun");
+        keeps();
+    }
+
+    @Test
+    void withoutRebuildAModuleCompilesAgainWithAnotherLibrary() throws IOException {
+        final String tests = "compileTestXtc";
+        final Path hello = Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { static Int number() = 1; }");
+        Files.writeString(Files.createDirectories(project.resolve("src/test/x")).resolve("HelloTest.x"),
+            "module HelloTest { package hello import Hello; Int number() = hello.number(); }");
+        runner(tests).build();
+        Files.writeString(hello, "module Hello {}");
+        rejected(runner("-PxtcDefaultRebuild=false", tests), "COMPILER-");
+    }
+
+    /** The importer is in a source directory of its own, where nothing changes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "module Other {}"})
+    void withoutRebuildAModuleThatIsGoneCannotBeImported(final String source) throws IOException {
+        Files.writeString(project.resolve("build.gradle"), "sourceSets.main.xtc.srcDir 'more'\n", StandardOpenOption.APPEND);
+        final Path hello = project.resolve("src/main/x/Hello.x");
+        Files.writeString(Files.createDirectories(project.resolve("more")).resolve("User.x"),
+            "module User { package hello import Hello; }");
+        runner().build();
+        if (source.isEmpty()) {
+            Files.delete(hello);
+        } else {
+            Files.writeString(hello, source);
+        }
+        rejected(runner("-PxtcDefaultRebuild=false"), "COMPILER-24");
+        assertFalse(modules(project.resolve("build/xtc/main/lib")).contains("User.xtc"));
+    }
+
+    private void compiles(final String... arguments) {
+        final var all = Stream.concat(Stream.of("-PxtcDefaultRebuild=false"), Stream.of(arguments)).toArray(String[]::new);
+        final String output = runner(all).build().getOutput();
+        assertTrue(output.contains("Compiled 2 of 2 module(s)"), output);
+    }
+
+    private void keeps() {
+        final String output = runner("-PxtcDefaultRebuild=false", "--rerun").build().getOutput();
+        assertTrue(output.contains("Kept 2 module(s)"), output);
+    }
+
+    @Test
+    void whatACompilePrintsGoesToItsTasksFilesInEitherMode() throws IOException {
+        Files.writeString(project.resolve("src/main/x/Hello.x"), "module Hello { Int wrong() = \"text\"; }");
+        final Path logs = project.resolve("logs");
+        final var versions = new ArrayList<String>();
+        for (final String mode : List.of("attached", "embedded")) {
+            final String build = runner("-PxtcDefaultExecutionMode=" + mode, "-Pprinted=" + mode).buildAndFail().getOutput();
+            final List<String> printed = Files.readAllLines(logs.resolve(mode + ".log"));
+            final String error = printed.stream().filter(line -> line.startsWith("Error: ") && line.contains("COMPILER-43"))
+                .findFirst().orElseThrow(() -> new AssertionError(printed));
+            assertFalse(build.contains(error.substring("Error: ".length())), build);
+            // without the files the build prints the same line, which editors look for
+            final String unredirected = runner("-PxtcDefaultExecutionMode=" + mode).buildAndFail().getOutput();
+            assertTrue(unredirected.lines().anyMatch(error::equals), unredirected);
+            assertFalse(Files.readString(logs.resolve(mode + "-err.log")).contains("COMPILER-43"));
+            printed.stream().filter(line -> line.startsWith("xdk version ")).forEach(versions::add);
+        }
+        assertEquals(2, versions.size(), versions::toString);
+        assertEquals(versions.getFirst(), versions.getLast());
+        assertTrue(Files.readString(logs.resolve("embedded.log")).contains("Hello: failed"));
     }
 
     private static Set<String> modules(final Path lib) throws IOException {

@@ -10,8 +10,11 @@ import org.jetbrains.annotations.Nullable;
 /**
  * What an EMBEDDED compile takes from its task's sources, paths and compiler settings.
  *
+ * @param rebuild           whether the modules compile although nothing that they are made from changed, but perhaps the
+ *                          compiler
  * @param publicationMarker the file that the compile makes before it writes the first module, and that the task deletes
  *                          once every module has its final name; it must not exist
+ * @param printing          what the compile prints, and where to
  */
 public record EmbeddedCompileRequest(
         File outputDir,
@@ -23,11 +26,30 @@ public record EmbeddedCompileRequest(
         boolean qualifiedOutputName,
         @Nullable String xtcVersion,
         @Nullable String timestamp,
-        File publicationMarker) implements Serializable {
+        boolean rebuild,
+        File publicationMarker,
+        Printing printing) implements Serializable {
 
     public EmbeddedCompileRequest {
         modulePath = List.copyOf(modulePath);
         sourceFiles = List.copyOf(sourceFiles);
         Objects.requireNonNull(publicationMarker);
+        Objects.requireNonNull(printing);
+    }
+
+    /**
+     * What a compile prints besides its diagnostics, and where all of it goes.
+     *
+     * @param verbose     whether it prints what became of each module, and the files that it wrote
+     * @param showVersion whether it prints the XDK's version first
+     * @param stdout      the file for what it prints; null for the build's log
+     * @param stderr      the file for standard error; null for none
+     */
+    public record Printing(boolean verbose, boolean showVersion, @Nullable File stdout, @Nullable File stderr)
+            implements Serializable {
+        /**
+         * Diagnostics only, to the build's log.
+         */
+        public static final Printing DEFAULT = new Printing(false, false, null, null);
     }
 }

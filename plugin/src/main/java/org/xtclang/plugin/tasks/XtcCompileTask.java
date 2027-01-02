@@ -358,8 +358,9 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
     }
 
     /**
-     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and only a
-     * forked compile honors rebuild=false. Ordinary rebuilds can share their byte-identical outputs across modes.
+     * Validate before Gradle can skip the action. Strict compiles also depend on repository warnings, and with
+     * rebuild=false each mode keeps modules by its own rule. Ordinary rebuilds can share their byte-identical outputs
+     * across modes.
      *
      * @return the settings, sorted: Gradle compares a map in its iteration order, which {@link Map#of} makes another in
      *         each daemon
@@ -427,12 +428,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     private boolean shouldTrackLauncherRuntimeInputs() {
         // another compiler makes other modules
-        return compilesEveryModule();
-    }
-
-    private boolean compilesEveryModule() {
-        // EMBEDDED does whatever rebuild says
-        return getRebuild().get() || getExecutionMode().get() == ExecutionMode.EMBEDDED;
+        return getRebuild().get();
     }
 
     @Input
@@ -558,7 +554,7 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
                     discardStaging(staging);
                 }
                 Files.deleteIfExists(marker);
-            } else if (compilesEveryModule()) {
+            } else if (getRebuild().get()) {
                 // or a module whose source is gone, or whose file name changed, as with qualifiedOutputName, would
                 // stay on the module path, and go into the build cache with the new ones
                 discardModules(output);
@@ -587,20 +583,37 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
 
     /**
      * EMBEDDED, or ATTACHED where the daemon or the compiler process cannot run the compile ({@link EmbeddedFallback});
-     * the build says once why, and once each setting of a task for a forked compile that an EMBEDDED compile does not take.
+     * the build says once why, and once that a compile in the daemon does not take a task's JVM arguments.
+     * Fails where no EMBEDDED compile can use the XDK's javatools jar ({@link EmbeddedFallback#unusable}).
      */
     private ExecutionStrategy createEmbeddedStrategy() {
         final EmbeddedRuntimeBuildService service = embeddedRuntimeService.get();
         final XtcLauncherRuntime runtime = resolveLauncherRuntime();
+        final var unusable = EmbeddedFallback.unusable(runtime.launcherJar());
+        if (unusable.isPresent()) {
+            throw failure("{}", unusable.get());
+        }
         final var settings = EmbeddedCompilerSettings.from(this);
         final boolean keep = settings.keepBetweenBuilds();
         service.configureRetention(settings);
         final var reason = keep
-            ? EmbeddedFallback.processReason(runtime.launcherJar(), getAllJvmArgs().get())
+            ? EmbeddedFallback.processReason(getAllJvmArgs().get())
             : EmbeddedFallback.reason(runtime.launcherJar(), EmbeddedFallback.Daemon.current(),
                 toolchainJavaVersion.getOrElse(0));
         final String java = resolveJavaExecutable();
-        final var forked = new AttachedStrategy<>(logger, java);
+        final var forked = new AttachedStrategy<>(logger, java) {
+            // it would keep a module by its time alone, such as one with an older timestamp, which this task then has
+            // as its own, up to date, when it can run embedded again
+            @Override
+            public int execute(final XtcCompileTask task) {
+                try {
+                    discardModules(task.getOutputDirectoryInternal().getAsFile().toPath());
+                } catch (final IOException e) {
+                    throw failure(e, "Cannot delete the modules of {}", task.getPath());
+                }
+                return super.execute(task);
+            }
+        };
         if (reason.isPresent()) {
             service.logFallback(reason.get(), logger);
             return forked;
@@ -609,18 +622,6 @@ public abstract class XtcCompileTask extends XtcSourceTask implements XtcCompile
         if (!keep && !getJvmArgs().get().isEmpty()) {
             service.logOnce("EMBEDDED compiles run in the daemon, which does not take a task's jvmArgs: " +
                 "they configure a forked compile's JVM", logger);
-        }
-        if (!getRebuild().get()) {
-            service.logOnce("EMBEDDED compiles every module of a task that runs: rebuild = false applies to" +
-                " forked compiles only", logger);
-        }
-        if (getShowVersion().get() || getVerbose().get()) {
-            service.logOnce("EMBEDDED compiles print neither the compiler's version nor its progress: " +
-                "showVersion and verbose apply to forked compiles only", logger);
-        }
-        if (hasOutputRedirects()) {
-            service.logOnce("EMBEDDED compiles log to the build's own output: stdoutPath and stderrPath apply to" +
-                " forked compiles only", logger);
         }
         return new EmbeddedStrategy(logger, service, runtime, getEnableAssertions().get(), settings.process(java), forked);
     }

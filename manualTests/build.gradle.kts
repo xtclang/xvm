@@ -203,15 +203,13 @@ xtcCompile {
 
     /*
      * Execution mode controls how the compiler runs:
-     *   - ATTACHED: Forked JVM with inherited I/O (default, isolated)
-     *   - EMBEDDED: In a compiler process that later builds reuse, through the embedding API's module-set call,
-     *     byte-identical to ATTACHED; forks instead where that process cannot compile (see the plugin's README)
+     *   - ATTACHED: Forked JVM with inherited I/O
+     *   - EMBEDDED: The default. In a compiler process that later builds reuse, through the embedding API's module-set
+     *     call, byte-identical to ATTACHED; forks instead where that process cannot compile (see the plugin's README)
      *   - DETACHED: Not supported for compile tasks
      *
      * Override per-task:
-     *   executionMode = ExecutionMode.EMBEDDED
-     *
-     * Default is ATTACHED (forked JVM with console output).
+     *   executionMode = ExecutionMode.ATTACHED
      */
 
     /*
@@ -261,7 +259,7 @@ xtcCompile {
      * STDOUT/STDERR REDIRECTION (Configuration Cache Compatible)
      * ============================================================================
      *
-     * By default, forked processes inherit I/O from the parent (console output).
+     * By default, the compiler's output goes to the console, in every mode but detached.
      * You can redirect stdout/stderr to files using several approaches:
      *
      * 1. Simple string path with timestamp placeholder (= for simple types):

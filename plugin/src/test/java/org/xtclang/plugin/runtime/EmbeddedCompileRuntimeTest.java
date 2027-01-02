@@ -25,6 +25,7 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -50,6 +51,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.runtime.EmbeddedCompileRequest.Printing;
 
 import org.xvm.testing.Await;
 
@@ -196,6 +198,27 @@ class EmbeddedCompileRuntimeTest {
             } finally {
                 hook.set(null, null);
             }
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void aModuleIsOlderThanAnEditDuringItsCompile() throws Exception {
+        final XtcLauncherRuntime runtime = runtime();
+        final EmbeddedRuntimeBuildService service = newService();
+        try {
+            assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("first")), true, LOG));
+            final Field hook = beforeCompile(service.findRuntime(runtime, true).orElseThrow());
+            final var edited = new AtomicReference<Instant>();
+            hook.set(null, (Consumer<CountDownLatch>) _ -> edited.set(Instant.now()));
+            try {
+                assertEquals(List.of(), service.compile(runtime, helloRequest(dir.resolve("second")), true, LOG));
+            } finally {
+                hook.set(null, null);
+            }
+            final Instant written = Files.getLastModifiedTime(dir.resolve("second/Hello.xtc")).toInstant();
+            assertFalse(written.isAfter(edited.get()), () -> written + " after " + edited.get());
         } finally {
             service.close();
         }
@@ -406,7 +429,7 @@ class EmbeddedCompileRuntimeTest {
                 final Path out = dir.resolve(warnings);
                 final var request = new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
                     List.of(modules()), List.of(source.toFile()),
-                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir));
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, true, marker(dir), Printing.DEFAULT);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
                     service.compile(runtime, request, true, recording(logged));
@@ -435,7 +458,7 @@ class EmbeddedCompileRuntimeTest {
                 final Path out = dir.resolve(warnings);
                 final var request = new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(),
                     List.of(core, input.toFile()), List.of(source.toFile()),
-                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, marker(dir));
+                    warnings.equals("dropped"), warnings.equals("errors"), false, "1.0", null, true, marker(dir), Printing.DEFAULT);
                 final var logged = new ArrayList<String>();
                 final List<String> failures =
                     service.compile(runtime, request, true, recording(logged));
@@ -599,7 +622,7 @@ class EmbeddedCompileRuntimeTest {
             // a timestamp that is not one ends the leased call with an exception, as a compiler failure would
             final var throwing = new EmbeddedCompileRequest(dir.resolve("b").toFile(),
                 dir.resolve("resources").toFile(), List.of(modules()), List.of(dir.resolve("src/Hello.x").toFile()),
-                false, false, false, "1.0", "not a time", marker(dir));
+                false, false, false, "1.0", "not a time", true, marker(dir), Printing.DEFAULT);
             assertThrows(RuntimeException.class, () -> service.compile(runtime, throwing, true,
                 LOG));
             assertEquals(List.of(), moduleCompilers(compile));
@@ -846,7 +869,7 @@ class EmbeddedCompileRuntimeTest {
     private EmbeddedCompileRequest request(final List<File> modulePath, final Path out, final List<Path> sources,
             final boolean qualifiedOutputName) {
         return new EmbeddedCompileRequest(out.toFile(), dir.resolve("resources").toFile(), modulePath,
-            sources.stream().map(Path::toFile).toList(), false, false, qualifiedOutputName, "1.0", null, marker(dir));
+            sources.stream().map(Path::toFile).toList(), false, false, qualifiedOutputName, "1.0", null, true, marker(dir), Printing.DEFAULT);
     }
 
     // of its own for each request, as a compile task has none left from an earlier compile

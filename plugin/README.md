@@ -1,7 +1,7 @@
 # Ecstasy Gradle Plugin
 
-The plugin compiles Ecstasy sources, runs programs and executes XUnit tests. To reuse the compiler
-across tasks and builds, see [Embedded Compilation](#embedded-compilation).
+The plugin compiles Ecstasy sources, runs programs and executes XUnit tests. Compiles
+reuse a compiler process across tasks and builds: see [Embedded Compilation](#embedded-compilation).
 
 ## Table of Contents
 
@@ -49,18 +49,19 @@ plugins {
 
 ### Launcher Configuration
 
-By default, Gradle starts a JVM for each task and waits for it to finish. Change `executionMode` on `xtcCompile`,
+By default, Gradle compiles in a JVM that it keeps for later compiles, and starts a JVM for each run or test task and
+waits for it to finish. Change `executionMode` on `xtcCompile`,
 `xtcRun` or `xtcTest` to set a project convention, or use `--mode` on an individual task.
 
 | Mode | Tasks | What Gradle does |
 | --- | --- | --- |
-| `ATTACHED` (default) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
-| `EMBEDDED` | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
-| `DETACHED` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
+| `attached` (default of run and test) | Compile, run, test | Starts a fresh JVM, forwards its output and waits for its exit code. |
+| `embedded` (default of compile) | Compile | Calls the compiler API in a reusable JVM. The first compile starts it. |
+| `detached` | Run, test | Starts a background JVM and returns immediately. Logs go to timestamped files under `build/xtc` by default. |
 
-The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. Choosing `embedded`
-as the build default leaves run and test tasks in `ATTACHED` mode. Explicitly asking a run or test
-task to execute `EMBEDDED` fails, as does asking a compile task to run `DETACHED`.
+The `xtcDefaultExecutionMode` property and `--mode` accept upper or lower case. `embedded`
+as the build default leaves run and test tasks in `attached` mode. Explicitly asking a run or test
+task to execute `embedded` fails, as does asking a compile task to run `detached`.
 
 For example, this starts a service that runs on after the build.
 
@@ -93,16 +94,14 @@ and, by default, `-ea`. Set `enableAssertions = false` to omit `-ea`.
 
 The first compile starts a separate JVM and loads the compiler and shared libraries. Later compiles
 can reuse them, even on the next build. This saves the most time when you compile several projects
-or repeatedly rebuild a small module. Try it for one build.
+or repeatedly rebuild a small module.
 
-```bash
-./gradlew compileXtc -PxtcDefaultExecutionMode=embedded --info
-```
-
-To enable it for every project in the build, add one line to `gradle.properties`.
+Use the XDK of the plugin's version. With an older one, whose compiler lacks the call that compiles a
+set of modules, the compile fails and says so. To start a compiler JVM for each task instead, add one
+line to `gradle.properties`, or pass it with `-P` for one build.
 
 ```properties
-xtcDefaultExecutionMode=embedded
+xtcDefaultExecutionMode=attached
 ```
 
 An included build in a composite reads its own `gradle.properties`. Use `-P` to pass a setting across
@@ -124,10 +123,7 @@ For example, this `build.gradle.kts` block keeps two configurations warm with up
 each. Put it in a convention plugin to share the settings across projects.
 
 ```kotlin
-import org.xtclang.plugin.launchers.ExecutionMode
-
 xtcCompile {
-    executionMode = ExecutionMode.EMBEDDED
     embeddedMaxHeap = "1g"
     embeddedMaxKeptProcesses = 2
 }
@@ -135,9 +131,9 @@ xtcCompile {
 
 | `xtcCompile` setting | Gradle property | Default |
 | --- | --- | --- |
-| `executionMode` | `xtcDefaultExecutionMode` | `attached` |
+| `executionMode` | `xtcDefaultExecutionMode` | `embedded` |
 | `embeddedKeepBetweenBuilds` | `xtcEmbeddedKeepBetweenBuilds` | `true` |
-| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB |
+| `embeddedMaxHeap` | `xtcEmbeddedMaxHeap` | One quarter of the machine's or container's memory, capped at 4 GiB, or a larger initial heap in `jvmArgs` |
 | `embeddedMaxKeptProcesses` | `xtcEmbeddedMaxKeptProcesses` | `1` (range `0` to `3`) |
 
 Use the same retention limit across projects sharing a compiler pool. Conflicting limits fail the build.
@@ -151,7 +147,7 @@ and an increasing count show reuse. An `UP-TO-DATE` or `FROM-CACHE` task needs n
 To exercise the compiler twice with unchanged sources, run this command twice in the same project.
 
 ```bash
-./gradlew compileXtc --rerun --no-build-cache -PxtcDefaultExecutionMode=embedded --info
+./gradlew compileXtc --rerun --no-build-cache --info
 ```
 
 Changing the toolchain, XDK or JVM arguments can start a new process. If the build reports
@@ -159,10 +155,20 @@ Changing the toolchain, XDK or JVM arguments can start a new process. If the bui
 
 #### Differences from the command line
 
-An embedded task compiles all its source modules whenever Gradle runs the task. The compiler's own
-`rebuild = false` timestamp check applies only to forked compilation. Gradle can still skip the task
-or restore a cached result. Use Gradle's `--info` for compiler activity. The command-line flags
-`verbose` and `showVersion` and file redirects `stdoutPath` and `stderrPath` apply to forked tasks.
+With `rebuild = false`, a task keeps its modules if nothing that they were made from changed, except for the
+compiler: the sources, the resources, the libraries on the module path and the task's settings. Otherwise it
+compiles all of them. A forked compile decides for each module, by whether its file is as new as its sources
+and resources. An embedded one compares content, with a record that the last embedded compile left in
+`build/xtc/<sourceSet>/.xtc-compiled`. Without that record, as after a forked compile or a restore from the
+build cache, or if the task has `outputFilenames`, it compiles them. Warnings of kept modules are not
+repeated. A source that a module embeds as a `File` keeps the time that it had at the last compile. Use
+Gradle's `--info` for compiler activity.
+
+`showVersion`, `stdoutPath` and `stderrPath` do the same as for a forked compile, except that what the
+compiler prints by itself, not as a diagnostic, stays in the build's log if the compile runs in the daemon. `verbose` prints what
+became of each module and the files written, in place of the command line's stages.
+A compile inside Gradle (`embeddedKeepBetweenBuilds = false`) leaves what the compiler prints with
+`System.out` in the build's output.
 
 Run and test tasks always use their own JVMs.
 
@@ -323,9 +329,8 @@ Gradle tracks the source files, resources, module dependency APIs, compiler sett
 modules. It can skip a task when those inputs and outputs are unchanged. Changing only a dependency's
 method body can leave the task up to date if its API stays the same.
 
-Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true` or
-`rebuild = false`, the plugin also tracks the execution mode because diagnostics and timestamp
-checks can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
+Ordinary rebuilds can share byte-identical outputs across execution modes. With `strict = true`,
+the plugin also tracks the execution mode because diagnostics can differ. A strict embedded compile also tracks `XTC_CACHE_DIR` and the JVM options in the
 environment. The Gradle build cache stores task outputs. The [compiler process](#embedded-compilation)
 retains loaded compiler state in memory. Either can be used without the other.
 
@@ -464,7 +469,7 @@ Run a single compile inside the Gradle daemon and attach your Java debugger to `
 Gradle waits for the connection before starting the build.
 
 ```bash
-./gradlew compileXtc --rerun -PxtcDefaultExecutionMode=embedded -PxtcEmbeddedKeepBetweenBuilds=false \
+./gradlew compileXtc --rerun -PxtcEmbeddedKeepBetweenBuilds=false \
     -Dorg.gradle.debug=true
 ```
 
@@ -528,7 +533,6 @@ does not apply to a forked command-line compile.
 
 | Reason | What to check |
 | --- | --- |
-| The XDK lacks the module-set API or javatools cannot be read | Check which XDK and javatools JAR the task resolved with `--info`. |
 | A JVM option requires a fresh launch | Check for `@files`, agents, recording or logging flags, any other option that is not listed under [Selection](#compiler-process-lifecycle), or nonblank `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS`. With `strict = true`, an embedded task that has `@files` or agents also reruns in each build, because Gradle cannot see what they hold. |
 | The compiler process could not start | Inspect the startup error, heap setting, toolchain and temporary directory. The plugin remembers a failed startup for that configuration until the build ends. |
 | Compilation inside Gradle is unavailable | Check that the daemon's Java supports the XDK's class files and preview features, and that its maximum heap is at least 512 MiB. Large builds need 1 GiB or more. |
@@ -541,14 +545,15 @@ A JVM crash leaves `xtc-compiler-process-<pid>.log` in the system's temporary di
 
 For a heap error, first identify the JVM in the log. Increase `xtcEmbeddedMaxHeap` for an isolated
 embedded compiler. An explicit maximum in `jvmArgs`, such as `-Xmx2g`, takes precedence. An initial
-heap such as `-Xms64m` alone leaves the default maximum in effect. For an `ATTACHED` compile, set
-`jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust `org.gradle.jvmargs`.
+heap such as `-Xms64m` alone leaves the default maximum in effect, and a larger one raises it. For an
+`attached` compile, set `jvmArgs("-Xmx2g")` on `xtcCompile`. For compilation inside Gradle, adjust
+`org.gradle.jvmargs`.
 
 ### Compilation Failures
 
 Read the first module diagnostic. The compiler names the failing module and any modules skipped
-because an import failed. Use `--info` to inspect the module path. For a command-line compile,
-`verbose = true` on `xtcCompile` also enables compiler progress output.
+because an import failed. Use `--info` to inspect the module path. `verbose = true` on `xtcCompile`
+also prints the compiler's progress.
 
 With `strict = true`, a warning is an error. For example, `REPOSITORY-03` means the compiler
 could not use the requested directory for its on-disk module index. Set `-Dxtc.cache.directory`
@@ -664,7 +669,8 @@ the next compile rebuilds them.
 
 Before it compiles, a task that compiles all its modules deletes those of the build before, so that none
 stays whose source is gone or whose file name changed, as with `qualifiedOutputName`. A failed compile
-therefore leaves no older modules. With `rebuild = false`, an attached task keeps them.
+therefore leaves no older modules. With `rebuild = false`, a forked compile keeps them, and an embedded one
+if they [are up to date](#differences-from-the-command-line).
 
 The embedded compiler creates `build/xtc/<sourceSet>/.xtc-incomplete` before writing any modules.
 The Gradle task removes the marker after it finishes renaming outputs. If the marker or an abandoned

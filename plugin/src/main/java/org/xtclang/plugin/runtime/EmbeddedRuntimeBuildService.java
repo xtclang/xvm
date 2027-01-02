@@ -24,6 +24,7 @@ import org.gradle.api.services.BuildService;
 import org.gradle.api.services.BuildServiceParameters;
 
 import org.xtclang.plugin.XtcLauncherRuntime;
+import org.xtclang.plugin.XtcPluginConstants;
 
 import static org.xtclang.plugin.XtcPluginUtils.failure;
 
@@ -92,8 +93,9 @@ public abstract class EmbeddedRuntimeBuildService
 
     private static List<String> compile(final EmbeddedCompiler compiler, final EmbeddedCompileRequest request,
             final Logger logger) {
-        try {
-            return compiler.compile(request, compileLog(logger));
+        final var output = new CompileOutput(request.printing(), compileLog(logger));
+        try (output) {
+            return compiler.compile(request, output);
         } catch (final CompilerProcessStartException e) {
             throw e;
         } catch (final RuntimeException | Error e) {
@@ -103,7 +105,8 @@ public abstract class EmbeddedRuntimeBuildService
     }
 
     static CompileLog compileLog(final Logger logger) {
-        return (level, message, thrown) -> logger.log(LogLevel.valueOf(level.name()), message, thrown);
+        return (level, message, thrown) ->
+            logger.log(level == CompileLog.Level.STDERR ? LogLevel.ERROR : LogLevel.valueOf(level.name()), message, thrown);
     }
 
     private RuntimeEntry getOrCreateRuntime(final XtcLauncherRuntime runtime,
@@ -123,7 +126,9 @@ public abstract class EmbeddedRuntimeBuildService
      * Logs why an EMBEDDED compile runs ATTACHED instead, once per build for each reason.
      */
     public void logFallback(final String reason, final Logger logger) {
-        logOnce("EMBEDDED compiles run ATTACHED instead: " + reason, logger);
+        logOnce("EMBEDDED compiles run ATTACHED instead: " + reason + ". The modules are the same; " +
+            XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE + "=attached or the task's executionMode silences this",
+            logger);
     }
 
     /**

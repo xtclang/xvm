@@ -113,7 +113,7 @@ public abstract class DefaultXtcLauncherTaskExtension implements XtcLauncherTask
     }
 
     /**
-     * @return the build's default execution mode: the Gradle property's, or ATTACHED
+     * @return the build's default execution mode: the Gradle property's, or EMBEDDED, which is for its compiles only
      */
     protected static Provider<@NotNull ExecutionMode> defaultExecutionMode(final ProviderFactory providers) {
         return providers.gradleProperty(XtcPluginConstants.PROPERTY_DEFAULT_EXECUTION_MODE)
