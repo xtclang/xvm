@@ -78,34 +78,69 @@ public final class DecimalN extends Decimal {
         if (shift + count > 64) {
             bits |= words[index - 1] << -shift;
         }
-        return (int) bits & ((1 << count) - 1);
+        return (int) bits & (-1 >>> (32 - count));
     }
 
     private void put(int bit, int value) {
         int index = words.length - 1 - (bit >>> 6);
         int shift = (bit & 63) + (width == 32 ? 32 : 0);
-        words[index] |= (long) value << shift;
-        if (shift > 54 && index > 0) {
-            words[index - 1] |= (long) value >>> -shift;
+        words[index] |= (value & 0xFFFF_FFFFL) << shift;
+        if (shift > 32 && index > 0) {
+            words[index - 1] |= (value & 0xFFFF_FFFFL) >>> -shift;
         }
     }
 
+    private int trailingBits() {
+        return width - 6 - (width / 16 + 4);
+    }
+
+    private boolean steered() {
+        return field(width - 3, 2) == 3;
+    }
+
+    private int coefficientBits() {
+        return trailingBits() + (steered() ? 1 : 3);
+    }
+
     public int getExponent() {
-        int g = field(width - 6, 5);
+        int start = coefficientBits();
         int w = width / 16 + 4;
-        int high = g < 24 ? g >>> 3 : (g >>> 1) & 3;
+        int high = field(start + w, 2);
         // subtract the bias 3 * 2^(w-1) + precision - 2 as the bits are read
-        int q = 2 * high + field(width - 7, 1) - 3;
-        for (int i = 1; i < w; ++i) {
-            q = Math.addExact(Math.multiplyExact(q, 2), field(width - 7 - i, 1));
+        int q = 2 * high + field(start + w - 1, 1) - 3;
+        for (int i = w - 2; i >= 0; --i) {
+            q = Math.addExact(Math.multiplyExact(q, 2), field(start + i, 1));
         }
         return Math.subtractExact(q, precision(width) - 2);
     }
 
     private byte[] coefficient() {
+        return binaryDigits(false);
+    }
+
+    private byte[] binaryDigits(boolean payload) {
+        int bits = payload ? trailingBits() : coefficientBits();
+        int p = precision(width) - (payload ? 1 : 0);
+        // the steering form supplies the two implicit bits 10 above the stored high bit
+        byte[] digits = new byte[bits / 3 + 3];
+        if (!payload && steered()) {
+            digits[0] = 4;
+        }
+        int count = 1;
+        while (bits > 0) {
+            int take = Math.min(bits, 32);
+            bits -= take;
+            count = append(digits, count, 1L << take, field(bits, take) & 0xFFFF_FFFFL);
+        }
+        return count > p ? new byte[1] : Arrays.copyOf(digits, count);
+    }
+
+    private byte[] dpdDigits(boolean payload) {
         int g = field(width - 6, 5);
         byte[] digits = new byte[precision(width)];
-        digits[digits.length - 1] = (byte) (g < 24 ? g & 7 : 8 | (g & 1));
+        if (!payload) {
+            digits[digits.length - 1] = (byte) (g < 24 ? g & 7 : 8 | (g & 1));
+        }
         for (int i = 0, bit = 0; i < digits.length - 1; i += 3, bit += 10) {
             int group = DECODE[field(bit, 10)];
             digits[i]     = (byte) (group % 10);
@@ -186,13 +221,39 @@ public final class DecimalN extends Decimal {
         int high = w >= 34 ? 1 : (int) (((3L << (w - 1)) + delta) >>> w);
         n.putCoefficient(negative, digits, high);
         for (int i = 0; i < w; ++i) {
-            n.put(width - 6 - w + i, (int) (delta & 1) ^ (i == w - 1 ? 1 : 0));
+            n.put(n.coefficientBits() + i, (int) (delta & 1) ^ (i == w - 1 ? 1 : 0));
             delta >>= 1;
         }
         return n;
     }
 
     private void putCoefficient(boolean negative, byte[] digits, int high) {
+        int t = trailingBits();
+        long[] words = new long[(t + 4 + 63) >>> 6];
+        for (int i = digits.length; i > 0;) {
+            int group = 0;
+            int scale = 1;
+            for (int j = 0; j < 9 && i > 0; ++j) {
+                group = group * 10 + digits[--i];
+                scale *= 10;
+            }
+            IntN.multiplyAdd(words, scale, group);
+        }
+
+        boolean steer = width <= 64 && words[0] >= 1L << (t + 3);
+        int bits = t + (steer ? 1 : 3);
+        for (int i = 0; i < bits; i += 32) {
+            int take = Math.min(bits - i, 32);
+            int value = (int) (words[i >>> 6] >>> (i & 63));
+            put(i, value & (-1 >>> (32 - take)));
+        }
+        put(width - 3, (negative ? 4 : 0) | (steer ? 3 : high));
+        if (steer) {
+            put(width - 5, high);
+        }
+    }
+
+    private void putDPD(boolean negative, byte[] digits, int high) {
         int p = precision(width);
         int leading = digits.length == p ? digits[p - 1] : 0;
         int g = leading < 8 ? high << 3 | leading : 24 | high << 1 | (leading & 1);
@@ -207,6 +268,37 @@ public final class DecimalN extends Decimal {
             }
             put(bit, ENCODE[group]);
         }
+    }
+
+    static long[] transcode(long[] words, boolean toDPD) {
+        DecimalN source = new DecimalN(words.length * 64, words);
+        int width = source.width;
+        DecimalN result = new DecimalN(width, new long[words.length]);
+        int g = source.field(width - 6, 5);
+        if (g == 30) {
+            result.words[0] = words[0] & 0xFC00_0000_0000_0000L;
+            return result.words;
+        }
+
+        boolean payload = g == 31;
+        int high = g < 24 ? g >>> 3 : (g >>> 1) & 3;
+        if (toDPD) {
+            result.putDPD(source.isSigned(), source.binaryDigits(payload), high);
+        } else {
+            result.putCoefficient(source.isSigned(), source.dpdDigits(payload), high);
+        }
+
+        if (payload) {
+            result.put(width - 6, 31);
+        } else {
+            // retain the biased exponent bit for bit, even when wider than a long
+            int from = toDPD ? source.coefficientBits() : source.trailingBits();
+            int to   = toDPD ? result.trailingBits() : result.coefficientBits();
+            for (int i = 0; i < width / 16 + 4; ++i) {
+                result.put(to + i, source.field(from + i, 1));
+            }
+        }
+        return result.words;
     }
 
     /**
@@ -1117,11 +1209,11 @@ public final class DecimalN extends Decimal {
         DecimalN result = new DecimalN(width, new long[words.length]);
         int p = precision(width);
         int w = width / 16 + 4;
-        int start = width - 6 - w;
         if (isInfinite()) {
             byte[] largest = new byte[p];
             Arrays.fill(largest, (byte) 9);
             result.putCoefficient(negative, largest, 2);
+            int start = result.coefficientBits();
             for (int i = 0; i < w; ++i) {
                 result.put(start + i, 1);
             }
@@ -1134,6 +1226,7 @@ public final class DecimalN extends Decimal {
         }
 
         // Fill the coefficient without reducing the biased exponent below zero.
+        int start = coefficientBits();
         int g = field(width - 6, 5);
         int high = g < 24 ? g >>> 3 : (g >>> 1) & 3;
         int available = high;

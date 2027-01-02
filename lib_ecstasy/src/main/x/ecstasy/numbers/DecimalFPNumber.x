@@ -31,15 +31,11 @@
 
     @Override
     Signum sign.get() {
-        // The leading digit is zero only if G0:G1 is not 11 and G2:G4 is 000.
-        // Ignore the exponent and check the remaining digits in the trailing significand.
-        Bit[] encoding = bits;
-        if ((encoding[1] == 1 && encoding[2] == 1)
-                || encoding[3] == 1 || encoding[4] == 1 || encoding[5] == 1
-                || encoding.indexOf(1, encoding.size - significandBitLength)) {
-            return encoding[0] == 1 ? Negative : Positive;
+        // A non-canonical BID coefficient also represents zero.
+        if (finite && significand.sign == Zero) {
+            return Zero;
         }
-        return Zero;
+        return negative ? Negative : Positive;
     }
 
     // ----- FPNumber properties -------------------------------------------------------------------

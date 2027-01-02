@@ -42,6 +42,12 @@ module TestDecimalArithmetic {
         assert b / new DecN("2") == new DecN("1.25");
         (Boolean negative, IntN sig, IntN exp) = a.split();
         assert !negative && sig == 15 && exp == -1;
+
+        // Even when the exponent is too wide for an Int, the coefficient determines zero.
+        assert new DecN(new Byte[128](0)).sign == Zero;
+        assert new DecN(new Byte[128](i -> i == 127 ? 1 : 0)).sign == Positive;
+        assert new DecN(#ECB89680).sign == Zero;
+
         assert new DecN("10.1").round() == new DecN("10");
         assert new DecN("10.5").round() == new DecN("11");
         assert new DecN("-10.5").round() == new DecN("-11");

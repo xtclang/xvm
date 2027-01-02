@@ -186,21 +186,14 @@ record FloatingPointLiteral(boolean negative, PackedInteger significand, int dec
         }
 
         int exp = bias + (n.equals(ZERO) ? 0 : q);
-        int shift = 0;
-        PackedInteger bits = ZERO;
-        for (int i = 1; i < precision; i += 3) {
-            PackedInteger[] qr = n.divrem(PackedInteger.valueOf(1000));
-            int declet = Decimal.intToDeclet(qr[1].getInt());
-            bits = bits.or(PackedInteger.valueOf(declet).shl(shift));
-            shift += 10;
-            n = qr[0];
+        int trailing = 10 * ((precision - 1) / 3);
+        int shift = trailing + 3;
+        int header = (negative ? 4 << exponentBits : 0) | exp;
+        if (n.cmp(ONE.shl(shift)) >= 0) {
+            shift -= 2;
+            header = (negative ? 16 << exponentBits : 0) | (12 << exponentBits) | exp;
+            n = n.sub(ONE.shl(shift + 2));
         }
-
-        int leading = n.getInt();
-        int top = exp >>> exponentBits;
-        int combo = leading < 8 ? top << 3 | leading : 0b11000 | top << 1 | (leading & 1);
-        int header = ((negative ? 32 : 0) | combo) << exponentBits
-                | (exp & ((1 << exponentBits) - 1));
-        return bits.or(PackedInteger.valueOf(header).shl(shift));
+        return PackedInteger.valueOf(header).shl(shift).or(n);
     }
 }

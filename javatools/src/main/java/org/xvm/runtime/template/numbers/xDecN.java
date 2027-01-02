@@ -15,6 +15,8 @@ import org.xvm.runtime.template.xException;
 
 import org.xvm.type.DecimalN;
 
+import org.xvm.util.PackedInteger;
+
 /**
  * Native DecN support. Each value carries its own interchange width.
  */
@@ -26,6 +28,23 @@ public class xDecN extends BaseDecFP {
         if (fInstance) {
             INSTANCE = this;
         }
+    }
+
+    @Override
+    public void initNative() {
+        super.initNative();
+        markNativeProperty("significand");
+    }
+
+    @Override
+    public int invokeNativeGet(Frame frame, String name, ObjectHandle hTarget, int iReturn) {
+        if (name.equals("significand")) {
+            // Reading the coefficient must not require the exponent to fit in an int.
+            DecimalN value = (DecimalN) ((DecimalHandle) hTarget).getValue();
+            return frame.assignValue(iReturn,
+                    xIntN.INSTANCE.makeInt(new PackedInteger(value.getSignificand())));
+        }
+        return super.invokeNativeGet(frame, name, hTarget, iReturn);
     }
 
     @Override

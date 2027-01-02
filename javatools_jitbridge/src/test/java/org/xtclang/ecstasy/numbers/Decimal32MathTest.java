@@ -28,20 +28,21 @@ import static org.xtclang.ecstasy.numbers.Dec32.$sub;
 class Decimal32MathTest {
     @Test
     void interchange() {
-        assertEquals(0x2250_0000, $ZERO);
-        assertEquals(0x2250_0001, $ONE);
+        assertEquals(0x3280_0000, $ZERO);
+        assertEquals(0x3280_0001, $ONE);
         assertEquals(0x7800_0000, $POS_INFINITY);
         assertEquals(0xFC00_0000, $neg($NaN));
-        assertEquals(0x77F3_FCFF, $parse("9.999999E96"));
+        assertEquals(0x77F8_967F, $parse("9.999999E96"));
         assertEquals(1, $parse("1E-101"));
         assertEquals(0x8000_0000, $parse("-0E-101"));
-        assertEquals(0xA230_00A3, $parse("-1.23"));
+        assertEquals(0xB180_007B, $parse("-1.23"));
 
         // all 1024 declets decode, including the 24 redundant forms of 888 through 999
         for (int i = 0; i < 1024; ++i) {
-            int raw = $ZERO | i;
+            int raw = Number.convDPDtoD32(0x2250_0000 | i);
             int canonical = (i & 0x6E) == 0x6E ? i & 255 : i;
-            assertEquals($ZERO | canonical, Dec32.$fromLong(Dec32.$significand(raw)));
+            assertEquals(0x2250_0000 | canonical, Number.convD32toDPD(raw));
+            assertEquals(raw, Dec32.$fromLong(Dec32.$significand(raw)));
         }
         for (int q = -101; q <= 90; ++q) {
             for (int leading = 0; leading <= 9; ++leading) {

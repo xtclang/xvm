@@ -70,10 +70,16 @@ class FPNumberTests {
         checkZeros(Dec128.zero(), -Dec128.zero());
 
         // Zeros with the maximum encoded exponent for each decimal width.
-        checkZeros(new Dec32(#43F00000), new Dec32(#C3F00000));
-        checkZeros(new Dec64(#43FC000000000000), new Dec64(#C3FC000000000000));
-        checkZeros(new Dec128(#43FFC000000000000000000000000000),
-                   new Dec128(#C3FFC000000000000000000000000000));
+        checkZeros(new Dec32(#5F800000), new Dec32(#DF800000));
+        checkZeros(new Dec64(#5FE0000000000000), new Dec64(#DFE0000000000000));
+        checkZeros(new Dec128(#5FFE0000000000000000000000000000),
+                   new Dec128(#DFFE0000000000000000000000000000));
+
+        // The first out-of-range coefficient in each BID format denotes zero.
+        checkZeros(new Dec32(#6CB89680), new Dec32(#ECB89680));
+        checkZeros(new Dec64(#6C7386F26FC10000), new Dec64(#EC7386F26FC10000));
+        checkZeros(new Dec128(#3041ED09BEAD87C0378D8E6400000000),
+                   new Dec128(#B041ED09BEAD87C0378D8E6400000000));
     }
 
     void checkZeros(FPNumber plus, FPNumber minus) {

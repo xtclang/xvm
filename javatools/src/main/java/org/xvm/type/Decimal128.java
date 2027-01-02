@@ -500,8 +500,8 @@ public class Decimal128
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof Decimal128 that &&
-            this.m_nHBits == that.m_nHBits & that.m_nLBits == that.m_nLBits;
+        return obj instanceof Decimal128 that
+                && m_nHBits == that.m_nHBits && m_nLBits == that.m_nLBits;
     }
 
     @Override
@@ -558,13 +558,7 @@ public class Decimal128
 
         // get the raw significand
         BigInteger bint = dec.unscaledValue().abs();
-        if (bint.bitLength() > 114) {
-            // we have 113 bits for the significand, and the bitLength of a big integer includes an
-            // extra bit for a sign, so we know if the big integer needs more than 114 bits, that
-            // we can't translate that into a declet-based form that uses no more than 113 bits;
-            // note that we could still overflow, but we'll detect that only when we're done making
-            // all of the declets (because there should only be a single decimal digit value 0..9
-            // left at that point)
+        if (bint.compareTo(POWERS[34]) >= 0) {
             throw new ArithmeticException("significand is >34 digits: " + bint);
         }
 
@@ -574,60 +568,11 @@ public class Decimal128
             throw new ArithmeticException("biased exponent is out of range [0,12288): " + nExp);
         }
 
-        // now we're ready to produce the bits, starting with the 11 declets
-        long nHBits = 0;
-        long nLBits = 0;
-        for (int i = 0; i < 11 && bint.signum() > 0; ++i) {
-            BigInteger[] abintDivRem = bint.divideAndRemainder(BIGINT_THOUSAND);
-            BigInteger   bintTriad   = abintDivRem[1];
-
-            int nDeclet = intToDeclet(bintTriad.intValue());
-            if (i < 6) {
-                nLBits |= ((long) nDeclet) << (i * 10);
-            } else if (i == 6) {
-                // split the declet across the high and low bits
-                nLBits |= ((long) nDeclet) << 60;
-                nHBits  = nDeclet >>> 4;            // rightmost 4 bits are in the "low bits" long
-            } else {
-                // declet 7 starts at bit 6 of the "high bits" long
-                nHBits |= ((long) nDeclet) << ((i - 7) * 10 + 6);
-            }
-
-            bint = abintDivRem[0];
-        }
-
-        // store the least significant 12 bits of the exponent into the combo field starting at G5
-        nHBits |=  (nExp & 0xFFFL) << 46;
-
-        // get remaining significand
-        int nSigRem = bint.intValueExact();
-        if (nSigRem > 9) {
-            throw new ArithmeticException("significand is >34 digits: " + dec.unscaledValue().abs());
-        }
-
-        // remaining significand of 8 or 9 is stored in G4 as 0 or 1, with remaining exponent stored
-        // in G2-G3, and G0-G1 both set to 1; otherwise, remaining significand (3 bits) is stored in
-        // G2-G4 with remaining exponent stored in G0-G1
-        int nGBits = nSigRem >= 8                                   // G01234
-                ? (0b11000 | (nSigRem & 0b00001) | ((nExp & 0b110000000_00000) >>> 11))
-                : (          (nSigRem & 0b00111) | ((nExp & 0b110000000_00000) >>>  9));
-        nHBits |= ((long) nGBits) << G4_SHIFT;
-
-        // store the sign bit
-        if (fNeg) {
-            nHBits |= SIGN_BIT;
-        }
-
-        m_nHBits = nHBits;
-        m_nLBits = nLBits;
+        m_nHBits = (fNeg ? SIGN_BIT : 0) | (long) nExp << 49 | bint.shiftRight(64).longValue();
+        m_nLBits = bint.longValue();
     }
 
     // ----- constants -----------------------------------------------------------------------------
-
-    /**
-     * One thousand, in a BigInteger format.
-     */
-    private static final BigInteger BIGINT_THOUSAND     = BigInteger.valueOf(1000);
 
     /**
      * The sign bit for the high 64 bits of a 128-bit IEEE 754 decimal.
@@ -664,22 +609,22 @@ public class Decimal128
     /**
      * The decimal value for zero.
      */
-    public static final Decimal128  POS_ZERO            = new Decimal128(0x2208000000000000L, 0);
+    public static final Decimal128  POS_ZERO            = new Decimal128(0x3040000000000000L, 0);
 
     /**
      * The decimal value for negative zero.
      */
-    public static final Decimal128  NEG_ZERO            = new Decimal128(0xA208000000000000L, 0);
+    public static final Decimal128  NEG_ZERO            = new Decimal128(0xB040000000000000L, 0);
 
     /**
      * The decimal value for positive one (1).
      */
-    public static final Decimal128  POS_ONE             = new Decimal128(0x2208000000000000L, 1);
+    public static final Decimal128  POS_ONE             = new Decimal128(0x3040000000000000L, 1);
 
     /**
      * The decimal value for negative one (-1).
      */
-    public static final Decimal128  NEG_ONE             = new Decimal128(0xA208000000000000L, 1);
+    public static final Decimal128  NEG_ONE             = new Decimal128(0xB040000000000000L, 1);
 
     /**
      * The decimal value for Not-A-Number (NaN).
@@ -725,7 +670,7 @@ public class Decimal128
 
     public static final long POS_INFINITY_HIGH = G0_G4_INF;
     public static final long NaN_HIGH          = G0_G4_NAN;
-    public static final long POS_ZERO_MS64BITS = 0x2208000000000000L;
+    public static final long POS_ZERO_MS64BITS = 0x3040000000000000L;
 
     // ----- IEEE 754 decimal128 interchange format ------------------------------------------------
 
@@ -743,11 +688,10 @@ public class Decimal128
     public static final int MIN_EXPONENT           = -BIAS;
     public static final int MAX_EXPONENT           = EMAX - PRECISION + 1;
 
-    // Keep the six low declets (18 decimal digits) together. The seventh declet straddles
-    // the two words. The upper limb holds the other 16 digits, including the leading digit.
+    // Arithmetic splits the binary coefficient into upper and lower limbs at 10^18.
     private static final long BASE  = 1_000_000_000_000_000_000L;
     private static final long LIMIT =    10_000_000_000_000_000L;
-    private static final long MASK  = (1L << 46) - 1;
+    static final long TRAILING_MASK = (1L << 46) - 1;
 
     private static final BigInteger[] POWERS = new BigInteger[104];
 
@@ -788,21 +732,41 @@ public class Decimal128
         return (hi & NaN_HIGH) == NaN_HIGH;
     }
 
+    private static final long STEERING = 0x6000_0000_0000_0000L;
+    private static final long COEFFICIENT = (1L << 49) - 1;
+
+    private static boolean validCoefficient(long lo, long hi) {
+        // 10^34 - 1 fits in 113 bits; the steering form always exceeds it
+        long high = hi & COEFFICIENT;
+        return (hi & STEERING) != STEERING && (high < 0x1ED09_BEAD_87C0L
+                || high == 0x1ED09_BEAD_87C0L
+                        && Long.compareUnsigned(lo, 0x378D_8E63_FFFF_FFFFL) <= 0);
+    }
+
+    static long payloadLow(long lo, long hi) {
+        return validPayload(lo, hi) ? low(lo, hi & TRAILING_MASK) : 0;
+    }
+
+    private static boolean validPayload(long lo, long hi) {
+        // a decimal128 NaN carries at most 33 digits
+        long high = hi & TRAILING_MASK;
+        return high < 0x314D_C644_8D93L
+                || high == 0x314D_C644_8D93L
+                        && Long.compareUnsigned(lo, 0x38C1_5B09_FFFF_FFFFL) <= 0;
+    }
+
     public static boolean isZero(long lo, long hi) {
-        int g = (int) (hi >>> 58) & 31;
-        return lo == 0 && (hi & MASK) == 0 && g < 24 && (g & 7) == 0;
+        return finite(hi) && (lo == 0 && (hi & COEFFICIENT) == 0 || !validCoefficient(lo, hi));
     }
 
     public static boolean isCanonical(long lo, long hi) {
+        if (finite(hi)) {
+            return validCoefficient(lo, hi);
+        }
         if (infinite(hi)) {
             return lo == 0 && (hi & Long.MAX_VALUE) == POS_INFINITY_HIGH;
         }
-        if (nan(hi) && (hi & ~(SIGN_BIT | NaN_HIGH | MASK)) != 0) {
-            return false;
-        }
-        long t = hi << 4 | lo >>> 60;
-        return encode(low(lo)) == (lo & ((1L << 60) - 1))
-                && encode(decode(0, t)) == (t & ((1L << 50) - 1));
+        return (hi & ~(SIGN_BIT | NaN_HIGH | TRAILING_MASK)) == 0 && validPayload(lo, hi);
     }
 
     public static int signum(long lo, long hi) {
@@ -811,7 +775,7 @@ public class Decimal128
 
     public static boolean isSubnormal(long lo, long hi) {
         return finite(hi) && !isZero(lo, hi)
-                && getExponent(hi) + digits(upper(lo, hi), low(lo)) <= EMIN;
+                && getExponent(hi) + digits(upper(lo, hi), low(lo, hi)) <= EMIN;
     }
 
     public static boolean isNormal(long lo, long hi) {
@@ -819,18 +783,52 @@ public class Decimal128
     }
 
     public static int getExponent(long hi) {
+        ensureFiniteHighBits(hi);
+        int shift = (hi & STEERING) == STEERING ? 47 : 49;
+        return (int) ((hi >>> shift) & 0x3FFF) - BIAS;
+    }
+
+    public static long upper(long lo, long hi) {
+        if (!validCoefficient(lo, hi)) {
+            return 0;
+        }
+
+        // Estimate floor(c / 10^18) using the top 63 bits and floor(2^114 / 10^18).
+        // Both truncations round down; their combined error is less than one.
+        long top = (hi & COEFFICIENT) << 14 | lo >>> 50;
+        long upper = Math.multiplyHigh(top, 20_769_187_434_139_310L);
+        return lo - upper * BASE >= BASE ? upper + 1 : upper;
+    }
+
+    public static long low(long lo, long hi) {
+        return validCoefficient(lo, hi) ? lo - upper(lo, hi) * BASE : 0;
+    }
+
+    public static long pack(HighWord out, boolean negative, long upper, long lower, int q) {
+        assert upper >= 0 && upper < LIMIT && lower >= 0 && lower < BASE;
+        assert q >= MIN_EXPONENT && q <= MAX_EXPONENT;
+
+        long lo = upper * BASE + lower;
+        long hi = Math.multiplyHigh(upper, BASE) + (Long.compareUnsigned(lo, lower) < 0 ? 1 : 0);
+        out.setHigh((negative ? SIGN_BIT : 0) | (long) (q + BIAS) << 49 | hi);
+        return lo;
+    }
+
+    // ----- DPD interchange -----------------------------------------------------------------------
+
+    static int dpdExponent(long hi) {
         int g = (int) (ensureFiniteHighBits(hi) >>> 58) & 31;
         int e = g < 24 ? g >>> 3 : (g >>> 1) & 3;
         return (e << 12 | (int) (hi >>> 46) & 4095) - BIAS;
     }
 
-    public static long upper(long lo, long hi) {
+    static long dpdUpper(long lo, long hi) {
         int  g = (int) (hi >>> 58) & 31;
         long c = g < 24 ? g & 7 : 8 | (g & 1);
         return decode(c, hi << 4 | lo >>> 60);
     }
 
-    public static long low(long lo) {
+    static long dpdLow(long lo) {
         return decode(DECODE[(int) (lo >>> 50) & 1023], lo);
     }
 
@@ -851,7 +849,7 @@ public class Decimal128
         return t;
     }
 
-    public static long pack(HighWord out, boolean negative, long upper, long lower, int q) {
+    static long packDPD(HighWord out, boolean negative, long upper, long lower, int q) {
         assert upper >= 0 && upper < LIMIT && lower >= 0 && lower < BASE;
         assert q >= MIN_EXPONENT && q <= MAX_EXPONENT;
         int  e = q + BIAS;
@@ -862,15 +860,19 @@ public class Decimal128
         return t << 60 | encode(lower);
     }
 
+    // ----- special values ------------------------------------------------------------------------
+
     public static long special(HighWord out, boolean negative, long header) {
         out.setHigh(header | (negative ? SIGN_BIT : 0));
         return 0;
     }
 
     private static long payload(HighWord out, long lo, long hi) {
-        long t = encode(decode(0, hi << 4 | lo >>> 60));
-        out.setHigh((hi & SIGN_BIT) | NaN_HIGH | t >>> 4);
-        return t << 60 | encode(low(lo));
+        if (!validPayload(lo, hi)) {
+            return special(out, hi < 0, NaN_HIGH);
+        }
+        out.setHigh(hi & (SIGN_BIT | NaN_HIGH | TRAILING_MASK));
+        return lo;
     }
 
     private static long propagate(HighWord out, long xl, long xh, long yl, long yh) {
@@ -878,7 +880,7 @@ public class Decimal128
     }
 
     public static long canonical(HighWord out, long lo, long hi) {
-        return finite(hi) ? pack(out, hi < 0, upper(lo, hi), low(lo), getExponent(hi))
+        return finite(hi) ? pack(out, hi < 0, upper(lo, hi), low(lo, hi), getExponent(hi))
                 : nan(hi) ? payload(out, lo, hi)
                 : special(out, hi < 0, POS_INFINITY_HIGH);
     }
@@ -904,7 +906,7 @@ public class Decimal128
 
     public static BigInteger getSignificand(long lo, long hi) {
         ensureFiniteHighBits(hi);
-        return coefficient(upper(lo, hi), low(lo));
+        return coefficient(upper(lo, hi), low(lo, hi));
     }
 
     private static long pack(HighWord out, boolean negative, BigInteger c, int q) {
@@ -1010,11 +1012,11 @@ public class Decimal128
         int qx = getExponent(xh);
         int qy = getExponent(yh);
         if (qx < qy) {
-            return addFinite(out, yh < 0, upper(yl, yh), low(yl), qy,
-                    xh < 0, upper(xl, xh), low(xl), qx);
+            return addFinite(out, yh < 0, upper(yl, yh), low(yl, yh), qy,
+                    xh < 0, upper(xl, xh), low(xl, xh), qx);
         }
-        return addFinite(out, xh < 0, upper(xl, xh), low(xl), qx,
-                yh < 0, upper(yl, yh), low(yl), qy);
+        return addFinite(out, xh < 0, upper(xl, xh), low(xl, xh), qx,
+                yh < 0, upper(yl, yh), low(yl, yh), qy);
     }
 
     public static long sub(HighWord out, long xl, long xh, long yl, long yh) {
@@ -1095,8 +1097,8 @@ public class Decimal128
         int q = getExponent(xh) + getExponent(yh);
         long ah = upper(xl, xh);
         long bh = upper(yl, yh);
-        long a = low(xl);
-        long b = low(yl);
+        long a = low(xl, xh);
+        long b = low(yl, yh);
         // When only one operand has an upper limb, its contribution to the product
         // goes entirely into the upper limb. Split the low limbs at 10^9 to keep the
         // cross products and their sum in a signed long.
@@ -1155,9 +1157,9 @@ public class Decimal128
         }
 
         long ah = upper(xl, xh);
-        long al = low(xl);
+        long al = low(xl, xh);
         long bh = upper(yl, yh);
-        long bl = low(yl);
+        long bl = low(yl, yh);
 
         // Normalize both coefficients to 34 digits, so 0.1 < a/b < 10. Bring down
         // eight digits, then nine at a time. This gives 35 or 36 digits including
@@ -1305,8 +1307,8 @@ public class Decimal128
         int q = getExponent(yh);
         int gap = getExponent(xh) - q;
         if (gap == 0) {
-            return alignedRemainder(out, xh < 0, upper(xl, xh), low(xl),
-                    upper(yl, yh), low(yl), q, nearest);
+            return alignedRemainder(out, xh < 0, upper(xl, xh), low(xl, xh),
+                    upper(yl, yh), low(yl, yh), q, nearest);
         }
         if (gap < -PRECISION) {
             return canonical(out, xl, xh);
@@ -1396,8 +1398,8 @@ public class Decimal128
             int q = getExponent(yh);
             int gap = getExponent(xh) - q;
             long ah = upper(xl, xh);
-            long al = low(xl);
-            long b = low(yl);
+            long al = low(xl, xh);
+            long b = low(yl, yh);
             if (gap < 0) {
                 if (-gap > 18 - digits(b)) {
                     return modWide(out, xl, xh, yl, yh);
@@ -1477,7 +1479,7 @@ public class Decimal128
 
     private static long roundTo(long lo, long hi, HighWord out, int q, RoundingMode direction) {
         long upper = upper(lo, hi);
-        long lower = low(lo);
+        long lower = low(lo, hi);
         int drop = q - getExponent(hi);
         if (drop == 0 || (upper | lower) == 0) {
             return pack(out, hi < 0, upper, lower, q);
@@ -1503,7 +1505,7 @@ public class Decimal128
             return canonical(out, lo, hi);
         }
         int q = getExponent(hi) + Math.clamp(n, -2 * BIAS, 2 * BIAS);
-        return reduce(out, hi < 0, upper(lo, hi), low(lo), q);
+        return reduce(out, hi < 0, upper(lo, hi), low(lo, hi), q);
     }
 
     public static long nextUp(long lo, long hi, HighWord out) {
@@ -1528,7 +1530,7 @@ public class Decimal128
             return pack(out, !up, 0, 1, MIN_EXPONENT);
         }
         long upper = upper(lo, hi);
-        long lower = low(lo);
+        long lower = low(lo, hi);
         int q = getExponent(hi);
         int shift = Math.min(q - MIN_EXPONENT, PRECISION - digits(upper, lower));
         q -= shift;
@@ -1628,8 +1630,8 @@ public class Decimal128
         if ((xh ^ yh) < 0 || isZero(yl, yh)) {
             return sign;
         }
-        return sign * compareMagnitude(upper(xl, xh), low(xl), getExponent(xh),
-                upper(yl, yh), low(yl), getExponent(yh));
+        return sign * compareMagnitude(upper(xl, xh), low(xl, xh), getExponent(xh),
+                upper(yl, yh), low(yl, yh), getExponent(yh));
     }
 
     /**
@@ -1669,7 +1671,7 @@ public class Decimal128
             return rank(hi);
         }
         long upper = upper(lo, hi);
-        long lower = low(lo);
+        long lower = low(lo, hi);
         int q = getExponent(hi);
         while (lower % 10 == 0) {
             lower = lower / 10 + (upper % 10) * (BASE / 10);
@@ -1784,7 +1786,7 @@ public class Decimal128
     }
 
     public static int stringLength(long lo, long hi) {
-        return finite(hi) ? length(hi < 0, digits(upper(lo, hi), low(lo)), getExponent(hi))
+        return finite(hi) ? length(hi < 0, digits(upper(lo, hi), low(lo, hi)), getExponent(hi))
                            : toString(lo, hi).length();
     }
 
@@ -1805,7 +1807,7 @@ public class Decimal128
         }
         int  q     = getExponent(hi);
         long upper = upper(lo, hi);
-        long c     = low(lo);
+        long c     = low(lo, hi);
         if (q == 0 && upper == 0) {
             return negative && c == 0 ? "-0" : Long.toString(negative ? -c : c);
         }

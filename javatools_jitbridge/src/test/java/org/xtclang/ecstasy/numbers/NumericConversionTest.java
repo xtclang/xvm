@@ -37,7 +37,9 @@ class NumericConversionTest {
                 assertTrue(Modifier.isStatic(method.getModifiers()));
                 assertTrue(Modifier.isPublic(method.getModifiers()));
                 assertTrue(methods.add(method.getName()), method.getName());
-                checkOne(method);
+                if (!method.getName().contains("DPD")) {
+                    checkOne(method);
+                }
             }
         }
         for (String from : codes) {
@@ -47,6 +49,10 @@ class NumericConversionTest {
                     assertTrue(methods.remove(method), method);
                 }
             }
+        }
+        for (String decimal : new String[] {"D32", "D64", "D128", "DN"}) {
+            assertTrue(methods.remove("conv" + decimal + "toDPD"));
+            assertTrue(methods.remove("convDPDto" + decimal));
         }
         assertTrue(methods.isEmpty());
     }
@@ -248,7 +254,7 @@ class NumericConversionTest {
         long lo = Number.convB128toD128(1, 0, ctx);
         assertEquals(-4999, Dec128.$getExponent(ctx.i0));
         assertEquals(6_475_175_119_438_025L, Dec128.$upper(lo, ctx.i0));
-        assertEquals(110_924_438_958_227_647L, Dec128.$low(lo));
+        assertEquals(110_924_438_958_227_647L, Dec128.$low(lo, ctx.i0));
         assertEquals(1, Number.convD128toB128(lo, ctx.i0, ctx));
         assertEquals(0, ctx.i0);
 

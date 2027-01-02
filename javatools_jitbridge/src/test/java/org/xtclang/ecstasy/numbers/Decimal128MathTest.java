@@ -52,8 +52,10 @@ class Decimal128MathTest {
         Bits zero = parse("0");
         Bits x = parse("888");
         assertTrue(Dec128.$isCanonical(x.lo, x.hi));
-        assertFalse(Dec128.$isCanonical(x.lo | 0x300, x.hi));
-        assertEquals(x, result(Dec128.$canonical(ctx, x.lo | 0x300, x.hi)));
+        long over = 0x378D_8E64_0000_0000L; // 10^34 is one past the largest coefficient
+        long hi   = 0x3041_ED09_BEAD_87C0L;
+        assertFalse(Dec128.$isCanonical(over, hi));
+        assertEquals(zero, result(Dec128.$canonical(ctx, over, hi)));
         assertFalse(Dec128.$isCanonical(1, Dec128.$POS_INFINITY_HIGH));
         assertFalse(Dec128.$isCanonical(0, Dec128.$NaN_HIGH | 1L << 50));
         assertEquals(0, Dec128.$signum(zero.lo, zero.hi));
@@ -64,13 +66,12 @@ class Decimal128MathTest {
 
     @Test
     void interchange() {
-        assertEquals(new Bits(0, 0x2208_0000_0000_0000L), parse("0"));
-        assertEquals(new Bits(1, 0x2208_0000_0000_0000L), parse("1"));
-        // the declet for 123 spans bits 60 through 69
-        assertEquals(new Bits(0x3000_0000_0000_0000L, 0x2208_0000_0000_000AL),
+        assertEquals(new Bits(0, 0x3040_0000_0000_0000L), parse("0"));
+        assertEquals(new Bits(1, 0x3040_0000_0000_0000L), parse("1"));
+        assertEquals(new Bits(0xAAF7_C851_6D0C_0000L, 0x3040_0000_0000_0006L),
                 parse("123000000000000000000"));
         assertEquals(new Bits(1, 0), parse("1E-6176"));
-        assertEquals(new Bits(0xF3FC_FF3F_CFF3_FCFFL, 0x77FF_CFF3_FCFF_3FCFL),
+        assertEquals(new Bits(0x378D_8E63_FFFF_FFFFL, 0x5FFF_ED09_BEAD_87C0L),
                 parse("9.999999999999999999999999999999999E6144"));
 
         for (int q : new int[] {-6176, -6143, -1, 0, 1, 6111}) {
@@ -98,17 +99,18 @@ class Decimal128MathTest {
             int     bits32 = header << 25;
             long    bits64 = (long) header << 57;
             int     g      = (header >>> 1) & 31;
-            boolean zero   = g == 0 || g == 8 || g == 16;
+            boolean zero   = g < 24;
             assertEquals(zero, Dec32.$isZero(bits32));
             assertEquals(zero, Dec64.$isZero(bits64));
-            assertEquals(zero, Dec128.$isZero(0, bits64));
+            // the steering form is non-canonical in BID128 and denotes a zero coefficient
+            assertEquals(g < 30, Dec128.$isZero(0, bits64));
             assertEquals(g < 30, Dec64.finite$get$p(bits64, ctx));
             assertEquals(g == 30, Dec64.infinity$get$p(bits64, ctx));
             assertEquals(g == 31, Dec64.NaN$get$p(bits64, ctx));
 
             for (DecimalFPNumber value : new DecimalFPNumber[] {
                     Dec32.$box(bits32), Dec64.$box(bits64), Dec128.$box(0, bits64)}) {
-                assertEquals(zero, value.$isZero());
+                assertEquals(value instanceof Dec128 ? g < 30 : zero, value.$isZero());
                 assertEquals(g < 30, value.$isFinite());
                 assertEquals(g == 30, value.$isInfinite());
                 assertEquals(g == 31, value.$isNaN());

@@ -26,9 +26,11 @@ import org.xvm.asm.constants.ValueConstant;
 
 import org.xvm.compiler.Token;
 
+import org.xvm.type.Decimal;
 import org.xvm.type.Decimal128;
 import org.xvm.type.Decimal32;
 import org.xvm.type.Decimal64;
+import org.xvm.type.DecimalN;
 
 import org.xvm.util.PackedInteger;
 
@@ -129,6 +131,45 @@ public class FloatingConstantPoolTest {
             assertEquals((short) bits, brain.getBits());
         }
         assertStablePool(file);
+    }
+
+    @Test
+    public void decimalCoefficientsWithCollidingHashesStayDistinct() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool pool = file.getConstantPool();
+        Decimal128 one = Decimal128.POS_ONE;
+        Decimal128 twoTo32 = new Decimal128(one.getHighBits(), 1L << 32);
+
+        assertNotEquals(one, twoTo32);
+        assertNotEquals(pool.ensureDecConstant(one), pool.ensureDecConstant(twoTo32));
+        assertEquals(twoTo32, decimal(pool, "4294967296"));
+        assertStablePool(file);
+    }
+
+    @Test
+    public void decimalConstantsStoreBidBits() throws IOException {
+        FileStructure file = new FileStructure("test");
+        ConstantPool  pool = file.getConstantPool();
+
+        for (Decimal value : List.of(Decimal32.POS_ONE, Decimal64.POS_ONE, Decimal128.POS_ONE)) {
+            assertBidBytes(pool.ensureDecConstant(value), value.toByteArray());
+        }
+        for (int width : new int[] {32, 64, 128, 256}) {
+            byte[] bits = DecimalN.parse("-123.45", width).toByteArray();
+            assertBidBytes(pool.ensureDecNConstant(bits), bits);
+        }
+        assertStablePool(file);
+    }
+
+    private static void assertBidBytes(Constant constant, byte[] bits) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        constant.assemble(new DataOutputStream(bytes));
+        DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+        assertEquals(constant.getFormat().ordinal(), in.readUnsignedByte());
+        if (constant.getFormat() == Constant.Format.DecN) {
+            assertEquals(Integer.numberOfTrailingZeros(bits.length), in.readUnsignedByte());
+        }
+        assertArrayEquals(bits, in.readAllBytes());
     }
 
     @Test

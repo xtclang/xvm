@@ -382,8 +382,7 @@ public class Dec32 extends DecimalFPNumber {
     }
 
     /**
-     * Widen a decimal32 encoding without changing its quantum. The leading digit becomes
-     * the low digit of another declet and the biased exponent is always in [297, 488].
+     * Widen a decimal32 encoding without changing its quantum.
      */
     public static long $toDec64(int x) {
         return Number.convD32toD64(x);

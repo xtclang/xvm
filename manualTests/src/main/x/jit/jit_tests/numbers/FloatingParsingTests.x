@@ -77,7 +77,7 @@ class FloatingParsingTests {
     void testVariable() {
         assert new FloatN("1.5").toBitArray().toUInt16() == 0x3E00;
         assert new FloatN("0.1").toBitArray().toUInt64() == 0x3FB9_9999_9999_999A;
-        assert new DecN("1.5").toBitArray().toUInt32() == 0x2240_0015;
+        assert new DecN("1.5").toBitArray().toUInt32() == 0x3200_000F;
         assert new FloatN("-0") != new FloatN("0");
         assert new DecN("-0") != new DecN("0");
 

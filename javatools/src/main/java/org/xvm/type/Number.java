@@ -2545,11 +2545,7 @@ public final class Number {
                     ? Decimal64.NaN_BITS | (Decimal32.canonical(n) & Decimal32.TRAILING_MASK)
                     : Decimal64.POS_INFINITY_BITS);
         }
-        int g = Decimal32.combination(n);
-        int leading = g < 24 ? g & 7 : 8 + (g & 1);
-        int biased = Decimal32.exponent(n) + 398;
-        return sign | (1L << 61) | ((long) (biased & 255) << 50)
-                | (leading << 20) | (Decimal32.canonical(n) & Decimal32.TRAILING_MASK);
+        return Decimal64.pack(n < 0, Decimal32.significand(n), Decimal32.exponent(n));
     }
 
     public static long convD32toD128(int n, HighWord out) {
@@ -2657,9 +2653,11 @@ public final class Number {
             return Decimal32.of(n < 0, Decimal64.significand(n), Decimal64.exponent(n));
         }
         int sign = (int) (n >>> 32) & Integer.MIN_VALUE;
-        return sign | (Decimal64.isNaN(n)
-                ? Decimal32.NaN_BITS | ((int) Decimal64.canonical(n) & Decimal32.TRAILING_MASK)
-                : Decimal32.POS_INFINITY_BITS);
+        if (Decimal64.isNaN(n)) {
+            long payload = Decimal64.canonical(n) & Decimal64.TRAILING_MASK;
+            return sign | Decimal32.NaN_BITS | (int) (payload % 1_000_000);
+        }
+        return sign | Decimal32.POS_INFINITY_BITS;
     }
 
     public static long convD64toD128(long n, HighWord out) {
@@ -2758,7 +2756,8 @@ public final class Number {
     public static long convD128toB128(long lo, long hi, HighWord out) {
         boolean finite = Decimal128.finite(hi);
         return decimalToQuad(out, hi < 0, finite, Decimal128.nan(hi),
-                Decimal128.upper(lo, hi), Decimal128.low(lo), finite ? Decimal128.getExponent(hi) : 0);
+                Decimal128.upper(lo, hi), Decimal128.low(lo, hi),
+                finite ? Decimal128.getExponent(hi) : 0);
     }
 
     public static long[] convD128toBN(long lo, long hi) {
@@ -2877,6 +2876,118 @@ public final class Number {
 
     public static long convDNtoD128(long[] n, HighWord out) {
         throw new UnsupportedOperationException("convDNtoD128");
+    }
+
+    // ----- decimal interchange -------------------------------------------------------------------
+
+    /**
+     * Transcode raw Dec32 bits from binary integer decimal (BID) to densely packed decimal (DPD).
+     * These interchange conversions preserve the sign, quantum and NaN payload, canonicalizing
+     * redundant encodings and treating out-of-range BID coefficients and payloads as zero.
+     */
+    public static int convD32toDPD(int n) {
+        if (Decimal32.isFinite(n)) {
+            return Decimal32.packDPD(n < 0, Decimal32.significand(n), Decimal32.exponent(n));
+        }
+
+        int header = n & (Integer.MIN_VALUE | Decimal32.NaN_BITS);
+        int payload = n & Decimal32.TRAILING_MASK;
+        return Decimal32.isNaN(n) && payload < 1_000_000
+                ? header | Decimal32.encode(payload) : header;
+    }
+
+    /**
+     * Transcode raw Dec32 bits from DPD to BID.
+     */
+    public static int convDPDtoD32(int n) {
+        if (Decimal32.isFinite(n)) {
+            return Decimal32.pack(n < 0, Decimal32.dpdSignificand(n), Decimal32.dpdExponent(n));
+        }
+
+        int header = n & (Integer.MIN_VALUE | Decimal32.NaN_BITS);
+        return Decimal32.isNaN(n) ? header | Decimal32.dpdSignificand(n & Decimal32.TRAILING_MASK)
+                : header;
+    }
+
+    /**
+     * Transcode raw Dec64 bits from BID to DPD, as in {@link #convD32toDPD}.
+     */
+    public static long convD64toDPD(long n) {
+        if (Decimal64.isFinite(n)) {
+            return Decimal64.packDPD(n < 0, Decimal64.significand(n), Decimal64.exponent(n));
+        }
+
+        long header = n & (Long.MIN_VALUE | Decimal64.NaN_BITS);
+        long payload = n & Decimal64.TRAILING_MASK;
+        return Decimal64.isNaN(n) && payload < 1_000_000_000_000_000L
+                ? header | Decimal64.encode(payload) : header;
+    }
+
+    /**
+     * Transcode raw Dec64 bits from DPD to BID.
+     */
+    public static long convDPDtoD64(long n) {
+        if (Decimal64.isFinite(n)) {
+            return Decimal64.pack(n < 0, Decimal64.dpdSignificand(n), Decimal64.dpdExponent(n));
+        }
+
+        long header = n & (Long.MIN_VALUE | Decimal64.NaN_BITS);
+        return Decimal64.isNaN(n) ? header | Decimal64.dpdSignificand(n & Decimal64.TRAILING_MASK)
+                : header;
+    }
+
+    /**
+     * Transcode raw Dec128 bits from BID to DPD, as in {@link #convD32toDPD}.
+     */
+    public static long convD128toDPD(long lo, long hi, HighWord out) {
+        if (Decimal128.finite(hi)) {
+            return Decimal128.packDPD(out, hi < 0, Decimal128.upper(lo, hi), Decimal128.low(lo, hi),
+                    Decimal128.getExponent(hi));
+        }
+        if (Decimal128.infinite(hi)) {
+            return Decimal128.special(out, hi < 0, Decimal128.POS_INFINITY_HIGH);
+        }
+
+        lo = Decimal128.canonical(out, lo, hi);
+        long payload = out.getHigh() & Decimal128.TRAILING_MASK;
+        long bits = Decimal128.packDPD(out, hi < 0, Decimal128.upper(lo, payload),
+                Decimal128.low(lo, payload), -Decimal128.BIAS);
+        out.setHigh(out.getHigh() | Decimal128.NaN_HIGH);
+        return bits;
+    }
+
+    /**
+     * Transcode raw Dec128 bits from DPD to BID.
+     */
+    public static long convDPDtoD128(long lo, long hi, HighWord out) {
+        if (Decimal128.finite(hi)) {
+            return Decimal128.pack(out, hi < 0, Decimal128.dpdUpper(lo, hi), Decimal128.dpdLow(lo),
+                    Decimal128.dpdExponent(hi));
+        }
+        if (Decimal128.infinite(hi)) {
+            return Decimal128.special(out, hi < 0, Decimal128.POS_INFINITY_HIGH);
+        }
+
+        long payload = hi & Decimal128.TRAILING_MASK;
+        long bits = Decimal128.pack(out, hi < 0, Decimal128.dpdUpper(lo, payload),
+                Decimal128.dpdLow(lo), -Decimal128.BIAS);
+        out.setHigh(out.getHigh() | Decimal128.NaN_HIGH);
+        return bits;
+    }
+
+    /**
+     * Transcode BID to DPD using whole words in DecimalN's most-significant-first order.
+     * A single word is Dec64; use {@link #convD32toDPD} for a 32-bit value.
+     */
+    public static long[] convDNtoDPD(long[] n) {
+        return DecimalN.transcode(n, true);
+    }
+
+    /**
+     * Transcode DPD to BID using the same layout as {@link #convDNtoDPD}.
+     */
+    public static long[] convDPDtoDN(long[] n) {
+        return DecimalN.transcode(n, false);
     }
 
     // ----- binary128 -----------------------------------------------------------------------------
@@ -3168,17 +3279,19 @@ public final class Number {
         if (!Decimal128.finite(hi)) {
             if (small) {
                 int sign = hi < 0 ? Integer.MIN_VALUE : 0;
-                return sign | (Decimal128.nan(hi) ? Decimal32.NaN_BITS | (int) Decimal128.encode(Decimal128.low(lo) % 1_000_000)
-                                       : Decimal32.POS_INFINITY_BITS);
+                return sign | (Decimal128.nan(hi)
+                        ? Decimal32.NaN_BITS | (int) (Decimal128.payloadLow(lo, hi) % 1_000_000)
+                        : Decimal32.POS_INFINITY_BITS);
             }
             long sign = hi & Long.MIN_VALUE;
-            return sign | (Decimal128.nan(hi) ? Decimal64.NaN_BITS | Decimal128.encode(Decimal128.low(lo) % POW10[15])
-                                    : Decimal64.POS_INFINITY_BITS);
+            return sign | (Decimal128.nan(hi)
+                    ? Decimal64.NaN_BITS | Decimal128.payloadLow(lo, hi) % POW10[15]
+                    : Decimal64.POS_INFINITY_BITS);
         }
 
         int  q     = Decimal128.getExponent(hi);
         long upper = Decimal128.upper(lo, hi);
-        long c     = Decimal128.low(lo);
+        long c     = Decimal128.low(lo, hi);
         if (upper != 0) {
             // keep 18 digits so even decimal64 discards at least two; the low digit
             // carries the sticky bit without disturbing the rounding digit
@@ -3244,8 +3357,8 @@ public final class Number {
             throw invalidInteger(Decimal128.toString(lo, hi), signed, width);
         }
         try {
-            return decimalInteger(out, Decimal128.upper(lo, hi), Decimal128.low(lo), Decimal128.getExponent(hi),
-                    hi < 0, width, signed, checked, direction);
+            return decimalInteger(out, Decimal128.upper(lo, hi), Decimal128.low(lo, hi),
+                    Decimal128.getExponent(hi), hi < 0, width, signed, checked, direction);
         } catch (ArithmeticException e) {
             throw invalidInteger(Decimal128.toString(lo, hi), signed, width);
         }
@@ -3255,8 +3368,8 @@ public final class Number {
         if (!Decimal128.finite(hi) || !signed && hi < 0) {
             throw invalidInteger(Decimal128.toString(lo, hi), signed, 0);
         }
-        return decimalWords(Decimal128.upper(lo, hi), Decimal128.low(lo), Decimal128.getExponent(hi),
-                hi < 0, signed, direction);
+        return decimalWords(Decimal128.upper(lo, hi), Decimal128.low(lo, hi),
+                Decimal128.getExponent(hi), hi < 0, signed, direction);
     }
 
     private static long decimalInteger(HighWord out, long upper, long lower, int q, boolean negative,
@@ -3447,7 +3560,8 @@ public final class Number {
     private static long toBinary(int exponentBits, int fractionBits, long lo, long hi) {
         boolean finite = Decimal128.finite(hi);
         return binaryBits(exponentBits, fractionBits, hi < 0, finite, Decimal128.nan(hi),
-                Decimal128.upper(lo, hi), Decimal128.low(lo), finite ? Decimal128.getExponent(hi) : 0);
+                Decimal128.upper(lo, hi), Decimal128.low(lo, hi),
+                finite ? Decimal128.getExponent(hi) : 0);
     }
 
     private static long binaryBits(int exponentBits, int fractionBits, boolean negative,

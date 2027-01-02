@@ -23,11 +23,11 @@ public class Dec128 extends DecimalFPNumber {
     /**
      * The most significant 64-bits of a decimal value for positive zero.
      */
-    public static final long $POS_ZERO_MS64BITS = 0x2208000000000000L;
+    public static final long $POS_ZERO_MS64BITS = Decimal128.POS_ZERO_MS64BITS;
     /**
      * The most significant 64-bits of a decimal value for negative zero.
      */
-    public static final long $NEG_ZERO_MS64BITS = 0xA208000000000000L;
+    public static final long $NEG_ZERO_MS64BITS = Decimal128.POS_ZERO_MS64BITS | Long.MIN_VALUE;
 
     /**
      * The sign bit for the high 64 bits of a 128-bit IEEE 754 decimal.
@@ -231,8 +231,8 @@ public class Dec128 extends DecimalFPNumber {
         return Decimal128.upper(lo, hi);
     }
 
-    static long $low(long lo) {
-        return Decimal128.low(lo);
+    static long $low(long lo, long hi) {
+        return Decimal128.low(lo, hi);
     }
 
     static long $encode(long c) {
@@ -498,7 +498,7 @@ public class Dec128 extends DecimalFPNumber {
      */
     public static IntNumber $significand(long lo, long hi, Ctx ctx) {
         long upper = $upper(lo, $ensureFiniteHighBits(hi));
-        long lower = $low(lo);
+        long lower = $low(lo, hi);
         long low = upper * 1_000_000_000_000_000_000L + lower;
         return Int128.$box(low, $binaryHigh(upper, lower, low));
     }
@@ -513,7 +513,7 @@ public class Dec128 extends DecimalFPNumber {
      */
     public static boolean $split(long lo, long hi, Ctx ctx) {
         long upper = $upper(lo, hi);
-        long lower = $low(lo);
+        long lower = $low(lo, hi);
         ctx.i0 = upper * 1_000_000_000_000_000_000L + lower;
         ctx.i1 = $binaryHigh(upper, lower, ctx.i0);
         ctx.i2 = $getExponent(hi);

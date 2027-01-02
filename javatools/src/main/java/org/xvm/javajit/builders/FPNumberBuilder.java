@@ -73,7 +73,7 @@ public class FPNumberBuilder extends NumberBuilder {
             }
         }
         if (thisType.isA(pool().typeDecFPNumber())) {
-            // Decimal values have a combination field and a densely packed significand.
+            // Decimal values have a combination field and a binary integer significand.
             switch (jitName) {
             case "precision", "exponent", "significand", "significandBitLength":
                 return fpCall(jitName, Context.AfterReceiver);

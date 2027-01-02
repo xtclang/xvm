@@ -450,33 +450,13 @@ public class Decimal32
             throw new ArithmeticException("significand is >7 digits: " + nSig);
         }
 
-        int nBits = 0;
-        if (nSig < 0) {
-            nBits = SIGN_BIT;
-            nSig  = -nSig;
-        }
-
         // bias the exponent (the scale is basically a negative exponent)
         int nExp = 101 - dec.scale();
         if (nExp < 0 || nExp >= 192) {
             throw new ArithmeticException("biased exponent is out of range [0,192): " + nExp);
         }
 
-        // store the least significant 6 bits of the exponent into the combo field starting at G5
-        // store the least significant 6 decimal digits of the significand in two 10-bit declets in T
-        nBits |=  ((nExp & 0b111111              ) << 20)
-                | (intToDeclet(nSig / 1000 % 1000) << 10)
-                | (intToDeclet(nSig        % 1000)      );
-
-        // remaining significand of 8 or 9 is stored in G4 as 0 or 1, with remaining exponent stored
-        // in G2-G3, and G0-G1 both set to 1; otherwise, remaining significand (3 bits) is stored in
-        // G2-G4 with remaining exponent stored in G0-G1
-        nSig  /= 1000000;
-        nBits |= nSig >= 8
-                ? (0b11000 | (nSig & 0b00001) | ((nExp & 0b11000000) >>> 5)) << 26
-                : (          (nSig & 0b00111) | ((nExp & 0b11000000) >>> 3)) << 26;
-
-        return nBits;
+        return pack(nSig < 0, Math.abs(nSig), nExp - BIAS);
     }
 
     /**
@@ -489,37 +469,8 @@ public class Decimal32
     public static BigDecimal toBigDecimal(int nBits) {
         ensureFiniteBits(nBits);
 
-        // combination field is 11 bits (from bit 20 to bit 30), including 6 "pure" exponent bits
-        int nCombo = nBits >>> 20;
-        int nExp   = nCombo & 0b111111;
-        int nSig;
-
-        // test G0 and G1
-        if ((nCombo & 0b011000000000) == 0b011000000000) {
-            // when the most significant five bits of G are 110xx or 1110x, the leading significand
-            // digit d0 is 8+G4, a value 8 or 9, and the leading biased exponent bits are 2*G2 + G3,
-            // a value of 0, 1, or 2
-            nExp |= ((nCombo & 0b000110000000) >>> 1);    // shift right 7, but then shift left 6
-            nSig  = ((nCombo & 0b000001000000) >>> 6) + 8;
-        } else {
-            // when the most significant five bits of G are 0xxxx or 10xxx, the leading significand
-            // digit d0 is 4*G2 + 2*G3 + G4, a value in the range 0 through 7, and the leading
-            // biased exponent bits are 2*G0 + G1, a value 0, 1, or 2; consequently if T is 0 and
-            // the most significant five bits of G are 00000, 01000, or 10000, then the value is 0:
-            //      v = (−1) S * (+0)
-            nExp |= (nCombo & 0b011000000000) >>> 3;    // shift right 9, but then shift left 6
-            nSig  = (nCombo & 0b000111000000) >>> 6;
-        }
-
-        // unbias the exponent
-        nExp -= 101;
-
-        // unpack the digits from most significant declet to least significant declet
-        nSig = ((nSig * 1000 + decletToInt(nBits >>> 10))
-                      * 1000 + decletToInt(nBits       ))
-                      * (((nBits & SIGN_BIT) >> 31) | 1);       // apply sign
-
-        return BigDecimal.valueOf(nSig, -nExp);
+        long nSig = significand(nBits);
+        return BigDecimal.valueOf(nBits < 0 ? -nSig : nSig, -exponent(nBits));
     }
 
     // ----- constants -----------------------------------------------------------------------------
@@ -559,22 +510,22 @@ public class Decimal32
     /**
      * The decimal value for zero.
      */
-    public static final Decimal32 POS_ZERO     = new Decimal32(0x22500000);
+    public static final Decimal32 POS_ZERO     = new Decimal32(0x32800000);
 
     /**
      * The decimal value for negative zero.
      */
-    public static final Decimal32 NEG_ZERO     = new Decimal32(0xA2500000);
+    public static final Decimal32 NEG_ZERO     = new Decimal32(0xB2800000);
 
     /**
      * The decimal value for positive one (1).
      */
-    public static final Decimal32 POS_ONE      = new Decimal32(0x22500001);
+    public static final Decimal32 POS_ONE      = new Decimal32(0x32800001);
 
     /**
      * The decimal value for negative one (-1).
      */
-    public static final Decimal32 NEG_ONE      = new Decimal32(0xA2500001);
+    public static final Decimal32 NEG_ONE      = new Decimal32(0xB2800001);
 
     /**
      * The decimal value for Not-A-Number (NaN).
@@ -671,8 +622,7 @@ public class Decimal32
     }
 
     public static boolean isZero(int x) {
-        int g = combination(x);
-        return g < 24 && (g & 7) == 0 && (x & TRAILING_MASK) == 0;
+        return isFinite(x) && significand(x) == 0;
     }
 
     public static boolean isCanonical(int x) {
@@ -705,30 +655,57 @@ public class Decimal32
     }
 
     /**
-     * Canonicalize redundant DPD declets and unused bits without changing the quantum,
-     * the sign or the digits of a NaN payload.
+     * Canonicalize unused bits and out-of-range BID coefficients or NaN payloads.
      */
     public static int canonical(int x) {
-        if (isInfinite(x)) {
-            return (x & SIGN_BIT) | POS_INFINITY_BITS;
+        if (isFinite(x)) {
+            return (x & STEERING) == STEERING && significand(x) == 0
+                    ? pack(x < 0, 0, exponent(x)) : x;
         }
-        int header = isNaN(x) ? x & (SIGN_BIT | NaN_BITS) : x & ~TRAILING_MASK;
-        // The 24 redundant encodings of three high digits have unused top bits.
-        int t = x & TRAILING_MASK;
-        if ((t & 0x6E) == 0x6E) {
-            t &= ~0x300;
-        }
-        if ((t & (0x6E << 10)) == (0x6E << 10)) {
-            t &= ~(0x300 << 10);
-        }
-        return header | t;
+        int header = x & (SIGN_BIT | NaN_BITS);
+        int payload = x & TRAILING_MASK;
+        return isNaN(x) && payload < LIMIT / 10 ? header | payload : header;
     }
 
     private static int propagate(int x, int y) {
         return canonical(isNaN(x) ? x : y);
     }
 
+    private static final int STEERING = 0x6000_0000;
+
     public static int exponent(int x) {
+        if (!isFinite(x)) {
+            throw new ArithmeticException("Non-finite decimal");
+        }
+        int shift = (x & STEERING) == STEERING ? 21 : 23;
+        return ((x >>> shift) & 255) - BIAS;
+    }
+
+    public static int significand(int x) {
+        if (!isFinite(x)) {
+            throw new ArithmeticException("Non-finite decimal");
+        }
+        if ((x & STEERING) != STEERING) {
+            return x & 0x007F_FFFF;
+        }
+        int c = 1 << 23 | (x & 0x001F_FFFF);
+        return c < LIMIT ? c : 0;
+    }
+
+    static int pack(boolean negative, long coefficient, int exponent) {
+        assert coefficient >= 0 && coefficient < LIMIT;
+        assert exponent >= MIN_EXPONENT && exponent <= MAX_EXPONENT;
+
+        int e = exponent + BIAS;
+        int c = (int) coefficient;
+        return (negative ? SIGN_BIT : 0) | (c < 1 << 23
+                ? e << 23 | c
+                : STEERING | e << 21 | (c & 0x001F_FFFF));
+    }
+
+    // ----- DPD interchange -----------------------------------------------------------------------
+
+    static int dpdExponent(int x) {
         int g = combination(x);
         if (g >= 30) {
             throw new ArithmeticException("Non-finite decimal");
@@ -738,7 +715,7 @@ public class Decimal32
         return ((high << EXPONENT_BIT_LENGTH) | low) + MIN_EXPONENT;
     }
 
-    public static int significand(int x) {
+    static int dpdSignificand(int x) {
         int g = combination(x);
         if (g >= 30) {
             throw new ArithmeticException("Non-finite decimal");
@@ -755,7 +732,7 @@ public class Decimal32
         return (ENCODE[c / 1000 % 1000] << 10) | ENCODE[c % 1000];
     }
 
-    private static int pack(boolean negative, long coefficient, int exponent) {
+    static int packDPD(boolean negative, long coefficient, int exponent) {
         assert coefficient >= 0 && coefficient < LIMIT;
         assert exponent >= MIN_EXPONENT && exponent <= MAX_EXPONENT;
 

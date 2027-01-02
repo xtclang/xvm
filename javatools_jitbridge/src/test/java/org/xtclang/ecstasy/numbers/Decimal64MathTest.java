@@ -30,9 +30,9 @@ import static org.xtclang.ecstasy.numbers.Dec64.$sub;
 class Decimal64MathTest {
     @Test
     void interchange() {
-        assertEquals(0x2238_0000_0000_0000L, $ZERO);
-        assertEquals(0x2238_0000_0000_0001L, $ONE);
-        assertEquals(0x77FC_FF3F_CFF3_FCFFL, $parse("9.999999999999999E384"));
+        assertEquals(0x31C0_0000_0000_0000L, $ZERO);
+        assertEquals(0x31C0_0000_0000_0001L, $ONE);
+        assertEquals(0x77FB_86F2_6FC0_FFFFL, $parse("9.999999999999999E384"));
         assertEquals(1, $parse("1E-398"));
         for (int q = -398; q <= 369; ++q) {
             long c = 9_876_543_210_898_987L;
@@ -118,14 +118,15 @@ class Decimal64MathTest {
         assertEquals($NEG_INFINITY, $add($ONE, $NEG_INFINITY | 17));
         assertTrue(Dec64.$isNaN($add(0xFC00_0000_0000_00A3L, 0x7C00_0000_0000_0256L)));
 
-        long redundant = $ZERO | 0x3FF;
+        long redundant = 0x6C73_86F2_6FC1_0000L;
         assertFalse(Dec64.$isCanonical(redundant));
-        assertEquals($parse("999"), Dec64.$round(redundant));
+        assertEquals($ZERO, Decimal64.canonical(redundant));
+        assertEquals($parse("999"), Number.convDPDtoD64(0x2238_0000_0000_03FFL));
         long nan = 0xFFFC_0000_0000_03FFL;
         assertTrue(Dec64.$isNaN($mul(nan, $ONE)));
-        assertEquals(0xFC00_0000_0000_00FFL, Decimal64.canonical(nan));
+        assertEquals(0xFC00_0000_0000_03FFL, Decimal64.canonical(nan));
         assertEquals(0x7FFC_0000_0000_03FFL, Dec64.$copySign(nan, $ZERO));
-        assertEquals(0xFC00_00FF, Dec32.$canonical(0xFFF0_03FF));
+        assertEquals(0xFC00_03FF, Dec32.$canonical(0xFFF0_03FF));
         assertTrue(Dec32.$isNaN(Dec32.$add(0xFFF0_03FF, Dec32.$ONE)));
         assertTrue(Dec64.$isNaN(Dec64.$fma($ZERO, $POS_INFINITY, nan)));
         assertEquals($ONE, Dec64.$pow($ONE, nan));
@@ -176,7 +177,7 @@ class Decimal64MathTest {
                 Dec64.$toDec32($parse("1.234566500000001")));
         int nan = 0xFC0E_3F54;
         assertEquals(nan, Dec64.$toDec32(Dec32.$toDec64(nan)));
-        assertEquals(0xFC09_5BCF, Dec64.$toDec32(0xFC00_0000_0A39_5BCFL));
+        assertEquals(0xFC08_1B0F, Dec64.$toDec32(0xFC00_0000_0A39_5BCFL));
         assertEquals(Dec32.$NEG_INFINITY, Dec64.$toDec32($parse("-1E97")));
         assertEquals(Dec32.$neg(0), Dec64.$toDec32($parse("-1E-398")));
     }
