@@ -319,8 +319,9 @@ final class ModuleSetCompile {
             .map(outcome -> describe(outcome, errors(outcome)));
     }
 
-    // logs each diagnostic at the level of its severity, an internal error's with the stack trace of the exception that
-    // it holds, as nothing else of the compile tells where the compiler failed
+    // logs each diagnostic at the level of its severity, as the line that a forked compile prints, which editors look for
+    // in a build's output to show its errors; an internal error's with the stack trace of the exception that it holds,
+    // as nothing else of the compile tells where the compiler failed
     private void logDiagnostics() {
         modules.forEach(module -> logErrors(errors(module)));
     }
@@ -331,7 +332,7 @@ final class ModuleSetCompile {
             case WARNING -> Level.WARN;
             case INFO -> Level.LIFECYCLE;
             default -> progress;
-        }, error.toString(), thrown(error)));
+        }, error.getSeverity().desc() + ": " + error, thrown(error)));
     }
 
     private static @Nullable Throwable thrown(final ErrorInfo error) {

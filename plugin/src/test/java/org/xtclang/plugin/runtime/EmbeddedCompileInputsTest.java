@@ -327,6 +327,9 @@ class EmbeddedCompileInputsTest {
             final String error = printed.stream().filter(line -> line.startsWith("Error: ") && line.contains("COMPILER-43"))
                 .findFirst().orElseThrow(() -> new AssertionError(printed));
             assertFalse(build.contains(error.substring("Error: ".length())), build);
+            // without the files the build prints the same line, which editors look for
+            final String unredirected = runner("-PxtcDefaultExecutionMode=" + mode).buildAndFail().getOutput();
+            assertTrue(unredirected.lines().anyMatch(error::equals), unredirected);
             assertFalse(Files.readString(logs.resolve(mode + "-err.log")).contains("COMPILER-43"));
             printed.stream().filter(line -> line.startsWith("xdk version ")).forEach(versions::add);
         }

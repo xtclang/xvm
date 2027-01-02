@@ -28,11 +28,7 @@ final class CompileOutput implements CompileLog, AutoCloseable {
         private String text() {
             final var text = new StringWriter();
             final var writer = new PrintWriter(text);
-            writer.println(switch (level) {
-                case ERROR -> "Error: " + message;
-                case WARN -> "Warning: " + message;
-                default -> message;
-            });
+            writer.println(message);
             if (thrown != null) {
                 thrown.printStackTrace(writer);
             }

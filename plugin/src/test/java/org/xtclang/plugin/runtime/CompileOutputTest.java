@@ -44,7 +44,7 @@ class CompileOutputTest {
                 output.log(Level.STDERR, "raw", null);
                 output.log(Level.ERROR, "wrong", null);
             }
-            assertEquals(List.of("Error: wrong"), Files.readAllLines(out));
+            assertEquals(List.of("wrong"), Files.readAllLines(out));
         }
         assertEquals(List.of("raw"), Files.readAllLines(err));
         assertEquals(List.of("STDERR raw"), logged);
